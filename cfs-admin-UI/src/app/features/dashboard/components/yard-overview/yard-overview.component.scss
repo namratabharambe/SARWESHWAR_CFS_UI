@@ -107,7 +107,7 @@
 
   /* In vertical containers: text rotated -90deg along container length */
   &.vertical-slot-badge {
-    transform: rotate(-90deg);
+    transform: rotate(90deg);
     font-size: 7.5px;
     letter-spacing: -0.2px;
     padding: 1px 3px;
@@ -146,5 +146,3 @@
     border-color: rgba(148, 163, 184, 0.55);
   }
 }
-
-

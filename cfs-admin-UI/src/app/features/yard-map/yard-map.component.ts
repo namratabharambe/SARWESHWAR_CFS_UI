@@ -457,17 +457,29 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     const currentLoc = this.filterLocation();
     const slotsToRender = this.displayedSlots();
 
-    // When zoomed in to yard view (zoom >= 18.5), show clean minimal slot IDs inside each bay.
-    // In every vertical container, coordinates show horizontally and are sized to fit properly without border overlap.
-    if (zoom >= 18.5) {
+    // Show slot ID badges at zoom >= 18.0 (same as dashboard overview)
+    if (zoom >= 18.0) {
       for (const slot of slotsToRender) {
         const isSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
         const isOccupied = slot.status === 'occupied';
         const isVertical = this.isVerticalSlot(slot);
         const orientationClass = isVertical ? 'vertical-slot-badge' : 'horizontal-slot-badge';
+        const stateClass = isSelected ? 'selected-beacon' : isOccupied ? 'occupied' : 'available';
+
+        // FIX: use iconSize=[0,0]/iconAnchor=[0,0] so Leaflet pins the TOP-LEFT corner
+        // of the icon element exactly at the slot's lat/lng on screen.
+        // Then CSS translate(-50%, -50%) centres the badge at that point regardless
+        // of text length, and the optional rotate(-90deg) keeps it visually aligned
+        // along the container length — without any iconAnchor offset math that would
+        // break when the badge is larger than the declared iconSize.
+        const baseTransform = 'translate(-50%, -50%)';
+        const cssTransform = isVertical
+          ? `${baseTransform} rotate(90deg)`
+          : baseTransform;
 
         const labelHtml = `
-          <div class="dark-slot-centroid-badge ${orientationClass} ${isSelected ? 'selected-beacon' : isOccupied ? 'occupied' : 'available'}">
+          <div class="dark-slot-centroid-badge ${orientationClass} ${stateClass}"
+               style="position:absolute;top:0;left:0;transform:${cssTransform};white-space:nowrap;">
             <span class="slot-code-text">${slot.code}</span>
           </div>
         `;
@@ -475,8 +487,9 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
         const icon = L.divIcon({
           className: 'dark-slot-div-icon',
           html: labelHtml,
-          iconSize: isVertical ? [14, 30] : [32, 13],
-          iconAnchor: isVertical ? [7, 15] : [16, 6],
+          // Zero size — actual centering is done via CSS transform above
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
         });
 
         const marker = L.marker([slot.lat, slot.lng], { icon });

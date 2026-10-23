@@ -75,80 +75,93 @@
   }
 }
 
-/* Detailed Centroid Badges (Shown when zoomed in to yard view) */
+/* ============================================================
+   SLOT CENTROID BADGES — Pill-style matching dashboard overview
+   White background · Dark bold text · Matches F-21-A-1 look
+   ============================================================ */
 .dark-slot-div-icon {
   background: transparent;
   border: none;
+  overflow: visible !important;
+  /* Required so that position:absolute on the badge child resolves to this div */
+  position: relative;
 }
 
 .dark-slot-centroid-badge {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-weight: 800;
-  border-radius: 3px;
+  border-radius: 4px;
   white-space: nowrap;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(2px);
   cursor: pointer;
-  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s ease;
   text-align: center;
+  /* Bright pill badge — identical to dashboard overview */
+  background: rgba(255, 255, 255, 0.90);
+  color: #0f172a;
+  border: 1.5px solid rgba(15, 23, 42, 0.55);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.65), 0 0 0 0.5px rgba(0,0,0,0.2);
+  backdrop-filter: blur(4px);
+  padding: 1px 4px;
+  font-size: 9px;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
 
   .slot-code-text {
     display: inline-block;
     white-space: nowrap;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 1px rgba(0, 0, 0, 0.9);
+    text-shadow: none;
   }
 
-  /* In vertical containers: text rotated -90deg along container length (matching user drawing) */
+  /* Vertical containers — badge is rotated via inline style in the template */
   &.vertical-slot-badge {
-    transform: rotate(-90deg);
-    font-size: 7.5px;
-    letter-spacing: -0.2px;
-    padding: 1px 3px;
-    border-radius: 3px;
-    line-height: 1;
+    font-size: 8.5px;
+    padding: 1px 4px;
+    letter-spacing: -0.1px;
+    border-radius: 4px;
 
     .slot-code-text {
-      display: inline-block;
       white-space: nowrap;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
     }
   }
 
-  /* In horizontal containers */
+  /* Horizontal containers */
   &.horizontal-slot-badge {
-    font-size: 8px;
-    letter-spacing: -0.1px;
-    padding: 0 3px;
-    line-height: 1.1;
+    font-size: 9px;
+    padding: 1px 4px;
+    letter-spacing: 0;
   }
 
   &:hover {
-    transform: scale(1.3);
+    background: #ffffff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
     z-index: 1000;
   }
 
+  /* Occupied slots — orange accent border matching the reference images */
   &.occupied {
-    background: rgba(15, 23, 42, 0.92);
-    color: #38bdf8;
-    border-color: rgba(56, 189, 248, 0.7);
+    background: rgba(255, 255, 255, 0.93);
+    color: #0f172a;
+    border-color: #f97316;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(249,115,22,0.5);
   }
 
+  /* Available slots — clean white pill */
   &.available {
-    background: rgba(15, 23, 42, 0.88);
-    color: #ffffff;
-    border-color: rgba(148, 163, 184, 0.55);
+    background: rgba(255, 255, 255, 0.90);
+    color: #0f172a;
+    border-color: rgba(15, 23, 42, 0.45);
   }
 
+  /* Selected slot — yellow beacon */
   &.selected-beacon {
     background: #facc15;
     color: #0f172a;
     font-weight: 900;
-    border-color: #ffffff;
-    box-shadow: 0 0 16px rgba(250, 204, 21, 1);
+    border-color: #0f172a;
+    box-shadow: 0 0 16px rgba(250, 204, 21, 1), 0 2px 8px rgba(0,0,0,0.5);
   }
 }
 

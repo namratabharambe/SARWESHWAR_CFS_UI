@@ -3,10 +3,11 @@ const path = require('path');
 
 // Locate Geofences.csv or geofence.csv
 const candidates = [
-  path.resolve('c:/sarvwshwar ui/cfs-admin-UI/Geofences.csv'),
-  path.resolve('c:/sarvwshwar ui/cfs-admin-UI/geofence.csv'),
+  path.resolve('c:/Projects/CSF/cfs-frontend-ui/cfs-admin-UI/Geofences.csv'),
   path.resolve(__dirname, '../../../../Geofences.csv'),
   path.resolve(__dirname, '../../../../geofence.csv'),
+  path.resolve('c:/sarvwshwar ui/cfs-admin-UI/Geofences.csv'),
+  path.resolve('c:/sarvwshwar ui/cfs-admin-UI/geofence.csv'),
   path.resolve(process.env.USERPROFILE || 'C:/Users/Sneha', 'Downloads/Geofences.csv'),
   path.resolve('c:/sarvwshwar ui/Geofences.csv'),
 ];
