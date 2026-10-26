@@ -150,6 +150,26 @@ const cfsSlots = slots.map((s, idx) => {
     maxLng = Math.max(maxLng, p.lng);
   });
 
+  // Compute container long axis orientation angle (for label rotation)
+  const p1 = s.coords[0];
+  const p2 = s.coords[1];
+  const p3 = s.coords[2];
+  const dx12 = (p2[1] - p1[1]) * 104900;
+  const dy12 = -(p2[0] - p1[0]) * 111000;
+  const len12 = Math.hypot(dx12, dy12);
+
+  const dx23 = (p3[1] - p2[1]) * 104900;
+  const dy23 = -(p3[0] - p2[0]) * 111000;
+  const len23 = Math.hypot(dx23, dy23);
+
+  const dx = len12 >= len23 ? dx12 : dx23;
+  const dy = len12 >= len23 ? dy12 : dy23;
+
+  let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  while (angle < -45) angle += 180;
+  while (angle > 135) angle -= 180;
+  const orientationAngle = Math.round(angle * 10) / 10;
+
   const center = {
     lat: s.coords[4][0],
     lng: s.coords[4][1],
@@ -162,6 +182,7 @@ const cfsSlots = slots.map((s, idx) => {
     block,
     row,
     bay,
+    orientationAngle,
     zoneType,
     cycle,
     status,
@@ -201,6 +222,7 @@ export interface CfsGpsSlot {
   block: string;
   row: string;
   bay: string;
+  orientationAngle?: number;
   zoneType: string;
   cycle?: string;
   status: 'occupied' | 'available' | 'reserved' | 'maintenance' | 'incoming';

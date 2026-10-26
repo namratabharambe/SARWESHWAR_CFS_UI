@@ -13,7 +13,12 @@ import {
 import { DecimalPipe, NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { YardMapService } from './yard-map.service';
-import { ParkingSlot, ParkingSlotStatus } from './yard-map.models';
+import {
+  ParkingSlot,
+  ParkingSlotStatus,
+  YardLabelZoomConfig,
+  DEFAULT_YARD_LABEL_CONFIG,
+} from './yard-map.models';
 import { AuthService } from 'core/auth/auth.service';
 import { AdminRepository } from 'core/data/admin.repository';
 import * as L from 'leaflet';
@@ -51,6 +56,10 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   private blockBadgeLayerGroup: L.LayerGroup | null = null;
   private highlightCircleGroup: L.LayerGroup | null = null;
   private currentTileLayer: L.TileLayer | null = null;
+
+  // Configurable zoom thresholds and minimum pixel dimensions for Level of Detail
+  public readonly labelConfig: YardLabelZoomConfig = { ...DEFAULT_YARD_LABEL_CONFIG };
+  private lodUpdateTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Map layer state (Default to Pure High-Resolution Satellite with ZERO POI/shop clutter)
   public readonly activeBaseLayer = signal<'google-satellite' | 'google-hybrid' | 'esri-satellite' | 'google-street'>('google-satellite');
@@ -195,18 +204,18 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     const slots = this.allSlots();
     const blockKeys = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'ED', 'HS', '14'];
     const meta: Record<string, { title: string; icon: string; color: string }> = {
-      A: { title: 'Block A (Import)', icon: 'apartment', color: '#059669' },
-      B: { title: 'Block B (Export)', icon: 'directions_boat', color: '#059669' },
-      C: { title: 'Block C (Empty Depot)', icon: 'inventory_2', color: '#2563eb' },
-      D: { title: 'Block D (General Staging)', icon: 'warehouse', color: '#0284c7' },
-      E: { title: 'Block E (Export Staging)', icon: 'layers', color: '#d97706' },
-      F: { title: 'Block F (Trailer Parking)', icon: 'local_shipping', color: '#d97706' },
-      G: { title: 'Block G (Heavy Ground Storage)', icon: 'grid_view', color: '#475569' },
-      H: { title: 'Block H (Reefer Grid)', icon: 'ac_unit', color: '#0891b2' },
-      I: { title: 'Block I (Customs Shed)', icon: 'policy', color: '#dc2626' },
-      ED: { title: 'Empty Depot (ED-1)', icon: 'archive', color: '#2563eb' },
-      HS: { title: 'Hazardous Grid (HS)', icon: 'warning', color: '#d97706' },
-      '14': { title: 'Bay 14 Marshalling', icon: 'commute', color: '#d97706' },
+      A: { title: 'Bay A (Blue)', icon: 'apartment', color: '#0072B2' },
+      B: { title: 'Bay B (Orange)', icon: 'directions_boat', color: '#E69F00' },
+      C: { title: 'Bay C (Green)', icon: 'inventory_2', color: '#009E73' },
+      D: { title: 'Bay D (Vermilion)', icon: 'warehouse', color: '#D55E00' },
+      E: { title: 'Bay E (Pink)', icon: 'layers', color: '#CC79A7' },
+      F: { title: 'Bay F (Sky Blue)', icon: 'local_shipping', color: '#56B4E9' },
+      G: { title: 'Bay G (Yellow)', icon: 'grid_view', color: '#F0E442' },
+      H: { title: 'Bay H (Purple)', icon: 'ac_unit', color: '#7851A9' },
+      I: { title: 'Bay I (Grey/Steel)', icon: 'policy', color: '#5a85b0' },
+      ED: { title: 'Empty Depot (ED-1)', icon: 'archive', color: '#009E73' },
+      HS: { title: 'Hazardous Grid (HS)', icon: 'warning', color: '#D55E00' },
+      '14': { title: 'Bay 14 Marshalling', icon: 'commute', color: '#56B4E9' },
     };
 
     const clusters: BlockCluster[] = [];
@@ -239,6 +248,10 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   }
 
   public ngOnDestroy(): void {
+    if (this.lodUpdateTimer) {
+      clearTimeout(this.lodUpdateTimer);
+      this.lodUpdateTimer = null;
+    }
     if (this.map) {
       this.map.remove();
       this.map = null;
@@ -265,11 +278,11 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     this.markerLayerGroup = L.layerGroup().addTo(this.map);
     this.highlightCircleGroup = L.layerGroup().addTo(this.map);
 
-    // Zoom listener for clean Dynamic Level of Detail (LOD)
-    this.map.on('zoomend', () => {
+    // Zoom and pan listeners for clean Dynamic Level of Detail (LOD)
+    this.map.on('zoomend moveend', () => {
       const z = this.map?.getZoom() ?? 19;
       this.currentZoomLevel.set(z);
-      this.updateZoomLevelOfDetail();
+      this.debouncedUpdateZoomLevelOfDetail();
     });
 
     // Mouse movement listener for live GPS coordinate telemetry
@@ -294,6 +307,7 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   @HostListener('window:resize')
   public onWindowResize(): void {
     this.map?.invalidateSize();
+    this.debouncedUpdateZoomLevelOfDetail();
   }
 
   @HostListener('document:click', ['$event'])
@@ -338,22 +352,29 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
 
   // Vibrant, high-visibility Terminal Operating System (TOS) palette:
   // - Top clusters (F, E, 14): Bright Industrial Orange / Amber
-  // - Center-Left column (D): Electric Cyan / Sky Blue
-  // - Center-Right column (C, ED): Vivid Royal Blue
-  // - Right stacks (B, A): Vivid Emerald Green
+  // A–I Bay Layout Color Scheme (User specified color palette):
+  // Bay A: Blue — #0072B2
+  // Bay B: Orange — #E69F00
+  // Bay C: Green — #009E73
+  // Bay D: Vermilion — #D55E00
+  // Bay E: Pink — #CC79A7
+  // Bay F: Sky Blue — #56B4E9
+  // Bay G: Yellow — #F0E442
+  // Bay H: Purple — #7851A9
+  // Bay I: Grey — #62666A
   private readonly blockBorderColorMap: Record<string, { stroke: string; fill: string }> = {
-    A: { stroke: '#10b981', fill: '#059669' }, // Import: Vivid Terminal Emerald
-    B: { stroke: '#10b981', fill: '#059669' }, // Export: Vivid Terminal Emerald
-    C: { stroke: '#3b82f6', fill: '#2563eb' }, // Empty Depot: Vivid Royal Blue
-    ED: { stroke: '#3b82f6', fill: '#2563eb' }, // Empty Depot: Vivid Royal Blue
-    D: { stroke: '#06b6d4', fill: '#0284c7' }, // General Staging: Vivid Cyan / Sky Blue
-    E: { stroke: '#f97316', fill: '#ea580c' }, // Export Staging: Industrial Orange
-    F: { stroke: '#f97316', fill: '#ea580c' }, // Trailer Parking: Industrial Orange
-    '14': { stroke: '#f97316', fill: '#ea580c' }, // Trailer Bay 14: Industrial Orange
-    G: { stroke: '#4361ee', fill: '#1d4ed8' }, // Heavy Ground: Deep Blue
-    H: { stroke: '#00d2ff', fill: '#0891b2' }, // Reefer Grid: Arctic Ice Cyan
-    I: { stroke: '#ef4444', fill: '#dc2626' }, // Customs Examination: Safety Crimson
-    HS: { stroke: '#f59e0b', fill: '#d97706' }, // Hazardous: Warning Amber
+    A: { stroke: '#0072B2', fill: '#0072B2' }, // Bay A: Blue
+    B: { stroke: '#E69F00', fill: '#E69F00' }, // Bay B: Orange
+    C: { stroke: '#009E73', fill: '#009E73' }, // Bay C: Green
+    ED: { stroke: '#009E73', fill: '#009E73' }, // Bay C/ED: Green
+    D: { stroke: '#D55E00', fill: '#D55E00' }, // Bay D: Vermilion
+    E: { stroke: '#CC79A7', fill: '#CC79A7' }, // Bay E: Pink
+    F: { stroke: '#56B4E9', fill: '#56B4E9' }, // Bay F: Sky Blue
+    '14': { stroke: '#56B4E9', fill: '#56B4E9' }, // Bay F/14: Sky Blue
+    G: { stroke: '#F0E442', fill: '#F0E442' }, // Bay G: Yellow
+    H: { stroke: '#7851A9', fill: '#7851A9' }, // Bay H: Purple
+    I: { stroke: '#5a85b0', fill: '#5a85b0' }, // Bay I: Grey/Steel Blue
+    HS: { stroke: '#D55E00', fill: '#D55E00' }, // Hazardous: Vermilion
   };
 
   // Render high-accuracy surveyed GPS geofence polygons with clean, distinct styling
@@ -426,84 +447,203 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     this.updateZoomLevelOfDetail();
   }
 
-  // Helper to detect if container slot is vertically oriented (height > width)
-  private isVerticalSlot(slot: ParkingSlot): boolean {
-    if (!slot.polygonPoints || slot.polygonPoints.length < 3) return false;
-    let minLat = 90;
-    let maxLat = -90;
-    let minLng = 180;
-    let maxLng = -180;
-    for (const p of slot.polygonPoints) {
-      if (p.lat < minLat) minLat = p.lat;
-      if (p.lat > maxLat) maxLat = p.lat;
-      if (p.lng < minLng) minLng = p.lng;
-      if (p.lng > maxLng) maxLng = p.lng;
+  // Helper to compute slot orientation angle (degrees) aligned with container's long edge
+  public getSlotOrientationAngle(slot: ParkingSlot): number {
+    if (typeof slot.orientationAngle === 'number') {
+      return slot.orientationAngle;
     }
-    const dLat = (maxLat - minLat) * 111000;
-    const dLng = (maxLng - minLng) * 104900;
-    return dLat > dLng * 1.15;
+    if (!slot.polygonPoints || slot.polygonPoints.length < 3) return 0;
+    const p1 = slot.polygonPoints[0];
+    const p2 = slot.polygonPoints[1];
+    const p3 = slot.polygonPoints[2];
+
+    const dx12 = (p2.lng - p1.lng) * 104900;
+    const dy12 = -(p2.lat - p1.lat) * 111000;
+    const len12 = Math.hypot(dx12, dy12);
+
+    const dx23 = (p3.lng - p2.lng) * 104900;
+    const dy23 = -(p3.lat - p2.lat) * 111000;
+    const len23 = Math.hypot(dx23, dy23);
+
+    const dx = len12 >= len23 ? dx12 : dx23;
+    const dy = len12 >= len23 ? dy12 : dy23;
+
+    let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+    while (angle < -45) angle += 180;
+    while (angle > 135) angle -= 180;
+    return Math.round(angle * 10) / 10;
   }
 
-  // DYNAMIC LEVEL OF DETAIL (LOD) - PREVENTS TEXT COLLISION & CLUTTER AT ALL ZOOM LEVELS
+  // Helper to detect if container slot is vertically oriented (height > width)
+  private isVerticalSlot(slot: ParkingSlot): boolean {
+    const angle = this.getSlotOrientationAngle(slot);
+    return Math.abs(angle) > 45 && Math.abs(angle) < 135;
+  }
+
+  // Calculate actual screen-space bounding box and pixel dimensions of a slot
+  private getSlotScreenMetrics(slot: ParkingSlot): {
+    center: L.Point;
+    length: number;
+    thickness: number;
+    isVertical: boolean;
+  } {
+    const center = this.map!.latLngToContainerPoint([slot.lat, slot.lng]);
+    if (!slot.polygonPoints || slot.polygonPoints.length < 3) {
+      return { center, length: 0, thickness: 0, isVertical: false };
+    }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < slot.polygonPoints.length; i++) {
+      const p = slot.polygonPoints[i];
+      const cp = this.map!.latLngToContainerPoint([p.lat, p.lng]);
+      if (cp.x < minX) minX = cp.x;
+      if (cp.x > maxX) maxX = cp.x;
+      if (cp.y < minY) minY = cp.y;
+      if (cp.y > maxY) maxY = cp.y;
+    }
+    const width = maxX - minX;
+    const height = maxY - minY;
+    const isVertical = height > width * 1.15;
+    return {
+      center,
+      length: isVertical ? height : width,
+      thickness: isVertical ? width : height,
+      isVertical,
+    };
+  }
+
+  // Collision detection between candidate label bounding box and already-placed label boxes
+  private doesBoxCollide(
+    candidate: { left: number; right: number; top: number; bottom: number },
+    placed: { left: number; right: number; top: number; bottom: number }[],
+    padding: number,
+  ): boolean {
+    for (let i = 0; i < placed.length; i++) {
+      const b = placed[i];
+      if (
+        !(
+          candidate.right + padding < b.left ||
+          candidate.left - padding > b.right ||
+          candidate.bottom + padding < b.top ||
+          candidate.top - padding > b.bottom
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Debounced update to prevent expensive recalculations during fast continuous gestures
+  public debouncedUpdateZoomLevelOfDetail(): void {
+    if (this.lodUpdateTimer) {
+      clearTimeout(this.lodUpdateTimer);
+    }
+    this.lodUpdateTimer = setTimeout(() => {
+      this.updateZoomLevelOfDetail();
+    }, 40);
+  }
+
+  // Render individual slot label badge maintaining existing exact numbering and orientation
+  private renderSlotLabelMarker(slot: ParkingSlot, isSelected: boolean, isVertical?: boolean): void {
+    if (!this.markerLayerGroup) return;
+
+    const isOccupied = slot.status === 'occupied';
+    const angle = this.getSlotOrientationAngle(slot);
+    const isVert = isVertical ?? (Math.abs(angle) > 45 && Math.abs(angle) < 135);
+    const orientationClass = isVert ? 'vertical-slot-badge' : 'horizontal-slot-badge';
+    const stateClass = isSelected ? 'selected-beacon' : isOccupied ? 'occupied' : 'available';
+
+    const baseTransform = 'translate(-50%, -50%)';
+    const cssTransform = `${baseTransform} rotate(${angle}deg)`;
+
+    const blockKey = (slot.block || 'A').toUpperCase();
+    const labelHtml = `
+      <div class="dark-slot-centroid-badge block-${blockKey} ${orientationClass} ${stateClass}"
+           style="position:absolute;top:0;left:0;transform:${cssTransform};white-space:nowrap;">
+        <span class="slot-code-text">${slot.code}</span>
+      </div>
+    `;
+
+    const icon = L.divIcon({
+      className: 'dark-slot-div-icon',
+      html: labelHtml,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+
+    const marker = L.marker([slot.lat, slot.lng], { icon });
+    marker.on('click', () => {
+      this.selectAndHighlightSlot(slot);
+    });
+
+    this.markerLayerGroup.addLayer(marker);
+  }
+
+  // DYNAMIC LEVEL OF DETAIL (LOD) - PREVENTS TEXT CLUTTER AT FULL YARD VIEW
+  // Zoomed Out (zoom < 18.5): Slot coordinates hidden to prevent overlapping text clutter across the yard.
+  // Zoomed In (zoom >= 18.5): All slot coordinates in viewport render uniformly and consistently with exact IDs.
+  // Selected / Searched Slot: Always prominently visible at all zoom levels with animated yellow beacon.
   public updateZoomLevelOfDetail(): void {
-    if (!this.map || !this.markerLayerGroup || !this.blockBadgeLayerGroup || !this.highlightCircleGroup) return;
+    if (!this.map || !this.markerLayerGroup || !this.highlightCircleGroup) return;
 
     this.markerLayerGroup.clearLayers();
-    this.blockBadgeLayerGroup.clearLayers();
+    if (this.blockBadgeLayerGroup) {
+      this.blockBadgeLayerGroup.clearLayers();
+    }
     this.highlightCircleGroup.clearLayers();
 
     const zoom = this.map.getZoom();
     const currentSelected = this.selectedSlot();
     const currentLoc = this.filterLocation();
+    const currentCont = this.filterContainerNo();
     const slotsToRender = this.displayedSlots();
+    const mapBounds = this.map.getBounds();
+    const paddedBounds = mapBounds.pad(0.08); // 8% screen buffer
 
-    // Show slot ID badges at zoom >= 18.0 (same as dashboard overview)
-    if (zoom >= 18.0) {
-      for (const slot of slotsToRender) {
-        const isSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
-        const isOccupied = slot.status === 'occupied';
+    // Viewport culling: only process slots located within the current viewport
+    const visibleSlots = slotsToRender.filter((slot) => paddedBounds.contains([slot.lat, slot.lng]));
+
+    // Threshold: When zoomed out (< 18.5), coordinates are hidden to keep overview clean.
+    // When zoomed in (>= 18.5), ALL visible coordinates show uniformly at the same time.
+    const showCoordinates = zoom >= this.labelConfig.overviewMaxZoom;
+
+    if (showCoordinates) {
+      for (const slot of visibleSlots) {
+        const isSelected =
+          currentSelected?.id === slot.id ||
+          (currentLoc && slot.name === currentLoc) ||
+          (currentCont && slot.containerNumber === currentCont);
         const isVertical = this.isVerticalSlot(slot);
-        const orientationClass = isVertical ? 'vertical-slot-badge' : 'horizontal-slot-badge';
-        const stateClass = isSelected ? 'selected-beacon' : isOccupied ? 'occupied' : 'available';
 
-        // FIX: use iconSize=[0,0]/iconAnchor=[0,0] so Leaflet pins the TOP-LEFT corner
-        // of the icon element exactly at the slot's lat/lng on screen.
-        // Then CSS translate(-50%, -50%) centres the badge at that point regardless
-        // of text length, and the optional rotate(-90deg) keeps it visually aligned
-        // along the container length — without any iconAnchor offset math that would
-        // break when the badge is larger than the declared iconSize.
-        const baseTransform = 'translate(-50%, -50%)';
-        const cssTransform = isVertical
-          ? `${baseTransform} rotate(90deg)`
-          : baseTransform;
-
-        const labelHtml = `
-          <div class="dark-slot-centroid-badge ${orientationClass} ${stateClass}"
-               style="position:absolute;top:0;left:0;transform:${cssTransform};white-space:nowrap;">
-            <span class="slot-code-text">${slot.code}</span>
-          </div>
-        `;
-
-        const icon = L.divIcon({
-          className: 'dark-slot-div-icon',
-          html: labelHtml,
-          // Zero size — actual centering is done via CSS transform above
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
-        });
-
-        const marker = L.marker([slot.lat, slot.lng], { icon });
-        marker.on('click', () => {
-          this.selectAndHighlightSlot(slot);
-        });
-
-        this.markerLayerGroup.addLayer(marker);
+        this.renderSlotLabelMarker(slot, !!isSelected, isVertical);
       }
     }
 
-    // Always keep selected slot's yellow beacon visible at all zoom levels
+    // Selected or searched slot highlight beacon is ALWAYS visible across all zoom levels
     if (currentSelected) {
       this.renderSingleSlotBeacon(currentSelected);
+      if (!showCoordinates) {
+        const isVert = this.isVerticalSlot(currentSelected);
+        this.renderSlotLabelMarker(currentSelected, true, isVert);
+      }
+    } else if (currentLoc) {
+      const searchedSlot = this.allSlots().find((s) => s.name === currentLoc);
+      if (searchedSlot) {
+        this.renderSingleSlotBeacon(searchedSlot);
+        if (!showCoordinates) {
+          const isVert = this.isVerticalSlot(searchedSlot);
+          this.renderSlotLabelMarker(searchedSlot, true, isVert);
+        }
+      }
+    } else if (currentCont) {
+      const contSlot = this.allSlots().find((s) => s.containerNumber === currentCont);
+      if (contSlot) {
+        this.renderSingleSlotBeacon(contSlot);
+        if (!showCoordinates) {
+          const isVert = this.isVerticalSlot(contSlot);
+          this.renderSlotLabelMarker(contSlot, true, isVert);
+        }
+      }
     }
   }
 

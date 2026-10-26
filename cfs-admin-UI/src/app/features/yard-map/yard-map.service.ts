@@ -81,6 +81,7 @@ function mapGpsSlotToParkingSlot(g: CfsGpsSlot): ParkingSlot {
     tierLevel: g.tierLevel,
     maxTiers: g.maxTiers,
     priority: g.priority,
+    orientationAngle: g.orientationAngle,
   };
 }
 

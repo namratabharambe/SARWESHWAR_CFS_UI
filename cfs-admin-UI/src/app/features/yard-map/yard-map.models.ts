@@ -53,6 +53,7 @@ export interface ParkingSlot {
   tierLevel?: number; // 1-4 for stacking bays
   maxTiers?: number;
   priority?: boolean;
+  orientationAngle?: number;
 }
 
 export interface YardZoneSummary {
@@ -106,3 +107,36 @@ export interface YardMapTelemetry {
   reeferActiveCount: number;
   gateLanesActive: number;
 }
+
+export interface YardLabelZoomConfig {
+  /** Zoom level below which full yard overview mode (Level 1) is active */
+  overviewMaxZoom: number;
+  /** Zoom level above which detailed view (Level 3) is active */
+  detailedMinZoom: number;
+  /** Minimum slot thickness in screen pixels to qualify for displaying a label */
+  minSlotThicknessPx: number;
+  /** Minimum slot length in screen pixels to qualify for displaying a label */
+  minSlotLengthPx: number;
+  /** Thickness threshold where slots are considered fully spacious (Level 3) */
+  detailedSlotThicknessPx: number;
+  /** Length threshold where slots are considered fully spacious (Level 3) */
+  detailedSlotLengthPx: number;
+  /** Screen pixel padding around labels for collision detection in Level 2 */
+  collisionPaddingPx: number;
+  /** Estimated horizontal badge size in screen pixels [width, height] */
+  badgeDimensionHorizontal: [number, number];
+  /** Estimated vertical rotated badge size in screen pixels [width, height] */
+  badgeDimensionVertical: [number, number];
+}
+
+export const DEFAULT_YARD_LABEL_CONFIG: YardLabelZoomConfig = {
+  overviewMaxZoom: 20.0,
+  detailedMinZoom: 20.0,
+  minSlotThicknessPx: 20,
+  minSlotLengthPx: 38,
+  detailedSlotThicknessPx: 20,
+  detailedSlotLengthPx: 38,
+  collisionPaddingPx: 3,
+  badgeDimensionHorizontal: [46, 14],
+  badgeDimensionVertical: [14, 46],
+};
