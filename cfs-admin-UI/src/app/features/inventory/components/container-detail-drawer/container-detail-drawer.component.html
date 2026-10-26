@@ -64,7 +64,7 @@
             </div>
             <div class="dark:bg-gray-850 rounded-xl bg-white/90 p-2.5 shadow-sm">
               <span class="block text-[10px] font-medium text-gray-400">{{ 'FILTER.TIER' | translate }}</span>
-              <span class="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400">T-{{ c.tier }}</span>
+              <span class="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400">{{ c.tier === '-' ? '-' : 'T-' + c.tier }}</span>
             </div>
           </div>
         </div>

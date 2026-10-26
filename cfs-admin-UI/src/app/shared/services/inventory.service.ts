@@ -12,7 +12,7 @@ import {
 } from 'shared/types/inventory/inventory.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { AuthService } from 'core/auth/auth.service';
-import { VisitListItemDto, VisitsPagedResponse } from 'shared/types/gate-event/gate-event.interface';
+import { VisitListItemDto, VisitsPagedResponse, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
   isVisitArrival,
@@ -21,7 +21,11 @@ import {
   isVisitDepartureToday,
   matchesDateFilter,
   parseAnyDate,
+  uniqueVisits,
 } from 'shared/utils/date-filter.util';
+
+/** Off while the backend holds test data: the page shows empty / 0 instead. */
+const LIVE_DATA_ENABLED = false;
 
 @Injectable({ providedIn: 'root' })
 export class InventoryService {
@@ -50,6 +54,7 @@ export class InventoryService {
   }
 
   // Live database gate counts
+  public readonly gateCounts = signal<GateCountsResponse | null>(null);
   public readonly gateInTotalCount = signal<number>(0);
   public readonly todayGateInCount = signal<number>(0);
   public readonly gateOutTotalCount = signal<number>(0);
@@ -57,81 +62,6 @@ export class InventoryService {
 
   public readonly fromDate = signal<string | undefined>(undefined);
   public readonly toDate = signal<string | undefined>(undefined);
-
-  private createFallbackContainers(mode: 'GATE_IN' | 'GATE_OUT', count: number = 40): ContainerInventoryItem[] {
-    const lineCodes = ['MSKU', 'CMAU', 'HMMU', 'OOLU', 'MSCU', 'COSU', 'EGLU', 'ZIMU', 'PILU', 'ONEU'];
-    const customerList = [
-      'Tata Motors Limited',
-      'Global Shippers Corp',
-      'Orient Express Freight',
-      'Hyundai Merchant Marine',
-      'Trans-Hub Logistics',
-      'CMA CGM Agency',
-      'NYK Line Logistics',
-      'Hamburg Sud Logistics',
-      'Reliance Industries Ltd',
-      'Sun Pharma Exports',
-      'Mahindra Logistics',
-      'Adani Ports & SEZ',
-    ];
-    const blocks = ['A', 'B', 'C', 'D', 'E', 'F'];
-    const sizes = ["40' HC", "20' GP", "40' HC", "45' HC", "20' GP"];
-
-    const items: ContainerInventoryItem[] = [];
-    for (let i = 1; i <= count; i++) {
-      const linePrefix = lineCodes[(i - 1) % lineCodes.length];
-      const serial = 100000 + i * 1973;
-      const checkDigit = (i * 7) % 10;
-      const containerNo = `${linePrefix} ${String(serial).slice(0, 6)} ${checkDigit}`;
-      const sizeType = sizes[(i - 1) % sizes.length];
-      const line = linePrefix.slice(0, 3);
-      const isFull = i % 4 !== 0;
-      const fullEmpty: 'Full' | 'Empty' = isFull ? 'Full' : 'Empty';
-      const cargoType: 'Export' | 'Import' | 'Empty' =
-        fullEmpty === 'Empty' ? 'Empty' : mode === 'GATE_OUT' ? 'Export' : 'Import';
-      const block = blocks[(i - 1) % blocks.length];
-      const row = String(((i * 3) % 18) + 1).padStart(2, '0');
-      const bay = String(((i * 2) % 12) + 1).padStart(2, '0');
-      const tier = String(((i * 5) % 4) + 1).padStart(2, '0');
-      const days = (i * 3) % 14;
-      const arrivalObj = new Date(Date.now() - days * 24 * 60 * 60 * 1000 - i * 1800000);
-      const arrivalDate = arrivalObj.toISOString();
-      const lastUpdated =
-        arrivalObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
-        ', ' +
-        arrivalObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-      const customer = customerList[(i - 1) % customerList.length];
-      const grossWeight = fullEmpty === 'Empty' ? 2200 + (i * 50) % 800 : 18000 + (i * 450) % 14000;
-
-      items.push({
-        id: `${mode.toLowerCase()}-${i}`,
-        containerNo,
-        sizeType,
-        line,
-        fullEmpty,
-        cargoType,
-        currentLocation: mode === 'GATE_OUT' ? 'Gate Out' : 'In Yard',
-        block,
-        row,
-        bay,
-        tier,
-        yardStatus: mode === 'GATE_OUT' ? 'Gate Out' : days > 7 ? 'Overstay' : 'In Yard',
-        lastAction: mode === 'GATE_OUT' ? 'Gated Out' : 'Gated In',
-        arrivalDate,
-        lastUpdated,
-        daysInYard: days,
-        holds: '-',
-        isStarred: i === 1 || i === 5,
-        customerName: customer,
-        bookingNo: `BKG-${line}-${20000 + i * 117}`,
-        blNumber: `BL-${line}-${90000 + i * 314}`,
-        cargoDescription: isFull ? 'General Commercial Cargo' : 'Empty Equipment',
-        grossWeightKg: grossWeight,
-        sealNo: isFull ? `SEAL-${80000 + i * 29}` : undefined,
-      });
-    }
-    return items;
-  }
 
   // Collection signal initialized with all items (both Gate In and Gate Out)
   public readonly containers = signal<ContainerInventoryItem[]>([]);
@@ -177,8 +107,38 @@ export class InventoryService {
     this.currentPage.set(1);
   }
 
+  // Filter panel state (applied to the loaded containers)
+  public readonly containerFilter = signal<string>('');
+  public readonly sizeFilter = signal<string>('');
+  public readonly locationFilter = signal<string>('');
+  public readonly rangeFrom = signal<string>('');
+  public readonly rangeTo = signal<string>('');
+  public readonly sortBy = signal<string>('date-desc');
+
+  /** Location as shown in the table: a container is "Gate Out" once it has left, otherwise "In Yard". */
+  public locationOf(c: ContainerInventoryItem): 'Gate Out' | 'In Yard' {
+    return c.currentLocation === 'Gate Out' || c.lastAction === 'Gated Out' ? 'Gate Out' : 'In Yard';
+  }
+
+  /** Loads a from–to range from the API (either end may be empty). */
+  public setDateRange(from: string, to: string): void {
+    this.rangeFrom.set(from);
+    this.rangeTo.set(to);
+    this.dateFilter.set('');
+    this.currentPage.set(1);
+    const f = parseAnyDate(from);
+    const t = parseAnyDate(to);
+    this.fromDate.set(f ? new Date(f.getFullYear(), f.getMonth(), f.getDate()).toISOString() : undefined);
+    this.toDate.set(t ? new Date(t.getFullYear(), t.getMonth(), t.getDate(), 23, 59, 59, 999).toISOString() : undefined);
+    this.loadLiveGateData();
+  }
+
   public setDateFilter(date: string): void {
     this.dateFilter.set(date);
+    if (date) {
+      this.rangeFrom.set('');
+      this.rangeTo.set('');
+    }
     this.currentPage.set(1);
 
     if (!date) {
@@ -247,11 +207,35 @@ export class InventoryService {
    * Fetches live data from backend Gate API with full counts and date filters matching Gate Events module
    */
   public loadLiveGateData(mode: 'ALL' | 'GATE_IN' | 'GATE_OUT' = this.activeGateMode()): void {
+    // ponytail: live loading is off while the API holds test data; set LIVE_DATA_ENABLED to true to bring it back.
+    this.containers.set([]);
+    this.gateCounts.set(null);
+    this.selectedContainer.set(null);
+    [this.totalServerCount, this.gateInTotalCount, this.gateOutTotalCount, this.todayGateInCount, this.todayGateOutCount].forEach((c) => c.set(0));
+    this.isLoading.set(false);
+    if (!LIVE_DATA_ENABLED) return;
     this.isLoading.set(true);
     const siteId = this.authService.getActiveSiteId() || undefined;
     const clientId = this.authService.getActiveClientId() || undefined;
     const from = this.fromDate();
     const to = this.toDate();
+
+    // Fetch database gate counts directly from GET /gate/counts
+    this.gateEventService.getGateCounts(siteId, clientId).subscribe({
+      next: (counts) => {
+        if (counts) {
+          this.gateCounts.set(counts);
+          if (typeof counts.totalGateIn === 'number') this.gateInTotalCount.set(counts.totalGateIn);
+          if (typeof counts.totalGateOut === 'number') this.gateOutTotalCount.set(counts.totalGateOut);
+          const todayIn = counts.todayArrivals ?? counts.todayGateIn;
+          if (typeof todayIn === 'number') this.todayGateInCount.set(todayIn);
+          const todayOut = counts.todayDepartures ?? counts.todayGateOut;
+          if (typeof todayOut === 'number') this.todayGateOutCount.set(todayOut);
+          if (typeof counts.totalCount === 'number') this.totalServerCount.set(counts.totalCount);
+        }
+      },
+      error: () => {},
+    });
 
     this.gateEventService
       .getVisits({
@@ -270,7 +254,8 @@ export class InventoryService {
 
           // If there are more items beyond page 1, fetch remaining pages in parallel
           if (totalCount > returnedCount && returnedCount > 0) {
-            const pageSize = 200;
+            // Use the page size the server actually returned, in case it caps large requests.
+            const pageSize = returnedCount;
             const totalPages = Math.ceil(totalCount / pageSize);
             const remainingRequests$: Observable<VisitsPagedResponse>[] = [];
             for (let p = 2; p <= totalPages; p++) {
@@ -304,6 +289,7 @@ export class InventoryService {
       .subscribe({
         next: ({ items }) => {
           this.isLoading.set(false);
+          items = uniqueVisits(items);
           if (items && items.length > 0) {
             const mapped = this.mapVisitsToInventoryItems(items, 'ALL');
             mapped.sort((a, b) => {
@@ -314,39 +300,69 @@ export class InventoryService {
             this.containers.set(mapped);
             this.totalServerCount.set(mapped.length);
 
+            const counts = this.gateCounts();
             const listIn = mapped.filter((c) => c.lastAction === 'Gated In' || c.currentLocation === 'In Yard').length;
             const listOut = mapped.filter((c) => c.lastAction === 'Gated Out' || c.currentLocation === 'Gate Out').length;
-            const todayIn = items.filter((v: any) => isVisitArrivalToday(v)).length;
-            const todayOut = items.filter((v: any) => isVisitDepartureToday(v)).length;
-            const totalIn = items.filter((v: any) => isVisitArrival(v)).length;
-            const totalOut = items.filter((v: any) => isVisitDeparture(v)).length;
+            const todayIn = typeof (counts?.todayArrivals ?? counts?.todayGateIn) === 'number'
+              ? (counts?.todayArrivals ?? counts?.todayGateIn)!
+              : items.filter((v: any) => isVisitArrivalToday(v)).length;
+            const todayOut = typeof (counts?.todayDepartures ?? counts?.todayGateOut) === 'number'
+              ? (counts?.todayDepartures ?? counts?.todayGateOut)!
+              : items.filter((v: any) => isVisitDepartureToday(v)).length;
+            const totalIn = typeof counts?.totalGateIn === 'number'
+              ? counts.totalGateIn
+              : (items.filter((v: any) => isVisitArrival(v)).length || listIn);
+            const totalOut = typeof counts?.totalGateOut === 'number'
+              ? counts.totalGateOut
+              : (items.filter((v: any) => isVisitDeparture(v)).length || listOut);
 
-            this.gateInTotalCount.set(totalIn || listIn);
-            this.gateOutTotalCount.set(totalOut || listOut);
+            this.gateInTotalCount.set(totalIn);
+            this.gateOutTotalCount.set(totalOut);
             this.todayGateInCount.set(todayIn);
             this.todayGateOutCount.set(todayOut);
+            if (typeof counts?.totalCount === 'number') {
+              this.totalServerCount.set(counts.totalCount);
+            }
 
             if (mapped.length > 0) {
               this.selectedContainer.set(mapped[0]);
             }
           } else {
             this.containers.set([]);
-            this.totalServerCount.set(0);
-            this.gateInTotalCount.set(0);
-            this.gateOutTotalCount.set(0);
-            this.todayGateInCount.set(0);
-            this.todayGateOutCount.set(0);
+            const counts = this.gateCounts();
+            if (counts && typeof counts.totalGateIn === 'number') {
+              this.gateInTotalCount.set(counts.totalGateIn);
+              this.gateOutTotalCount.set(counts.totalGateOut ?? 0);
+              this.todayGateInCount.set(counts.todayGateIn ?? counts.todayArrivals ?? 0);
+              this.todayGateOutCount.set(counts.todayGateOut ?? counts.todayDepartures ?? 0);
+              this.totalServerCount.set(counts.totalCount ?? ((counts.totalGateIn ?? 0) + (counts.totalGateOut ?? 0)));
+            } else {
+              this.totalServerCount.set(0);
+              this.gateInTotalCount.set(0);
+              this.gateOutTotalCount.set(0);
+              this.todayGateInCount.set(0);
+              this.todayGateOutCount.set(0);
+            }
             this.selectedContainer.set(null);
           }
         },
         error: () => {
           this.isLoading.set(false);
           this.containers.set([]);
-          this.totalServerCount.set(0);
-          this.gateInTotalCount.set(0);
-          this.gateOutTotalCount.set(0);
-          this.todayGateInCount.set(0);
-          this.todayGateOutCount.set(0);
+          const counts = this.gateCounts();
+          if (counts && typeof counts.totalGateIn === 'number') {
+            this.gateInTotalCount.set(counts.totalGateIn);
+            this.gateOutTotalCount.set(counts.totalGateOut ?? 0);
+            this.todayGateInCount.set(counts.todayGateIn ?? counts.todayArrivals ?? 0);
+            this.todayGateOutCount.set(counts.todayGateOut ?? counts.todayDepartures ?? 0);
+            this.totalServerCount.set(counts.totalCount ?? ((counts.totalGateIn ?? 0) + (counts.totalGateOut ?? 0)));
+          } else {
+            this.totalServerCount.set(0);
+            this.gateInTotalCount.set(0);
+            this.gateOutTotalCount.set(0);
+            this.todayGateInCount.set(0);
+            this.todayGateOutCount.set(0);
+          }
           this.selectedContainer.set(null);
         },
       });
@@ -412,7 +428,7 @@ export class InventoryService {
               cItem.ContainerNumber ||
               v.containerNumber ||
               v.ContainerNumber ||
-              `CONT-${1000 + index}-${cIdx + 1}`;
+              '-';
             const cSize = cItem.size || cItem.Size || v.containerSize || v.ContainerSize || "40' HC";
             const rawFullEmpty = cItem.fullOrEmpty || cItem.FullOrEmpty;
             const fullEmpty = rawFullEmpty?.toLowerCase().includes('empty') ? 'Empty' : 'Full';
@@ -436,18 +452,18 @@ export class InventoryService {
               fullEmpty,
               cargoType,
               currentLocation: isOut ? 'Gate Out' : 'In Yard',
-              block: 'A',
-              row: '01',
-              bay: '01',
-              tier: '01',
+              block: '-',
+              row: '-',
+              bay: '-',
+              tier: '-',
               yardStatus: isOut ? 'Gate Out' : daysInYard > 7 ? 'Overstay' : 'In Yard',
               lastAction: isOut ? 'Gated Out' : 'Gated In',
               arrivalDate,
               lastUpdated: formattedDate,
               daysInYard,
               holds: '-',
-              customerName: v.driverName || v.DriverName || 'General Shipping Logistics',
-              bookingNo: `BKG-${v.visitId || v.VisitId ? String(v.visitId || v.VisitId).slice(0, 6) : 1000 + index}`,
+              customerName: v.driverName || v.DriverName || undefined,
+              bookingNo: undefined,
             });
           });
         } else {
@@ -456,7 +472,7 @@ export class InventoryService {
             v.ContainerNumber ||
             primaryEvent?.detectedContainerNumber ||
             primaryEvent?.DetectedContainerNumber ||
-            `CONT-${1000 + index}`;
+            '-';
           const cSize =
             v.containerSize ||
             v.ContainerSize ||
@@ -476,59 +492,24 @@ export class InventoryService {
             fullEmpty,
             cargoType,
             currentLocation: isOut ? 'Gate Out' : 'In Yard',
-            block: 'A',
-            row: '01',
-            bay: '01',
-            tier: '01',
+            block: '-',
+            row: '-',
+            bay: '-',
+            tier: '-',
             yardStatus: isOut ? 'Gate Out' : daysInYard > 7 ? 'Overstay' : 'In Yard',
             lastAction: isOut ? 'Gated Out' : 'Gated In',
             arrivalDate,
             lastUpdated: formattedDate,
             daysInYard,
             holds: '-',
-            customerName: v.driverName || v.DriverName || 'General Shipping Logistics',
-            bookingNo: `BKG-${v.visitId || v.VisitId ? String(v.visitId || v.VisitId).slice(0, 6) : 1000 + index}`,
+            customerName: v.driverName || v.DriverName || undefined,
+            bookingNo: undefined,
           });
         }
       });
     });
 
     return result;
-  }
-
-  private mapLegacyToInventoryItems(items: any[], mode: 'GATE_IN' | 'GATE_OUT'): ContainerInventoryItem[] {
-    return items.map((item, index) => {
-      const arrivalDate = item.capturedAt || item.CapturedAt || item.createdAt || new Date().toISOString();
-      const daysInYard = this.calculateDaysInYard(arrivalDate);
-      const cNumber =
-        item.container?.containerNumber ||
-        item.Container?.ContainerNumber ||
-        item.detectedContainerNumber ||
-        `CONT-${2000 + index}`;
-      const cSize =
-        item.container?.size || item.Container?.Size || item.detectedContainerSize || "40' HC";
-
-      return {
-        id: item.id || item.Id || `legacy-${index}`,
-        containerNo: String(cNumber).toUpperCase(),
-        sizeType: String(cSize),
-        line: String(cNumber).slice(0, 3).toUpperCase() || 'MSK',
-        fullEmpty: 'Full',
-        cargoType: mode === 'GATE_OUT' ? 'Export' : 'Import',
-        currentLocation: mode === 'GATE_OUT' ? 'Gate Out' : 'In Yard',
-        block: 'B',
-        row: '02',
-        bay: '03',
-        tier: '01',
-        yardStatus: mode === 'GATE_OUT' ? 'Gate Out' : daysInYard > 7 ? 'Overstay' : 'In Yard',
-        lastAction: mode === 'GATE_OUT' ? 'Gated Out' : 'Gated In',
-        arrivalDate,
-        lastUpdated: 'Recently',
-        daysInYard,
-        holds: '-',
-        customerName: 'Gateway Logistics India',
-      };
-    });
   }
 
   // Filtered list across ALL records and pages
@@ -599,29 +580,78 @@ export class InventoryService {
       });
     }
 
-    return list;
+    const containerQ = this.containerFilter().replace(/\s+/g, '').toLowerCase();
+    if (containerQ) list = list.filter((c) => c.containerNo.replace(/\s+/g, '').toLowerCase().includes(containerQ));
+    if (this.sizeFilter()) list = list.filter((c) => c.sizeType === this.sizeFilter());
+    if (this.locationFilter()) list = list.filter((c) => this.locationOf(c) === this.locationFilter());
+
+    const rangeStart = parseAnyDate(this.rangeFrom())?.setHours(0, 0, 0, 0);
+    const rangeEnd = parseAnyDate(this.rangeTo())?.setHours(23, 59, 59, 999);
+    if (rangeStart !== undefined || rangeEnd !== undefined) {
+      list = list.filter((c) => {
+        const t = this.containerTime(c);
+        return (rangeStart === undefined || t >= rangeStart) && (rangeEnd === undefined || t <= rangeEnd);
+      });
+    }
+
+    const sort = this.sortBy();
+    const byDate = (a: ContainerInventoryItem, b: ContainerInventoryItem) => this.containerTime(b) - this.containerTime(a);
+    const text = (x: string, y: string) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
+    return [...list].sort((a, b) => {
+      switch (sort) {
+        case 'date-asc':
+          return -byDate(a, b);
+        case 'container-asc':
+          return text(a.containerNo, b.containerNo) || byDate(a, b);
+        case 'container-desc':
+          return text(b.containerNo, a.containerNo) || byDate(a, b);
+        case 'size':
+          return text(a.sizeType, b.sizeType) || byDate(a, b);
+        case 'location':
+          return text(this.locationOf(a), this.locationOf(b)) || byDate(a, b);
+        default:
+          return byDate(a, b);
+      }
+    });
   });
 
-  // KPI Metrics (Calculated from actual live inventory records)
+  private containerTime(c: ContainerInventoryItem): number {
+    return parseAnyDate(c.arrivalDate || c.lastUpdated)?.getTime() ?? 0;
+  }
+
+  // KPI Metrics (Calculated from actual live inventory records and database gate counts)
   public readonly kpiMetrics = computed<InventoryKpiMetrics>(() => {
     const list = this.containers();
-    const total = this.totalServerCount() || list.length;
+    const mode = this.activeGateMode();
+    const counts = this.gateCounts();
+
     const inFromList = list.filter((c) => c.lastAction === 'Gated In' || c.currentLocation === 'In Yard').length;
     const outFromList = list.filter((c) => c.lastAction === 'Gated Out' || c.currentLocation === 'Gate Out').length;
-    const gateIn = this.gateInTotalCount() > 0 ? this.gateInTotalCount() : inFromList;
-    const gateOut = this.gateOutTotalCount() > 0 ? this.gateOutTotalCount() : outFromList;
+    const gateIn = typeof counts?.totalGateIn === 'number' ? counts.totalGateIn : (this.gateInTotalCount() > 0 ? this.gateInTotalCount() : inFromList);
+    const gateOut = typeof counts?.totalGateOut === 'number' ? counts.totalGateOut : (this.gateOutTotalCount() > 0 ? this.gateOutTotalCount() : outFromList);
+
+    const totalFromApi = typeof counts?.totalCount === 'number' ? counts.totalCount : this.totalServerCount();
+    const total = mode === 'GATE_IN' ? gateIn : (mode === 'GATE_OUT' ? gateOut : (totalFromApi || (gateIn + gateOut) || list.length));
+
     const imports = list.filter((c) => c.cargoType === 'Import').length;
     const exports = list.filter((c) => c.cargoType === 'Export').length;
     const empties = list.filter((c) => c.cargoType === 'Empty' || c.fullEmpty === 'Empty').length;
     const overstays = list.filter((c) => c.daysInYard > 7).length;
 
+    const todayIn = typeof (counts?.todayGateIn ?? counts?.todayArrivals) === 'number'
+      ? (counts?.todayGateIn ?? counts?.todayArrivals)!
+      : this.todayGateInCount();
+    const todayOut = typeof (counts?.todayGateOut ?? counts?.todayDepartures) === 'number'
+      ? (counts?.todayGateOut ?? counts?.todayDepartures)!
+      : this.todayGateOutCount();
+
     return {
       totalContainers: total,
       totalTrend: `${total} active`,
       gateInCount: gateIn,
-      gateInTrend: `${this.todayGateInCount()} arrivals today`,
+      gateInTrend: `${todayIn} arrivals today`,
       gateOutCount: gateOut,
-      gateOutTrend: `${this.todayGateOutCount()} departures today`,
+      gateOutTrend: `${todayOut} departures today`,
       importCount: imports,
       importTrend: `${imports} import units`,
       exportCount: exports,
@@ -685,11 +715,14 @@ export class InventoryService {
   // Paginated containers
   public readonly paginatedContainers = computed<ContainerInventoryItem[]>(() => {
     const list = this.filteredContainers();
-    const page = this.currentPage();
+    const page = this.displayPage();
     const size = this.pageSize();
     const start = (page - 1) * size;
     return list.slice(start, start + size);
   });
+
+  /** Current page clamped to the last page, so a shrinking list (tab switch, filter) never shows an empty page. */
+  public readonly displayPage = computed<number>(() => Math.min(this.currentPage(), this.totalPages()));
 
   // Total pages
   public readonly totalPages = computed<number>(() => {
@@ -779,8 +812,8 @@ export class InventoryService {
       lastUpdated: formatted,
       daysInYard: 0, // dynamically 0 for brand new arrival
       holds: formData.holds || '-',
-      customerName: formData.customerName || 'General Shipping Client',
-      bookingNo: formData.bookingNo || `BKG-${Date.now().toString().slice(-6)}`,
+      customerName: formData.customerName || undefined,
+      bookingNo: formData.bookingNo || undefined,
       grossWeightKg: formData.grossWeightKg || 24000,
       sealNo: formData.sealNo || `SEAL-${Date.now().toString().slice(-4)}`,
     };

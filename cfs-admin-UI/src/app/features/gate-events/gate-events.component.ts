@@ -11,8 +11,11 @@ import {
   StatusBadgeComponent,
 } from 'shared/components';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
+import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
+import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
+import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { GateEventDetailComponent } from './components/gate-event-detail/gate-event-detail.component';
 import { ManualGateEntryComponent } from './components/manual-gate-entry/manual-gate-entry.component';
 import { NonErpContainerComponent } from './components/non-erp-container/non-erp-container.component';
@@ -24,6 +27,7 @@ import {
   GateEventCaptureRequest,
   VisitListItemDto,
   VisitsPagedResponse,
+  GateCountsResponse,
 } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
@@ -33,6 +37,7 @@ import {
   isVisitDepartureToday,
   matchesDateFilter,
   parseAnyDate,
+  uniqueVisits,
 } from 'shared/utils/date-filter.util';
 
 export type GateDirection = 'IN' | 'OUT';
@@ -96,9 +101,11 @@ export interface GateEventItem {
     FormsModule,
     TranslatePipe,
     GateEventDetailComponent,
+    ImageViewerComponent,
     ManualGateEntryComponent,
     NonErpContainerComponent,
     DatePickerComponent,
+    DateRangePickerComponent,
     DropdownComponent,
     StatusBadgeComponent,
     PaginationComponent,
@@ -125,6 +132,111 @@ export class GateEventsComponent implements OnInit {
   public readonly confidenceFilter = signal<string>('All');
   public readonly dateFilter = signal<string>('');
   public readonly searchQuery = signal<string>('');
+
+  // Filter panel state (date + direction reuse dateFilter / cycleFilter above)
+  public readonly containerFilter = signal<string>('');
+  public readonly sizeFilter = signal<string>('');
+  public readonly statusFilter = signal<string>('');
+  public readonly rangeFrom = signal<string>('');
+  public readonly rangeTo = signal<string>('');
+  public readonly sortBy = signal<string>('date-desc');
+
+  public readonly sortOptions = [
+    { label: 'Date: newest first', value: 'date-desc' },
+    { label: 'Date: oldest first', value: 'date-asc' },
+    { label: 'Container No: A–Z', value: 'container-asc' },
+    { label: 'Container No: Z–A', value: 'container-desc' },
+    { label: 'Direction / Cycle', value: 'direction' },
+    { label: 'Size', value: 'size' },
+    { label: 'Status', value: 'status' },
+  ];
+
+  public readonly filterFields = computed<FilterField[]>(() => {
+    const sizes = [...new Set(this.events().map((e) => e.size).filter(Boolean))].sort();
+    // Direction is a filter only on the "All" tab; Gate In / Gate Out tabs already fix it.
+    const onAllTab = this.gateMode() === 'all';
+    const fields: FilterField[] = [
+      { key: 'date', label: 'Date', type: 'date' },
+      { key: 'range', label: 'Date range', type: 'daterange' },
+      { key: 'containerNo', label: 'Container No', type: 'text', placeholder: 'e.g. MSCU1234567' },
+      ...(onAllTab ? [{
+        key: 'direction',
+        label: 'Direction / Cycle',
+        type: 'select',
+        options: [
+          { label: 'All directions', value: 'All' },
+          { label: 'Gate In', value: 'IN' },
+          { label: 'Gate Out', value: 'OUT' },
+        ],
+      } as FilterField] : []),
+      { key: 'size', label: 'Size', type: 'select', options: [{ label: 'All sizes', value: 'All' }, ...sizes.map((x) => ({ label: x, value: x }))] },
+      { key: 'confidence', label: 'Confidence', type: 'select', options: this.confidenceOptions },
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'select',
+        options: [
+          { label: 'All statuses', value: 'All' },
+          { label: 'Verified', value: 'Verified' },
+          { label: 'In Review', value: 'Review' },
+        ],
+      },
+    ];
+    return fields;
+  });
+
+  public readonly filterValues = computed<FilterValues>(() => ({
+    date: this.dateFilter(),
+    rangeFrom: this.rangeFrom(),
+    rangeTo: this.rangeTo(),
+    containerNo: this.containerFilter(),
+    direction: this.gateMode() === 'all' && this.cycleFilter() !== 'All' ? this.cycleFilter() : '',
+    size: this.sizeFilter(),
+    confidence: this.confidenceFilter() !== 'All' ? this.confidenceFilter() : '',
+    status: this.statusFilter(),
+  }));
+
+  // Inline filter panel (toggled by the Filters tab); edits are drafted and only applied on Apply.
+  public readonly showFilters = signal<boolean>(false);
+  public readonly showExportMenu = signal<boolean>(false);
+  public readonly draft = signal<FilterValues>({});
+  public readonly draftSort = signal<string>('date-desc');
+  public readonly activeFilterCount = computed<number>(
+    () => Object.values(this.filterValues()).filter((v) => v && v !== 'All').length,
+  );
+
+  public toggleFilters(): void {
+    if (!this.showFilters()) {
+      this.draft.set({ ...this.filterValues() });
+      this.draftSort.set(this.sortBy());
+    }
+    this.showFilters.update((v) => !v);
+  }
+
+  public setDraft(key: string, value: string): void {
+    this.draft.update((d) => {
+      const next = { ...d, [key]: value ?? '' };
+      // A single date and a date range can't both apply: picking one clears the other.
+      if (value && key === 'date') next['rangeFrom'] = next['rangeTo'] = '';
+      if (value && (key === 'rangeFrom' || key === 'rangeTo')) next['date'] = '';
+      return next;
+    });
+  }
+
+  public applyDraft(): void {
+    const values = Object.fromEntries(
+      Object.entries(this.draft()).filter(([, v]) => v && v !== 'All').map(([k, v]) => [k, v.trim()]),
+    );
+    this.onFilterApply({ values, sort: this.draftSort() });
+    this.showFilters.set(false);
+  }
+
+  public resetFilters(): void {
+    this.draft.set({});
+    this.draftSort.set('date-desc');
+    this.onFilterApply({ values: {}, sort: 'date-desc' });
+    this.showFilters.set(false);
+  }
 
   public readonly cycleOptions = [
     { value: 'All', label: 'All Cycles' },
@@ -166,19 +278,6 @@ export class GateEventsComponent implements OnInit {
   public readonly exportDropdownOpen = signal<boolean>(false);
   public readonly activeLightboxGallery = signal<ActiveLightboxGallery | null>(null);
 
-  public readonly currentLightboxPhoto = computed<GateCameraPhoto | null>(() => {
-    const g = this.activeLightboxGallery();
-    if (!g || !g.photos || g.photos.length === 0) return null;
-    return g.photos[g.currentIndex] ?? null;
-  });
-
-  public readonly lightboxCounterText = computed<string>(() => {
-    const g = this.activeLightboxGallery();
-    if (!g || !g.photos || g.photos.length === 0) return '';
-    return `${g.currentIndex + 1} / ${g.photos.length}`;
-  });
-
-  // Keep for backward compatibility if referenced elsewhere
   public readonly activeLightboxPhoto = signal<{ title: string; url: string } | null>(null);
 
   public readonly currentPage = signal<number>(1);
@@ -188,15 +287,19 @@ export class GateEventsComponent implements OnInit {
   public readonly totalCheckoutCount = signal<number>(0);
   public readonly todayCheckinCount = signal<number>(0);
   public readonly todayCheckoutCount = signal<number>(0);
+  public readonly gateCounts = signal<GateCountsResponse | null>(null);
+
+  private isInitialized = false;
+  private searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.syncGateMode();
+    this.syncGateMode(false);
 
     if (this.router) {
       this.router.events
         .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
         .subscribe(() => {
-          this.syncGateMode();
+          this.syncGateMode(true);
         });
     }
 
@@ -204,13 +307,13 @@ export class GateEventsComponent implements OnInit {
       // Track site or client selection changes and reload visits
       const siteId = this.authService.selectedSiteId();
       const clientId = this.authService.selectedClientId();
-      if (siteId || clientId) {
+      if ((siteId || clientId) && this.isInitialized) {
         this.loadGateEvents();
       }
     });
   }
 
-  private syncGateMode(): void {
+  private syncGateMode(shouldLoad: boolean = true): void {
     const url = this.router?.url ?? '';
     const routeMode = this.route?.snapshot?.data?.['mode'];
     if (url.includes('/gate-events/out') || routeMode === 'out') {
@@ -227,7 +330,9 @@ export class GateEventsComponent implements OnInit {
     this.currentPage.set(1);
     this.isNonErpView.set(false);
     this.selectedEventForDetails.set(null);
-    this.loadGateEvents();
+    if (shouldLoad) {
+      this.loadGateEvents();
+    }
   }
 
   public setMode(mode: 'all' | 'in' | 'out'): void {
@@ -259,11 +364,16 @@ export class GateEventsComponent implements OnInit {
   public readonly toDate = signal<string | undefined>(undefined);
 
   public ngOnInit(): void {
+    this.isInitialized = true;
     this.loadGateEvents();
   }
 
   public onDateFilterChange(val: string): void {
     this.dateFilter.set(val);
+    if (val) {
+      this.rangeFrom.set('');
+      this.rangeTo.set('');
+    }
     this.currentPage.set(1);
 
     if (!val) {
@@ -290,6 +400,37 @@ export class GateEventsComponent implements OnInit {
     this.loadGateEvents();
   }
 
+  @HostListener('document:click', ['$event'])
+  public closeExportMenu(e: Event): void {
+    if (this.showExportMenu() && !(e.target as HTMLElement).closest('[aria-haspopup="menu"], [role="menu"]')) this.showExportMenu.set(false);
+  }
+
+  /** Applies the filter panel: date / range / container / direction go to the API; size / status / sort apply to the loaded rows. */
+  public onFilterApply(e: FilterApplyEvent): void {
+    const v = e.values;
+    this.containerFilter.set(v['containerNo'] ?? '');
+    this.sizeFilter.set(v['size'] ?? '');
+    this.statusFilter.set(v['status'] ?? '');
+    this.confidenceFilter.set(v['confidence'] ?? 'All');
+    if (this.gateMode() === 'all') this.cycleFilter.set(v['direction'] ?? 'All');
+    this.sortBy.set(e.sort || 'date-desc');
+    this.rangeFrom.set(v['rangeFrom'] ?? '');
+    this.rangeTo.set(v['rangeTo'] ?? '');
+    this.currentPage.set(1);
+
+    const from = parseAnyDate(v['rangeFrom'] ?? '');
+    const to = parseAnyDate(v['rangeTo'] ?? '');
+    if (!v['date'] && (from || to)) {
+      this.dateFilter.set('');
+      this.fromDate.set(from ? new Date(from.getFullYear(), from.getMonth(), from.getDate()).toISOString() : undefined);
+      this.toDate.set(to ? new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59, 999).toISOString() : undefined);
+      this.loadGateEvents();
+    } else {
+      // Single date (or none) reuses the toolbar date logic, which also reloads.
+      this.onDateFilterChange(v['date'] ?? '');
+    }
+  }
+
   public loadGateEvents(): void {
     this.isLoading.set(true);
     const siteId = this.authService.getActiveSiteId() || undefined;
@@ -297,93 +438,62 @@ export class GateEventsComponent implements OnInit {
     const from = this.fromDate();
     const to = this.toDate();
 
+    // Direction / Cycle filter parameter for API
+    const mode = this.gateMode();
+    const cycle = this.cycleFilter();
+    let eventType: string | undefined = undefined;
+    if (mode === 'in' || cycle === 'IN') {
+      eventType = 'GATE_IN';
+    } else if (mode === 'out' || cycle === 'OUT') {
+      eventType = 'GATE_OUT';
+    }
+
+    // Search query parameter for server-side indexed lookup
+    const query = this.searchQuery().trim();
+    const containerNumber = this.containerFilter().trim() || query || undefined;
+
+    // Fetch summary counts for top KPI cards
+    this.gateEventService.getGateCounts(siteId, clientId).subscribe({
+      next: (counts) => {
+        if (counts) {
+          this.gateCounts.set(counts);
+          if (typeof counts.totalGateIn === 'number') this.totalCheckinCount.set(counts.totalGateIn);
+          if (typeof counts.totalGateOut === 'number') this.totalCheckoutCount.set(counts.totalGateOut);
+          if (typeof counts.todayArrivals === 'number') this.todayCheckinCount.set(counts.todayArrivals);
+          else if (typeof counts.todayGateIn === 'number') this.todayCheckinCount.set(counts.todayGateIn);
+          if (typeof counts.todayDepartures === 'number') this.todayCheckoutCount.set(counts.todayDepartures);
+          else if (typeof counts.todayGateOut === 'number') this.todayCheckoutCount.set(counts.todayGateOut);
+          if (typeof counts.totalCount === 'number') this.totalCount.set(counts.totalCount);
+        }
+      },
+    });
+
+    // Load every visit matching the server-side filters (date / range / container / direction),
+    // then page in the browser. The server pages by visit, but a visit can become two rows
+    // (gate in + gate out), so only client-side paging keeps "rows per page" exact on every tab
+    // and with size / status / sort filters. Same approach as Inventory.
+    // ponytail: loads all matching visits; switch to server paging per event if the API adds it and volumes grow large.
+    const query$ = { siteId, clientId, from, to, eventType, containerNumber };
     this.gateEventService
-      .getVisits({
-        page: 1,
-        pageSize: 200,
-        siteId,
-        clientId,
-        from,
-        to,
-      })
+      .getVisits({ ...query$, page: 1, pageSize: 200 })
       .pipe(
         switchMap((res: VisitsPagedResponse) => {
-          const firstPageItems = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          const totalCount = res?.totalCount ?? firstPageItems.length;
-          const returnedCount = firstPageItems.length;
-
-          // If there are more items beyond page 1, fetch remaining pages (pageSize: 200) in parallel
-          if (totalCount > returnedCount && returnedCount > 0) {
-            const pageSize = 200;
-            const totalPages = Math.ceil(totalCount / pageSize);
-            const remainingRequests$: Observable<VisitsPagedResponse>[] = [];
-            for (let p = 2; p <= totalPages; p++) {
-              remainingRequests$.push(
-                this.gateEventService.getVisits({
-                  page: p,
-                  pageSize,
-                  siteId,
-                  clientId,
-                  from,
-                  to,
-                }),
-              );
-            }
-            return forkJoin(remainingRequests$).pipe(
-              map((moreResponses) => {
-                const allItems = [...firstPageItems];
-                for (const r of moreResponses) {
-                  if (r?.items?.length) {
-                    allItems.push(...r.items);
-                  }
-                }
-                return { items: allItems, totalCount: Math.max(totalCount, allItems.length) };
-              }),
-            );
+          const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+          const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
+          if (!first.length || total <= first.length) return of({ items: first, total });
+          // Use the page size the server actually returned, in case it caps large requests.
+          const size = first.length;
+          const rest: Observable<VisitsPagedResponse>[] = [];
+          for (let p = 2; p <= Math.ceil(total / size); p++) {
+            rest.push(this.gateEventService.getVisits({ ...query$, page: p, pageSize: size }));
           }
-
-          return of({ items: firstPageItems, totalCount });
+          return forkJoin(rest).pipe(map((more) => ({ items: [...first, ...more.flatMap((r) => r?.items ?? [])], total })));
         }),
       )
       .subscribe({
-        next: ({ items, totalCount }) => {
+        next: ({ items, total }) => {
           this.isLoading.set(false);
-          if (items && items.length > 0) {
-            const mapped: GateEventItem[] = [];
-            items.forEach((visit: VisitListItemDto) => {
-              const generated = this.mapVisitToGateEventItems(visit, this.gateMode());
-              mapped.push(...generated);
-            });
-
-            // Sort descending by event date/time (newest visits first on all pages)
-            mapped.sort((a, b) => {
-              const tA = (typeof a.timestamp === 'number' && a.timestamp > 0) ? a.timestamp : (parseAnyDate(a.createdAt || a.eventTime)?.getTime() ?? 0);
-              const tB = (typeof b.timestamp === 'number' && b.timestamp > 0) ? b.timestamp : (parseAnyDate(b.createdAt || b.eventTime)?.getTime() ?? 0);
-              return tB - tA;
-            });
-
-            this.events.set(mapped);
-
-            const listIn = mapped.filter((e) => e.direction === 'IN').length;
-            const listOut = mapped.filter((e) => e.direction === 'OUT').length;
-            const todayItemsIn = items.filter((v: any) => isVisitArrivalToday(v)).length;
-            const todayItemsOut = items.filter((v: any) => isVisitDepartureToday(v)).length;
-            const totalIn = items.filter((v: any) => isVisitArrival(v)).length;
-            const totalOut = items.filter((v: any) => isVisitDeparture(v)).length;
-
-            this.totalCount.set(totalCount || mapped.length);
-            this.totalCheckinCount.set(totalIn || listIn);
-            this.totalCheckoutCount.set(totalOut || listOut);
-            this.todayCheckinCount.set(todayItemsIn);
-            this.todayCheckoutCount.set(todayItemsOut);
-          } else {
-            this.events.set([]);
-            this.totalCount.set(0);
-            this.totalCheckinCount.set(0);
-            this.totalCheckoutCount.set(0);
-            this.todayCheckinCount.set(0);
-            this.todayCheckoutCount.set(0);
-          }
+          this.applyVisitsToTable(uniqueVisits(items), total);
         },
         error: () => {
           this.isLoading.set(false);
@@ -393,6 +503,44 @@ export class GateEventsComponent implements OnInit {
       });
   }
 
+  private applyVisitsToTable(items: VisitListItemDto[], totalCount: number): void {
+    if (items && items.length > 0) {
+      const mapped: GateEventItem[] = [];
+      items.forEach((visit: VisitListItemDto) => {
+        const generated = this.mapVisitToGateEventItems(visit, this.gateMode());
+        mapped.push(...generated);
+      });
+
+      // Sort descending by event date/time (newest visits first on all pages)
+      mapped.sort((a, b) => {
+        const tA = (typeof a.timestamp === 'number' && a.timestamp > 0) ? a.timestamp : (parseAnyDate(a.createdAt || a.eventTime)?.getTime() ?? 0);
+        const tB = (typeof b.timestamp === 'number' && b.timestamp > 0) ? b.timestamp : (parseAnyDate(b.createdAt || b.eventTime)?.getTime() ?? 0);
+        return tB - tA;
+      });
+
+      this.events.set(mapped);
+
+      const listIn = mapped.filter((e) => e.direction === 'IN').length;
+      const listOut = mapped.filter((e) => e.direction === 'OUT').length;
+      const todayItemsIn = items.filter((v: any) => isVisitArrivalToday(v)).length;
+      const todayItemsOut = items.filter((v: any) => isVisitDepartureToday(v)).length;
+      const totalIn = items.filter((v: any) => isVisitArrival(v)).length;
+      const totalOut = items.filter((v: any) => isVisitDeparture(v)).length;
+
+      this.totalCount.set(totalCount || mapped.length);
+      this.totalCheckinCount.set(totalIn || listIn);
+      this.totalCheckoutCount.set(totalOut || listOut);
+      this.todayCheckinCount.set(todayItemsIn);
+      this.todayCheckoutCount.set(todayItemsOut);
+    } else {
+      this.events.set([]);
+      this.totalCount.set(0);
+      this.totalCheckinCount.set(0);
+      this.totalCheckoutCount.set(0);
+      this.todayCheckinCount.set(0);
+      this.todayCheckoutCount.set(0);
+    }
+  }
 
   private buildContainerPhotos(
     containerNo: string,
@@ -881,16 +1029,23 @@ export class GateEventsComponent implements OnInit {
     const todayInCount = this.todayCheckinCount();
     const todayOutCount = this.todayCheckoutCount();
 
+    const counts = this.gateCounts();
+    const todayArrivalsFromApi = counts?.todayArrivals ?? counts?.todayGateIn;
+    const todayDeparturesFromApi = counts?.todayDepartures ?? counts?.todayGateOut;
+    const totalGateInFromApi = counts?.totalGateIn;
+    const totalGateOutFromApi = counts?.totalGateOut;
+    const totalCountFromApi = counts?.totalCount;
+
     // Calculate today arrivals/departures strictly for TODAY
     const todayItemsIn = list.filter((e) => isCreatedToday(e.createdAt || e.timestamp) && e.direction === 'IN').length;
     const todayItemsOut = list.filter((e) => isCreatedToday(e.createdAt || e.timestamp) && e.direction === 'OUT').length;
 
-    const todayIn = Math.max(todayInCount, todayItemsIn);
-    const todayOut = Math.max(todayOutCount, todayItemsOut);
+    const todayIn = typeof todayArrivalsFromApi === 'number' ? todayArrivalsFromApi : Math.max(todayInCount, todayItemsIn);
+    const todayOut = typeof todayDeparturesFromApi === 'number' ? todayDeparturesFromApi : Math.max(todayOutCount, todayItemsOut);
 
-    const inCount = totalIn > 0 ? totalIn : (this.cycleFilter() === 'IN' ? total : list.filter((e) => e.direction === 'IN').length);
-    const outCount = totalOut > 0 ? totalOut : (this.cycleFilter() === 'OUT' ? total : list.filter((e) => e.direction === 'OUT').length);
-    const totalCurrentMode = mode === 'out' ? outCount : (mode === 'all' ? (inCount + outCount || total) : inCount);
+    const inCount = typeof totalGateInFromApi === 'number' ? totalGateInFromApi : (totalIn > 0 ? totalIn : (this.cycleFilter() === 'IN' ? total : list.filter((e) => e.direction === 'IN').length));
+    const outCount = typeof totalGateOutFromApi === 'number' ? totalGateOutFromApi : (totalOut > 0 ? totalOut : (this.cycleFilter() === 'OUT' ? total : list.filter((e) => e.direction === 'OUT').length));
+    const totalCurrentMode = mode === 'out' ? outCount : (mode === 'all' ? (typeof totalCountFromApi === 'number' ? totalCountFromApi : (inCount + outCount || total)) : inCount);
 
     const targetModeItems = mode === 'out'
       ? list.filter((e) => e.direction === 'OUT')
@@ -898,9 +1053,24 @@ export class GateEventsComponent implements OnInit {
         ? list.filter((e) => e.direction === 'IN')
         : list);
 
-    const verifiedItems = targetModeItems.filter((e) => e.status === 'Verified').length;
-    const pendingReview = targetModeItems.filter((e) => e.status === 'Review').length;
+    // Mode-aware OCR Verified and In Review counts from GET /gate/counts
+    const modeVerifiedFromApi = mode === 'in'
+      ? (counts?.GateinocrVerifiedCount ?? counts?.gateInocrVerifiedCount)
+      : (mode === 'out'
+        ? (counts?.GateOutocrVerifiedCount ?? counts?.gateOutocrVerifiedCount)
+        : (counts?.ocrVerified ?? counts?.ocrVerifiedCount ?? ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0))));
+
+    const modePendingFromApi = mode === 'in'
+      ? (counts?.GateinReviewCount ?? counts?.gateInReviewCount)
+      : (mode === 'out'
+        ? (counts?.GateOutReviewCount ?? counts?.gateOutReviewCount)
+        : (counts?.pendingReview ?? counts?.inReviewCount ?? ((counts?.GateinReviewCount ?? 0) + (counts?.GateOutReviewCount ?? 0))));
+
+    const verifiedItems = typeof modeVerifiedFromApi === 'number' ? modeVerifiedFromApi : targetModeItems.filter((e) => e.status === 'Verified').length;
+    const pendingReview = typeof modePendingFromApi === 'number' ? modePendingFromApi : targetModeItems.filter((e) => e.status === 'Review').length;
     const damagedCaptures = targetModeItems.filter((e) => e.damageFlag).length;
+
+    const modeDenominator = mode === 'out' ? outCount : (mode === 'in' ? inCount : totalCurrentMode);
 
     return {
       todayArrivals: todayIn,
@@ -914,7 +1084,7 @@ export class GateEventsComponent implements OnInit {
       totalAll: totalCurrentMode,
       totalAllTrend: totalCurrentMode > 0 ? `${totalCurrentMode} total operations` : '0 total operations',
       ocrVerified: verifiedItems,
-      ocrVerifiedPercent: totalCurrentMode > 0 ? `${Math.round((verifiedItems / totalCurrentMode) * 100)}% verified` : '100% verified',
+      ocrVerifiedPercent: modeDenominator > 0 ? `${Math.round((verifiedItems / modeDenominator) * 100)}% verified` : '100% verified',
       pendingReview: pendingReview,
       pendingReviewTrend: pendingReview > 0 ? `${pendingReview} pending review` : '0 pending',
       damagedCaptures: damagedCaptures,
@@ -924,15 +1094,16 @@ export class GateEventsComponent implements OnInit {
 
   // Tab counts
   public readonly tabCounts = computed(() => {
+    const counts = this.gateCounts();
     const list = this.events();
-    const totalIn = this.totalCheckinCount();
-    const totalOut = this.totalCheckoutCount();
+    const totalIn = typeof counts?.totalGateIn === 'number' ? counts.totalGateIn : this.totalCheckinCount();
+    const totalOut = typeof counts?.totalGateOut === 'number' ? counts.totalGateOut : this.totalCheckoutCount();
     const inFromList = list.filter((e) => e.direction === 'IN').length;
     const outFromList = list.filter((e) => e.direction === 'OUT').length;
 
     const resolvedIn = totalIn > 0 ? totalIn : inFromList;
     const resolvedOut = totalOut > 0 ? totalOut : outFromList;
-    const resolvedAll = resolvedIn + resolvedOut;
+    const resolvedAll = typeof counts?.totalCount === 'number' ? counts.totalCount : (resolvedIn + resolvedOut);
 
     return {
       all: resolvedAll,
@@ -952,8 +1123,22 @@ export class GateEventsComponent implements OnInit {
     const conf = this.confidenceFilter();
     const query = this.searchQuery().trim().toLowerCase();
     const dateStr = this.dateFilter().trim();
+    const containerQ = this.containerFilter().replace(/\s+/g, '').toLowerCase();
+    const size = this.sizeFilter();
+    const status = this.statusFilter();
+    const rangeStart = parseAnyDate(this.rangeFrom())?.setHours(0, 0, 0, 0);
+    const rangeEnd = parseAnyDate(this.rangeTo())?.setHours(23, 59, 59, 999);
 
     const filtered = list.filter((item) => {
+      if (containerQ && !item.containerNo.replace(/\s+/g, '').toLowerCase().includes(containerQ)) return false;
+      if (size && item.size !== size) return false;
+      if (status && item.status !== status) return false;
+      if (rangeStart !== undefined || rangeEnd !== undefined) {
+        const t = this.eventTime(item);
+        if (rangeStart !== undefined && t < rangeStart) return false;
+        if (rangeEnd !== undefined && t > rangeEnd) return false;
+      }
+
       // Gate Mode / Direction filter
       const targetDir = mode === 'out' || cycle === 'OUT' ? 'OUT' : (mode === 'in' || cycle === 'IN' ? 'IN' : 'All');
       if (targetDir !== 'All' && item.direction !== targetDir) return false;
@@ -1023,28 +1208,46 @@ export class GateEventsComponent implements OnInit {
       return true;
     });
 
+    const sort = this.sortBy();
+    const byDate = (a: GateEventItem, b: GateEventItem) => this.eventTime(b) - this.eventTime(a);
+    const text = (x: string, y: string) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
     return filtered.sort((a, b) => {
-      const tA = (typeof a.timestamp === 'number' && a.timestamp > 0) ? a.timestamp : (parseAnyDate(a.createdAt || a.eventTime)?.getTime() ?? 0);
-      const tB = (typeof b.timestamp === 'number' && b.timestamp > 0) ? b.timestamp : (parseAnyDate(b.createdAt || b.eventTime)?.getTime() ?? 0);
-      return tB - tA;
+      switch (sort) {
+        case 'date-asc':
+          return -byDate(a, b);
+        case 'container-asc':
+          return text(a.containerNo, b.containerNo) || byDate(a, b);
+        case 'container-desc':
+          return text(b.containerNo, a.containerNo) || byDate(a, b);
+        case 'direction':
+          return text(a.direction, b.direction) || byDate(a, b);
+        case 'size':
+          return text(a.size ?? '', b.size ?? '') || byDate(a, b);
+        case 'status':
+          return text(a.status, b.status) || byDate(a, b);
+        default:
+          return byDate(a, b);
+      }
     });
   });
 
+  private eventTime(e: GateEventItem): number {
+    return typeof e.timestamp === 'number' && e.timestamp > 0 ? e.timestamp : (parseAnyDate(e.createdAt || e.eventTime)?.getTime() ?? 0);
+  }
+
   public readonly paginatedEvents = computed<GateEventItem[]>(() => {
-    const list = this.filteredEvents();
-    const page = this.currentPage();
     const size = this.pageSize();
-    const start = (page - 1) * size;
-    return list.slice(start, start + size);
+    const start = (this.displayPage() - 1) * size;
+    return this.filteredEvents().slice(start, start + size);
   });
 
-  public readonly totalPages = computed<number>(() => {
-    const total = this.filteredEvents().length;
-    return Math.max(1, Math.ceil(total / this.pageSize()));
-  });
+  /** Current page clamped to the last page, so a shrinking list (tab switch, filter) never shows an empty page. */
+  public readonly displayPage = computed<number>(() => Math.min(this.currentPage(), this.totalPages()));
+
+  public readonly totalPages = computed<number>(() => Math.max(1, Math.ceil(this.filteredEvents().length / this.pageSize())));
 
   public setPage(page: number): void {
-    if (page >= 1 && page <= this.totalPages()) {
+    if (page >= 1 && page <= this.totalPages() && page !== this.currentPage()) {
       this.currentPage.set(page);
     }
   }
@@ -1129,6 +1332,12 @@ export class GateEventsComponent implements OnInit {
   public onSearchChange(q: string): void {
     this.searchQuery.set(q);
     this.currentPage.set(1);
+    if (this.searchTimeout) {
+      clearTimeout(this.searchTimeout);
+    }
+    this.searchTimeout = setTimeout(() => {
+      this.loadGateEvents();
+    }, 300);
   }
 
   public onConfidenceChange(c: string): void {
@@ -1148,6 +1357,12 @@ export class GateEventsComponent implements OnInit {
     const selected = this.selectedIds();
     return current.every((e) => selected.has(e.id));
   });
+
+  public readonly selectedCount = computed<number>(() => this.selectedIds().size);
+
+  public clearSelection(): void {
+    this.selectedIds.set(new Set());
+  }
 
   public setActiveTab(tab: 'all' | 'arrivals' | 'departures'): void {
     this.activeTab.set(tab);
@@ -1231,8 +1446,17 @@ export class GateEventsComponent implements OnInit {
     this.showToast(`Reprocessing OCR neural model for ${count} container scans...`);
   }
 
-  public exportData(): void {
-    const data = this.filteredEvents();
+  /** Exports the checked rows if any; otherwise the visible page or every row matching the filters. */
+  public exportData(scope: 'page' | 'all' = 'all'): void {
+    this.showExportMenu.set(false);
+    const selected = this.selectedIds();
+    const hasSelection = selected.size > 0;
+    const data = hasSelection
+      ? this.events().filter((e) => selected.has(e.id))
+      : scope === 'page'
+        ? this.paginatedEvents()
+        : this.filteredEvents();
+
     const csvContent =
       'data:text/csv;charset=utf-8,' +
       ['Event Time,Cycle,Direction,Truck No,Container No,OCR Result,Confidence,Status,Damage Flag']
@@ -1247,11 +1471,14 @@ export class GateEventsComponent implements OnInit {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `gate-events-${new Date().toISOString().slice(0, 10)}.csv`);
+    const downloadName = hasSelection
+      ? `gate-events-selected-${selected.size}-${new Date().toISOString().slice(0, 10)}.csv`
+      : `gate-events-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.setAttribute('download', downloadName);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    this.showToast('Exporting gate activity report to CSV.');
+    this.showToast(hasSelection ? `Exported ${selected.size} selected gate events.` : 'Exporting gate activity report to CSV.');
   }
 
   public approveSingleEvent(event: GateEventItem): void {
@@ -1465,51 +1692,9 @@ export class GateEventsComponent implements OnInit {
     this.activeLightboxPhoto.set({ title, url });
   }
 
-  public prevLightboxPhoto(e?: MouseEvent): void {
-    if (e) e.stopPropagation();
-    this.activeLightboxGallery.update((g) => {
-      if (!g || g.photos.length <= 1) return g;
-      const nextIdx = (g.currentIndex - 1 + g.photos.length) % g.photos.length;
-      return { ...g, currentIndex: nextIdx };
-    });
-  }
-
-  public nextLightboxPhoto(e?: MouseEvent): void {
-    if (e) e.stopPropagation();
-    this.activeLightboxGallery.update((g) => {
-      if (!g || g.photos.length <= 1) return g;
-      const nextIdx = (g.currentIndex + 1) % g.photos.length;
-      return { ...g, currentIndex: nextIdx };
-    });
-  }
-
-  public selectLightboxIndex(index: number, e?: MouseEvent): void {
-    if (e) e.stopPropagation();
-    this.activeLightboxGallery.update((g) => {
-      if (!g || index < 0 || index >= g.photos.length) return g;
-      return { ...g, currentIndex: index };
-    });
-  }
-
   public closeLightbox(): void {
     this.activeLightboxGallery.set(null);
     this.activeLightboxPhoto.set(null);
-  }
-
-  @HostListener('window:keydown', ['$event'])
-  public handleGalleryKeydown(event: KeyboardEvent): void {
-    if (!this.activeLightboxGallery()) return;
-
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      this.prevLightboxPhoto();
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      this.nextLightboxPhoto();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      this.closeLightbox();
-    }
   }
 
   private showToast(msg: string): void {

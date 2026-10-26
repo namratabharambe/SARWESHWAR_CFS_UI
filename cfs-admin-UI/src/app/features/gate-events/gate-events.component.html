@@ -278,10 +278,16 @@
   <!-- Main Table Card Container -->
   <div
     class="gate-events-card rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
+    @if (isLoading()) {
+    <div class="h-0.5 w-full overflow-hidden bg-[#525EA7]/15" role="progressbar" aria-label="Loading gate events">
+      <div class="gate-loading-bar h-full w-1/3 bg-[#525EA7]"></div>
+    </div>
+    }
     <!-- Streamlined Toolbar: Search on Left Corner, Date + Confidence + Export on Right Corner -->
     <div
       class="filters-bar-container relative flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#111a2e]">
-      <!-- Left Corner: Live Search Box -->
+      <!-- Left Corner: Live Search Box + Filter -->
+      <div class="flex flex-1 flex-wrap items-center gap-2 min-w-0">
       <div class="search-field-wrapper relative flex flex-1 min-w-[260px] max-w-lg items-center">
         <svg class="search-lens-svg pointer-events-none absolute left-3 h-4 w-4 text-slate-400" viewBox="0 0 20 20"
           fill="currentColor">
@@ -301,40 +307,96 @@
         </button>
         }
       </div>
+      </div>
 
-      <!-- Right Corner: Date Selector + OCR Confidence + Export -->
+      <!-- Right Corner: OCR Confidence + Export -->
       <div class="filter-controls-right flex flex-wrap items-center gap-2.5 shrink-0">
-        <!-- Date Selector (Calendar Option) -->
-        <div class="filter-item relative z-20 flex items-center">
-          <app-date-picker [value]="dateFilter()" (valueChange)="onDateFilterChange($event)" placeholder="Select Date"
-            [showClear]="true" />
-          @if (dateFilter()) {
-          <button type="button" class="ml-1 text-xs text-slate-400 hover:text-rose-500 cursor-pointer font-bold px-1"
-            (click)="onDateFilterChange('')" title="Clear date filter">
-            ✕
+        <button type="button" (click)="toggleFilters()" [attr.aria-expanded]="showFilters()"
+          class="flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all cursor-pointer"
+          [class.border-[#525EA7]]="showFilters() || activeFilterCount() > 0"
+          [class.bg-[#525EA7]/10]="showFilters() || activeFilterCount() > 0"
+          [class.text-[#525EA7]]="showFilters() || activeFilterCount() > 0"
+          [class.border-slate-200]="!showFilters() && activeFilterCount() === 0"
+          [class.text-slate-600]="!showFilters() && activeFilterCount() === 0">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
+          <span>Filters</span>
+          @if (activeFilterCount() > 0) {
+          <span class="rounded-full bg-[#525EA7] px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>
+          }
+          <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showFilters()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
+        </button>
+        @if (activeFilterCount() > 0) {
+        <button type="button" (click)="resetFilters()" title="Clear all filters" aria-label="Clear all filters"
+          class="flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          <span>Clear</span>
+        </button>
+        }
+        <!-- Export with scope menu -->
+        <div class="relative">
+          <button type="button"
+            class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-[#525EA7] px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+            (click)="showExportMenu.update(v => !v)" aria-haspopup="menu" [attr.aria-expanded]="showExportMenu()" title="Export gate events as CSV">
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd"
+                d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
+                clip-rule="evenodd" />
+            </svg>
+            <span>Export</span>
+            <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showExportMenu()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
           </button>
+          @if (showExportMenu()) {
+          <div role="menu" class="absolute right-0 z-50 mt-1.5 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
+            <button type="button" role="menuitem" (click)="exportData('page')"
+              class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">Current page</button>
+            <button type="button" role="menuitem" (click)="exportData('all')"
+              class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">All data</button>
+          </div>
           }
         </div>
-
-        <!-- OCR Confidence Dropdown -->
-        <div class="filter-item flex items-center">
-          <app-dropdown [options]="confidenceOptions" [value]="confidenceFilter()"
-            (valueChange)="onConfidenceChange($event)" placeholder="All Confidence" />
-        </div>
-
-        <!-- Export Button -->
-        <button type="button"
-          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-[#525EA7] px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
-          (click)="exportData()" title="Export gate events as CSV">
-          <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <path fill-rule="evenodd"
-              d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
-              clip-rule="evenodd" />
-          </svg>
-          <span>Export</span>
-        </button>
       </div>
     </div>
+
+    <!-- Collapsible filter panel -->
+    @if (showFilters()) {
+    <div class="border-b border-slate-100 bg-slate-50/60 px-4 py-4 dark:border-slate-800 dark:bg-[#0f172a]">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Sort by</label>
+          <app-dropdown [options]="sortOptions" [value]="draftSort()" (valueChange)="draftSort.set($event)" [fullWidth]="true" size="sm" />
+        </div>
+        @for (f of filterFields(); track f.key) {
+        <div>
+          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ f.label }}</label>
+          @switch (f.type) {
+            @case ('date') {
+            <app-date-picker [value]="draft()[f.key] || ''" (valueChange)="setDraft(f.key, $event)" placeholder="Select date" />
+            }
+            @case ('daterange') {
+            <app-date-range-picker [from]="draft()['rangeFrom'] || ''" [to]="draft()['rangeTo'] || ''"
+              (fromChange)="setDraft('rangeFrom', $event)" (toChange)="setDraft('rangeTo', $event)" />
+            }
+            @case ('select') {
+            <app-dropdown [options]="f.options || []" [value]="draft()[f.key] || 'All'" (valueChange)="setDraft(f.key, $event)"
+              [fullWidth]="true" size="sm" />
+            }
+            @default {
+            <input type="text" [placeholder]="f.placeholder || ''" [ngModel]="draft()[f.key] || ''"
+              (ngModelChange)="setDraft(f.key, $event)" (keydown.enter)="applyDraft()"
+              class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-[#525EA7] focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+            }
+          }
+        </div>
+        }
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" (click)="resetFilters()"
+          class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Reset</button>
+        <button type="button" (click)="applyDraft()"
+          class="h-9 rounded-xl bg-[#525EA7] px-4 text-xs font-bold text-white hover:bg-[#434d8a] cursor-pointer">Apply</button>
+      </div>
+    </div>
+    }
 
     <!-- Data Table -->
     <div class="table-responsive-wrapper overflow-x-auto">
@@ -349,7 +411,6 @@
             </th>
             <th class="col-time px-4 py-3.5">
               <span>Created Date / Time</span>
-              <span class="sort-indicator ml-1 text-slate-400">↕</span>
             </th>
             <th class="col-cycle px-4 py-3.5">Cycle</th>
             <th class="col-direction px-4 py-3.5">{{ 'GATE_EVENTS.COL_DIR' | translate }}</th>
@@ -364,6 +425,16 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          @if (isLoading() && paginatedEvents().length === 0) {
+          <tr>
+            <td colspan="12" class="p-10 text-center">
+              <div class="flex flex-col items-center justify-center gap-3" role="status">
+                <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-[#525EA7]/20 border-t-[#525EA7]"></span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading gate events…</span>
+              </div>
+            </td>
+          </tr>
+          }
           @for (event of paginatedEvents(); track event.id) {
           <tr class="gate-event-row cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
             [class.bg-blue-50/40]="isSelected(event.id)" [class.dark:bg-blue-950/20]="isSelected(event.id)"
@@ -578,6 +649,7 @@
             </td>
           </tr>
           } @empty {
+          @if (!isLoading()) {
           <tr>
             <td colspan="12" class="empty-state-cell p-8 text-center">
               <div class="empty-message-box flex flex-col items-center justify-center gap-2">
@@ -591,162 +663,22 @@
             </td>
           </tr>
           }
+          }
         </tbody>
       </table>
     </div>
 
     <!-- Pagination Footer -->
-    <app-pagination [totalItems]="filteredEvents().length" [currentPage]="currentPage()" [pageSize]="pageSize()"
+    <app-pagination [totalItems]="filteredEvents().length" [currentPage]="displayPage()" [pageSize]="pageSize()"
       [pageSizeOptions]="[10, 15, 25, 50, 100]" itemLabel="events" (pageChange)="setPage($event)"
       (pageSizeChange)="onPageSizeChange($event)" />
   </div>
   }
 
-  <!-- Multi-Image Lightbox Gallery Modal with Previous/Next Navigation -->
+  <!-- Image gallery: previous / next / close / full size -->
   @if (activeLightboxGallery(); as gallery) {
-  <div
-    class="lightbox-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md transition-all animate-fade-in"
-    (click)="closeLightbox()">
-    <div
-      class="lightbox-dialog relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
-      (click)="$event.stopPropagation()">
-      <!-- Header -->
-      <div
-        class="lightbox-header flex items-center justify-between border-b border-slate-800 bg-slate-900/95 px-5 py-3.5 backdrop-blur-sm">
-        <div class="flex items-center gap-3">
-          <div
-            class="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/20">
-            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-              <circle cx="12" cy="13" r="4" />
-            </svg>
-          </div>
-          <div class="flex flex-col">
-            <div class="flex items-center gap-2">
-              <h3 class="text-sm font-bold text-white">
-                {{ currentLightboxPhoto()?.label || 'Camera Capture' }}
-              </h3>
-              <!-- Counter Badge (e.g. 2 / 5) -->
-              @if (gallery.photos.length > 1) {
-              <span
-                class="inline-flex items-center rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[11px] font-bold text-blue-400 border border-blue-500/30">
-                {{ lightboxCounterText() }}
-              </span>
-              }
-            </div>
-            <p class="text-[11px] text-slate-400">
-              @if (gallery.eventTitle) {
-              <span class="text-slate-300 font-semibold">{{ gallery.eventTitle }}</span> •
-              }
-              @if (currentLightboxPhoto()?.formattedCreatedAt || currentLightboxPhoto()?.createdAt) {
-              <span class="text-emerald-400 font-semibold">Captured: {{ currentLightboxPhoto()?.formattedCreatedAt ||
-                currentLightboxPhoto()?.createdAt }}</span> •
-              }
-              Gate Optical Inspection • Full Resolution
-            </p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2.5">
-          @if (currentLightboxPhoto()?.url; as photoUrl) {
-          <a [href]="photoUrl" target="_blank" download
-            class="flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
-            title="Open full resolution in new tab">
-            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-              <polyline points="15 3 21 3 21 9" />
-              <line x1="10" y1="14" x2="21" y2="3" />
-            </svg>
-            <span>Full Size</span>
-          </a>
-          }
-          <button type="button"
-            class="btn-close-lightbox flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 text-slate-400 transition-colors hover:bg-slate-700 hover:text-white"
-            (click)="closeLightbox()" title="Close image preview (Esc)">
-            ✕
-          </button>
-        </div>
-      </div>
-
-      <!-- Image Viewport with Floating Prev / Next Navigation Arrows -->
-      <div
-        class="lightbox-body relative flex min-h-[380px] max-h-[70vh] items-center justify-center overflow-hidden bg-slate-950 p-4">
-        <!-- Previous Button < -->
-        @if (gallery.photos.length > 1) {
-        <button type="button"
-          class="lightbox-nav-btn lightbox-prev-btn absolute left-4 top-1/2 -translate-y-1/2 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-slate-900/80 text-white border border-slate-700/80 shadow-xl backdrop-blur-sm transition-all hover:bg-blue-600 hover:scale-110 hover:border-blue-400 active:scale-95"
-          (click)="prevLightboxPhoto($event)" title="Previous photo (← Left Arrow)">
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-        }
-
-        <!-- Active Photo Image Display -->
-        @if (currentLightboxPhoto()?.url; as photoUrl) {
-        <img [src]="photoUrl" [alt]="currentLightboxPhoto()?.label || 'Gate Inspection Photo'"
-          class="lightbox-img max-h-[66vh] w-auto max-w-full rounded-xl object-contain shadow-2xl transition-transform duration-200" />
-        } @else {
-        <div class="flex flex-col items-center justify-center gap-2 py-16 text-slate-400">
-          <span class="text-4xl">📷</span>
-          <p class="text-xs font-medium">No optical image stream available for this camera angle.</p>
-        </div>
-        }
-
-        <!-- Next Button > -->
-        @if (gallery.photos.length > 1) {
-        <button type="button"
-          class="lightbox-nav-btn lightbox-next-btn absolute right-4 top-1/2 -translate-y-1/2 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-slate-900/80 text-white border border-slate-700/80 shadow-xl backdrop-blur-sm transition-all hover:bg-blue-600 hover:scale-110 hover:border-blue-400 active:scale-95"
-          (click)="nextLightboxPhoto($event)" title="Next photo (→ Right Arrow)">
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
-        </button>
-        }
-      </div>
-
-      <!-- Lightbox Footer / Thumbnail Strip -->
-      @if (gallery.photos.length > 1) {
-      <div
-        class="lightbox-footer flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/95 px-5 py-3 backdrop-blur-sm">
-        <!-- All Camera Angles Thumbnail Selector -->
-        <div class="flex items-center gap-2 overflow-x-auto py-0.5">
-          @for (p of gallery.photos; track $index) {
-          <button type="button"
-            class="relative h-9 w-12 shrink-0 cursor-pointer overflow-hidden rounded-lg border transition-all"
-            [class.border-blue-500]="gallery.currentIndex === $index" [class.ring-2]="gallery.currentIndex === $index"
-            [class.ring-blue-500]="gallery.currentIndex === $index" [class.scale-105]="gallery.currentIndex === $index"
-            [class.opacity-100]="gallery.currentIndex === $index"
-            [class.border-slate-700]="gallery.currentIndex !== $index"
-            [class.opacity-50]="gallery.currentIndex !== $index"
-            [class.hover:opacity-85]="gallery.currentIndex !== $index" [style.background-color]="p.color"
-            (click)="selectLightboxIndex($index, $event)" [title]="p.label">
-            @if (p.url) {
-            <img [src]="p.url" [alt]="p.label" class="h-full w-full object-cover" />
-            } @else {
-            <div class="flex h-full items-center justify-center">
-              <span class="text-[8px] font-bold text-white">{{ p.tag }}</span>
-            </div>
-            }
-          </button>
-          }
-        </div>
-
-        <!-- Keyboard Navigation Helper -->
-        <div class="hidden md:flex items-center gap-1.5 text-[11px] text-slate-400">
-          <kbd
-            class="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">←</kbd>
-          <kbd
-            class="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">→</kbd>
-          <span>Navigate</span>
-          <span class="text-slate-600">•</span>
-          <kbd
-            class="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">Esc</kbd>
-          <span>Close</span>
-        </div>
-      </div>
-      }
-    </div>
-  </div>
+  <app-image-viewer [photos]="gallery.photos" [startIndex]="gallery.currentIndex" [title]="gallery.eventTitle || ''"
+    (closed)="closeLightbox()" />
   }
 
   <!-- Manual Gate Entry Modal -->

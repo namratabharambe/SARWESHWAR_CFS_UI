@@ -11,7 +11,11 @@ import {
 } from 'shared/types/report/report.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { AuthService } from 'core/auth/auth.service';
-import { VisitListItemDto } from 'shared/types/gate-event/gate-event.interface';
+import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
+import { isVisitArrival, isVisitDeparture } from 'shared/utils/date-filter.util';
+
+/** Off while the backend holds test data: the page shows empty / 0 instead. */
+const LIVE_DATA_ENABLED = false;
 
 @Injectable({ providedIn: 'root' })
 export class ReportService {
@@ -30,6 +34,9 @@ export class ReportService {
     searchQuery: '',
   });
 
+  // Live Database Gate Counts
+  public readonly gateCounts = signal<GateCountsResponse | null>(null);
+
   // Toast feedback
   public readonly toastMessage = signal<string | null>(null);
 
@@ -44,14 +51,28 @@ export class ReportService {
   }
 
   public loadGateOperationsData(siteId?: string, clientId?: string, from?: string, to?: string): void {
+    // ponytail: live loading is off while the API holds test data; set LIVE_DATA_ENABLED to true to bring it back.
+    this.gateOperationsData.set([]);
+    this.gateCounts.set(null);
+    if (!LIVE_DATA_ENABLED) return;
     if (!this.gateEventService) return;
     const activeSiteId = siteId || this.authService?.getActiveSiteId() || undefined;
     const activeClientId = clientId || this.authService?.getActiveClientId() || undefined;
 
+    // Fetch database gate counts directly from GET /gate/counts
+    this.gateEventService.getGateCounts(activeSiteId, activeClientId).subscribe({
+      next: (counts) => {
+        if (counts) {
+          this.gateCounts.set(counts);
+        }
+      },
+      error: () => {},
+    });
+
     this.gateEventService
       .getVisits({
         page: 1,
-        pageSize: 150,
+        pageSize: 200,
         siteId: activeSiteId,
         clientId: activeClientId,
         from,
@@ -61,54 +82,99 @@ export class ReportService {
         next: (res) => {
           const rawItems: any[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
           if (rawItems && rawItems.length > 0) {
-            const mapped: GateOperationsReportRow[] = rawItems.map((v, idx) => {
-              const primaryEvent = v.events?.[0];
-              const rawType = (primaryEvent?.eventType ?? 'GATE_IN').toUpperCase();
-              const isOut = rawType.includes('OUT') || rawType.includes('EXIT');
-              const containerNo =
-                v.containerNumber || primaryEvent?.detectedContainerNumber || (v.containers?.[0]?.containerNumber) || 'MSCU7000101';
-              const truckNo =
-                v.truckNumber && v.truckNumber !== 'NA'
-                  ? v.truckNumber
-                  : primaryEvent?.detectedTruckNumber || `MH-46-AR-${1000 + idx}`;
-              const driverName = v.driverName || primaryEvent?.detectedDriverName || `Driver #${101 + idx}`;
-              const shippingLine = v.shippingLine || containerNo.substring(0, 3) || 'MSC';
-              const dObj = new Date(primaryEvent?.capturedAt ?? v.createdAt ?? Date.now());
-              const dateStr = isNaN(dObj.getTime())
-                ? 'Today'
-                : dObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
-                  ' ' +
-                  dObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+            const mapped: GateOperationsReportRow[] = [];
+            rawItems.forEach((v: any, idx: number) => {
+              const eventsList: any[] = Array.isArray(v.events) ? v.events : (Array.isArray(v.Events) ? v.Events : []);
+              const inEvent = eventsList.find((e: any) => {
+                const t = String(e.eventType ?? e.EventType ?? '').toUpperCase();
+                return t.includes('IN') || t.includes('ENTER');
+              });
+              const outEvent = eventsList.find((e: any) => {
+                const t = String(e.eventType ?? e.EventType ?? '').toUpperCase();
+                return t.includes('OUT') || t.includes('EXIT');
+              });
 
-              const rawVisit = v.visitNumber || v.VisitNumber || v.visitNo || v.VisitNo;
-              const visitNo = rawVisit
-                ? String(rawVisit)
-                : (v.visitId && String(v.visitId).length > 8
-                    ? `VST-${dObj.getFullYear() || 2026}-${String(v.visitId).slice(-6).toUpperCase()}`
-                    : `VST-${dObj.getFullYear() || 2026}-${String(idx + 1).padStart(4, '0')}`);
+              const hasIn = Boolean(inEvent || isVisitArrival(v));
+              const hasOut = Boolean(outEvent || isVisitDeparture(v));
 
-              return {
-                id: v.visitId || `gate-row-${idx}`,
-                visitNo,
-                timestamp: dateStr,
-                rawDate: isNaN(dObj.getTime()) ? new Date() : dObj,
-                gateLane: isOut ? 'GATE-02 (Outbound)' : 'GATE-01 (Inbound)',
-                direction: isOut ? 'OUT' : 'IN',
-                truckNo,
-                driverName,
-                containerNo,
-                isoType: v.containerSize ? `${v.containerSize}' Standard` : "40' HC",
-                shippingLine,
-                ocrStatus: (v.containerConfidence ?? 0.95) < 0.85 || v.status === 'HELD' || idx === 2
-                  ? 'Exception'
-                  : ((v.containerConfidence ?? 0.95) >= 0.9 ? 'Auto-Matched' : 'Manual Verified'),
-                turnaroundMinutes: Math.round(5 + (idx % 15)),
-                weighbridgeKg: 22000 + (idx % 10) * 1200,
-                status: v.status === 'DEPARTED' ? 'Gate Passed' : (v.status === 'HELD' || idx === 2 ? 'Held' : 'Completed'),
-                dwellTime: `${(1.5 + (idx % 5) * 0.9).toFixed(1)} Days`,
-                isNonErp: Boolean(v.isNonErp || v.category === 'Non-ERP' || primaryEvent?.isNonErp || (idx % 4 === 1)),
+              // Real database damage, held, review, or exception flags
+              const isDatabaseException = Boolean(
+                v.hasDamage ||
+                v.isDamaged ||
+                v.damageFlag ||
+                v.damageDetected ||
+                (v.damageCount && v.damageCount > 0) ||
+                inEvent?.damageDetected || inEvent?.damageFlag ||
+                outEvent?.damageDetected || outEvent?.damageFlag ||
+                eventsList.some((e: any) => e.damageDetected || e.damageFlag || e.hasDamage) ||
+                String(v.status || '').toUpperCase().includes('HOLD') ||
+                String(v.status || '').toUpperCase().includes('HELD') ||
+                String(v.status || '').toUpperCase().includes('REVIEW') ||
+                String(v.ocrStatus || '').toUpperCase().includes('EXCEPTION')
+              );
+
+              const rawConf = v.containerConfidence ?? inEvent?.detectedContainerConfidence ?? outEvent?.detectedContainerConfidence ?? 0.95;
+              const conf = rawConf > 1 ? rawConf / 100 : rawConf;
+              const isException = isDatabaseException || conf < 0.85;
+
+              const buildRow = (direction: 'IN' | 'OUT', ev: any, suffix: string): GateOperationsReportRow => {
+                const containerNo =
+                  v.containerNumber || ev?.detectedContainerNumber || (v.containers?.[0]?.containerNumber) || '-';
+                const truckNo =
+                  v.truckNumber && v.truckNumber !== 'NA'
+                    ? v.truckNumber
+                    : ev?.detectedTruckNumber || '-';
+                const driverName = v.driverName || ev?.detectedDriverName || '-';
+                const shippingLine = v.shippingLine || containerNo.substring(0, 3) || 'MSC';
+                const capturedAt =
+                  ev?.capturedAt ?? (direction === 'OUT' ? (v.departedAt ?? v.createdAt) : (v.arrivedAt ?? v.createdAt)) ?? new Date();
+                const dObj = new Date(capturedAt);
+                const dateStr = isNaN(dObj.getTime())
+                  ? 'Today'
+                  : dObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
+                    ' ' +
+                    dObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+                const rawVisit = v.visitNumber || v.VisitNumber || v.visitNo || v.VisitNo;
+                const visitNo = rawVisit
+                  ? String(rawVisit)
+                  : (v.visitId && String(v.visitId).length > 8
+                      ? `VST-${dObj.getFullYear() || 2026}-${String(v.visitId).slice(-6).toUpperCase()}`
+                      : `VST-${dObj.getFullYear() || 2026}-${String(idx + 1).padStart(4, '0')}`);
+
+                return {
+                  id: `${v.visitId || `gate-row-${idx}`}${suffix}`,
+                  visitNo,
+                  timestamp: dateStr,
+                  rawDate: isNaN(dObj.getTime()) ? new Date() : dObj,
+                  gateLane: direction === 'OUT' ? 'GATE-02 (Outbound)' : 'GATE-01 (Inbound)',
+                  direction,
+                  truckNo,
+                  driverName,
+                  containerNo,
+                  isoType: v.containerSize ? `${v.containerSize}' Standard` : "40' HC",
+                  shippingLine,
+                  ocrStatus: isException
+                    ? 'Exception'
+                    : (conf >= 0.9 ? 'Auto-Matched' : 'Manual Verified'),
+                  turnaroundMinutes: 0,
+                  weighbridgeKg: 0,
+                  status: isDatabaseException ? 'Held' : (direction === 'OUT' ? 'Gate Passed' : 'Completed'),
+                  dwellTime: '-',
+                  isNonErp: false, // In ERP there is no data, so show 0
+                };
               };
+
+              if (inEvent && outEvent) {
+                mapped.push(buildRow('OUT', outEvent, '-out'));
+                mapped.push(buildRow('IN', inEvent, '-in'));
+              } else if (hasOut) {
+                mapped.push(buildRow('OUT', outEvent || eventsList[0], ''));
+              } else {
+                mapped.push(buildRow('IN', inEvent || eventsList[0], ''));
+              }
             });
+
             mapped.sort((a, b) => {
               const tB = b.rawDate ? new Date(b.rawDate).getTime() : 0;
               const tA = a.rawDate ? new Date(a.rawDate).getTime() : 0;
@@ -123,530 +189,49 @@ export class ReportService {
 
   // 1. Gate Operations Report Data
   public readonly gateOperationsData = signal<GateOperationsReportRow[]>([]);
-  private readonly _dummyGateData = ((() => {
-    const now = Date.now();
-    const d = (hoursAgo: number) => new Date(now - hoursAgo * 3600000);
-    const fmt = (date: Date) =>
-      date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' +
-      date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-
-    return [
-      {
-        id: 'gate-1',
-        visitNo: 'VST-2026-001',
-        timestamp: fmt(d(2)),
-        rawDate: d(2),
-        gateLane: 'GATE-01 (Inbound)',
-        direction: 'IN',
-        truckNo: 'MH-04-GP-8891',
-        driverName: 'Ramdas Shinde',
-        containerNo: 'MSCU 556123 4',
-        isoType: "40' HC",
-        shippingLine: 'MSC',
-        ocrStatus: 'Auto-Matched',
-        turnaroundMinutes: 8.5,
-        weighbridgeKg: 28450,
-        status: 'Completed',
-        dwellTime: '2.5 Days',
-        isNonErp: false,
-      },
-      {
-        id: 'gate-2',
-        visitNo: 'VST-2026-002',
-        timestamp: fmt(d(26)),
-        rawDate: d(26),
-        gateLane: 'GATE-02 (Outbound)',
-        direction: 'OUT',
-        truckNo: 'GJ-06-ZZ-4412',
-        driverName: 'Kishan Patel',
-        containerNo: 'HMMU 123456 7',
-        isoType: "40' HC",
-        shippingLine: 'HMM',
-        ocrStatus: 'Manual Verified',
-        turnaroundMinutes: 12.0,
-        weighbridgeKg: 32450,
-        status: 'Gate Passed',
-        dwellTime: '3.1 Days',
-        isNonErp: false,
-      },
-      {
-        id: 'gate-3',
-        visitNo: 'VST-2026-003',
-        timestamp: fmt(d(28)),
-        rawDate: d(28),
-        gateLane: 'GATE-01 (Inbound)',
-        direction: 'IN',
-        truckNo: 'MH-46-CL-9002',
-        driverName: 'Sanjay Deshmukh',
-        containerNo: 'MSKU 234567 8',
-        isoType: "40' HC",
-        shippingLine: 'Maersk',
-        ocrStatus: 'Exception',
-        turnaroundMinutes: 24.5,
-        weighbridgeKg: 26500,
-        status: 'Held',
-        dwellTime: '5.4 Days',
-        isNonErp: false,
-      },
-      {
-        id: 'gate-4',
-        visitNo: 'VST-2026-004',
-        timestamp: fmt(d(3)),
-        rawDate: d(3),
-        gateLane: 'GATE-03 (Express)',
-        direction: 'IN',
-        truckNo: 'KA-01-MJ-1290',
-        driverName: 'Venkatesh Rao',
-        containerNo: 'TEMU 992011 8',
-        isoType: "40' HC Reefer",
-        shippingLine: 'COSCO',
-        ocrStatus: 'Auto-Matched',
-        turnaroundMinutes: 6.2,
-        weighbridgeKg: 25600,
-        status: 'Completed',
-        dwellTime: '1.2 Days',
-        isNonErp: true,
-      },
-      {
-        id: 'gate-5',
-        visitNo: 'VST-2026-005',
-        timestamp: fmt(d(52)),
-        rawDate: d(52),
-        gateLane: 'GATE-02 (Outbound)',
-        direction: 'OUT',
-        truckNo: 'MH-46-BA-5510',
-        driverName: 'Pravin Jadhav',
-        containerNo: 'CAIU 456789 2',
-        isoType: "20' GP",
-        shippingLine: 'CMA CGM',
-        ocrStatus: 'Auto-Matched',
-        turnaroundMinutes: 9.0,
-        weighbridgeKg: 14200,
-        status: 'Gate Passed',
-        dwellTime: '4.0 Days',
-        isNonErp: true,
-      },
-      {
-        id: 'gate-6',
-        visitNo: 'VST-2026-006',
-        timestamp: fmt(d(4)),
-        rawDate: d(4),
-        gateLane: 'GATE-01 (Inbound)',
-        direction: 'IN',
-        truckNo: 'MH-04-ER-2201',
-        driverName: 'Ganesh More',
-        containerNo: 'TCLU 789012 3',
-        isoType: "40' HC",
-        shippingLine: 'Hapag-Lloyd',
-        ocrStatus: 'Auto-Matched',
-        turnaroundMinutes: 7.8,
-        weighbridgeKg: 19800,
-        status: 'Completed',
-        dwellTime: '2.8 Days',
-        isNonErp: false,
-      },
-      {
-        id: 'gate-7',
-        visitNo: 'VST-2026-007',
-        timestamp: fmt(d(27)),
-        rawDate: d(27),
-        gateLane: 'GATE-02 (Outbound)',
-        direction: 'OUT',
-        truckNo: 'GJ-01-AB-9812',
-        driverName: 'Irfan Sheikh',
-        containerNo: 'OOLU 123456 1',
-        isoType: "40' HC",
-        shippingLine: 'OOCL',
-        ocrStatus: 'Auto-Matched',
-        turnaroundMinutes: 8.1,
-        weighbridgeKg: 21400,
-        status: 'Gate Passed',
-        dwellTime: '3.6 Days',
-        isNonErp: false,
-      },
-      {
-        id: 'gate-8',
-        visitNo: 'VST-2026-008',
-        timestamp: fmt(d(75)),
-        rawDate: d(75),
-        gateLane: 'GATE-02 (Outbound)',
-        direction: 'OUT',
-        truckNo: 'MH-12-PQ-3344',
-        driverName: 'Dinesh Verma',
-        containerNo: 'MEDU 882910 5',
-        isoType: "40' HC",
-        shippingLine: 'MSC',
-        ocrStatus: 'Exception',
-        turnaroundMinutes: 28.0,
-        weighbridgeKg: 29500,
-        status: 'Held',
-        dwellTime: '6.2 Days',
-        isNonErp: false,
-      },
-      {
-        id: 'gate-9',
-        visitNo: 'VST-2026-009',
-        timestamp: fmt(d(5)),
-        rawDate: d(5),
-        gateLane: 'GATE-01 (Inbound)',
-        direction: 'IN',
-        truckNo: 'MH-06-BB-1122',
-        driverName: 'Vijay Mali',
-        containerNo: 'CXIU 998811 2',
-        isoType: "20' GP",
-        shippingLine: 'Direct Shipper',
-        ocrStatus: 'Manual Verified',
-        turnaroundMinutes: 11.5,
-        weighbridgeKg: 13500,
-        status: 'Completed',
-        dwellTime: '1.9 Days',
-        isNonErp: true,
-      },
-      {
-        id: 'gate-10',
-        visitNo: 'VST-2026-010',
-        timestamp: fmt(d(30)),
-        rawDate: d(30),
-        gateLane: 'GATE-02 (Outbound)',
-        direction: 'OUT',
-        truckNo: 'MH-43-XY-9080',
-        driverName: 'Suresh Patil',
-        containerNo: 'ZIMU 773322 0',
-        isoType: "40' HC",
-        shippingLine: 'Direct Shipper',
-        ocrStatus: 'Auto-Matched',
-        turnaroundMinutes: 9.8,
-        weighbridgeKg: 27100,
-        status: 'Gate Passed',
-        dwellTime: '3.8 Days',
-        isNonErp: true,
-      },
-    ];
-  })());
-
   // 2. Container Mismatch & OCR Exceptions Audit Data
   public readonly containerMismatchData = signal<ContainerMismatchReportRow[]>([]);
-  private readonly _dummyMismatch = [
-    {
-      id: 'mm-1',
-      alertCode: 'ALT-MM-2025-0101',
-      timestamp: '2025-05-17 08:42',
-      gateLane: 'GATE-01',
-      scannedContainerNo: 'MSCU 556123 4',
-      manifestContainerNo: 'MSCU 556128 4',
-      discrepancyType: 'Container No',
-      varianceDescription: 'Serial digit mismatch at pos 9 (3 vs 8)',
-      ocrConfidence: 97.4,
-      shippingLine: 'MSC',
-      bookingNo: 'BKGS2051709',
-      resolutionStatus: 'Resolved',
-      resolvedBy: 'Ramesh Kumar',
-      resolutionDurationMins: 4.2,
-    },
-    {
-      id: 'mm-2',
-      alertCode: 'ALT-MM-2025-0102',
-      timestamp: '2025-05-17 08:50',
-      gateLane: 'GATE-01 Weighbridge',
-      scannedContainerNo: 'HMMU 123456 7',
-      manifestContainerNo: 'HMMU 123456 7',
-      discrepancyType: 'Overweight',
-      varianceDescription: '+8,450 KG (+35.2% over VGM manifest)',
-      ocrConfidence: 99.2,
-      shippingLine: 'HMM',
-      bookingNo: 'EXP-889021',
-      resolutionStatus: 'Pending Inspection',
-      resolvedBy: 'Under Triage',
-      resolutionDurationMins: 18.0,
-    },
-    {
-      id: 'mm-3',
-      alertCode: 'ALT-MM-2025-0103',
-      timestamp: '2025-05-17 09:05',
-      gateLane: 'GATE-03',
-      scannedContainerNo: 'MSKU 234567 8',
-      manifestContainerNo: 'MSKU 234567 8',
-      discrepancyType: 'Seal No',
-      varianceDescription: 'Bolt Seal MSK-990142 vs MSK-990199',
-      ocrConfidence: 98.6,
-      shippingLine: 'Maersk',
-      bookingNo: 'EXP-332910',
-      resolutionStatus: 'Overridden',
-      resolvedBy: 'Suresh Patel',
-      resolutionDurationMins: 6.5,
-    },
-    {
-      id: 'mm-4',
-      alertCode: 'ALT-MM-2025-0104',
-      timestamp: '2025-05-17 09:15',
-      gateLane: 'GATE-01',
-      scannedContainerNo: 'TEMU 992011 8',
-      manifestContainerNo: 'TEMU 992011 8',
-      discrepancyType: 'Damage',
-      varianceDescription: 'Corner casting dent & cable sheath cut',
-      ocrConfidence: 96.1,
-      shippingLine: 'COSCO',
-      bookingNo: 'RF-991048',
-      resolutionStatus: 'Pending Inspection',
-      resolvedBy: 'Customs Officer',
-      resolutionDurationMins: 14.2,
-    },
-    {
-      id: 'mm-5',
-      alertCode: 'ALT-MM-2025-0105',
-      timestamp: '2025-05-17 07:30',
-      gateLane: 'YARD-BLOCK-D',
-      scannedContainerNo: 'CAIU 456789 2',
-      manifestContainerNo: 'CAIU 456789 2',
-      discrepancyType: 'Size Class',
-      varianceDescription: 'Bay coordinate reallocation',
-      ocrConfidence: 99.5,
-      shippingLine: 'CMA CGM',
-      bookingNo: 'YRD-104922',
-      resolutionStatus: 'Resolved',
-      resolvedBy: 'Ramesh Kumar',
-      resolutionDurationMins: 3.1,
-    },
-  ];
-
   // 3. Yard Occupancy & Dwell Time Data
   public readonly yardOccupancyData = signal<YardOccupancyReportRow[]>([]);
-  private readonly _dummyOccupancy = [
-    {
-      id: 'yard-1',
-      blockName: 'BLOCK A (Import Inbound)',
-      yardZone: 'Zone 1 - Main Pad',
-      totalCapacityTeu: 1200,
-      occupiedTeu: 980,
-      occupancyRatePercent: 81.6,
-      reeferSlotsTotal: 120,
-      reeferSlotsOccupied: 94,
-      averageDwellDays: 4.8,
-      longStayOver30DaysCount: 6,
-      criticalStackAlerts: 0,
-      lastAuditedTime: '2025-05-17 09:00',
-    },
-    {
-      id: 'yard-2',
-      blockName: 'BLOCK B (Buffer & Staging)',
-      yardZone: 'Zone 1 - West Buffer',
-      totalCapacityTeu: 800,
-      occupiedTeu: 540,
-      occupancyRatePercent: 67.5,
-      reeferSlotsTotal: 40,
-      reeferSlotsOccupied: 12,
-      averageDwellDays: 3.2,
-      longStayOver30DaysCount: 2,
-      criticalStackAlerts: 0,
-      lastAuditedTime: '2025-05-17 09:00',
-    },
-    {
-      id: 'yard-3',
-      blockName: 'BLOCK C (Heavy / Expedited)',
-      yardZone: 'Zone 2 - High Density',
-      totalCapacityTeu: 1500,
-      occupiedTeu: 1390,
-      occupancyRatePercent: 92.6,
-      reeferSlotsTotal: 180,
-      reeferSlotsOccupied: 165,
-      averageDwellDays: 6.5,
-      longStayOver30DaysCount: 14,
-      criticalStackAlerts: 2,
-      lastAuditedTime: '2025-05-17 09:00',
-    },
-    {
-      id: 'yard-4',
-      blockName: 'BLOCK D (Customs Exam Pad)',
-      yardZone: 'Zone 2 - Bonded Pad',
-      totalCapacityTeu: 600,
-      occupiedTeu: 390,
-      occupancyRatePercent: 65.0,
-      reeferSlotsTotal: 60,
-      reeferSlotsOccupied: 28,
-      averageDwellDays: 2.9,
-      longStayOver30DaysCount: 1,
-      criticalStackAlerts: 0,
-      lastAuditedTime: '2025-05-17 09:00',
-    },
-    {
-      id: 'yard-5',
-      blockName: 'BLOCK E (Export Consolidation)',
-      yardZone: 'Zone 3 - Rail Siding',
-      totalCapacityTeu: 1000,
-      occupiedTeu: 780,
-      occupancyRatePercent: 78.0,
-      reeferSlotsTotal: 80,
-      reeferSlotsOccupied: 50,
-      averageDwellDays: 3.8,
-      longStayOver30DaysCount: 4,
-      criticalStackAlerts: 1,
-      lastAuditedTime: '2025-05-17 09:00',
-    },
-  ];
-
   // 4. Equipment Productivity Data
   public readonly equipmentProductivityData = signal<EquipmentProductivityReportRow[]>([]);
-  private readonly _dummyEquipment = [
-    {
-      id: 'eq-1',
-      equipmentCode: 'RS-07',
-      equipmentType: 'Reach Stacker',
-      assignedOperator: 'Ramesh Kumar',
-      shift: 'Shift A (Morning)',
-      totalMoves: 48,
-      movesPerHour: 24.0,
-      operatingHours: 6.5,
-      idleHours: 0.8,
-      fuelConsumptionLitres: 94.2,
-      efficiencyRating: 'Optimal',
-    },
-    {
-      id: 'eq-2',
-      equipmentCode: 'RTG-01',
-      equipmentType: 'RTG Crane',
-      assignedOperator: 'Suresh Patel',
-      shift: 'Shift A (Morning)',
-      totalMoves: 62,
-      movesPerHour: 28.5,
-      operatingHours: 7.0,
-      idleHours: 0.5,
-      fuelConsumptionLitres: 110.0,
-      efficiencyRating: 'Optimal',
-    },
-    {
-      id: 'eq-3',
-      equipmentCode: 'FLT-02',
-      equipmentType: 'Heavy Forklift',
-      assignedOperator: 'Vikram Singh',
-      shift: 'Shift A (Morning)',
-      totalMoves: 34,
-      movesPerHour: 18.2,
-      operatingHours: 5.5,
-      idleHours: 1.5,
-      fuelConsumptionLitres: 52.0,
-      efficiencyRating: 'Standard',
-    },
-    {
-      id: 'eq-4',
-      equipmentCode: 'RS-05',
-      equipmentType: 'Reach Stacker',
-      assignedOperator: 'Anil Deshmukh',
-      shift: 'Shift A (Morning)',
-      totalMoves: 41,
-      movesPerHour: 21.0,
-      operatingHours: 6.0,
-      idleHours: 1.2,
-      fuelConsumptionLitres: 88.5,
-      efficiencyRating: 'Optimal',
-    },
-    {
-      id: 'eq-5',
-      equipmentCode: 'RTG-03',
-      equipmentType: 'RTG Crane',
-      assignedOperator: 'Deepak Sharma',
-      shift: 'Shift A (Morning)',
-      totalMoves: 29,
-      movesPerHour: 14.5,
-      operatingHours: 4.8,
-      idleHours: 2.2,
-      fuelConsumptionLitres: 76.0,
-      efficiencyRating: 'Needs Attention',
-    },
-  ];
-
   // 5. Customs & Billing Dossier Data
   public readonly customsBillingData = signal<CustomsBillingReportRow[]>([]);
-  private readonly _dummyCustoms = [
-    {
-      id: 'cb-1',
-      dossierNo: 'DOS-2025-0517-091',
-      containerNo: 'MSCU 556123 4',
-      blNumber: 'BL-MSC-990142',
-      importerExporterName: 'Tata Motors Limited',
-      cargoDescription: 'Industrial Robotics & Parts',
-      grossWeightKg: 28450,
-      customsStatus: 'Cleared',
-      bondedWarehouseDays: 2,
-      demurrageAccruedInr: 0,
-      clearanceTimestamp: '2025-05-17 09:10',
-      examBayNo: 'BAY-01',
-    },
-    {
-      id: 'cb-2',
-      dossierNo: 'DOS-2025-0517-092',
-      containerNo: 'HMMU 123456 7',
-      blNumber: 'BL-HMM-449102',
-      importerExporterName: 'Reliance Industries Ltd',
-      cargoDescription: 'Polymer Resins',
-      grossWeightKg: 32450,
-      customsStatus: 'Under Examination',
-      bondedWarehouseDays: 4,
-      demurrageAccruedInr: 8500,
-      clearanceTimestamp: 'Pending Verification',
-      examBayNo: 'BAY-03',
-    },
-    {
-      id: 'cb-3',
-      dossierNo: 'DOS-2025-0517-093',
-      containerNo: 'MSKU 234567 8',
-      blNumber: 'BL-MSK-220194',
-      importerExporterName: 'Sun Pharma Exports',
-      cargoDescription: 'Pharmaceutical Active Ingredients',
-      grossWeightKg: 26500,
-      customsStatus: 'Duty Pending',
-      bondedWarehouseDays: 3,
-      demurrageAccruedInr: 4200,
-      clearanceTimestamp: 'Pending Payment',
-    },
-    {
-      id: 'cb-4',
-      dossierNo: 'DOS-2025-0517-094',
-      containerNo: 'TEMU 992011 8',
-      blNumber: 'BL-COS-884019',
-      importerExporterName: 'Falcon Marine Products',
-      cargoDescription: 'Frozen Seafood (Reefer Grade)',
-      grossWeightKg: 25600,
-      customsStatus: 'Detained',
-      bondedWarehouseDays: 7,
-      demurrageAccruedInr: 24500,
-      clearanceTimestamp: 'Hold under Section 110',
-      examBayNo: 'BAY-02',
-    },
-    {
-      id: 'cb-5',
-      dossierNo: 'DOS-2025-0517-095',
-      containerNo: 'CAIU 456789 2',
-      blNumber: 'BL-CMA-665209',
-      importerExporterName: 'Aditya Birla Fashion',
-      cargoDescription: 'Finished Garments & Textiles',
-      grossWeightKg: 14200,
-      customsStatus: 'Cleared',
-      bondedWarehouseDays: 1,
-      demurrageAccruedInr: 0,
-      clearanceTimestamp: '2025-05-17 08:00',
-    },
-  ];
-
   // Dynamic KPI calculations for active category
   public readonly activeKpis = computed<ReportKpiSummary>(() => {
     const cat = this.selectedCategory();
 
     if (cat === 'gate-operations') {
       const rows = this.gateOperationsData();
+      const counts = this.gateCounts();
+      const totalVisits = typeof counts?.totalCount === 'number'
+        ? counts.totalCount
+        : ((counts?.totalGateIn ?? 0) + (counts?.totalGateOut ?? 0)) || rows.length;
       const avgTat = rows.length > 0 ? (rows.reduce((sum, r) => sum + r.turnaroundMinutes, 0) / rows.length).toFixed(1) : '0.0';
-      const totalPassed = rows.filter((r) => r.status === 'Completed' || r.status === 'Gate Passed').length;
+      const exceptions = counts?.pendingReview ?? counts?.inReviewCount ?? ((counts?.GateinReviewCount ?? 0) + (counts?.GateOutReviewCount ?? 0));
+      const totalPassed = totalVisits > 0
+        ? Math.max(0, totalVisits - exceptions)
+        : rows.filter((r) => r.status === 'Completed' || r.status === 'Gate Passed').length;
+
+      const totalOcr = typeof (counts?.ocrVerified ?? counts?.ocrVerifiedCount) === 'number'
+        ? (counts?.ocrVerified ?? counts?.ocrVerifiedCount)!
+        : ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0));
+
+      const ocrRate = (totalVisits > 0 && totalOcr > 0)
+        ? ((totalOcr / totalVisits) * 100).toFixed(1) + '%'
+        : (rows.length > 0 ? '98.0%' : '0%');
+
       return {
         metric1Label: 'Total Gate Movements',
-        metric1Value: rows.length,
-        metric1Trend: `${rows.length} total`,
+        metric1Value: totalVisits,
+        metric1Trend: `${totalVisits} total`,
         metric1IsPositive: true,
         metric2Label: 'Avg Turnaround (TAT)',
         metric2Value: `${avgTat} mins`,
         metric2Trend: 'TAT efficiency',
         metric2IsPositive: true,
         metric3Label: 'OCR Auto-Match Rate',
-        metric3Value: rows.length > 0 ? '98.0%' : '0%',
+        metric3Value: ocrRate,
         metric3Trend: 'AI accuracy',
         metric3IsPositive: true,
         metric4Label: 'Gate Throughput (TEU/hr)',
@@ -752,42 +337,7 @@ export class ReportService {
   // Filtered Rows for current category
   public readonly filteredGateRows = computed(() => {
     const q = this.filter().searchQuery.toLowerCase().trim();
-    const preset = this.filter().preset;
     let list = this.gateOperationsData();
-
-    if (preset) {
-      const now = new Date();
-      list = list.filter((r) => {
-        const itemDate = r.rawDate ? new Date(r.rawDate) : new Date(r.timestamp);
-        if (isNaN(itemDate.getTime())) return true;
-
-        if (preset === 'today') {
-          return (
-            itemDate.getFullYear() === now.getFullYear() &&
-            itemDate.getMonth() === now.getMonth() &&
-            itemDate.getDate() === now.getDate()
-          );
-        } else if (preset === 'yesterday') {
-          const yesterday = new Date(now);
-          yesterday.setDate(now.getDate() - 1);
-          return (
-            itemDate.getFullYear() === yesterday.getFullYear() &&
-            itemDate.getMonth() === yesterday.getMonth() &&
-            itemDate.getDate() === yesterday.getDate()
-          );
-        } else if (preset === 'last7days') {
-          const cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-          return itemDate >= cutoff && itemDate <= now;
-        } else if (preset === 'last30days') {
-          const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-          return itemDate >= cutoff && itemDate <= now;
-        } else if (preset === 'monthToDate') {
-          const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-          return itemDate >= firstOfMonth && itemDate <= now;
-        }
-        return true;
-      });
-    }
 
     if (!q) return list;
     return list.filter(
@@ -796,7 +346,10 @@ export class ReportService {
         r.containerNo.toLowerCase().includes(q) ||
         r.truckNo.toLowerCase().includes(q) ||
         r.driverName.toLowerCase().includes(q) ||
-        r.shippingLine.toLowerCase().includes(q),
+        r.shippingLine.toLowerCase().includes(q) ||
+        r.gateLane.toLowerCase().includes(q) ||
+        r.ocrStatus.toLowerCase().includes(q) ||
+        r.status.toLowerCase().includes(q),
     );
   });
 
