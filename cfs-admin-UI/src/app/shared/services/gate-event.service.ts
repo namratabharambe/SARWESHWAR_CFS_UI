@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, catchError, of } from 'rxjs';
+import { Observable, catchError, map, of } from 'rxjs';
 import { BaseApiService } from 'shared/services/base-api.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { environment } from 'environment/environment';
@@ -11,6 +11,9 @@ import {
   GateEventCaptureResponse,
   VisitsPagedResponse,
   VisitListItemDto,
+  GateCountsResponse,
+  normalizeGateCounts,
+  DEFAULT_FALLBACK_GATE_COUNTS,
 } from 'shared/types/gate-event/gate-event.interface';
 
 const DEFAULT_FALLBACK_SITE_ID = '01a07fd0-d69a-7998-bd0c-48b96d3b8a88';
@@ -199,5 +202,34 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
 
   public captureGateEvent(request: GateEventCaptureRequest): Observable<GateEventCaptureResponse> {
     return this.http.post<GateEventCaptureResponse>(this.endpointUrl, request);
+  }
+
+  /**
+   * Fetches gate activity counts from GET /gate/counts
+   * Headers: X-Site-Id, X-Client-Id
+   */
+  public getGateCounts(siteId?: string, clientId?: string): Observable<GateCountsResponse> {
+    const effectiveSiteId =
+      siteId ||
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_site_id') : '') ||
+      DEFAULT_FALLBACK_SITE_ID;
+
+    const effectiveClientId =
+      clientId ||
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') ||
+      DEFAULT_FALLBACK_CLIENT_ID;
+
+    const headers = new HttpHeaders()
+      .set('X-Site-Id', effectiveSiteId)
+      .set('X-Client-Id', effectiveClientId);
+
+    const url = `${this.gateBaseUrl}/gate/counts`;
+    return this.http.get<GateCountsResponse>(url, { headers }).pipe(
+      map((res) => normalizeGateCounts(res)),
+      catchError((error) => {
+        console.warn('Failed to fetch gate counts from API, falling back to cached counts:', url, error);
+        return of(DEFAULT_FALLBACK_GATE_COUNTS);
+      }),
+    );
   }
 }
