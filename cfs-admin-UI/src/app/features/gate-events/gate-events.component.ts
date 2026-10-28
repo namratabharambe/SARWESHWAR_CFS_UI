@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, HostL
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
-import { filter, forkJoin, map, of, switchMap, Observable } from 'rxjs';
+import { filter, forkJoin, map, of, skip, switchMap, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
 import { TranslatePipe } from 'shared/pipes';
@@ -44,6 +44,35 @@ import {
 
 export type GateDirection = 'IN' | 'OUT';
 export type EventStatus = 'Verified' | 'Review';
+
+/** Inbound Truck Queue (PN120 board M09, screen 2). */
+export type QueueTab = 'all' | 'queued' | 'processing' | 'review' | 'exceptions';
+export type QueueStatus = 'Processed' | 'OCR Review' | 'Exception';
+
+/**
+ * Truck Queue status from real data. Exception: no container number read, or damage flagged.
+ * OCR Review: marked for review or OCR confidence under 90%. Otherwise Processed.
+ * Queued / Processing need a gate queue state the API doesn't send yet.
+ */
+export function queueStatus(e: { containerNo: string; damageFlag: boolean; status: EventStatus; confidence: number }): QueueStatus {
+  const no = (e.containerNo || '').replace(/\s+/g, '').toUpperCase();
+  if (!no || no === 'MSCU0000000' || no.includes('PENDING') || no.includes('UNKNOWN') || e.damageFlag) return 'Exception';
+  if (e.status === 'Review' || e.confidence < 90) return 'OCR Review';
+  return 'Processed';
+}
+
+/** Lane from the gate-in camera's device ID ("CAM-L6-IN-01" -> "L6"); the short device ID when it has no lane. */
+export function laneFromDevice(deviceId: string): string {
+  const m = /L(?:ANE)?[-_ ]?(\d+)/i.exec(deviceId);
+  return m ? `L${m[1]}` : deviceId ? deviceId.slice(0, 6).toUpperCase() : '—';
+}
+
+/** Stable small number from a string, for demo values that must not change between reloads. */
+function stableHash(v: string): number {
+  let h = 0;
+  for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) >>> 0;
+  return h;
+}
 export type { GateCameraPhoto };
 
 export interface ActiveLightboxGallery {
@@ -285,6 +314,17 @@ export class GateEventsComponent implements OnInit {
   public readonly currentPage = signal<number>(1);
   public readonly pageSize = signal<number>(10);
 
+  /**
+   * Arrival Details route (/gate-events/in/details[/:visitId]): shows one event in the detail view instead of
+   * the list. Without a visit id it shows the latest arrival.
+   */
+  public readonly isDetailRoute = !!inject(ActivatedRoute, { optional: true })?.snapshot?.data?.['detail'];
+  public readonly detailState = signal<'loading' | 'missing' | 'ready'>('loading');
+
+  /** Inbound Truck Queue: selected status tab and the row whose Actions menu is open. */
+  public readonly queueTab = signal<QueueTab>('all');
+  public readonly openRowMenu = signal<string | null>(null);
+
   /** Visits on the server for the current filters while paging server-side; null when every row is loaded. */
   private readonly serverTotal = signal<number | null>(null);
   private loadSeq = 0;
@@ -326,6 +366,8 @@ export class GateEventsComponent implements OnInit {
       this.router.events
         .pipe(
           filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+          // The first one is the navigation that opened this page; ngOnInit already loaded for it.
+          skip(1),
           // Stop listening when this page closes, or old instances keep reloading on every navigation.
           takeUntilDestroyed(),
         )
@@ -339,7 +381,7 @@ export class GateEventsComponent implements OnInit {
       const siteId = this.authService.selectedSiteId();
       const clientId = this.authService.selectedClientId();
       if ((siteId || clientId) && this.isInitialized) {
-        this.loadGateEvents();
+        this.reload();
       }
     });
   }
@@ -353,7 +395,7 @@ export class GateEventsComponent implements OnInit {
     if (!actions) return;
     effect(() => {
       const mode = this.gateMode();
-      const busy = this.isNonErpView() || !!this.selectedEventForDetails();
+      const busy = this.isNonErpView() || !!this.selectedEventForDetails() || this.isDetailRoute;
       actions.show.set(mode === 'all' || busy ? 'none' : mode);
     });
     actions.clicks.pipe(takeUntilDestroyed()).subscribe((a) => (a === 'non-erp' ? this.openNonErpContainerModal() : this.openGateInModal()));
@@ -376,10 +418,39 @@ export class GateEventsComponent implements OnInit {
     this.selectedKpiFilter.set('All');
     this.currentPage.set(1);
     this.isNonErpView.set(false);
-    this.selectedEventForDetails.set(null);
+    if (!this.isDetailRoute) this.selectedEventForDetails.set(null);
     if (shouldLoad) {
-      this.loadGateEvents();
+      this.reload();
     }
+  }
+
+  /** Loads the list, or on the Arrival Details route the one event to show. */
+  private reload(): void {
+    if (this.isDetailRoute) this.loadDetail();
+    else this.loadGateEvents();
+  }
+
+  /** Arrival Details: the visit from the URL, or the latest visit (every visit has a gate-in). */
+  private loadDetail(): void {
+    const visitId = this.route?.snapshot?.paramMap.get('visitId');
+    this.detailState.set('loading');
+    const visit$ = visitId
+      ? this.gateEventService.getVisitById(visitId)
+      : this.gateEventService.getVisits({ ...this.visitQuery(), page: 1, pageSize: 1 }).pipe(map((r) => r?.items?.[0] ?? null));
+    visit$.subscribe({
+      next: (visit) => {
+        const item = visit ? this.mapVisitToGateEventItems(visit, 'in')[0] : undefined;
+        this.selectedEventForDetails.set(item ?? null);
+        this.detailState.set(item ? 'ready' : 'missing');
+      },
+      error: () => this.detailState.set('missing'),
+    });
+  }
+
+  /** View Details / row click in the Truck Queue: open the event under Inbound > Arrival Details. */
+  public viewArrivalDetails(e: GateEventItem): void {
+    this.openRowMenu.set(null);
+    this.router?.navigate(['/gate-events/in/details', e.rawVisit?.visitId ?? e.id]);
   }
 
   public setMode(mode: 'all' | 'in' | 'out'): void {
@@ -413,7 +484,7 @@ export class GateEventsComponent implements OnInit {
 
   public ngOnInit(): void {
     this.isInitialized = true;
-    this.loadGateEvents();
+    this.reload();
   }
 
   public onDateFilterChange(val: string): void {
@@ -450,7 +521,9 @@ export class GateEventsComponent implements OnInit {
 
   @HostListener('document:click', ['$event'])
   public closeExportMenu(e: Event): void {
-    if (this.showExportMenu() && !(e.target as HTMLElement).closest('[aria-haspopup="menu"], [role="menu"]')) this.showExportMenu.set(false);
+    const target = e.target as HTMLElement;
+    if (this.showExportMenu() && !target.closest('[aria-haspopup="menu"], [role="menu"]')) this.showExportMenu.set(false);
+    if (this.openRowMenu() && !target.closest('[data-row-menu]')) this.openRowMenu.set(null);
   }
 
   /** Applies the filter panel: date / range / container / direction go to the API; size / status / sort apply to the loaded rows. */
@@ -1185,8 +1258,56 @@ export class GateEventsComponent implements OnInit {
   // Filtered dataset across ALL pages and fields
   public readonly filteredEvents = computed<GateEventItem[]>(() => this.filterRows(this.events()));
 
-  /** Applies the toolbar, filter panel and KPI-card filters plus sorting to a list of rows. */
-  private filterRows(list: GateEventItem[]): GateEventItem[] {
+  /** Truck Queue tabs with counts over the filtered rows (before the tab itself is applied). */
+  public readonly queueTabs = computed(() => {
+    const rows = this.filterRows(this.events(), true);
+    const count = (s: QueueStatus) => rows.filter((r) => queueStatus(r) === s).length;
+    return [
+      { id: 'all' as QueueTab, label: 'All', count: rows.length, demo: false },
+      { id: 'queued' as QueueTab, label: 'Queued', count: 0, demo: true },
+      { id: 'processing' as QueueTab, label: 'Processing', count: 0, demo: true },
+      { id: 'review' as QueueTab, label: 'OCR Review', count: count('OCR Review'), demo: false },
+      { id: 'exceptions' as QueueTab, label: 'Exceptions', count: count('Exception'), demo: false },
+    ];
+  });
+
+  /** Current page of the Truck Queue with the values its columns show. Booking No. and Docs are demo values. */
+  public readonly queueRows = computed(() => {
+    const offset = (this.displayPage() - 1) * this.pageSize();
+    return this.paginatedEvents().map((e, i) => {
+      const inEvent: any =
+        (e.rawVisit?.events ?? []).find((x: any) => /IN|ENTER/i.test(String(x.eventType ?? x.EventType ?? ''))) ?? e.rawVisit?.events?.[0];
+      const docs = stableHash(e.id + ':docs') % 4;
+      return {
+        e,
+        no: offset + i + 1,
+        time: e.timestamp ? new Date(e.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—',
+        lane: laneFromDevice(String(inEvent?.deviceId ?? inEvent?.DeviceId ?? '')),
+        booking: 'BKGN' + String(stableHash(e.id) % 10_000_000).padStart(7, '0'),
+        docs,
+        status: queueStatus(e),
+      };
+    });
+  });
+
+  public setQueueTab(tab: QueueTab): void {
+    this.queueTab.set(tab);
+    this.currentPage.set(1);
+  }
+
+  public toggleRowMenu(id: string, e: Event): void {
+    e.stopPropagation();
+    this.openRowMenu.update((cur) => (cur === id ? null : id));
+  }
+
+  public openReview(): void {
+    this.openRowMenu.set(null);
+    this.router?.navigate(['/gate-events/in/review']);
+  }
+
+  /** Applies the toolbar, filter panel, KPI-card and (Inbound) status-tab filters plus sorting to a list of rows. */
+  private filterRows(list: GateEventItem[], ignoreQueueTab = false): GateEventItem[] {
+    const tab = !ignoreQueueTab && this.gateMode() === 'in' ? this.queueTab() : 'all';
     const cycle = this.cycleFilter();
     const mode = this.gateMode();
     const kpi = this.selectedKpiFilter().replace(/\s+/g, ' ').trim();
@@ -1200,6 +1321,9 @@ export class GateEventsComponent implements OnInit {
     const rangeEnd = parseAnyDate(this.rangeTo())?.setHours(23, 59, 59, 999);
 
     const filtered = list.filter((item) => {
+      if (tab === 'queued' || tab === 'processing') return false; // no queue state from the API yet
+      if (tab === 'review' && queueStatus(item) !== 'OCR Review') return false;
+      if (tab === 'exceptions' && queueStatus(item) !== 'Exception') return false;
       if (containerQ && !item.containerNo.replace(/\s+/g, '').toLowerCase().includes(containerQ)) return false;
       if (size && item.size !== size) return false;
       if (status && item.status !== status) return false;
@@ -1487,6 +1611,11 @@ export class GateEventsComponent implements OnInit {
   }
 
   public closeDetails(): void {
+    // On the Arrival Details page, Back returns to the Truck Queue.
+    if (this.isDetailRoute) {
+      this.router?.navigate(['/gate-events/in']);
+      return;
+    }
     this.selectedEventForDetails.set(null);
   }
 

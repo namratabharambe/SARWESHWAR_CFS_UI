@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { GateEventsComponent } from './gate-events.component';
+import { GateEventsComponent, laneFromDevice, queueStatus } from './gate-events.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 
 /** Fake server: 40 visits, 25 completed (gate in + gate out), 15 still in yard. Pages by visit. */
@@ -117,5 +117,38 @@ describe('GateEventsComponent server paging', () => {
     expect(c.filteredEvents().length).toBe(65);
     const ids = c.filteredEvents().map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('Inbound Truck Queue: status tabs count and filter rows; Queued / Processing are empty demo tabs', () => {
+    const { c } = setup();
+    c.setMode('in');
+    c.onPageSizeChange(10);
+    const tabs = Object.fromEntries(c.queueTabs().map((t) => [t.id, t.count]));
+    expect(tabs).toEqual({ all: 40, queued: 0, processing: 0, review: 0, exceptions: 0 });
+    expect(c.queueRows().length).toBe(10);
+    expect(c.queueRows()[0]).toMatchObject({ no: 1, status: 'Processed' });
+    c.setPage(2);
+    expect(c.queueRows()[0].no).toBe(11);
+    c.setQueueTab('queued');
+    expect(c.queueRows().length).toBe(0);
+    expect(c.currentPage()).toBe(1);
+  });
+});
+
+describe('Truck Queue helpers', () => {
+  const row = { containerNo: 'MSCU1234567', damageFlag: false, status: 'Verified' as const, confidence: 97 };
+  it('derives the status from real data', () => {
+    expect(queueStatus(row)).toBe('Processed');
+    expect(queueStatus({ ...row, confidence: 85 })).toBe('OCR Review');
+    expect(queueStatus({ ...row, status: 'Review' })).toBe('OCR Review');
+    expect(queueStatus({ ...row, damageFlag: true })).toBe('Exception');
+    expect(queueStatus({ ...row, containerNo: 'MSCU 000000 0' })).toBe('Exception');
+    expect(queueStatus({ ...row, containerNo: '' })).toBe('Exception');
+  });
+  it('reads the lane from the camera device id', () => {
+    expect(laneFromDevice('CAM-L6-IN-01')).toBe('L6');
+    expect(laneFromDevice('lane_2')).toBe('L2');
+    expect(laneFromDevice('9f3a2b1c-77')).toBe('9F3A2B');
+    expect(laneFromDevice('')).toBe('—');
   });
 });

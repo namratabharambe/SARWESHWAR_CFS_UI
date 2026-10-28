@@ -19,18 +19,11 @@ export const GATE_EVENTS_ROUTES: Routes = [
       { path: '', component: GateEventsComponent, data: { mode: 'all' } },
 
       // Inbound: board screens 2, 3, 4, 5, 6 (inbound events only).
-      // Truck Queue: current inbound list until step 3 replaces it with the board's Inbound Truck Queue.
+      // Truck Queue (board screen 2): GateEventsComponent renders the Inbound Truck Queue in mode 'in'.
       { path: 'in', component: GateEventsComponent, data: { mode: 'in' } },
-      {
-        path: 'in/details',
-        component: GatePlaceholderComponent,
-        data: { title: 'Arrival Event Details', board: '3. Arrival Event Details', when: 'step 4', back: toTruckQueue },
-      },
-      {
-        path: 'in/details/:visitId',
-        component: GatePlaceholderComponent,
-        data: { title: 'Arrival Event Details', board: '3. Arrival Event Details', when: 'step 4', back: toTruckQueue },
-      },
+      // Arrival Details (board screen 3): one inbound event; without a visit id, the latest arrival.
+      { path: 'in/details', component: GateEventsComponent, data: { mode: 'in', detail: true } },
+      { path: 'in/details/:visitId', component: GateEventsComponent, data: { mode: 'in', detail: true } },
       {
         path: 'in/appointments',
         component: GatePlaceholderComponent,
