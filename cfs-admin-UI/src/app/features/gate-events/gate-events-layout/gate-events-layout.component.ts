@@ -17,6 +17,8 @@ export class GateEventsActions {
   public readonly clicks = new Subject<'non-erp' | 'manual-entry'>();
   /** Visit ids in the Truck Queue's current order (filters and tab applied), for ‹ › on Arrival Details. */
   public readonly inboundOrder = signal<string[]>([]);
+  /** Visit ids in the Departure Requests' current order, for ‹ › on Departure Validation. */
+  public readonly outboundOrder = signal<string[]>([]);
 }
 
 interface SubTab {

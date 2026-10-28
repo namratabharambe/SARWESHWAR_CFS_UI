@@ -12,3 +12,13 @@ export function stableHash(v: string): number {
   for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) >>> 0;
   return h;
 }
+
+const yymmdd = (t: number) => {
+  const d = new Date(t || Date.now());
+  return `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Demo values (no API yet), stable per visit so every screen shows the same one. */
+export const demoBookingNo = (visitId: string) => 'BKGN' + String(stableHash(visitId) % 10_000_000).padStart(7, '0');
+export const demoGatePass = (visitId: string) => 'GP-' + String(stableHash(visitId + ':gp') % 1_000_000).padStart(6, '0');
+export const demoTaskId = (visitId: string, time: number) => `DEP${yymmdd(time)}${String(stableHash(visitId) % 1000).padStart(3, '0')}`;

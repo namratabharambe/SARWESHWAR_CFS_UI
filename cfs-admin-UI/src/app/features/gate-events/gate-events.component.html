@@ -21,7 +21,10 @@
   <!-- ========================================================================= -->
   <!-- 2. GATE EVENT DETAIL VIEW (Modular Component)                              -->
   <!-- ========================================================================= -->
-  @if (isDetailRoute && gateMode() === 'in') {
+  @if (isDetailRoute && gateMode() === 'out') {
+  <app-departure-validation [event]="selectedEvent" [prevId]="detailPrevId()" [nextId]="detailNextId()" (back)="closeDetails()"
+    (toast)="alertMessage.set($event)" />
+  } @else if (isDetailRoute && gateMode() === 'in') {
   <app-arrival-details [event]="selectedEvent" [prevId]="detailPrevId()" [nextId]="detailNextId()" (back)="closeDetails()"
     (validate)="validateArrival($event)" (reject)="rejectArrival($event)" (reRunOcr)="reRunOcrForEvent($event)"
     (toast)="alertMessage.set($event)" />

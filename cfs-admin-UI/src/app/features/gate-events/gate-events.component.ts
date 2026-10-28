@@ -5,7 +5,7 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, forkJoin, map, of, skip, switchMap, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
-import { laneFromDevice, stableHash } from './gate-events.util';
+import { demoBookingNo, demoGatePass, demoTaskId, laneFromDevice, stableHash } from './gate-events.util';
 import { TranslatePipe } from 'shared/pipes';
 import {
   GatePhotoStripComponent,
@@ -21,6 +21,7 @@ import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/i
 import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { GateEventDetailComponent } from './components/gate-event-detail/gate-event-detail.component';
 import { ArrivalDetailsComponent } from './components/arrival-details/arrival-details.component';
+import { DepartureValidationComponent } from './components/departure-validation/departure-validation.component';
 import { ManualGateEntryComponent } from './components/manual-gate-entry/manual-gate-entry.component';
 import { NonErpContainerComponent } from './components/non-erp-container/non-erp-container.component';
 import { GateEventService } from 'shared/services/gate-event.service';
@@ -126,6 +127,7 @@ export interface GateEventItem {
     TranslatePipe,
     GateEventDetailComponent,
     ArrivalDetailsComponent,
+    DepartureValidationComponent,
     ImageViewerComponent,
     ManualGateEntryComponent,
     NonErpContainerComponent,
@@ -316,11 +318,15 @@ export class GateEventsComponent implements OnInit {
   public readonly detailState = signal<'loading' | 'missing' | 'ready'>('loading');
   private readonly layoutActions = inject(GateEventsActions, { optional: true });
 
-  /** Order for ‹ ›: the Truck Queue's (shared by the layout), else this page's own list when opened directly. */
+  /** Order for ‹ ›: the section list's (shared by the layout), else this page's own list when opened directly. */
   private readonly detailOrder = computed<string[]>(() => {
-    const shared = this.layoutActions?.inboundOrder() ?? [];
+    const shared = this.sharedOrder();
     return shared.length ? shared : this.filteredEvents().map((e) => this.visitIdOf(e));
   });
+  private sharedOrder(): string[] {
+    const a = this.layoutActions;
+    return (this.gateMode() === 'out' ? a?.outboundOrder() : a?.inboundOrder()) ?? [];
+  }
   private readonly detailPos = computed(() => {
     const cur = this.selectedEventForDetails();
     return cur ? this.detailOrder().indexOf(this.visitIdOf(cur)) : -1;
@@ -408,9 +414,12 @@ export class GateEventsComponent implements OnInit {
   private connectLayoutActions(): void {
     const actions = this.layoutActions;
     if (!actions) return;
-    // Truck Queue order for ‹ › on Arrival Details (the details page itself never overwrites it).
+    // List order for ‹ › on Arrival Details / Departure Validation (detail pages never overwrite it).
     effect(() => {
-      if (this.gateMode() === 'in' && !this.isDetailRoute) actions.inboundOrder.set(this.filteredEvents().map((e) => this.visitIdOf(e)));
+      if (this.isDetailRoute) return;
+      const ids = this.filteredEvents().map((e) => this.visitIdOf(e));
+      if (this.gateMode() === 'in') actions.inboundOrder.set(ids);
+      if (this.gateMode() === 'out') actions.outboundOrder.set(ids);
     });
     effect(() => {
       const mode = this.gateMode();
@@ -457,16 +466,21 @@ export class GateEventsComponent implements OnInit {
     const visitId = this.route?.snapshot?.paramMap.get('visitId');
     const mode = this.gateMode();
     this.detailState.set('loading');
+    const needOrder = !this.sharedOrder().length && !this.events().length;
     const item$: Observable<GateEventItem | undefined> = visitId
       ? this.gateEventService.getVisitById(visitId).pipe(map((v) => (v ? this.mapVisitToGateEventItems(v, mode)[0] : undefined)))
       : mode === 'out'
-        ? this.fetchAllVisits(this.visitQuery()).pipe(
-            map((r) => this.filterRows(uniqueVisits(r.items).flatMap((v) => this.mapVisitToGateEventItems(v, 'out')))[0]),
+        ? // Latest departure = first outbound row; the same load gives ‹ › their order.
+          this.fetchAllVisits(this.visitQuery()).pipe(
+            map((r) => {
+              this.applyVisitsToTable(uniqueVisits(r.items), r.total);
+              return this.filteredEvents()[0];
+            }),
           )
         : this.gateEventService
             .getVisits({ ...this.visitQuery(), page: 1, pageSize: 1 })
             .pipe(map((r) => (r?.items?.[0] ? this.mapVisitToGateEventItems(r.items[0], 'in')[0] : undefined)));
-    if (mode === 'in' && !this.layoutActions?.inboundOrder().length && !this.events().length) this.loadGateEvents();
+    if (needOrder && (visitId || mode === 'in')) this.loadGateEvents();
     item$.subscribe({
       next: (item) => {
         this.selectedEventForDetails.set(item ?? null);
@@ -1313,7 +1327,7 @@ export class GateEventsComponent implements OnInit {
         no: offset + i + 1,
         time: e.timestamp ? new Date(e.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—',
         lane: laneFromDevice(String(inEvent?.deviceId ?? inEvent?.DeviceId ?? '')),
-        booking: 'BKGN' + String(stableHash(e.id) % 10_000_000).padStart(7, '0'),
+        booking: demoBookingNo(e.id),
         docs,
         status: queueStatus(e),
       };
@@ -1338,14 +1352,11 @@ export class GateEventsComponent implements OnInit {
   public readonly departureRows = computed(() => {
     const offset = (this.displayPage() - 1) * this.pageSize();
     return this.paginatedEvents().map((e, i) => {
-      const d = new Date(e.timestamp || Date.now());
-      const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-      const h = stableHash(e.id);
       return {
         e,
         no: offset + i + 1,
-        taskId: `DEP${ymd}${String(h % 1000).padStart(3, '0')}`,
-        gatePass: 'GP-' + String(stableHash(e.id + ':gp') % 1_000_000).padStart(6, '0'),
+        taskId: demoTaskId(e.id, e.timestamp),
+        gatePass: demoGatePass(e.id),
         status: 'Completed' as const,
       };
     });

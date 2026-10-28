@@ -44,7 +44,6 @@ export const GATE_EVENTS_ROUTES: Routes = [
       // Departure Requests (board screen 8): GateEventsComponent renders the Departure Request List in mode 'out'.
       { path: 'out', component: GateEventsComponent, data: { mode: 'out' } },
       // Departure Validation (board screen 9): one outbound event; without a visit id, the latest departure.
-      // Shows the existing detail view until step 6 builds the board's validation screen.
       { path: 'out/validation', component: GateEventsComponent, data: { mode: 'out', detail: true } },
       { path: 'out/validation/:visitId', component: GateEventsComponent, data: { mode: 'out', detail: true } },
       {
