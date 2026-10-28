@@ -51,6 +51,9 @@ export type EventStatus = 'Verified' | 'Review';
 export type QueueTab = 'all' | 'queued' | 'processing' | 'review' | 'exceptions';
 export type QueueStatus = 'Processed' | 'OCR Review' | 'Exception';
 
+/** Departure Request List (PN120 board M09, screen 8). */
+export type DepartureTab = 'all' | 'ready' | 'progress' | 'completed';
+
 /**
  * Truck Queue status from real data. Exception: no container number read, or damage flagged.
  * OCR Review: marked for review or OCR confidence under 90%. Otherwise Processed.
@@ -334,6 +337,7 @@ export class GateEventsComponent implements OnInit {
 
   /** Inbound Truck Queue: selected status tab and the row whose Actions menu is open. */
   public readonly queueTab = signal<QueueTab>('all');
+  public readonly departureTab = signal<DepartureTab>('all');
   public readonly openRowMenu = signal<string | null>(null);
 
   /** Visits on the server for the current filters while paging server-side; null when every row is loaded. */
@@ -445,17 +449,26 @@ export class GateEventsComponent implements OnInit {
     else this.loadGateEvents();
   }
 
-  /** Arrival Details: the visit from the URL, or the latest visit (every visit has a gate-in). */
+  /**
+   * Detail routes: Inbound > Arrival Details and Outbound > Departure Validation. Loads the visit from the URL;
+   * without one, the latest arrival (every visit has a gate-in) or the latest departure (first outbound row).
+   */
   private loadDetail(): void {
     const visitId = this.route?.snapshot?.paramMap.get('visitId');
+    const mode = this.gateMode();
     this.detailState.set('loading');
-    const visit$ = visitId
-      ? this.gateEventService.getVisitById(visitId)
-      : this.gateEventService.getVisits({ ...this.visitQuery(), page: 1, pageSize: 1 }).pipe(map((r) => r?.items?.[0] ?? null));
-    if (!this.layoutActions?.inboundOrder().length && !this.events().length) this.loadGateEvents();
-    visit$.subscribe({
-      next: (visit) => {
-        const item = visit ? this.mapVisitToGateEventItems(visit, 'in')[0] : undefined;
+    const item$: Observable<GateEventItem | undefined> = visitId
+      ? this.gateEventService.getVisitById(visitId).pipe(map((v) => (v ? this.mapVisitToGateEventItems(v, mode)[0] : undefined)))
+      : mode === 'out'
+        ? this.fetchAllVisits(this.visitQuery()).pipe(
+            map((r) => this.filterRows(uniqueVisits(r.items).flatMap((v) => this.mapVisitToGateEventItems(v, 'out')))[0]),
+          )
+        : this.gateEventService
+            .getVisits({ ...this.visitQuery(), page: 1, pageSize: 1 })
+            .pipe(map((r) => (r?.items?.[0] ? this.mapVisitToGateEventItems(r.items[0], 'in')[0] : undefined)));
+    if (mode === 'in' && !this.layoutActions?.inboundOrder().length && !this.events().length) this.loadGateEvents();
+    item$.subscribe({
+      next: (item) => {
         this.selectedEventForDetails.set(item ?? null);
         this.detailState.set(item ? 'ready' : 'missing');
       },
@@ -463,10 +476,11 @@ export class GateEventsComponent implements OnInit {
     });
   }
 
-  /** View Details / row click in the Truck Queue: open the event under Inbound > Arrival Details. */
-  public viewArrivalDetails(e: GateEventItem): void {
+  /** View Details / row click: Truck Queue -> Inbound > Arrival Details, Departure Requests -> Outbound > Departure Validation. */
+  public viewDetails(e: GateEventItem): void {
     this.openRowMenu.set(null);
-    this.router?.navigate(['/gate-events/in/details', this.visitIdOf(e)]);
+    const path = this.gateMode() === 'out' ? '/gate-events/out/validation' : '/gate-events/in/details';
+    this.router?.navigate([path, this.visitIdOf(e)]);
   }
 
   public setMode(mode: 'all' | 'in' | 'out'): void {
@@ -1306,6 +1320,49 @@ export class GateEventsComponent implements OnInit {
     });
   });
 
+  /**
+   * Departure Request List tabs. Outbound rows are visits that already passed gate-out, so every real row is
+   * Completed; Ready / In Progress need departure requests the API doesn't send yet.
+   */
+  public readonly departureTabs = computed(() => {
+    const rows = this.filterRows(this.events(), true);
+    return [
+      { id: 'all', label: 'All', count: rows.length, demo: false },
+      { id: 'ready', label: 'Ready', count: 0, demo: true },
+      { id: 'progress', label: 'In Progress', count: 0, demo: true },
+      { id: 'completed', label: 'Completed', count: rows.length, demo: false },
+    ];
+  });
+
+  /** Current page of the Departure Request List. Task ID and Gate Pass are demo values. */
+  public readonly departureRows = computed(() => {
+    const offset = (this.displayPage() - 1) * this.pageSize();
+    return this.paginatedEvents().map((e, i) => {
+      const d = new Date(e.timestamp || Date.now());
+      const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      const h = stableHash(e.id);
+      return {
+        e,
+        no: offset + i + 1,
+        taskId: `DEP${ymd}${String(h % 1000).padStart(3, '0')}`,
+        gatePass: 'GP-' + String(stableHash(e.id + ':gp') % 1_000_000).padStart(6, '0'),
+        status: 'Completed' as const,
+      };
+    });
+  });
+
+  /** Status tabs of the open section: Truck Queue (Inbound) or Departure Requests (Outbound); none on All. */
+  public readonly sectionTabs = computed<{ id: string; label: string; count: number; demo: boolean }[]>(() =>
+    this.gateMode() === 'in' ? this.queueTabs() : this.gateMode() === 'out' ? this.departureTabs() : [],
+  );
+  public readonly activeSectionTab = computed<string>(() => (this.gateMode() === 'out' ? this.departureTab() : this.queueTab()));
+
+  public setSectionTab(id: string): void {
+    if (this.gateMode() === 'out') this.departureTab.set(id as DepartureTab);
+    else this.queueTab.set(id as QueueTab);
+    this.currentPage.set(1);
+  }
+
   public setQueueTab(tab: QueueTab): void {
     this.queueTab.set(tab);
     this.currentPage.set(1);
@@ -1318,12 +1375,13 @@ export class GateEventsComponent implements OnInit {
 
   public openReview(): void {
     this.openRowMenu.set(null);
-    this.router?.navigate(['/gate-events/in/review']);
+    this.router?.navigate(['/gate-events', this.gateMode() === 'out' ? 'out' : 'in', 'review']);
   }
 
   /** Applies the toolbar, filter panel, KPI-card and (Inbound) status-tab filters plus sorting to a list of rows. */
-  private filterRows(list: GateEventItem[], ignoreQueueTab = false): GateEventItem[] {
-    const tab = !ignoreQueueTab && this.gateMode() === 'in' ? this.queueTab() : 'all';
+  private filterRows(list: GateEventItem[], ignoreSectionTab = false): GateEventItem[] {
+    const tab = !ignoreSectionTab && this.gateMode() === 'in' ? this.queueTab() : 'all';
+    const depTab = !ignoreSectionTab && this.gateMode() === 'out' ? this.departureTab() : 'all';
     const cycle = this.cycleFilter();
     const mode = this.gateMode();
     const kpi = this.selectedKpiFilter().replace(/\s+/g, ' ').trim();
@@ -1338,6 +1396,7 @@ export class GateEventsComponent implements OnInit {
 
     const filtered = list.filter((item) => {
       if (tab === 'queued' || tab === 'processing') return false; // no queue state from the API yet
+      if (depTab === 'ready' || depTab === 'progress') return false; // no departure requests from the API yet
       if (tab === 'review' && queueStatus(item) !== 'OCR Review') return false;
       if (tab === 'exceptions' && queueStatus(item) !== 'Exception') return false;
       if (containerQ && !item.containerNo.replace(/\s+/g, '').toLowerCase().includes(containerQ)) return false;
@@ -1627,9 +1686,9 @@ export class GateEventsComponent implements OnInit {
   }
 
   public closeDetails(): void {
-    // On the Arrival Details page, Back returns to the Truck Queue.
+    // On a detail page, Back returns to the section's list (Truck Queue / Departure Requests).
     if (this.isDetailRoute) {
-      this.router?.navigate(['/gate-events/in']);
+      this.router?.navigate(['/gate-events', this.gateMode() === 'out' ? 'out' : 'in']);
       return;
     }
     this.selectedEventForDetails.set(null);

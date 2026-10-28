@@ -41,18 +41,12 @@ export const GATE_EVENTS_ROUTES: Routes = [
       },
 
       // Outbound: board screens 8, 9, 10, 6 (outbound events only).
-      // Departure Requests: current outbound list until step 5 replaces it with the board's Departure Request List.
+      // Departure Requests (board screen 8): GateEventsComponent renders the Departure Request List in mode 'out'.
       { path: 'out', component: GateEventsComponent, data: { mode: 'out' } },
-      {
-        path: 'out/validation',
-        component: GatePlaceholderComponent,
-        data: { title: 'Departure Gate Validation', board: '9. Departure Gate Validation', when: 'step 6', back: toDepartures },
-      },
-      {
-        path: 'out/validation/:visitId',
-        component: GatePlaceholderComponent,
-        data: { title: 'Departure Gate Validation', board: '9. Departure Gate Validation', when: 'step 6', back: toDepartures },
-      },
+      // Departure Validation (board screen 9): one outbound event; without a visit id, the latest departure.
+      // Shows the existing detail view until step 6 builds the board's validation screen.
+      { path: 'out/validation', component: GateEventsComponent, data: { mode: 'out', detail: true } },
+      { path: 'out/validation/:visitId', component: GateEventsComponent, data: { mode: 'out', detail: true } },
       {
         path: 'out/exceptions',
         component: GatePlaceholderComponent,

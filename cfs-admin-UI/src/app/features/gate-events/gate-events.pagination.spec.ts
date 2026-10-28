@@ -136,6 +136,27 @@ describe('GateEventsComponent server paging', () => {
   });
 });
 
+describe('Outbound Departure Request List', () => {
+  it('lists departures as Completed; Ready / In Progress are empty demo tabs', () => {
+    const { c } = setup();
+    c.setMode('out');
+    c.onPageSizeChange(10);
+    const tabs = Object.fromEntries(c.sectionTabs().map((t) => [t.id, t.count]));
+    expect(tabs).toEqual({ all: 25, ready: 0, progress: 0, completed: 25 });
+    const rows = c.departureRows();
+    expect(rows.length).toBe(10);
+    expect(rows.every((r) => r.status === 'Completed' && r.e.direction === 'OUT')).toBe(true);
+    expect(rows[0].taskId).toMatch(/^DEP\d{9}$/);
+    expect(rows[0].gatePass).toMatch(/^GP-\d{6}$/);
+    c.setPage(3);
+    expect(c.departureRows()[0].no).toBe(21);
+    c.setSectionTab('ready');
+    expect(c.departureRows().length).toBe(0);
+    c.setSectionTab('completed');
+    expect(c.paginatedEvents().length).toBe(10);
+  });
+});
+
 describe('Truck Queue helpers', () => {
   const row = { containerNo: 'MSCU1234567', damageFlag: false, status: 'Verified' as const, confidence: 97 };
   it('derives the status from real data', () => {

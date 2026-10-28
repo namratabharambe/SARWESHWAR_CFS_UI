@@ -18,7 +18,7 @@ const visit = (id: string) => ({
   events: [{ eventType: 'GATE_IN', capturedAt: '2026-10-20T10:00:00Z', deviceId: 'CAM-L2-IN', images: [] }],
 });
 
-function setup(visitId: string | null, queueOrder: string[] = []) {
+function setup(visitId: string | null, queueOrder: string[] = [], mode: 'in' | 'out' = 'in') {
   const actions = new GateEventsActions();
   actions.inboundOrder.set(queueOrder);
   TestBed.configureTestingModule({
@@ -30,7 +30,7 @@ function setup(visitId: string | null, queueOrder: string[] = []) {
       { provide: GateEventsActions, useValue: actions },
       {
         provide: ActivatedRoute,
-        useValue: { snapshot: { data: { mode: 'in', detail: true }, paramMap: convertToParamMap(visitId ? { visitId } : {}) } },
+        useValue: { snapshot: { data: { mode, detail: true }, paramMap: convertToParamMap(visitId ? { visitId } : {}) } },
       },
     ],
   });
@@ -60,6 +60,25 @@ describe('GateEventsComponent Arrival Details route', () => {
     expect(c.selectedEventForDetails()?.id).toBe('V-LATEST');
     const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     c.closeDetails();
-    expect(nav).toHaveBeenCalledWith(['/gate-events/in']);
+    expect(nav).toHaveBeenCalledWith(['/gate-events', 'in']);
+  });
+
+  it('Departure Validation without a visit id opens the latest departure; Back returns to Departure Requests', () => {
+    const departed = {
+      ...visit('V-OUT'),
+      status: 'DEPARTED',
+      events: [
+        { eventType: 'GATE_IN', capturedAt: '2026-10-20T10:00:00Z', images: [] },
+        { eventType: 'GATE_OUT', capturedAt: '2026-10-20T12:00:00Z', images: [] },
+      ],
+    };
+    const { c, list, router } = setup(null, [], 'out');
+    list.mockReturnValue(of({ items: [visit('V-IN-ONLY'), departed], totalCount: 2 } as any));
+    (c as any).loadDetail(); // load again with the departures list
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 200 }));
+    expect(c.selectedEventForDetails()?.id).toBe('V-OUT');
+    const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    c.closeDetails();
+    expect(nav).toHaveBeenCalledWith(['/gate-events', 'out']);
   });
 });
