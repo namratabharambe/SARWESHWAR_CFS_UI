@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, forkJoin, map, of, switchMap, Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
 import { TranslatePipe } from 'shared/pipes';
 import {
   GatePhotoStripComponent,
@@ -294,10 +296,15 @@ export class GateEventsComponent implements OnInit {
 
   constructor() {
     this.syncGateMode(false);
+    this.connectLayoutActions();
 
     if (this.router) {
       this.router.events
-        .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+        .pipe(
+          filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+          // Stop listening when this page closes, or old instances keep reloading on every navigation.
+          takeUntilDestroyed(),
+        )
         .subscribe(() => {
           this.syncGateMode(true);
         });
@@ -311,6 +318,22 @@ export class GateEventsComponent implements OnInit {
         this.loadGateEvents();
       }
     });
+  }
+
+  /**
+   * Shows this page's buttons on the layout's sub-options row (Inbound: Non ERP + Manual Gate Entry,
+   * Outbound: Non ERP), hidden on All and while a detail or Non ERP view is open, and handles their clicks.
+   */
+  private connectLayoutActions(): void {
+    const actions = inject(GateEventsActions, { optional: true });
+    if (!actions) return;
+    effect(() => {
+      const mode = this.gateMode();
+      const busy = this.isNonErpView() || !!this.selectedEventForDetails();
+      actions.show.set(mode === 'all' || busy ? 'none' : mode);
+    });
+    actions.clicks.pipe(takeUntilDestroyed()).subscribe((a) => (a === 'non-erp' ? this.openNonErpContainerModal() : this.openGateInModal()));
+    inject(DestroyRef).onDestroy(() => actions.show.set('none'));
   }
 
   private syncGateMode(shouldLoad: boolean = true): void {
