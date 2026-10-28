@@ -289,9 +289,16 @@ export class GateEventsComponent implements OnInit {
   private readonly serverTotal = signal<number | null>(null);
   private loadSeq = 0;
 
-  /** Filters the API can't apply. While any is set, every matching visit is loaded and paged in the browser. */
+  /**
+   * Filters the API can't apply. While any is set, every matching visit is loaded and paged in the browser.
+   * Inbound / Outbound (and All with a direction filter) are among them: only visits with that section's event
+   * become rows, so a server page of visits can give fewer rows than "rows per page".
+   * ponytail: switch Inbound / Outbound back to server paging once the API applies eventType before paging.
+   */
   public readonly needsAllRows = computed<boolean>(
     () =>
+      this.gateMode() !== 'all' ||
+      this.cycleFilter() !== 'All' ||
       !!this.sizeFilter() ||
       !!this.statusFilter() ||
       this.confidenceFilter() !== 'All' ||
@@ -472,28 +479,22 @@ export class GateEventsComponent implements OnInit {
     }
   }
 
-  /** Filters the API applies: site, client, date range, direction and container / search text. */
+  /**
+   * Filters sent to the API: site, client, date range and container / search text. Same payload on All, Inbound
+   * and Outbound: with eventType the API did not keep pages full (10 requested, only 4-5 visits matched), so
+   * direction is applied in the browser instead (see mapVisitToGateEventItems and needsAllRows).
+   */
   private visitQuery() {
     const siteId = this.authService.getActiveSiteId() || undefined;
     const clientId = this.authService.getActiveClientId() || undefined;
     const from = this.fromDate();
     const to = this.toDate();
 
-    // Direction / Cycle filter parameter for API
-    const mode = this.gateMode();
-    const cycle = this.cycleFilter();
-    let eventType: string | undefined = undefined;
-    if (mode === 'in' || cycle === 'IN') {
-      eventType = 'GATE_IN';
-    } else if (mode === 'out' || cycle === 'OUT') {
-      eventType = 'GATE_OUT';
-    }
-
     // Search query parameter for server-side indexed lookup
     const query = this.searchQuery().trim();
     const containerNumber = this.containerFilter().trim() || query || undefined;
 
-    return { siteId, clientId, from, to, eventType, containerNumber };
+    return { siteId, clientId, from, to, containerNumber };
   }
 
   public loadGateEvents(): void {
