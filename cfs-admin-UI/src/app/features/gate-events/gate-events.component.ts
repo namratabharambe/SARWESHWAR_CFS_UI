@@ -5,7 +5,7 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, forkJoin, map, of, skip, switchMap, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
-import { demoBookingNo, demoGatePass, demoTaskId, laneFromDevice, stableHash } from './gate-events.util';
+import { containerUnread, demoBookingNo, demoGatePass, demoTaskId, laneFromDevice, stableHash } from './gate-events.util';
 import { TranslatePipe } from 'shared/pipes';
 import {
   GatePhotoStripComponent,
@@ -22,6 +22,8 @@ import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/m
 import { GateEventDetailComponent } from './components/gate-event-detail/gate-event-detail.component';
 import { ArrivalDetailsComponent } from './components/arrival-details/arrival-details.component';
 import { DepartureValidationComponent } from './components/departure-validation/departure-validation.component';
+import { OcrCorrection, ReviewCorrectionComponent } from './components/review-correction/review-correction.component';
+import { EXCEPTION_TABS, ExceptionTab, GateIssue, inboundIssues, outboundIssues } from './gate-exceptions';
 import { ManualGateEntryComponent } from './components/manual-gate-entry/manual-gate-entry.component';
 import { NonErpContainerComponent } from './components/non-erp-container/non-erp-container.component';
 import { GateEventService } from 'shared/services/gate-event.service';
@@ -61,8 +63,7 @@ export type DepartureTab = 'all' | 'ready' | 'progress' | 'completed';
  * Queued / Processing need a gate queue state the API doesn't send yet.
  */
 export function queueStatus(e: { containerNo: string; damageFlag: boolean; status: EventStatus; confidence: number }): QueueStatus {
-  const no = (e.containerNo || '').replace(/\s+/g, '').toUpperCase();
-  if (!no || no === 'MSCU0000000' || no.includes('PENDING') || no.includes('UNKNOWN') || e.damageFlag) return 'Exception';
+  if (containerUnread(e.containerNo) || e.damageFlag) return 'Exception';
   if (e.status === 'Review' || e.confidence < 90) return 'OCR Review';
   return 'Processed';
 }
@@ -128,6 +129,7 @@ export interface GateEventItem {
     GateEventDetailComponent,
     ArrivalDetailsComponent,
     DepartureValidationComponent,
+    ReviewCorrectionComponent,
     ImageViewerComponent,
     ManualGateEntryComponent,
     NonErpContainerComponent,
@@ -143,6 +145,7 @@ export interface GateEventItem {
 })
 export class GateEventsComponent implements OnInit {
   private readonly gateEventService = inject(GateEventService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly authService = inject(AuthService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router, { optional: true });
@@ -315,6 +318,9 @@ export class GateEventsComponent implements OnInit {
    * the list. Without a visit id it shows the latest arrival.
    */
   public readonly isDetailRoute = !!inject(ActivatedRoute, { optional: true })?.snapshot?.data?.['detail'];
+  /** Which page of the section: main list, Exceptions (board 5 / 10) or Review & Manual Correction (board 6). */
+  public readonly view: 'list' | 'exceptions' | 'review' = inject(ActivatedRoute, { optional: true })?.snapshot?.data?.['view'] ?? 'list';
+  public readonly exceptionTab = signal<ExceptionTab>('all');
   public readonly detailState = signal<'loading' | 'missing' | 'ready'>('loading');
   private readonly layoutActions = inject(GateEventsActions, { optional: true });
 
@@ -368,7 +374,9 @@ export class GateEventsComponent implements OnInit {
   );
 
   /** Pager total: server count while paging server-side, else the filtered rows. */
-  public readonly totalItems = computed<number>(() => this.serverTotal() ?? this.filteredEvents().length);
+  public readonly totalItems = computed<number>(() =>
+    this.view === 'exceptions' ? this.exceptionRows().length : (this.serverTotal() ?? this.filteredEvents().length),
+  );
   public readonly totalCount = signal<number>(0);
   public readonly totalCheckinCount = signal<number>(0);
   public readonly totalCheckoutCount = signal<number>(0);
@@ -416,14 +424,14 @@ export class GateEventsComponent implements OnInit {
     if (!actions) return;
     // List order for ‹ › on Arrival Details / Departure Validation (detail pages never overwrite it).
     effect(() => {
-      if (this.isDetailRoute) return;
+      if (this.isDetailRoute || this.view !== 'list') return;
       const ids = this.filteredEvents().map((e) => this.visitIdOf(e));
       if (this.gateMode() === 'in') actions.inboundOrder.set(ids);
       if (this.gateMode() === 'out') actions.outboundOrder.set(ids);
     });
     effect(() => {
       const mode = this.gateMode();
-      const busy = this.isNonErpView() || !!this.selectedEventForDetails() || this.isDetailRoute;
+      const busy = this.isNonErpView() || !!this.selectedEventForDetails() || this.isDetailRoute || this.view !== 'list';
       actions.show.set(mode === 'all' || busy ? 'none' : mode);
     });
     actions.clicks.pipe(takeUntilDestroyed()).subscribe((a) => (a === 'non-erp' ? this.openNonErpContainerModal() : this.openGateInModal()));
@@ -467,20 +475,22 @@ export class GateEventsComponent implements OnInit {
     const mode = this.gateMode();
     this.detailState.set('loading');
     const needOrder = !this.sharedOrder().length && !this.events().length;
+    const pickFromList = !visitId && (mode === 'out' || this.view === 'review');
     const item$: Observable<GateEventItem | undefined> = visitId
       ? this.gateEventService.getVisitById(visitId).pipe(map((v) => (v ? this.mapVisitToGateEventItems(v, mode)[0] : undefined)))
-      : mode === 'out'
-        ? // Latest departure = first outbound row; the same load gives ‹ › their order.
+      : pickFromList
+        ? // Latest departure = first outbound row; Review opens the first event with an issue. The same load gives ‹ › their order.
           this.fetchAllVisits(this.visitQuery()).pipe(
             map((r) => {
               this.applyVisitsToTable(uniqueVisits(r.items), r.total);
-              return this.filteredEvents()[0];
+              const rows = this.filteredEvents();
+              return this.view === 'review' ? (rows.find((e) => this.issuesOf(e).length) ?? rows[0]) : rows[0];
             }),
           )
         : this.gateEventService
             .getVisits({ ...this.visitQuery(), page: 1, pageSize: 1 })
             .pipe(map((r) => (r?.items?.[0] ? this.mapVisitToGateEventItems(r.items[0], 'in')[0] : undefined)));
-    if (needOrder && (visitId || mode === 'in')) this.loadGateEvents();
+    if (needOrder && !pickFromList) this.loadGateEvents();
     item$.subscribe({
       next: (item) => {
         this.selectedEventForDetails.set(item ?? null);
@@ -1362,14 +1372,64 @@ export class GateEventsComponent implements OnInit {
     });
   });
 
-  /** Status tabs of the open section: Truck Queue (Inbound) or Departure Requests (Outbound); none on All. */
-  public readonly sectionTabs = computed<{ id: string; label: string; count: number; demo: boolean }[]>(() =>
-    this.gateMode() === 'in' ? this.queueTabs() : this.gateMode() === 'out' ? this.departureTabs() : [],
+  /** Issues found on an event: gate-in checks on Inbound, the gate-out check on Outbound. */
+  public issuesOf(e: GateEventItem): GateIssue[] {
+    return this.gateMode() === 'out' ? outboundIssues(e) : inboundIssues(e);
+  }
+
+  /** Exceptions page: one row per issue on the filtered events. */
+  private readonly allExceptionRows = computed(() =>
+    this.filterRows(this.events(), true).flatMap((e) => this.issuesOf(e).map((issue) => ({ e, issue }))),
   );
-  public readonly activeSectionTab = computed<string>(() => (this.gateMode() === 'out' ? this.departureTab() : this.queueTab()));
+  public readonly exceptionRows = computed(() => {
+    const tab = this.exceptionTab();
+    return tab === 'all' ? this.allExceptionRows() : this.allExceptionRows().filter((r) => r.issue.tab === tab);
+  });
+  public readonly exceptionTabs = computed(() => {
+    const rows = this.allExceptionRows();
+    return EXCEPTION_TABS[this.gateMode() === 'out' ? 'out' : 'in'].map((t) => ({
+      ...t,
+      count: t.demo ? 0 : t.id === 'all' ? rows.length : rows.filter((r) => r.issue.tab === t.id).length,
+    }));
+  });
+  /** True when the selected Exceptions tab has no data source yet (demo). */
+  public readonly exceptionTabIsDemo = computed(() => !!this.exceptionTabs().find((t) => t.id === this.exceptionTab())?.demo);
+
+  /** Current page of exception rows with the values the table shows. */
+  public readonly pagedExceptionRows = computed(() => {
+    const size = this.pageSize();
+    const start = (this.displayPage() - 1) * size;
+    const pattern = this.gateMode() === 'out' ? /OUT|EXIT/i : /IN|ENTER/i;
+    return this.exceptionRows()
+      .slice(start, start + size)
+      .map((r, i) => {
+        const ev: any = (r.e.rawVisit?.events ?? []).find((x: any) => pattern.test(String(x.eventType ?? x.EventType ?? '')));
+        return {
+          ...r,
+          no: start + i + 1,
+          time: r.e.timestamp ? new Date(r.e.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—',
+          lane: laneFromDevice(String(ev?.deviceId ?? ev?.DeviceId ?? '')),
+        };
+      });
+  });
+
+  /** Status tabs of the open page: Truck Queue / Departure Requests, or the section's Exceptions; none on All. */
+  public readonly sectionTabs = computed<{ id: string; label: string; count: number; demo: boolean }[]>(() =>
+    this.view === 'exceptions'
+      ? this.exceptionTabs()
+      : this.gateMode() === 'in'
+        ? this.queueTabs()
+        : this.gateMode() === 'out'
+          ? this.departureTabs()
+          : [],
+  );
+  public readonly activeSectionTab = computed<string>(() =>
+    this.view === 'exceptions' ? this.exceptionTab() : this.gateMode() === 'out' ? this.departureTab() : this.queueTab(),
+  );
 
   public setSectionTab(id: string): void {
-    if (this.gateMode() === 'out') this.departureTab.set(id as DepartureTab);
+    if (this.view === 'exceptions') this.exceptionTab.set(id as ExceptionTab);
+    else if (this.gateMode() === 'out') this.departureTab.set(id as DepartureTab);
     else this.queueTab.set(id as QueueTab);
     this.currentPage.set(1);
   }
@@ -1384,9 +1444,32 @@ export class GateEventsComponent implements OnInit {
     this.openRowMenu.update((cur) => (cur === id ? null : id));
   }
 
-  public openReview(): void {
+  public openReview(e?: GateEventItem): void {
     this.openRowMenu.set(null);
-    this.router?.navigate(['/gate-events', this.gateMode() === 'out' ? 'out' : 'in', 'review']);
+    this.router?.navigate(['/gate-events', this.gateMode() === 'out' ? 'out' : 'in', 'review', ...(e ? [this.visitIdOf(e)] : [])]);
+  }
+
+  /** Save Correction (board screen 6): applies the corrected values on screen. Nothing is saved until a correction API exists. */
+  public saveCorrection(c: OcrCorrection): void {
+    const apply = (e: GateEventItem): GateEventItem => ({
+      ...e,
+      containerNo: c.container || e.containerNo,
+      ocrResult: c.container || e.ocrResult,
+      truckNo: c.truck || e.truckNo,
+      size: c.sizeType || e.size,
+      notes: c.notes || e.notes,
+      status: c.needsReview ? 'Review' : 'Verified',
+      containers: e.containers.map((x, i) => (i === 0 ? { ...x, containerNo: c.container || x.containerNo, sealNo1: c.seal || x.sealNo1 } : x)),
+    });
+    const cur = this.selectedEventForDetails();
+    if (!cur) return;
+    this.selectedEventForDetails.set(apply(cur));
+    this.events.update((list) => list.map((e) => (e.id === cur.id ? apply(e) : e)));
+    this.showToast(
+      c.needsReview
+        ? 'Correction kept for review (preview: not saved until the correction API is connected).'
+        : 'Correction applied and marked verified (preview: not saved until the correction API is connected).',
+    );
   }
 
   /** Applies the toolbar, filter panel, KPI-card and (Inbound) status-tab filters plus sorting to a list of rows. */
@@ -1756,11 +1839,14 @@ export class GateEventsComponent implements OnInit {
       return;
     }
 
+    const exceptionEvents = (rows: { e: GateEventItem }[]) => [...new Set(rows.map((r) => r.e))];
     const data = hasSelection
       ? this.events().filter((e) => selected.has(e.id))
-      : scope === 'page'
-        ? this.paginatedEvents()
-        : this.filteredEvents();
+      : this.view === 'exceptions'
+        ? exceptionEvents(scope === 'page' ? this.pagedExceptionRows() : this.exceptionRows())
+        : scope === 'page'
+          ? this.paginatedEvents()
+          : this.filteredEvents();
     this.downloadCsv(data, hasSelection, selected.size);
   }
 
@@ -2002,6 +2088,33 @@ export class GateEventsComponent implements OnInit {
       currentIndex: safeIndex,
       eventTitle,
     });
+  }
+
+  /** Row whose photos are being fetched (shows a spinner on its photo icon). */
+  public readonly photosLoadingId = signal<string | null>(null);
+
+  public isPhotosLoading(e: GateEventItem): boolean {
+    return this.photosLoadingId() === this.visitIdOf(e);
+  }
+
+  /** Photo icon click: fetch this record from GET /gate/visits/{visitId}, then open its images in the viewer. */
+  public openVisitPhotos(e: GateEventItem, ev?: MouseEvent): void {
+    ev?.stopPropagation();
+    if (this.photosLoadingId()) return;
+    const visitId = this.visitIdOf(e);
+    this.photosLoadingId.set(visitId);
+    this.gateEventService
+      .getVisitById(visitId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((visit) => {
+        this.photosLoadingId.set(null);
+        const photos = (visit ? this.mapVisitToGateEventItems(visit, this.gateMode())[0]?.photos : undefined) ?? [];
+        if (!photos.length) {
+          this.showToast('No photos are available for this record.');
+          return;
+        }
+        this.openRowLightbox(photos, 0, e.containerNo || e.truckNo);
+      });
   }
 
   public openLightbox(title: string, url: string, e?: MouseEvent): void {

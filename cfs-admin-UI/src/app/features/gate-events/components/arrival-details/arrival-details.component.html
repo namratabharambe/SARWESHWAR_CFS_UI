@@ -76,7 +76,7 @@
     <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
       <div class="mb-1 flex items-center justify-between">
         <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">OCR Results</h3>
-        <a routerLink="/gate-events/in/review" class="text-xs font-semibold text-brand hover:underline dark:text-blue-300">✎ Edit</a>
+        <a [routerLink]="['/gate-events/in/review', event().rawVisit?.visitId ?? event().id]" class="text-xs font-semibold text-brand hover:underline dark:text-blue-300">✎ Edit</a>
       </div>
       <dl class="divide-y divide-slate-100 dark:divide-slate-800">
         @for (r of ocrRows(); track r.label) {

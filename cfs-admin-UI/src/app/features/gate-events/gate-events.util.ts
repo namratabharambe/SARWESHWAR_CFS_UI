@@ -22,3 +22,9 @@ const yymmdd = (t: number) => {
 export const demoBookingNo = (visitId: string) => 'BKGN' + String(stableHash(visitId) % 10_000_000).padStart(7, '0');
 export const demoGatePass = (visitId: string) => 'GP-' + String(stableHash(visitId + ':gp') % 1_000_000).padStart(6, '0');
 export const demoTaskId = (visitId: string, time: number) => `DEP${yymmdd(time)}${String(stableHash(visitId) % 1000).padStart(3, '0')}`;
+
+/** True when OCR read no usable container number (empty, unknown, pending, or the mapper's placeholder). */
+export function containerUnread(containerNo: string): boolean {
+  const no = (containerNo || '').replace(/\s+/g, '').toUpperCase();
+  return !no || no === 'MSCU0000000' || no.includes('PENDING') || no.includes('UNKNOWN');
+}
