@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { GateEventsComponent } from './gate-events.component';
 import { GateEventService } from 'shared/services/gate-event.service';
+import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
 
 const visit = (id: string) => ({
   visitId: id,
@@ -17,13 +18,16 @@ const visit = (id: string) => ({
   events: [{ eventType: 'GATE_IN', capturedAt: '2026-10-20T10:00:00Z', deviceId: 'CAM-L2-IN', images: [] }],
 });
 
-function setup(visitId: string | null) {
+function setup(visitId: string | null, queueOrder: string[] = []) {
+  const actions = new GateEventsActions();
+  actions.inboundOrder.set(queueOrder);
   TestBed.configureTestingModule({
     imports: [GateEventsComponent],
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
+      { provide: GateEventsActions, useValue: actions },
       {
         provide: ActivatedRoute,
         useValue: { snapshot: { data: { mode: 'in', detail: true }, paramMap: convertToParamMap(visitId ? { visitId } : {}) } },
@@ -40,12 +44,14 @@ function setup(visitId: string | null) {
 }
 
 describe('GateEventsComponent Arrival Details route', () => {
-  it('opens the visit from the URL in the detail view, without loading the list', () => {
-    const { c, byId, list } = setup('V-7');
+  it('opens the visit from the URL; ‹ › follow the Truck Queue order without loading the list', () => {
+    const { c, byId, list } = setup('V-7', ['V-1', 'V-7', 'V-9']);
     expect(byId).toHaveBeenCalledWith('V-7');
     expect(list).not.toHaveBeenCalled();
     expect(c.detailState()).toBe('ready');
     expect(c.selectedEventForDetails()?.id).toBe('V-7');
+    expect(c.detailPrevId()).toBe('V-1');
+    expect(c.detailNextId()).toBe('V-9');
   });
 
   it('shows the latest arrival when no visit is given, and Back returns to the Truck Queue', () => {

@@ -15,6 +15,8 @@ type Section = 'all' | 'in' | 'out';
 export class GateEventsActions {
   public readonly show = signal<'none' | 'in' | 'out'>('none');
   public readonly clicks = new Subject<'non-erp' | 'manual-entry'>();
+  /** Visit ids in the Truck Queue's current order (filters and tab applied), for ‹ › on Arrival Details. */
+  public readonly inboundOrder = signal<string[]>([]);
 }
 
 interface SubTab {

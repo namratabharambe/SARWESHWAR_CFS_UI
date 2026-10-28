@@ -21,10 +21,16 @@
   <!-- ========================================================================= -->
   <!-- 2. GATE EVENT DETAIL VIEW (Modular Component)                              -->
   <!-- ========================================================================= -->
+  @if (isDetailRoute) {
+  <app-arrival-details [event]="selectedEvent" [prevId]="detailPrevId()" [nextId]="detailNextId()" (back)="closeDetails()"
+    (validate)="validateArrival($event)" (reject)="rejectArrival($event)" (reRunOcr)="reRunOcrForEvent($event)"
+    (toast)="alertMessage.set($event)" />
+  } @else {
   <app-gate-event-detail [event]="selectedEvent" (back)="closeDetails()" (approve)="approveSingleEvent($event)"
     (markException)="markExceptionForEvent($event)" (reRunOcr)="reRunOcrForEvent($event)"
     (createTask)="createTaskForEvent($event)" (toast)="alertMessage.set($event)">
   </app-gate-event-detail>
+  }
   } @else if (isDetailRoute) {
   <!-- Arrival Details route while loading, or when the visit can't be found -->
   <div class="flex flex-col items-center gap-3 rounded-[14px] border border-slate-200 bg-white px-6 py-14 text-center dark:border-slate-800 dark:bg-[#111a2e]" role="status">

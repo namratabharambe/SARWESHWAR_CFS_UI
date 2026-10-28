@@ -5,6 +5,7 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, forkJoin, map, of, skip, switchMap, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
+import { laneFromDevice, stableHash } from './gate-events.util';
 import { TranslatePipe } from 'shared/pipes';
 import {
   GatePhotoStripComponent,
@@ -19,6 +20,7 @@ import { PaginationComponent } from 'shared/components/molecules/pagination/pagi
 import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
 import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { GateEventDetailComponent } from './components/gate-event-detail/gate-event-detail.component';
+import { ArrivalDetailsComponent } from './components/arrival-details/arrival-details.component';
 import { ManualGateEntryComponent } from './components/manual-gate-entry/manual-gate-entry.component';
 import { NonErpContainerComponent } from './components/non-erp-container/non-erp-container.component';
 import { GateEventService } from 'shared/services/gate-event.service';
@@ -61,18 +63,6 @@ export function queueStatus(e: { containerNo: string; damageFlag: boolean; statu
   return 'Processed';
 }
 
-/** Lane from the gate-in camera's device ID ("CAM-L6-IN-01" -> "L6"); the short device ID when it has no lane. */
-export function laneFromDevice(deviceId: string): string {
-  const m = /L(?:ANE)?[-_ ]?(\d+)/i.exec(deviceId);
-  return m ? `L${m[1]}` : deviceId ? deviceId.slice(0, 6).toUpperCase() : '—';
-}
-
-/** Stable small number from a string, for demo values that must not change between reloads. */
-function stableHash(v: string): number {
-  let h = 0;
-  for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) >>> 0;
-  return h;
-}
 export type { GateCameraPhoto };
 
 export interface ActiveLightboxGallery {
@@ -132,6 +122,7 @@ export interface GateEventItem {
     FormsModule,
     TranslatePipe,
     GateEventDetailComponent,
+    ArrivalDetailsComponent,
     ImageViewerComponent,
     ManualGateEntryComponent,
     NonErpContainerComponent,
@@ -320,6 +311,26 @@ export class GateEventsComponent implements OnInit {
    */
   public readonly isDetailRoute = !!inject(ActivatedRoute, { optional: true })?.snapshot?.data?.['detail'];
   public readonly detailState = signal<'loading' | 'missing' | 'ready'>('loading');
+  private readonly layoutActions = inject(GateEventsActions, { optional: true });
+
+  /** Order for ‹ ›: the Truck Queue's (shared by the layout), else this page's own list when opened directly. */
+  private readonly detailOrder = computed<string[]>(() => {
+    const shared = this.layoutActions?.inboundOrder() ?? [];
+    return shared.length ? shared : this.filteredEvents().map((e) => this.visitIdOf(e));
+  });
+  private readonly detailPos = computed(() => {
+    const cur = this.selectedEventForDetails();
+    return cur ? this.detailOrder().indexOf(this.visitIdOf(cur)) : -1;
+  });
+  public readonly detailPrevId = computed(() => (this.detailPos() > 0 ? this.detailOrder()[this.detailPos() - 1] : null));
+  public readonly detailNextId = computed(() => {
+    const i = this.detailPos();
+    return i >= 0 && i < this.detailOrder().length - 1 ? this.detailOrder()[i + 1] : null;
+  });
+
+  private visitIdOf(e: GateEventItem): string {
+    return e.rawVisit?.visitId ?? e.id;
+  }
 
   /** Inbound Truck Queue: selected status tab and the row whose Actions menu is open. */
   public readonly queueTab = signal<QueueTab>('all');
@@ -391,8 +402,12 @@ export class GateEventsComponent implements OnInit {
    * Outbound: Non ERP), hidden on All and while a detail or Non ERP view is open, and handles their clicks.
    */
   private connectLayoutActions(): void {
-    const actions = inject(GateEventsActions, { optional: true });
+    const actions = this.layoutActions;
     if (!actions) return;
+    // Truck Queue order for ‹ › on Arrival Details (the details page itself never overwrites it).
+    effect(() => {
+      if (this.gateMode() === 'in' && !this.isDetailRoute) actions.inboundOrder.set(this.filteredEvents().map((e) => this.visitIdOf(e)));
+    });
     effect(() => {
       const mode = this.gateMode();
       const busy = this.isNonErpView() || !!this.selectedEventForDetails() || this.isDetailRoute;
@@ -437,6 +452,7 @@ export class GateEventsComponent implements OnInit {
     const visit$ = visitId
       ? this.gateEventService.getVisitById(visitId)
       : this.gateEventService.getVisits({ ...this.visitQuery(), page: 1, pageSize: 1 }).pipe(map((r) => r?.items?.[0] ?? null));
+    if (!this.layoutActions?.inboundOrder().length && !this.events().length) this.loadGateEvents();
     visit$.subscribe({
       next: (visit) => {
         const item = visit ? this.mapVisitToGateEventItems(visit, 'in')[0] : undefined;
@@ -450,7 +466,7 @@ export class GateEventsComponent implements OnInit {
   /** View Details / row click in the Truck Queue: open the event under Inbound > Arrival Details. */
   public viewArrivalDetails(e: GateEventItem): void {
     this.openRowMenu.set(null);
-    this.router?.navigate(['/gate-events/in/details', e.rawVisit?.visitId ?? e.id]);
+    this.router?.navigate(['/gate-events/in/details', this.visitIdOf(e)]);
   }
 
   public setMode(mode: 'all' | 'in' | 'out'): void {
@@ -1832,6 +1848,19 @@ export class GateEventsComponent implements OnInit {
 
   public reRunOcrForEvent(event: GateEventItem): void {
     this.showToast(`Neural OCR re-processed: 98% confidence verified for ${event.containerNo}`);
+  }
+
+  /** Validate & Queue Task: marks the arrival verified on screen. Nothing is saved until the task API exists. */
+  public validateArrival(event: GateEventItem): void {
+    this.approveSingleEvent(event);
+    this.showToast(`Arrival ${event.containerNo} validated and task queued (preview: not saved until the task API is connected).`);
+  }
+
+  /** Reject Arrival: marks the arrival for review on screen. Nothing is saved until the API supports it. */
+  public rejectArrival(event: GateEventItem): void {
+    this.events.update((list) => list.map((i) => (i.id === event.id ? { ...i, status: 'Review' as EventStatus } : i)));
+    this.selectedEventForDetails.update((cur) => (cur ? { ...cur, status: 'Review' } : null));
+    this.showToast(`Arrival ${event.containerNo} rejected (preview: not saved until the API supports it).`);
   }
 
   public markExceptionForEvent(event: GateEventItem): void {

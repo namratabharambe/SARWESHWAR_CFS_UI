@@ -4,7 +4,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { GateEventsComponent, laneFromDevice, queueStatus } from './gate-events.component';
+import { GateEventsComponent, queueStatus } from './gate-events.component';
+import { laneFromDevice } from './gate-events.util';
 import { GateEventService } from 'shared/services/gate-event.service';
 
 /** Fake server: 40 visits, 25 completed (gate in + gate out), 15 still in yard. Pages by visit. */
