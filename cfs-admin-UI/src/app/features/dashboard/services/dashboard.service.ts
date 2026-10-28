@@ -493,17 +493,27 @@ export class DashboardService {
       },
     });
 
+    // Load every visit, like the Gate Events page, so today's counts and the performance chart use the same full data.
+    // ponytail: loads all visits; switch to a server-side hourly summary if the API adds one and volumes grow large.
+    const query = { siteId: activeSiteId, clientId: activeClientId };
     gateService
-      .getVisits({
-        page: 1,
-        pageSize: 60,
-        siteId: activeSiteId,
-        clientId: activeClientId,
-      })
+      .getVisits({ ...query, page: 1, pageSize: 200 })
+      .pipe(
+        switchMap((res: VisitsPagedResponse) => {
+          const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+          const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
+          if (!first.length || total <= first.length) return of({ items: first, totalCount: total });
+          // Use the page size the server actually returned, in case it caps large requests.
+          const size = first.length;
+          const rest: Observable<VisitsPagedResponse>[] = [];
+          for (let p = 2; p <= Math.ceil(total / size); p++) {
+            rest.push(gateService.getVisits({ ...query, page: p, pageSize: size }));
+          }
+          return forkJoin(rest).pipe(map((more) => ({ items: [...first, ...more.flatMap((r) => r?.items ?? [])], totalCount: total })));
+        }),
+      )
       .subscribe({
-        next: (res: VisitsPagedResponse) => {
-          const items = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          const totalCount = res?.totalCount ?? items.length;
+        next: ({ items, totalCount }) => {
           if (items && items.length > 0) {
             const mapped: GateActivityItem[] = [];
             const createItem = (visit: any, type: 'IN' | 'OUT', ev: any, customId?: string): GateActivityItem => {
@@ -593,7 +603,7 @@ export class DashboardService {
 
             const verifiedCount = typeof (counts?.ocrVerified ?? counts?.ocrVerifiedCount) === 'number'
               ? (counts?.ocrVerified ?? counts?.ocrVerifiedCount)!
-              : ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0)) || Math.max(0, Math.round(totalGateIn * 0.9));
+              : ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0)) || verified;
 
             this._gateLiveStages.set([
               {
@@ -628,13 +638,12 @@ export class DashboardService {
               },
             ]);
 
-            const confValues = mapped
-              .map((m) => m.ocrConfidence)
-              .filter((c) => typeof c === 'number' && c > 0);
-            const calculatedOcr = confValues.length > 0
-              ? Math.round(confValues.reduce((a, b) => a + b, 0) / confValues.length)
-              : 98;
-            this._avgOcrConfidence.set(calculatedOcr);
+            // OCR verification rate = OCR verified / (verified + in review), the same counts the Gate Events cards show.
+            const reviewCount = typeof (counts?.pendingReview ?? counts?.inReviewCount) === 'number'
+              ? (counts?.pendingReview ?? counts?.inReviewCount)!
+              : review;
+            const ocrBase = verifiedCount + reviewCount;
+            this._avgOcrConfidence.set(ocrBase > 0 ? Math.round((verifiedCount / ocrBase) * 100) : 0);
 
             // 1. Top KPI Metrics - Real data without inventing comparison or fake alerts
             const openTasksCount = this.taskService

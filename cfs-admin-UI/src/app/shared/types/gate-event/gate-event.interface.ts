@@ -233,62 +233,43 @@ export interface GateCountsResponse {
   todayDepartures?: number;
 }
 
-export const DEFAULT_FALLBACK_GATE_COUNTS: GateCountsResponse = {
-  totalGateIn: 197,
-  totalGateOut: 395,
-  todayGateIn: 24,
-  todayGateOut: 1,
-  GateinReviewCount: 8,
-  GateOutReviewCount: 18,
-  GateinocrVerifiedCount: 189,
-  GateOutocrVerifiedCount: 377,
-  gateInReviewCount: 8,
-  gateOutReviewCount: 18,
-  gateInocrVerifiedCount: 189,
-  gateOutocrVerifiedCount: 377,
-  totalCount: 592,
-  inReviewCount: 26,
-  ocrVerifiedCount: 566,
-  todayArrivals: 24,
-  todayDepartures: 1,
-  pendingReview: 26,
-  ocrVerified: 566,
-};
+/**
+ * Used when the counts call fails. Every field is left out on purpose: consumers treat a missing count as
+ * "unknown" and count the loaded rows instead, rather than showing an invented number.
+ */
+export const DEFAULT_FALLBACK_GATE_COUNTS: GateCountsResponse = {};
 
+/** Maps the /gate/counts response to GateCountsResponse. A field the API doesn't send stays undefined. */
 export function normalizeGateCounts(raw: any): GateCountsResponse {
   if (!raw || typeof raw !== 'object') {
     return DEFAULT_FALLBACK_GATE_COUNTS;
   }
   const data = raw.data || raw.result || raw;
+  const today = data.today && typeof data.today === 'object' ? data.today : {};
 
-  const toNum = (val: any, fallback: number = 0): number => {
+  const toNum = (val: any): number | undefined => {
     if (typeof val === 'number' && !isNaN(val)) return val;
     if (typeof val === 'string' && val.trim() !== '') {
       const parsed = Number(val);
       if (!isNaN(parsed)) return parsed;
     }
-    return fallback;
+    return undefined;
   };
+  const sum = (a?: number, b?: number): number | undefined => (a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0));
 
-  const totalGateIn = toNum(data.totalGateIn ?? data.TotalGateIn ?? data.totalCheckin, 197);
-  const totalGateOut = toNum(data.totalGateOut ?? data.TotalGateOut ?? data.totalCheckout, 395);
-  const todayGateIn = toNum(data.todayGateIn ?? data.TodayGateIn ?? data.todayArrivals ?? data.todayCheckin, 24);
-  const todayGateOut = toNum(data.todayGateOut ?? data.TodayGateOut ?? data.todayDepartures ?? data.todayCheckout, 1);
+  const totalGateIn = toNum(data.totalGateIn ?? data.TotalGateIn ?? data.totalCheckin);
+  const totalGateOut = toNum(data.totalGateOut ?? data.TotalGateOut ?? data.totalCheckout);
+  const todayGateIn = toNum(
+    data.todayGateIn ?? data.TodayGateIn ?? data.todayArrivals ?? data.todayCheckin ?? today.gateIn ?? today.in ?? today.arrivals,
+  );
+  const todayGateOut = toNum(
+    data.todayGateOut ?? data.TodayGateOut ?? data.todayDepartures ?? data.todayCheckout ?? today.gateOut ?? today.out ?? today.departures,
+  );
 
   const gateInReview = toNum(
-    data.GateinReviewCount ??
-      data.gateinReviewCount ??
-      data.GateInReviewCount ??
-      data.gateInReviewCount ??
-      data.inReviewCount,
-    8,
+    data.GateinReviewCount ?? data.gateinReviewCount ?? data.GateInReviewCount ?? data.gateInReviewCount ?? data.inReviewCount,
   );
-  const gateOutReview = toNum(
-    data.GateOutReviewCount ??
-      data.gateOutReviewCount ??
-      data.outReviewCount,
-    18,
-  );
+  const gateOutReview = toNum(data.GateOutReviewCount ?? data.gateOutReviewCount ?? data.outReviewCount);
 
   const gateInOcr = toNum(
     data.GateinocrVerifiedCount ??
@@ -296,27 +277,12 @@ export function normalizeGateCounts(raw: any): GateCountsResponse {
       data.GateInOcrVerifiedCount ??
       data.gateInocrVerifiedCount ??
       data.GateInocrVerifiedCount,
-    189,
   );
-  const gateOutOcr = toNum(
-    data.GateOutocrVerifiedCount ??
-      data.gateOutocrVerifiedCount ??
-      data.GateOutOcrVerifiedCount,
-    377,
-  );
+  const gateOutOcr = toNum(data.GateOutocrVerifiedCount ?? data.gateOutocrVerifiedCount ?? data.GateOutOcrVerifiedCount);
 
-  const ocrVerified = toNum(
-    data.ocrVerified ?? data.ocrVerifiedCount ?? (gateInOcr + gateOutOcr),
-    gateInOcr + gateOutOcr,
-  );
-  const pendingReview = toNum(
-    data.pendingReview ?? data.inReviewCount ?? (gateInReview + gateOutReview),
-    gateInReview + gateOutReview,
-  );
-  const totalCount = toNum(
-    data.totalCount ?? data.TotalCount ?? (totalGateIn + totalGateOut),
-    totalGateIn + totalGateOut,
-  );
+  const ocrVerified = toNum(data.ocrVerified ?? data.ocrVerifiedCount) ?? sum(gateInOcr, gateOutOcr);
+  const pendingReview = toNum(data.pendingReview ?? data.inReviewCount) ?? sum(gateInReview, gateOutReview);
+  const totalCount = toNum(data.totalCount ?? data.TotalCount) ?? sum(totalGateIn, totalGateOut);
 
   return {
     ...data,

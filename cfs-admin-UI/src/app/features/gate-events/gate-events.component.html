@@ -400,20 +400,15 @@
 
     <!-- Data Table -->
     <div class="table-responsive-wrapper overflow-x-auto">
-      <table class="gate-events-table w-full text-left text-xs text-slate-700 dark:text-slate-300">
+      <table class="gate-events-table w-full text-center text-xs text-slate-700 dark:text-slate-300">
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="col-checkbox px-4 py-3.5">
-              <input type="checkbox"
-                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-[#525EA7] focus:ring-[#525EA7]"
-                [checked]="isAllSelected()" (change)="toggleSelectAll()" title="Select all" />
-            </th>
             <th class="col-time px-4 py-3.5">
               <span>Created Date / Time</span>
             </th>
             <th class="col-cycle px-4 py-3.5">Cycle</th>
-            <th class="col-direction px-4 py-3.5">{{ 'GATE_EVENTS.COL_DIR' | translate }}</th>
+            <th class="col-direction px-4 py-3.5">Direction</th>
             <th class="col-truck px-4 py-3.5">{{ 'GATE_EVENTS.COL_TRUCK' | translate }}</th>
             <th class="col-container px-4 py-3.5">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }}</th>
             <th class="col-size px-4 py-3.5 whitespace-nowrap">Size</th>
@@ -421,13 +416,13 @@
             <th class="col-confidence px-4 py-3.5">{{ 'GATE_EVENTS.COL_CONFIDENCE' | translate }}</th>
             <th class="col-status px-4 py-3.5">{{ 'GATE_EVENTS.COL_STATUS' | translate }}</th>
             <th class="col-damage px-4 py-3.5">{{ 'GATE_EVENTS.COL_DAMAGE' | translate }}</th>
-            <th class="col-photos px-4 py-3.5">{{ 'GATE_EVENTS.COL_PHOTOS' | translate }}</th>
+            <th class="col-photos px-4 py-3.5">Photos</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
           @if (isLoading() && paginatedEvents().length === 0) {
           <tr>
-            <td colspan="12" class="p-10 text-center">
+            <td colspan="11" class="p-10 text-center">
               <div class="flex flex-col items-center justify-center gap-3" role="status">
                 <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-[#525EA7]/20 border-t-[#525EA7]"></span>
                 <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading gate events…</span>
@@ -437,15 +432,7 @@
           }
           @for (event of paginatedEvents(); track event.id) {
           <tr class="gate-event-row cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-            [class.bg-blue-50/40]="isSelected(event.id)" [class.dark:bg-blue-950/20]="isSelected(event.id)"
             (click)="openDetails(event)" title="Click to view full detail for {{ event.containerNo }}">
-            <!-- Checkbox -->
-            <td class="col-checkbox px-4 py-3.5" (click)="$event.stopPropagation()">
-              <input type="checkbox"
-                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                [checked]="isSelected(event.id)" (change)="toggleSelect(event.id)" />
-            </td>
-
             <!-- Created Date / Time -->
             <td class="col-time px-4 py-3.5">
               <span class="cell-event-time font-medium text-slate-600 dark:text-slate-300">{{
@@ -506,7 +493,7 @@
             <!-- Container No -->
             <td class="col-container px-4 py-3.5">
               @if (event.isDualContainer && event.containers.length > 1) {
-              <div class="flex flex-col gap-1">
+              <div class="flex flex-col items-center gap-1">
                 <div class="inline-flex items-center gap-1">
                   <span
                     class="rounded bg-blue-100 px-1.5 py-0.2 text-[10px] font-extrabold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
@@ -539,7 +526,7 @@
             <!-- OCR Result -->
             <td class="col-ocr px-4 py-3.5">
               @if (event.isDualContainer && event.containers.length > 1) {
-              <div class="flex flex-col gap-0.5 font-mono text-xs text-slate-700 dark:text-slate-300">
+              <div class="flex flex-col items-center gap-0.5 font-mono text-xs text-slate-700 dark:text-slate-300">
                 @for (c of event.containers; track c.index) {
                 <div class="flex items-center gap-1">
                   <span class="text-[10px] text-slate-400">C{{ c.index }}:</span>
@@ -557,7 +544,7 @@
 
             <!-- Confidence Rating -->
             <td class="col-confidence px-4 py-3.5">
-              <div class="confidence-pill-wrap flex items-center gap-1.5">
+              <div class="confidence-pill-wrap flex items-center justify-center gap-1.5">
                 <span class="confidence-percent text-xs font-bold" [class.text-emerald-600]="event.confidence >= 95"
                   [class.text-amber-600]="event.confidence >= 90 && event.confidence < 95"
                   [class.text-rose-600]="event.confidence < 90">{{ event.confidence }}%</span>
@@ -591,57 +578,22 @@
 
             <!-- Camera Photos (4-Angle) Column -->
             <td class="col-photos px-4 py-3.5" (click)="$event.stopPropagation()">
-              <div class="camera-thumbnails-row flex items-center gap-1.5 whitespace-nowrap">
+              <div class="camera-thumbnails-row flex items-center justify-center gap-1.5 whitespace-nowrap">
                 @if (event.photos && event.photos.length > 0) {
-                <!-- Thumbnail 1 (First Photo) -->
+                <!-- Icon only: images load in the viewer on click, not with the table -->
                 <button type="button"
-                  class="camera-photo-thumb group/thumb relative h-8 w-11 shrink-0 cursor-pointer overflow-hidden rounded-md border border-slate-200 bg-slate-100 p-0 transition-all hover:scale-105 hover:border-blue-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800"
-                  [style.background-color]="event.photos[0].color"
-                  [title]="event.photos[0].label + (event.photos[0].formattedCreatedAt ? ' • Created: ' + event.photos[0].formattedCreatedAt : '')"
+                  class="btn-view-photos inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-[#525EA7] transition-all hover:border-[#525EA7] hover:bg-[#525EA7]/10 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-300 cursor-pointer"
+                  [title]="'View ' + event.photos.length + ' photo' + (event.photos.length > 1 ? 's' : '')"
+                  [attr.aria-label]="'View ' + event.photos.length + ' photos for ' + (event.containerNo || event.truckNo)"
                   (click)="openRowLightbox(event.photos, 0, event.containerNo || event.truckNo, $event)">
-                  @if (event.photos[0].url) {
-                  <img [src]="event.photos[0].url" [alt]="event.photos[0].label" class="h-full w-full object-cover"
-                    decoding="async" loading="lazy" (error)="$any($event.target).style.display='none'" />
-                  <div
-                    class="thumb-hover-overlay absolute inset-0 bg-blue-600/15 opacity-0 transition-opacity group-hover/thumb:opacity-100">
-                  </div>
-                  } @else {
-                  <div class="thumb-container-ribs flex h-full items-center justify-center">
-                    <span class="text-[9px] font-bold text-white/80">{{ event.photos[0].tag }}</span>
-                  </div>
-                  }
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>{{ event.photos.length }}</span>
                 </button>
-
-                <!-- Thumbnail 2 (Second Photo or +N Overlay if > 2 Photos) -->
-                @if (event.photos.length >= 2) {
-                <button type="button"
-                  class="camera-photo-thumb group/thumb relative h-8 w-11 shrink-0 cursor-pointer overflow-hidden rounded-md border border-slate-200 bg-slate-100 p-0 transition-all hover:scale-105 hover:border-blue-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800"
-                  [style.background-color]="event.photos[1].color"
-                  [title]="(event.photos.length > 2 ? '+' + (event.photos.length - 2) + ' more photos • ' : '') + event.photos[1].label + (event.photos[1].formattedCreatedAt ? ' • Created: ' + event.photos[1].formattedCreatedAt : '')"
-                  (click)="openRowLightbox(event.photos, 1, event.containerNo || event.truckNo, $event)">
-                  @if (event.photos[1].url) {
-                  <img [src]="event.photos[1].url" [alt]="event.photos[1].label" class="h-full w-full object-cover"
-                    decoding="async" loading="lazy" (error)="$any($event.target).style.display='none'" />
-                  } @else {
-                  <div class="thumb-container-ribs flex h-full items-center justify-center">
-                    <span class="text-[9px] font-bold text-white/80">{{ event.photos[1].tag }}</span>
-                  </div>
-                  }
-
-                  <!-- +N Badge Overlay for additional hidden photos -->
-                  @if (event.photos.length > 2) {
-                  <div
-                    class="photos-count-overlay absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-[1px] transition-colors group-hover/thumb:bg-blue-600/85">
-                    <span class="text-[11px] font-extrabold text-white tracking-tight drop-shadow-sm">+{{
-                      event.photos.length - 2 }}</span>
-                  </div>
-                  } @else {
-                  <div
-                    class="thumb-hover-overlay absolute inset-0 bg-blue-600/15 opacity-0 transition-opacity group-hover/thumb:opacity-100">
-                  </div>
-                  }
-                </button>
-                }
                 } @else {
                 <span class="text-xs text-slate-400 italic">No photos</span>
                 }
@@ -651,7 +603,7 @@
           } @empty {
           @if (!isLoading()) {
           <tr>
-            <td colspan="12" class="empty-state-cell p-8 text-center">
+            <td colspan="11" class="empty-state-cell p-8 text-center">
               <div class="empty-message-box flex flex-col items-center justify-center gap-2">
                 <span class="empty-icon text-3xl">🔍</span>
                 <strong class="text-sm font-semibold text-slate-900 dark:text-white">No gate events match your filter
