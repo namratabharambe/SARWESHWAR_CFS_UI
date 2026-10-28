@@ -284,6 +284,23 @@ export class GateEventsComponent implements OnInit {
 
   public readonly currentPage = signal<number>(1);
   public readonly pageSize = signal<number>(10);
+
+  /** Visits on the server for the current filters while paging server-side; null when every row is loaded. */
+  private readonly serverTotal = signal<number | null>(null);
+  private loadSeq = 0;
+
+  /** Filters the API can't apply. While any is set, every matching visit is loaded and paged in the browser. */
+  public readonly needsAllRows = computed<boolean>(
+    () =>
+      !!this.sizeFilter() ||
+      !!this.statusFilter() ||
+      this.confidenceFilter() !== 'All' ||
+      this.sortBy() !== 'date-desc' ||
+      this.selectedKpiFilter() !== 'All',
+  );
+
+  /** Pager total: server count while paging server-side, else the filtered rows. */
+  public readonly totalItems = computed<number>(() => this.serverTotal() ?? this.filteredEvents().length);
   public readonly totalCount = signal<number>(0);
   public readonly totalCheckinCount = signal<number>(0);
   public readonly totalCheckoutCount = signal<number>(0);
@@ -381,6 +398,7 @@ export class GateEventsComponent implements OnInit {
       this.selectedKpiFilter.set(kpi);
     }
     this.currentPage.set(1);
+    this.ensureRowSource();
   }
 
   public readonly fromDate = signal<string | undefined>(undefined);
@@ -454,8 +472,8 @@ export class GateEventsComponent implements OnInit {
     }
   }
 
-  public loadGateEvents(): void {
-    this.isLoading.set(true);
+  /** Filters the API applies: site, client, date range, direction and container / search text. */
+  private visitQuery() {
     const siteId = this.authService.getActiveSiteId() || undefined;
     const clientId = this.authService.getActiveClientId() || undefined;
     const from = this.fromDate();
@@ -475,6 +493,14 @@ export class GateEventsComponent implements OnInit {
     const query = this.searchQuery().trim();
     const containerNumber = this.containerFilter().trim() || query || undefined;
 
+    return { siteId, clientId, from, to, eventType, containerNumber };
+  }
+
+  public loadGateEvents(): void {
+    this.isLoading.set(true);
+    const query$ = this.visitQuery();
+    const { siteId, clientId } = query$;
+
     // Fetch summary counts for top KPI cards
     this.gateEventService.getGateCounts(siteId, clientId).subscribe({
       next: (counts) => {
@@ -491,39 +517,57 @@ export class GateEventsComponent implements OnInit {
       },
     });
 
-    // Load every visit matching the server-side filters (date / range / container / direction),
-    // then page in the browser. The server pages by visit, but a visit can become two rows
-    // (gate in + gate out), so only client-side paging keeps "rows per page" exact on every tab
-    // and with size / status / sort filters. Same approach as Inventory.
-    // ponytail: loads all matching visits; switch to server paging per event if the API adds it and volumes grow large.
-    const query$ = { siteId, clientId, from, to, eventType, containerNumber };
-    this.gateEventService
-      .getVisits({ ...query$, page: 1, pageSize: 200 })
-      .pipe(
-        switchMap((res: VisitsPagedResponse) => {
-          const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
-          if (!first.length || total <= first.length) return of({ items: first, total });
-          // Use the page size the server actually returned, in case it caps large requests.
-          const size = first.length;
-          const rest: Observable<VisitsPagedResponse>[] = [];
-          for (let p = 2; p <= Math.ceil(total / size); p++) {
-            rest.push(this.gateEventService.getVisits({ ...query$, page: p, pageSize: size }));
-          }
-          return forkJoin(rest).pipe(map((more) => ({ items: [...first, ...more.flatMap((r) => r?.items ?? [])], total })));
-        }),
-      )
-      .subscribe({
-        next: ({ items, total }) => {
-          this.isLoading.set(false);
-          this.applyVisitsToTable(uniqueVisits(items), total);
-        },
-        error: () => {
-          this.isLoading.set(false);
-          this.events.set([]);
-          this.totalCount.set(0);
-        },
-      });
+    // Server paging: page / pageSize follow the pager ("rows per page"), so only one page of visits is loaded.
+    // A browser-only filter (size, status, OCR confidence, sort, KPI card) needs every matching visit instead.
+    const seq = ++this.loadSeq;
+    const source$ = this.needsAllRows()
+      ? this.fetchAllVisits(query$).pipe(map((r) => ({ ...r, paged: false })))
+      : this.gateEventService.getVisits({ ...query$, page: this.currentPage(), pageSize: this.pageSize() }).pipe(
+          map((res: VisitsPagedResponse) => {
+            const items: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+            return { items, total: typeof res?.totalCount === 'number' ? res.totalCount : items.length, paged: true };
+          }),
+        );
+
+    source$.subscribe({
+      next: ({ items, total, paged }) => {
+        if (seq !== this.loadSeq) return; // a newer request (page click, filter change) replaced this one
+        this.isLoading.set(false);
+        this.serverTotal.set(paged ? total : null);
+        this.applyVisitsToTable(uniqueVisits(items), total);
+      },
+      error: () => {
+        if (seq !== this.loadSeq) return;
+        this.isLoading.set(false);
+        this.serverTotal.set(null);
+        this.events.set([]);
+        this.totalCount.set(0);
+      },
+    });
+  }
+
+  /**
+   * Every visit matching the API filters, fetched page by page. Used while a browser-only filter is active
+   * and for "Export -> All data".
+   * ponytail: loads all matching visits in those cases; move those filters to the API if volumes grow large.
+   */
+  private fetchAllVisits(
+    query$: ReturnType<GateEventsComponent['visitQuery']>,
+  ): Observable<{ items: VisitListItemDto[]; total: number }> {
+    return this.gateEventService.getVisits({ ...query$, page: 1, pageSize: 200 }).pipe(
+      switchMap((res: VisitsPagedResponse) => {
+        const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+        const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
+        if (!first.length || total <= first.length) return of({ items: first, total });
+        // Use the page size the server actually returned, in case it caps large requests.
+        const size = first.length;
+        const rest: Observable<VisitsPagedResponse>[] = [];
+        for (let p = 2; p <= Math.ceil(total / size); p++) {
+          rest.push(this.gateEventService.getVisits({ ...query$, page: p, pageSize: size }));
+        }
+        return forkJoin(rest).pipe(map((more) => ({ items: [...first, ...more.flatMap((r) => r?.items ?? [])], total })));
+      }),
+    );
   }
 
   private applyVisitsToTable(items: VisitListItemDto[], totalCount: number): void {
@@ -1138,8 +1182,10 @@ export class GateEventsComponent implements OnInit {
   });
 
   // Filtered dataset across ALL pages and fields
-  public readonly filteredEvents = computed<GateEventItem[]>(() => {
-    const list = this.events();
+  public readonly filteredEvents = computed<GateEventItem[]>(() => this.filterRows(this.events()));
+
+  /** Applies the toolbar, filter panel and KPI-card filters plus sorting to a list of rows. */
+  private filterRows(list: GateEventItem[]): GateEventItem[] {
     const cycle = this.cycleFilter();
     const mode = this.gateMode();
     const kpi = this.selectedKpiFilter().replace(/\s+/g, ' ').trim();
@@ -1252,13 +1298,14 @@ export class GateEventsComponent implements OnInit {
           return byDate(a, b);
       }
     });
-  });
+  }
 
   private eventTime(e: GateEventItem): number {
     return typeof e.timestamp === 'number' && e.timestamp > 0 ? e.timestamp : (parseAnyDate(e.createdAt || e.eventTime)?.getTime() ?? 0);
   }
 
   public readonly paginatedEvents = computed<GateEventItem[]>(() => {
+    if (this.serverTotal() !== null) return this.filteredEvents(); // the server sent just this page
     const size = this.pageSize();
     const start = (this.displayPage() - 1) * size;
     return this.filteredEvents().slice(start, start + size);
@@ -1267,11 +1314,12 @@ export class GateEventsComponent implements OnInit {
   /** Current page clamped to the last page, so a shrinking list (tab switch, filter) never shows an empty page. */
   public readonly displayPage = computed<number>(() => Math.min(this.currentPage(), this.totalPages()));
 
-  public readonly totalPages = computed<number>(() => Math.max(1, Math.ceil(this.filteredEvents().length / this.pageSize())));
+  public readonly totalPages = computed<number>(() => Math.max(1, Math.ceil(this.totalItems() / this.pageSize())));
 
   public setPage(page: number): void {
     if (page >= 1 && page <= this.totalPages() && page !== this.currentPage()) {
       this.currentPage.set(page);
+      if (this.serverTotal() !== null) this.loadGateEvents();
     }
   }
 
@@ -1290,6 +1338,12 @@ export class GateEventsComponent implements OnInit {
   public onPageSizeChange(size: number): void {
     this.pageSize.set(size);
     this.currentPage.set(1);
+    if (!this.needsAllRows()) this.loadGateEvents();
+  }
+
+  /** Reloads when a browser-only filter was just turned on (needs every row) or off (back to server paging). */
+  private ensureRowSource(): void {
+    if (this.needsAllRows() === (this.serverTotal() !== null)) this.loadGateEvents();
   }
 
   private getFallbackGateEvents(cycle: string): GateEventItem[] {
@@ -1366,6 +1420,7 @@ export class GateEventsComponent implements OnInit {
   public onConfidenceChange(c: string): void {
     this.confidenceFilter.set(c);
     this.currentPage.set(1);
+    this.ensureRowSource();
   }
 
   public onCycleFilterChange(cycle: string): void {
@@ -1474,11 +1529,26 @@ export class GateEventsComponent implements OnInit {
     this.showExportMenu.set(false);
     const selected = this.selectedIds();
     const hasSelection = selected.size > 0;
+
+    // Server-paged: only this page is loaded, so fetch every matching visit for "All data".
+    if (scope === 'all' && !hasSelection && this.serverTotal() !== null) {
+      this.showToast('Preparing export of all matching gate events...');
+      this.fetchAllVisits(this.visitQuery()).subscribe(({ items }) => {
+        const rows = uniqueVisits(items).flatMap((v) => this.mapVisitToGateEventItems(v, this.gateMode()));
+        this.downloadCsv(this.filterRows(rows), false, 0);
+      });
+      return;
+    }
+
     const data = hasSelection
       ? this.events().filter((e) => selected.has(e.id))
       : scope === 'page'
         ? this.paginatedEvents()
         : this.filteredEvents();
+    this.downloadCsv(data, hasSelection, selected.size);
+  }
+
+  private downloadCsv(data: GateEventItem[], hasSelection: boolean, selectedCount: number): void {
 
     const csvContent =
       'data:text/csv;charset=utf-8,' +
@@ -1495,13 +1565,13 @@ export class GateEventsComponent implements OnInit {
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
     const downloadName = hasSelection
-      ? `gate-events-selected-${selected.size}-${new Date().toISOString().slice(0, 10)}.csv`
+      ? `gate-events-selected-${selectedCount}-${new Date().toISOString().slice(0, 10)}.csv`
       : `gate-events-${new Date().toISOString().slice(0, 10)}.csv`;
     link.setAttribute('download', downloadName);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    this.showToast(hasSelection ? `Exported ${selected.size} selected gate events.` : 'Exporting gate activity report to CSV.');
+    this.showToast(hasSelection ? `Exported ${selectedCount} selected gate events.` : 'Exporting gate activity report to CSV.');
   }
 
   public approveSingleEvent(event: GateEventItem): void {
