@@ -1,0 +1,170 @@
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { ModalComponent } from '../shared/modal.component';
+import { PageHeaderComponent } from '../shared/page-header.component';
+import { PagerComponent } from '../shared/pager.component';
+import { StatCardComponent } from '../shared/stat-card.component';
+import { StatusBadgeComponent } from '../shared/status-badge.component';
+import { SITE_TONE, SiteDetailDrawerComponent } from './site-detail-drawer.component';
+import { SiteFormComponent } from './site-form.component';
+import { TENANTS } from '../tenants/tenants.data';
+import { COUNTRIES, DATE_RANGES, PAGE_SIZES, REGIONS, SITES, STATUSES, TREND } from './sites.data';
+import { DrawerTab, Region, Site, SiteDraft, SiteLocation, SiteStatus, SiteUser } from './sites.models';
+
+@Component({
+  selector: 'app-sa-sites',
+  imports: [
+    PageHeaderComponent, StatCardComponent, StatusBadgeComponent, PagerComponent, SiteDetailDrawerComponent,
+    SiteFormComponent, ConfirmDialogComponent, ModalComponent,
+  ],
+  templateUrl: './sites.component.html',
+  styleUrl: './sites.component.scss',
+})
+export class SitesComponent {
+  readonly dateRanges = DATE_RANGES;
+  readonly statuses = STATUSES;
+  readonly regions = REGIONS;
+  readonly countries = COUNTRIES;
+  readonly pageSizes = PAGE_SIZES;
+  readonly tone = SITE_TONE;
+
+  readonly sites = signal<Site[]>(SITES);
+  readonly range = signal('Last 30 Days');
+  readonly search = signal('');
+  readonly status = signal<SiteStatus | ''>('');
+  readonly region = signal<Region | ''>('');
+  readonly country = signal('');
+  readonly page = signal(1);
+  readonly pageSize = signal(PAGE_SIZES[0]);
+
+  readonly detailId = signal<string | null>(
+    SITES.find((s) => s.code === inject(ActivatedRoute).snapshot.queryParamMap.get('site'))?.id ?? null,
+  );
+  readonly tab = signal<DrawerTab>('overview');
+  readonly menu = signal<{ site: Site; top: number; right: number } | null>(null);
+  readonly form = signal<{ site: Site | null } | null>(null);
+  readonly confirm = signal<Site | null>(null);
+  readonly mapFor = signal<Site | null>(null);
+
+  readonly detail = computed(() => this.sites().find((s) => s.id === this.detailId()) ?? null);
+  readonly trend = computed(() => TREND[this.range()]);
+  readonly counts = computed(() => {
+    const all = this.sites();
+    const n = (s: SiteStatus) => all.filter((x) => x.status === s).length;
+    return { total: all.length, active: n('Active'), inactive: n('Inactive'), locations: all.reduce((a, s) => a + s.locations.length, 0) };
+  });
+
+  readonly filtered = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    return this.sites().filter(
+      (s) =>
+        (!this.status() || s.status === this.status()) &&
+        (!this.region() || s.region === this.region()) &&
+        (!this.country() || s.country === this.country()) &&
+        (!q || [s.tenant, s.name, s.code, s.location, s.country].some((v) => v.toLowerCase().includes(q))),
+    );
+  });
+  /** Filtered sites grouped by owning tenant, in first-seen order. */
+  readonly groups = computed(() => {
+    const map = new Map<string, Site[]>();
+    for (const site of this.filtered()) map.set(site.tenant, [...(map.get(site.tenant) ?? []), site]);
+    return [...map].map(([tenant, sites]) => {
+      const meta = TENANTS.find((t) => t.name === tenant);
+      return { tenant, icon: meta?.icon ?? 'business', hue: meta?.hue ?? 'blue', sites };
+    });
+  });
+  /** Pagination counts tenants, so a tenant's sites are never split across pages. */
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.groups().length / this.pageSize())));
+  readonly currentPage = computed(() => Math.min(this.page(), this.pageCount()));
+  readonly pageGroups = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.groups().slice(start, start + this.pageSize());
+  });
+  readonly rangeText = computed(() => {
+    const total = this.groups().length;
+    if (!total) return 'No sites found';
+    const start = (this.currentPage() - 1) * this.pageSize() + 1;
+    const sites = this.pageGroups().reduce((n, g) => n + g.sites.length, 0);
+    return `Showing ${start}–${start + this.pageGroups().length - 1} of ${total} tenant${total === 1 ? '' : 's'} (${sites} site${sites === 1 ? '' : 's'} on this page)`;
+  });
+  readonly existingCodes = computed(() => this.sites().map((s) => s.code));
+  readonly hasFilters = computed(() => !!(this.search() || this.status() || this.region() || this.country()));
+
+  setSearch(v: string): void { this.search.set(v); this.page.set(1); }
+  setStatus(v: string): void { this.status.set(v as SiteStatus | ''); this.page.set(1); }
+  setRegion(v: string): void { this.region.set(v as Region | ''); this.page.set(1); }
+  setCountry(v: string): void { this.country.set(v); this.page.set(1); }
+  setPageSize(v: number): void { this.pageSize.set(v); this.page.set(1); }
+  reset(): void { this.search.set(''); this.status.set(''); this.region.set(''); this.country.set(''); this.page.set(1); }
+
+
+  openDetail(site: Site, tab: DrawerTab = 'overview'): void {
+    this.menu.set(null);
+    this.tab.set(tab);
+    this.detailId.set(site.id);
+  }
+  openMenu(e: MouseEvent, site: Site): void {
+    e.stopPropagation();
+    if (this.menu()?.site.id === site.id) return this.menu.set(null);
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.menu.set({ site, top: r.bottom + 4, right: window.innerWidth - r.right });
+  }
+  openForm(site: Site | null): void {
+    this.menu.set(null);
+    this.form.set({ site });
+  }
+
+  save(d: SiteDraft): void {
+    const editing = this.form()?.site;
+    if (editing) {
+      this.sites.update((l) =>
+        l.map((s) =>
+          s.id === editing.id
+            ? { ...s, ...d, location: d.city !== s.city || d.state !== s.state ? `${d.city} (${d.state})` : s.location }
+            : s,
+        ),
+      );
+    } else {
+      const added: Site = {
+        ...d, id: `s${Date.now()}`, location: `${d.city} (${d.state})`,
+        metrics: { areas: 0, yardBlocks: 0, gates: 0, equipment: 0 },
+        config: { dateFormat: 'DD MMM YYYY', defaultCapacity: 5000, gateOperation: false, notifications: true },
+        locations: [], users: [], icon: 'warehouse', hue: 'blue',
+      };
+      this.sites.update((l) => [...l, added]);
+      this.page.set(this.pageCount());
+    }
+    this.form.set(null);
+  }
+
+  /** Activate happens immediately; deactivate asks first. Never deletes. */
+  toggleStatus(site: Site): void {
+    this.menu.set(null);
+    if (site.status === 'Inactive') this.setSiteStatus(site.id, 'Active');
+    else this.confirm.set(site);
+  }
+  confirmDeactivate(): void {
+    const s = this.confirm();
+    if (s) this.setSiteStatus(s.id, 'Inactive');
+    this.confirm.set(null);
+  }
+  private setSiteStatus(id: string, status: SiteStatus): void {
+    this.sites.update((l) => l.map((s) => (s.id === id ? { ...s, status } : s)));
+  }
+
+  addLocation(loc: Omit<SiteLocation, 'id'>): void {
+    this.patchDetail((s) => ({ ...s, locations: [...s.locations, { ...loc, id: `${s.id}-l${Date.now()}` }] }));
+  }
+  assignUser(u: SiteUser): void {
+    this.patchDetail((s) => ({ ...s, users: [...s.users, u] }));
+  }
+  private patchDetail(fn: (s: Site) => Site): void {
+    const id = this.detailId();
+    this.sites.update((l) => l.map((s) => (s.id === id ? fn(s) : s)));
+  }
+
+  @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {
+    if (this.menu()) this.menu.set(null);
+  }
+}

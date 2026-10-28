@@ -1,0 +1,138 @@
+import { DatePipe } from '@angular/common';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { PageHeaderComponent } from '../shared/page-header.component';
+import { StatCardComponent } from '../shared/stat-card.component';
+import { StatusBadgeComponent } from '../shared/status-badge.component';
+import { TenantFormComponent, TenantFormMode } from './tenant-form.component';
+import { DATE_RANGES, PAGE_SIZES, PLANS, STATUSES, TENANTS, TREND } from './tenants.data';
+import { Tenant, TenantDraft, TenantPlan, TenantStatus } from './tenants.models';
+
+const BADGE_TONE: Record<TenantStatus, 'success' | 'warning' | 'error' | 'neutral'> = {
+  Active: 'success',
+  Pending: 'warning',
+  Suspended: 'error',
+  Inactive: 'neutral',
+};
+
+@Component({
+  selector: 'app-sa-tenants',
+  imports: [DatePipe, PageHeaderComponent, StatCardComponent, StatusBadgeComponent, TenantFormComponent, ConfirmDialogComponent],
+  templateUrl: './tenants.component.html',
+  styleUrl: './tenants.component.scss',
+})
+export class TenantsComponent {
+  private readonly router = inject(Router);
+
+  readonly dateRanges = DATE_RANGES;
+  readonly statuses = STATUSES;
+  readonly plans = PLANS;
+  readonly pageSizes = PAGE_SIZES;
+  readonly tone = BADGE_TONE;
+
+  readonly tenants = signal<Tenant[]>(TENANTS);
+  readonly range = signal('Last 30 Days');
+  readonly search = signal('');
+  readonly status = signal<TenantStatus | ''>('');
+  readonly plan = signal<TenantPlan | ''>('');
+  readonly page = signal(1);
+  readonly pageSize = signal(PAGE_SIZES[0]);
+  readonly selected = signal<ReadonlySet<string>>(new Set());
+
+  readonly menu = signal<{ tenant: Tenant; top: number; right: number } | null>(null);
+  readonly form = signal<{ mode: TenantFormMode; tenant: Tenant | null } | null>(null);
+  readonly confirm = signal<Tenant | null>(null);
+
+  readonly trend = computed(() => TREND[this.range()]);
+  readonly counts = computed(() => {
+    const all = this.tenants();
+    const n = (s: TenantStatus) => all.filter((t) => t.status === s).length;
+    return { total: all.length, active: n('Active'), inactive: n('Inactive'), suspended: n('Suspended') };
+  });
+
+  readonly filtered = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    return this.tenants().filter(
+      (t) =>
+        (!this.status() || t.status === this.status()) &&
+        (!this.plan() || t.plan === this.plan()) &&
+        (!q || [t.name, t.code, t.domain, t.contactName, t.contactEmail].some((v) => v.toLowerCase().includes(q))),
+    );
+  });
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize())));
+  readonly currentPage = computed(() => Math.min(this.page(), this.pageCount()));
+  readonly rows = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.filtered().slice(start, start + this.pageSize());
+  });
+  readonly pages = computed(() => Array.from({ length: this.pageCount() }, (_, i) => i + 1));
+  readonly rangeText = computed(() => {
+    const total = this.filtered().length;
+    if (!total) return 'No tenants found';
+    const start = (this.currentPage() - 1) * this.pageSize() + 1;
+    return `Showing ${start}–${start + this.rows().length - 1} of ${total} tenants`;
+  });
+
+  readonly selectedOnPage = computed(() => this.rows().filter((t) => this.selected().has(t.id)).length);
+  readonly existingCodes = computed(() => this.tenants().map((t) => t.code));
+  readonly hasFilters = computed(() => !!(this.search() || this.status() || this.plan()));
+
+  setSearch(v: string): void { this.search.set(v); this.page.set(1); }
+  setStatus(v: string): void { this.status.set(v as TenantStatus | ''); this.page.set(1); }
+  setPlan(v: string): void { this.plan.set(v as TenantPlan | ''); this.page.set(1); }
+  setPageSize(v: string): void { this.pageSize.set(Number(v)); this.page.set(1); }
+  reset(): void { this.search.set(''); this.status.set(''); this.plan.set(''); this.page.set(1); }
+
+  toggleRow(id: string): void {
+    this.selected.update((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+  toggleAllOnPage(checked: boolean): void {
+    this.selected.update((s) => { const n = new Set(s); this.rows().forEach((t) => (checked ? n.add(t.id) : n.delete(t.id))); return n; });
+  }
+
+  openMenu(e: MouseEvent, tenant: Tenant): void {
+    e.stopPropagation();
+    if (this.menu()?.tenant.id === tenant.id) return this.menu.set(null);
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.menu.set({ tenant, top: r.bottom + 4, right: window.innerWidth - r.right });
+  }
+
+  openForm(mode: TenantFormMode, tenant: Tenant | null = null): void {
+    this.menu.set(null);
+    this.form.set({ mode, tenant });
+  }
+  manageSites(): void {
+    this.menu.set(null);
+    this.router.navigate(['/super-admin/sites']);
+  }
+  askToggle(t: Tenant): void {
+    this.menu.set(null);
+    this.confirm.set(t);
+  }
+
+  save(draft: TenantDraft): void {
+    const f = this.form();
+    if (f?.tenant) {
+      this.tenants.update((l) => l.map((t) => (t.id === f.tenant!.id ? { ...t, ...draft } : t)));
+    } else {
+      const added: Tenant = { ...draft, id: `t${Date.now()}`, users: 0, status: 'Pending', icon: 'business', hue: 'blue' };
+      this.tenants.update((l) => [added, ...l]);
+      this.page.set(1);
+    }
+    this.form.set(null);
+  }
+
+  /** Active -> Suspended; anything else -> Active. Never deletes. */
+  confirmToggle(): void {
+    const t = this.confirm();
+    if (!t) return;
+    const next: TenantStatus = t.status === 'Active' ? 'Suspended' : 'Active';
+    this.tenants.update((l) => l.map((x) => (x.id === t.id ? { ...x, status: next } : x)));
+    this.confirm.set(null);
+  }
+
+  @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {
+    if (this.menu()) this.menu.set(null);
+  }
+}

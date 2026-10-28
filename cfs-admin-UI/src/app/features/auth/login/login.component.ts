@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from 'core/auth/auth.service';
+import { SuperAdminAuthService } from 'app/super-admin/auth/super-admin-auth.service';
 import { FocusInvalidFieldDirective } from 'shared/directives';
 
 import { ThemeService } from 'core/services/theme.service';
@@ -18,6 +19,7 @@ export class LoginComponent {
   public readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);
+  private readonly superAdmin = inject(SuperAdminAuthService);
 
   public readonly error = signal<string>('');
   public readonly showPassword = signal<boolean>(false);
@@ -100,7 +102,7 @@ export class LoginComponent {
     this.showPassword.update((v) => !v);
   }
 
-  public submit(): void {
+  public async submit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -108,6 +110,12 @@ export class LoginComponent {
 
     this.error.set('');
     const { userName, password } = this.form.getRawValue();
+
+    // Super Admin demo account: opens the Super Admin view without calling the CFS backend.
+    if (await this.superAdmin.login(userName, password)) {
+      void this.router.navigate(['/super-admin/dashboard']);
+      return;
+    }
 
     this.auth.login(userName, password).subscribe({
       next: () => {
@@ -129,7 +137,7 @@ export class LoginComponent {
         }, 2100);
 
         setTimeout(() => {
-          void this.router.navigate(['/dashboard']);
+          void this.router.navigate([this.auth.isSystemAdmin() ? '/super-admin/dashboard' : '/dashboard']);
         }, 2600);
       },
       error: (err) => {

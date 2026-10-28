@@ -1,0 +1,140 @@
+<app-sa-page-header
+  [crumbs]="['Home', 'Administration', 'Tenants']"
+  title="Tenant Management"
+  subtitle="Manage all tenants, their details and subscription status."
+  [ranges]="dateRanges"
+  [(range)]="range">
+  <button type="button" class="btn btn--primary" (click)="openForm('add')">
+    <span class="material-icons">add</span>Add Tenant
+  </button>
+</app-sa-page-header>
+
+<section class="cards" aria-label="Tenant summary">
+  <app-sa-stat-card label="Total Tenants" [value]="'' + counts().total" icon="apartment" tone="blue" [sub]="trend().total" />
+  <app-sa-stat-card label="Active Tenants" [value]="'' + counts().active" icon="check_circle" tone="green" [sub]="trend().active" />
+  <app-sa-stat-card label="Inactive Tenants" [value]="'' + counts().inactive" icon="pause_circle" tone="blue" [sub]="trend().none" subTone="neutral" />
+  <app-sa-stat-card label="Suspended Tenants" [value]="'' + counts().suspended" icon="block" tone="red" [sub]="trend().none" subTone="neutral" />
+</section>
+
+<section class="panel">
+  <div class="toolbar" role="search">
+    <label class="search">
+      <span class="material-icons-outlined">search</span>
+      <input type="search" [value]="search()" (input)="setSearch($any($event.target).value)"
+        placeholder="Search by tenant name, code, domain or contact..." aria-label="Search tenants" />
+    </label>
+    <label class="select"><span>Status</span>
+      <select (change)="setStatus($any($event.target).value)" aria-label="Filter by status">
+        <option value="" [selected]="!status()">All Status</option>
+        @for (s of statuses; track s) { <option [value]="s" [selected]="s === status()">{{ s }}</option> }
+      </select>
+    </label>
+    <label class="select"><span>Plan</span>
+      <select (change)="setPlan($any($event.target).value)" aria-label="Filter by plan">
+        <option value="" [selected]="!plan()">All Plans</option>
+        @for (p of plans; track p) { <option [value]="p" [selected]="p === plan()">{{ p }}</option> }
+      </select>
+    </label>
+    <button type="button" class="link" (click)="reset()" [disabled]="!hasFilters()">
+      <span class="material-icons">refresh</span>Reset
+    </button>
+  </div>
+
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th class="chk">
+            <input type="checkbox" aria-label="Select all tenants on this page"
+              [checked]="rows().length > 0 && selectedOnPage() === rows().length"
+              [indeterminate]="selectedOnPage() > 0 && selectedOnPage() < rows().length"
+              (change)="toggleAllOnPage($any($event.target).checked)" />
+          </th>
+          <th>Tenant Name</th><th>Code</th><th>Domain</th><th>Plan</th><th>Sites</th><th>Users</th><th>Status</th>
+          <th>Subscription End Date</th><th class="act">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (t of rows(); track t.id) {
+          <tr [class.is-sel]="selected().has(t.id)">
+            <td class="chk">
+              <input type="checkbox" [checked]="selected().has(t.id)" (change)="toggleRow(t.id)" [attr.aria-label]="'Select ' + t.name" />
+            </td>
+            <td>
+              <div class="who">
+                <span class="av av--{{ t.hue }}"><span class="material-icons-outlined">{{ t.icon }}</span></span>
+                <div>
+                  <button type="button" class="name" (click)="openForm('view', t)">{{ t.name }}</button>
+                  <small>{{ t.contactEmail }}</small>
+                </div>
+              </div>
+            </td>
+            <td>{{ t.code }}</td>
+            <td>{{ t.domain }}</td>
+            <td><span class="plan plan--{{ t.plan }}">{{ t.plan }}</span></td>
+            <td>{{ t.sites }}</td>
+            <td>{{ t.users }}</td>
+            <td><app-sa-status-badge [label]="t.status" [tone]="tone[t.status]" /></td>
+            <td>{{ t.subscriptionEnd | date: 'dd MMM yyyy' }}</td>
+            <td class="act">
+              <button type="button" class="dots" (click)="openMenu($event, t)" [attr.aria-expanded]="menu()?.tenant?.id === t.id"
+                aria-haspopup="menu" [attr.aria-label]="'Actions for ' + t.name">
+                <span class="material-icons">more_vert</span>
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="10" class="empty">No tenants match your search or filters.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <footer class="foot">
+    <span>{{ rangeText() }}@if (selected().size) { · {{ selected().size }} selected }</span>
+    <div class="pager">
+      <button type="button" (click)="page.set(currentPage() - 1)" [disabled]="currentPage() === 1" aria-label="Previous page">
+        <span class="material-icons">chevron_left</span>
+      </button>
+      @for (p of pages(); track p) {
+        <button type="button" [class.on]="p === currentPage()" [attr.aria-current]="p === currentPage() ? 'page' : null" (click)="page.set(p)">{{ p }}</button>
+      }
+      <button type="button" (click)="page.set(currentPage() + 1)" [disabled]="currentPage() === pageCount()" aria-label="Next page">
+        <span class="material-icons">chevron_right</span>
+      </button>
+      <select (change)="setPageSize($any($event.target).value)" aria-label="Rows per page">
+        @for (s of pageSizes; track s) { <option [value]="s" [selected]="s === pageSize()">{{ s }} / page</option> }
+      </select>
+    </div>
+  </footer>
+</section>
+
+@if (menu(); as m) {
+  <div class="menu" role="menu" [style.top.px]="m.top" [style.right.px]="m.right" (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem" (click)="openForm('view', m.tenant)"><span class="material-icons-outlined">visibility</span>View Details</button>
+    <button type="button" role="menuitem" (click)="openForm('edit', m.tenant)"><span class="material-icons-outlined">edit</span>Edit Tenant</button>
+    <button type="button" role="menuitem" (click)="manageSites()"><span class="material-icons-outlined">location_on</span>Manage Sites</button>
+    <button type="button" role="menuitem" [class.danger]="m.tenant.status === 'Active'" (click)="askToggle(m.tenant)">
+      @if (m.tenant.status === 'Active') {
+        <span class="material-icons-outlined">block</span>Suspend Tenant
+      } @else {
+        <span class="material-icons-outlined">check_circle</span>Activate Tenant
+      }
+    </button>
+  </div>
+}
+
+@if (form(); as f) {
+  <app-sa-tenant-form [mode]="f.mode" [tenant]="f.tenant" [existingCodes]="existingCodes()" (saved)="save($event)" (closed)="form.set(null)" />
+}
+
+@if (confirm(); as c) {
+  <app-sa-confirm
+    [title]="c.status === 'Active' ? 'Suspend Tenant' : 'Activate Tenant'"
+    [message]="c.status === 'Active'
+      ? 'Suspend ' + c.name + '? Its users will lose access until the tenant is activated again.'
+      : 'Activate ' + c.name + '? Its users will regain access.'"
+    [confirmLabel]="c.status === 'Active' ? 'Suspend' : 'Activate'"
+    [danger]="c.status === 'Active'"
+    (confirmed)="confirmToggle()" (cancelled)="confirm.set(null)" />
+}
