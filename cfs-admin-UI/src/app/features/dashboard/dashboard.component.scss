@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Dashboard design tokens. Child cards read these through var(--db-*),
+   Dashboard design tokens (PN120 board M06, screen 2). Child cards read these through var(--db-*),
    since custom properties inherit across component boundaries.
    ========================================================================== */
 
@@ -9,33 +9,21 @@
 }
 
 .dashboard-page {
-  --db-canvas: #f4f7fb;
+  --db-canvas: #f4fafd;
   --db-surface: #ffffff;
-  --db-surface-soft: #f1f5fb;
-  --db-surface-hover: #e8eff9;
-  --db-line: #e3e9f2;
-  --db-text: #0f2851;
-  --db-text-2: #4a5b7a;
-  --db-muted: #7a88a3;
-  --db-accent: #2563eb;
-  --db-accent-2: #0ea5a4;
-  --db-accent-soft: #e3edff;
-  --db-shadow: 0 4px 16px -8px rgba(30, 64, 120, 0.12);
-  --db-shadow-hover: 0 10px 26px -10px rgba(30, 64, 120, 0.2);
+  --db-line: #e0eaf2;
+  --db-text: #041d3c;
+  --db-text-2: #3d5670;
+  --db-muted: #5a758d;
+  --db-accent: #0069bc;
+  --db-accent-soft: #e5f0fc;
+  --db-shadow: 0 2px 10px -6px rgba(4, 29, 60, 0.18);
+  --db-shadow-hover: 0 10px 26px -10px rgba(4, 29, 60, 0.25);
 
-  /* Status colors */
-  --db-good: #047857;
-  --db-good-soft: #dcf6ea;
-  --db-warn: #b45309;
-  --db-warn-soft: #ffeccc;
-  --db-bad: #be123c;
-  --db-bad-soft: #ffe0e5;
-  --db-info: #1d4ed8;
-  --db-info-soft: #dce8ff;
-
-  /* Chart series (validated for color-blind separation and contrast) */
-  --db-series-in: #2563eb;
-  --db-series-out: #14b8a6;
+  /* Chart series: Gate In green, Gate Out blue, In Yard orange (as on the board) */
+  --db-series-in: #16aa69;
+  --db-series-out: #29a3e8;
+  --db-series-yard: #e8552a;
 
   position: relative;
   display: flex;
@@ -50,31 +38,20 @@
 }
 
 :host-context(.dark) .dashboard-page {
-  --db-canvas: radial-gradient(ellipse at 85% 0%, rgba(124, 92, 255, 0.16), transparent 55%), #0d1424;
+  --db-canvas: #0d1424;
   --db-surface: #162038;
-  --db-surface-soft: #1c2844;
-  --db-surface-hover: #22304f;
   --db-line: #2b3a5c;
   --db-text: #eef2ff;
   --db-text-2: #b3c0dc;
   --db-muted: #8494b6;
-  --db-accent: #8b7bff;
-  --db-accent-2: #b48cff;
-  --db-accent-soft: #2a2a5c;
+  --db-accent: #4da3ff;
+  --db-accent-soft: rgba(1, 113, 253, 0.2);
   --db-shadow: 0 8px 26px -10px rgba(0, 0, 0, 0.6);
-  --db-shadow-hover: 0 16px 36px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(139, 123, 255, 0.35);
+  --db-shadow-hover: 0 16px 36px -12px rgba(0, 0, 0, 0.75);
 
-  --db-good: #34d399;
-  --db-good-soft: rgba(16, 185, 129, 0.18);
-  --db-warn: #fbbf24;
-  --db-warn-soft: rgba(245, 158, 11, 0.18);
-  --db-bad: #fb7185;
-  --db-bad-soft: rgba(244, 63, 94, 0.2);
-  --db-info: #7ea6ff;
-  --db-info-soft: rgba(59, 130, 246, 0.2);
-
-  --db-series-in: #8b7bff;
-  --db-series-out: #0fa597;
+  --db-series-in: #34d399;
+  --db-series-out: #38bdf8;
+  --db-series-yard: #fb923c;
 }
 
 @keyframes dashboardOpen {
@@ -101,7 +78,7 @@
   }
 }
 
-/* Staggered entrance for KPI cards and panels */
+/* Staggered entrance for KPI tiles and panels */
 .dashboard-kpi-card,
 .dashboard-panel {
   display: block;
@@ -109,9 +86,9 @@
   animation: cardRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@for $i from 1 through 5 {
+@for $i from 1 through 6 {
   .dashboard-kpi-card:nth-child(#{$i}) {
-    animation-delay: #{0.05s + $i * 0.05s};
+    animation-delay: #{0.05s + $i * 0.04s};
   }
 }
 
@@ -121,74 +98,40 @@
 
 /* Page header */
 .dashboard-title {
-  font-size: 1.75rem;
+  font-size: 1.6rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.15;
   color: var(--db-text);
 }
 
-.dashboard-subtitle {
-  color: var(--db-text-2);
-}
-
-.dashboard-meta {
-  color: var(--db-muted);
-}
-
-.refresh-btn {
-  display: inline-flex;
+.breadcrumb {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  height: 28px;
-  width: 28px;
-  border-radius: 8px;
-  color: var(--db-text-2);
-  transition: background 160ms ease, color 160ms ease;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--db-muted);
 
-  &:hover {
-    background: var(--db-accent-soft);
+  a:hover {
     color: var(--db-accent);
   }
 }
 
-/* Shared card surface: each panel sets --card-rgb (its color) on its host element.
-   The card derives a soft gradient, a visible border and a same-color hover shadow from it. */
+/* Shared card surface for every dashboard card */
 :host ::ng-deep .dashboard-page .dashboard-card {
   background: var(--db-surface) !important;
   border: 1px solid var(--db-line) !important;
-  border-radius: 16px !important;
+  border-radius: 12px !important;
   box-shadow: var(--db-shadow) !important;
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease !important;
+  transition: box-shadow 180ms ease !important;
 
   &:hover {
-    transform: translateY(-2px);
-    border-color: rgba(var(--card-rgb, 37, 99, 235), 0.4) !important;
     box-shadow: var(--db-shadow-hover) !important;
   }
 }
 
-:host-context(.dark) ::ng-deep .dashboard-page .dashboard-card {
-  background:
-    linear-gradient(145deg, rgba(var(--card-rgb, 139, 123, 255), 0.28) 0%, rgba(var(--card-rgb, 139, 123, 255), 0.07) 60%, rgba(var(--card-rgb, 139, 123, 255), 0.12) 100%),
-    var(--db-surface) !important;
-  border-color: rgba(var(--card-rgb, 139, 123, 255), 0.45) !important;
-  box-shadow: 0 10px 26px -14px rgba(var(--card-rgb, 139, 123, 255), 0.7) !important;
-
-  &:hover {
-    border-color: rgba(var(--card-rgb, 139, 123, 255), 0.85) !important;
-    box-shadow: 0 18px 40px -14px rgba(var(--card-rgb, 139, 123, 255), 0.85), 0 0 0 1px rgba(var(--card-rgb, 139, 123, 255), 0.35) !important;
-  }
-}
-
-/* Card colors */
-.tone-sky { --card-rgb: 14, 165, 233; }
-.tone-violet { --card-rgb: 99, 102, 241; }
-.tone-amber { --card-rgb: 245, 158, 11; }
-.tone-emerald { --card-rgb: 16, 185, 129; }
-.tone-blue { --card-rgb: 37, 99, 235; }
-
-/* Shared card header pieces used by the dashboard cards */
+/* Shared card pieces used by the dashboard cards */
 :host ::ng-deep .dashboard-page {
   .card-title {
     font-size: 15px;
@@ -196,107 +139,207 @@
     color: var(--db-text);
   }
 
-  .card-icon {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    height: 32px;
-    width: 32px;
-    border-radius: 10px;
-    color: var(--db-accent);
-    background: var(--db-accent-soft);
-
-    svg {
-      height: 16px;
-      width: 16px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-  }
-
   .card-link {
-    display: inline-flex;
     flex-shrink: 0;
-    align-items: center;
-    gap: 4px;
     font-size: 12px;
     font-weight: 600;
     color: var(--db-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
 
-    svg {
-      height: 13px;
-      width: 13px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      transition: transform 160ms ease;
-    }
-
-    &:hover svg {
-      transform: translate(2px, -2px);
+    &:hover {
+      color: var(--db-text);
     }
   }
 
-  .count-badge {
+  /* Marks placeholder values that have no API yet */
+  .demo-tag {
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
-    justify-content: center;
-    min-width: 20px;
-    height: 20px;
+    border: 1px dashed #c99a00;
+    border-radius: 9999px;
     padding: 0 6px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--db-warn);
-    background: var(--db-warn-soft);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #8a6d00;
+    background: #fff6db;
+  }
+}
+
+:host-context(.dark) ::ng-deep .dashboard-page .demo-tag {
+  border-color: #fcd34d;
+  color: #fcd34d;
+  background: rgba(252, 211, 77, 0.1);
+}
+
+/* Gate Summary */
+.gate-col {
+  padding: 0 14px;
+
+  &:first-child {
+    padding-left: 0;
+    border-right: 1px solid var(--db-line);
   }
 
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--db-accent);
-    background: var(--db-accent-soft);
+  &:last-child {
+    padding-right: 0;
+  }
+}
 
-    &::before {
-      content: '';
-      height: 6px;
-      width: 6px;
-      border-radius: 50%;
-      background: currentColor;
-    }
+.gate-chip {
+  align-self: flex-start;
+  border-radius: 6px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gate-fg);
+  background: var(--gate-bg);
+}
+
+.gate-icon {
+  display: flex;
+  height: 40px;
+  width: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--gate-fg);
+  background: var(--gate-bg);
+
+  svg {
+    height: 20px;
+    width: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.gate-count {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--db-text);
+}
+
+.gate-sub {
+  font-size: 11px;
+  color: var(--db-muted);
+}
+
+.gate-avg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--db-line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--db-text-2);
+
+  b {
+    color: var(--db-text);
+  }
+}
+
+.gate-in {
+  --gate-fg: #138a55;
+  --gate-bg: #e7f7ef;
+}
+
+.gate-out {
+  --gate-fg: #0069bc;
+  --gate-bg: #e5f0fc;
+}
+
+/* Task Summary */
+.task-icon {
+  display: flex;
+  height: 38px;
+  width: 38px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--task-fg);
+  background: var(--task-bg);
+
+  svg {
+    height: 18px;
+    width: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.task-blue {
+  --task-fg: #0069bc;
+  --task-bg: #e5f0fc;
+}
+
+.task-green {
+  --task-fg: #138a55;
+  --task-bg: #e7f7ef;
+}
+
+.task-red {
+  --task-fg: #d23c3c;
+  --task-bg: #fdecec;
+}
+
+.task-slate {
+  --task-fg: #3d5670;
+  --task-bg: #edf3f8;
+}
+
+.task-count {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--db-text);
+}
+
+.task-label {
+  font-size: 12px;
+  color: var(--db-muted);
+}
+
+:host-context(.dark) {
+  .gate-in,
+  .task-green {
+    --gate-bg: rgba(52, 211, 153, 0.16);
+    --task-bg: rgba(52, 211, 153, 0.16);
+  }
+
+  .gate-out,
+  .task-blue {
+    --gate-bg: rgba(1, 113, 253, 0.2);
+    --task-bg: rgba(1, 113, 253, 0.2);
+  }
+
+  .task-red {
+    --task-bg: rgba(229, 72, 77, 0.18);
+  }
+
+  .task-slate {
+    --task-fg: #b3c0dc;
+    --task-bg: rgba(148, 163, 184, 0.16);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   .dashboard-page,
   .dashboard-kpi-card,
   .dashboard-panel {
     animation: none !important;
   }
-}
-
-.activity-modal-backdrop {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  z-index: 999999 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  background-color: rgba(15, 23, 42, 0.45) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
 }

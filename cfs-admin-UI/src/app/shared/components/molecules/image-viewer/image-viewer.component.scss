@@ -59,10 +59,10 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(59, 130, 246, 0.25);
+  border: 1px solid rgba(1, 113, 253, 0.25);
   border-radius: 12px;
   color: #60a5fa;
-  background: rgba(37, 99, 235, 0.18);
+  background: rgba(0, 105, 188, 0.18);
 
   svg {
     height: 18px;
@@ -82,12 +82,12 @@
 .iv-counter {
   flex-shrink: 0;
   padding: 1px 10px;
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  border: 1px solid rgba(1, 113, 253, 0.3);
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
   color: #60a5fa;
-  background: rgba(59, 130, 246, 0.15);
+  background: rgba(1, 113, 253, 0.15);
 }
 
 .iv-sub {
@@ -179,7 +179,7 @@
   transition: background 140ms ease, transform 140ms ease;
 
   &:hover {
-    background: #2563eb;
+    background: #0069bc;
     transform: translateY(-50%) scale(1.08);
   }
 
@@ -238,8 +238,8 @@
 
   &.is-active {
     opacity: 1;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 2px #3b82f6;
+    border-color: #0171fd;
+    box-shadow: 0 0 0 2px #0171fd;
   }
 
   img {

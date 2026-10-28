@@ -68,7 +68,7 @@
       <button
         type="button"
         (click)="openCreateModal()"
-        class="flex items-center gap-1.5 rounded-xl bg-[#525EA7] px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer">
+        class="flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
         <span class="material-icons-outlined text-base">add</span>
         <span>{{ 'TASKS.CREATE_TASK' | translate }}</span>
       </button>
@@ -214,7 +214,7 @@
           [value]="taskService.searchQuery()"
           (input)="taskService.setSearchQuery($any($event.target).value)"
           placeholder="Search tasks by number, container, operator, booking..."
-          class="h-9 w-full rounded-xl border border-slate-200 bg-white/90 pl-9 pr-4 text-xs font-medium text-slate-900 placeholder-slate-400 focus:border-[#525EA7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500" />
+          class="h-9 w-full rounded-xl border border-slate-200 bg-white/90 pl-9 pr-4 text-xs font-medium text-slate-900 placeholder-slate-400 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500" />
       </div>
 
       <!-- Right: Dropdown Filters & Actions in the Same Row -->

@@ -24,30 +24,30 @@
 
   /* Sites - Blue Accent */
   &.accent-blue {
-    border-top: 3px solid #2563eb;
+    border-top: 3px solid #0069bc;
 
     .module-icon-wrap {
       background: #eff6ff;
-      color: #2563eb;
+      color: #0069bc;
     }
     .module-title {
       color: #0f172a;
     }
     .module-action-link {
-      color: #2563eb;
+      color: #0069bc;
     }
 
     &:hover {
       border-color: #93c5fd;
-      border-top-color: #2563eb;
-      box-shadow: 0 6px 20px -2px rgba(37, 99, 235, 0.12);
+      border-top-color: #0069bc;
+      box-shadow: 0 6px 20px -2px rgba(0, 105, 188, 0.12);
 
       .module-icon-wrap {
-        background: #2563eb !important;
+        background: #0069bc !important;
         color: #ffffff !important;
       }
       .module-title {
-        color: #2563eb;
+        color: #0069bc;
       }
     }
   }
@@ -120,7 +120,7 @@
     }
 
     &.accent-blue {
-      border-top-color: #3b82f6;
+      border-top-color: #0171fd;
       .module-icon-wrap {
         background: rgba(30, 58, 138, 0.35);
         color: #60a5fa;
@@ -130,9 +130,9 @@
       }
       &:hover {
         border-color: #1e3a8a;
-        border-top-color: #3b82f6;
+        border-top-color: #0171fd;
         .module-icon-wrap {
-          background: #2563eb !important;
+          background: #0069bc !important;
           color: #ffffff !important;
         }
         .module-title {

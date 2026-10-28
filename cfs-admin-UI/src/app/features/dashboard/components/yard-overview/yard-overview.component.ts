@@ -1,4 +1,3 @@
-import { DecimalPipe } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -6,28 +5,16 @@ import {
   ElementRef,
   OnDestroy,
   ViewChild,
-  computed,
   inject,
-  input,
-  signal,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { YardBlockRow, YardMetrics } from 'shared/types/dashboard/dashboard.interface';
 import { CFS_GPS_SLOTS } from '../../../yard-map/yard-map-data';
 
 declare const L: any;
 
-export interface YardBlockBadge {
-  name: string;
-  occupancyPct: number;
-  occupied: number;
-  total: number;
-}
-
 @Component({
   selector: 'app-yard-overview',
   standalone: true,
-  imports: [DecimalPipe],
   templateUrl: './yard-overview.component.html',
   styleUrls: ['./yard-overview.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,67 +27,8 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
   private polygonLayerGroup: any = null;
   private badgeLayerGroup: any = null;
 
-  public readonly liveCoordinates = signal<{ lat: number; lng: number }>({ lat: 18.9031, lng: 73.0466 });
-
-  public readonly metrics = input<YardMetrics>({
-    totalBlocks: 6,
-    totalRows: 12,
-    teuCapacity: 1200,
-    currentTeu: 0,
-    utilizationPercentage: 0,
-  });
-  public readonly yardRows = input<YardBlockRow[]>([]);
-
-  public readonly activeView = signal<'map' | 'list'>('map');
-  public readonly activeMapStyle = signal<'satellite' | 'street'>('satellite');
-
-  public readonly blockBadges: YardBlockBadge[] = (() => {
-    const blocks = [
-      { key: 'A', name: 'Block A (Import)' },
-      { key: 'B', name: 'Block B (Export)' },
-      { key: 'C', name: 'Block C (Empty Depot)' },
-      { key: 'D', name: 'Block D (General Yard)' },
-      { key: 'F', name: 'Block F (Trailer Parking)' },
-      { key: 'H', name: 'Block H (Reefer Grid)' },
-    ];
-    return blocks.map((b) => {
-      const bSlots = CFS_GPS_SLOTS.filter((s) => s.block === b.key);
-      const total = bSlots.length;
-      const occupied = bSlots.filter((s) => s.status === 'occupied').length;
-      const occupancyPct = total > 0 ? Math.round((occupied / total) * 100) : 0;
-      return { name: b.name, occupancyPct, occupied, total };
-    });
-  })();
-
-  public readonly totalCapacity = computed(() => this.metrics()?.teuCapacity || 1200);
-  public readonly usedCapacity = computed(() => this.metrics()?.currentTeu || 0);
-  public readonly availableCapacity = computed(() => {
-    const cap = this.totalCapacity();
-    const used = this.usedCapacity();
-    return Math.max(0, cap - used);
-  });
-
   ngAfterViewInit(): void {
-    if (this.activeView() === 'map') {
-      setTimeout(() => this.initMap(), 60);
-    }
-  }
-
-  public setView(view: 'map' | 'list'): void {
-    this.activeView.set(view);
-    if (view === 'map') {
-      setTimeout(() => {
-        this.initMap();
-        if (this.map) {
-          this.map.invalidateSize();
-        }
-      }, 60);
-    }
-  }
-
-  public toggleMapStyle(style: 'satellite' | 'street'): void {
-    this.activeMapStyle.set(style);
-    this.initMap();
+    setTimeout(() => this.initMap(), 60);
   }
 
   private initMap(): void {
@@ -132,17 +60,8 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
         this.map.scrollWheelZoom.enable();
       }
 
-      this.map.on('mousemove', (e: any) => {
-        if (e?.latlng) {
-          this.liveCoordinates.set({ lat: e.latlng.lat, lng: e.latlng.lng });
-        }
-      });
-
       // Base tile layer (Default to Pure High-Resolution Satellite without commercial POI clutter)
-      const tileUrl =
-        this.activeMapStyle() === 'satellite'
-          ? 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}'
-          : 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
+      const tileUrl = 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}';
 
       L.tileLayer(tileUrl, {
         maxZoom: 21,
@@ -305,18 +224,6 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
 
   public navigateToYardMap(): void {
     this.router.navigate(['/yard-map']);
-  }
-
-  public zoomIn(): void {
-    if (this.map) {
-      this.map.zoomIn();
-    }
-  }
-
-  public zoomOut(): void {
-    if (this.map) {
-      this.map.zoomOut();
-    }
   }
 
   ngOnDestroy(): void {

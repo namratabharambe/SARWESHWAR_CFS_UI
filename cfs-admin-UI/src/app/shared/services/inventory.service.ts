@@ -698,7 +698,7 @@ export class InventoryService {
         percent: yardPercent,
         occupied: totalInYard,
         capacity: yardCapacity,
-        color: '#525EA7',
+        color: '#0069bc',
         icon: 'warehouse',
       },
       {

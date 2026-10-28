@@ -1,174 +1,88 @@
+<!-- Layout follows PN120 board M06, screen 2 "Main Dashboard". -->
 <div class="dashboard-page">
-  <!-- Page Header -->
-  <header class="flex flex-wrap items-end justify-between gap-3 min-w-0">
+  <!-- Header: title + breadcrumb, date range on the right -->
+  <header class="flex flex-wrap items-start justify-between gap-3 min-w-0">
     <div class="min-w-0">
-      <h1 class="dashboard-title">Operations Overview</h1>
-      <p class="dashboard-subtitle mt-1 text-sm">Monitor gate activity, yard operations, and items requiring attention.</p>
-      <div class="dashboard-meta mt-2 flex items-center gap-2 text-xs">
-        <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-        <span class="font-medium" style="color: var(--db-text)">{{ siteName() }}</span>
-        <span>·</span>
-        <span>Live data</span>
-      </div>
+      <h1 class="dashboard-title">Dashboard</h1>
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a routerLink="/dashboard">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">Dashboard</span>
+      </nav>
     </div>
-    <div class="dashboard-meta flex items-center gap-1.5 text-xs">
-      <span>Last updated {{ lastUpdated() }}</span>
-      <button type="button" class="refresh-btn" (click)="refresh()" title="Refresh" aria-label="Refresh dashboard">
-        <svg class="h-3.5 w-3.5 fill-none stroke-current" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
-          <path d="M21 3v5h-5" />
-        </svg>
-      </button>
-    </div>
+    <app-date-range-preset-picker [value]="dashboardService.range()" (valueChange)="dashboardService.range.set($event)" />
   </header>
 
-  <!-- KPI Row -->
-  <section class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 min-[1200px]:grid-cols-5 min-w-0">
+  <!-- Row 1: six KPI tiles -->
+  <section class="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1200px]:grid-cols-6 min-w-0" aria-label="Key metrics">
     @for (metric of dashboardService.kpiMetrics(); track metric.id) {
       <app-kpi-metric-card [metric]="metric" class="dashboard-kpi-card" />
     }
   </section>
 
-  <!-- Row 2: Yard Overview (60%) + Gate Performance (40%) -->
-  <section class="grid grid-cols-1 gap-3.5 min-[1200px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-stretch min-w-0">
-    <app-yard-overview [yardRows]="dashboardService.yardRows()" [metrics]="dashboardService.yardMetrics()"
-      class="dashboard-panel tone-sky flex min-w-0 flex-col" />
-    <app-recent-gate-activity [activities]="dashboardService.filteredGateActivities()" class="dashboard-panel tone-blue flex min-w-0 flex-col" />
-  </section>
+  <!-- Row 2: Container Movement Trend | Yard Inventory (Live) | Gate Summary -->
+  <section class="grid grid-cols-1 gap-3.5 md:grid-cols-2 min-[1200px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1.05fr)_minmax(0,0.9fr)] items-stretch min-w-0">
+    <app-gate-performance class="dashboard-panel min-w-0 md:col-span-2 min-[1200px]:col-span-1"
+      [activities]="dashboardService.gateActivities()" [start]="dashboardService.rangeBounds().start"
+      [end]="dashboardService.rangeBounds().end" [inYardNow]="dashboardService.inYardNow()" />
+    <app-yard-capacity-utilization class="dashboard-panel min-w-0" />
 
-  <!-- Row 3: Needs Attention (35%) + Yard Utilization donut (25%) + Gate Performance (40%) -->
-  <section class="grid grid-cols-1 gap-3.5 md:grid-cols-2 min-[1200px]:grid-cols-[minmax(0,35fr)_minmax(0,25fr)_minmax(0,40fr)] items-stretch min-w-0">
-    <app-needs-attention class="dashboard-panel tone-amber min-w-0" />
-    <app-yard-capacity-utilization class="dashboard-panel tone-emerald min-w-0" />
-    <app-gate-performance [activities]="dashboardService.filteredGateActivities()"
-      class="dashboard-panel tone-violet min-w-0 md:col-span-2 min-[1200px]:col-span-1" />
-  </section>
-</div>
-
-<!-- Gate Activity Details Modal / Popup (Centered on Screen, Matching Reference Image 2) -->
-@if (dashboardService.selectedGateActivity(); as act) {
-  <div
-    class="activity-modal-backdrop fixed inset-0 z-[999999] flex items-center justify-center p-4 transition-all"
-    (click)="dashboardService.closeActivityPreview()">
-    <div
-      class="relative flex w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_25px_60px_-15px_rgba(0,0,0,0.35)] dark:border-slate-800 dark:bg-[#111a2e] animate-in fade-in zoom-in-95 duration-150"
-      (click)="$event.stopPropagation()">
-      
-      <!-- Modal Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#111a2e]">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 shrink-0">
-            <svg class="h-4.5 w-4.5 fill-none stroke-current" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-            </svg>
-          </div>
-          <div class="min-w-0">
-            <h3 class="text-sm font-bold text-[#0f2851] dark:text-white leading-tight truncate">
-              Gate Activity Details
-            </h3>
-            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ act.time }}</span>
-          </div>
+    <div class="dashboard-panel min-w-0">
+      <div class="dashboard-card flex h-full flex-col p-4">
+        <h3 class="card-title mb-3">Gate Summary</h3>
+        <div class="grid flex-1 grid-cols-2">
+          @for (g of gateSummary(); track g.key) {
+            <div class="gate-col flex flex-col gap-3" [class]="'gate-' + g.key">
+              <span class="gate-chip">{{ g.label }}</span>
+              <div class="flex items-center gap-2.5">
+                <span class="gate-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" /><path d="M15 18H9" /><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 9.38a1 1 0 0 0-.78-.38H14" /><circle cx="17" cy="18" r="2" /><circle cx="7" cy="18" r="2" /></svg>
+                </span>
+                <div class="flex flex-col">
+                  <span class="gate-count">{{ g.count }}</span>
+                  <span class="gate-sub">{{ dashboardService.rangeLabel() }}</span>
+                </div>
+              </div>
+              <div class="gate-avg">
+                <span>Avg <b>{{ g.avgMins }} mins</b></span>
+                <span class="demo-tag" title="Sample value: no API reports gate processing time yet">Demo</span>
+              </div>
+            </div>
+          }
         </div>
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-800 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white font-bold text-sm cursor-pointer shrink-0"
-          (click)="dashboardService.closeActivityPreview()"
-          title="Close">
-          ✕
-        </button>
-      </div>
-
-      <!-- Modal Body -->
-      <div class="flex flex-col gap-3 p-4">
-        <!-- Captured Gate Camera Image -->
-        <div class="relative w-full aspect-[16/10] rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-700/80 bg-slate-950 shadow-inner flex items-center justify-center">
-          <img
-            [src]="act.imageUrl || 'assets/images/throughput-truck.png'"
-            [alt]="act.containerNo"
-            loading="lazy"
-            decoding="async"
-            (error)="$any($event.target).src = 'assets/images/throughput-truck.png'"
-            class="h-full w-full object-cover" />
-          
-          <!-- Direction Badge (Orange for GATE OUT, Emerald for GATE IN) -->
-          <div class="absolute top-2.5 right-2.5">
-            @if (act.type === 'IN') {
-              <span class="inline-flex items-center gap-1 rounded-lg bg-[#059669] px-2.5 py-1 text-[11px] font-black uppercase text-white shadow-md">
-                <span>↓</span>
-                <span>GATE IN</span>
-              </span>
-            } @else {
-              <span class="inline-flex items-center gap-1 rounded-lg bg-[#ea580c] px-2.5 py-1 text-[11px] font-black uppercase text-white shadow-md">
-                <span>↑</span>
-                <span>GATE OUT</span>
-              </span>
-            }
-          </div>
-
-          <!-- Camera Label Overlay -->
-          <span class="absolute bottom-2 left-2.5 text-[10px] font-mono text-white/90 drop-shadow-md">
-            CP IP Cam
-          </span>
-        </div>
-
-        <!-- 4 Key Metrics Grid (2x2) -->
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <!-- 1. Container No -->
-          <div class="rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-              CONTAINER NO
-            </span>
-            <div class="font-mono text-sm sm:text-base font-black text-blue-600 dark:text-cyan-400 tracking-wide mt-0.5 truncate">
-              {{ act.containerNo }}
-            </div>
-          </div>
-
-          <!-- 2. Truck No -->
-          <div class="rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-              TRUCK NO
-            </span>
-            <div class="font-mono text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 tracking-wide mt-0.5 truncate">
-              {{ (act.truckNo && act.truckNo !== 'Pending Scan' && act.truckNo !== 'NA') ? act.truckNo : '—' }}
-            </div>
-          </div>
-
-          <!-- 3. Size / Type -->
-          <div class="rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-              SIZE / TYPE
-            </span>
-            <div class="text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5 truncate">
-              {{ act.sizeType || "40' FT" }}
-            </div>
-          </div>
-
-          <!-- 4. Status / OCR Confidence -->
-          <div class="rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-              STATUS
-            </span>
-            <div class="flex items-center gap-1.5 text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">
-              <span class="h-2 w-2 rounded-full bg-emerald-500 shrink-0"></span>
-              <span>{{ act.status || 'Verified' }} ({{ act.ocrConfidence || 100 }}%)</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modal Footer -->
-      <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60">
-        <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">
-          Gate: <strong class="text-slate-800 dark:text-slate-200 font-bold">{{ act.gate || 'Main Gate 01' }}</strong>
-        </span>
-        <a
-          routerLink="/gate-events"
-          (click)="dashboardService.closeActivityPreview()"
-          class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700 shadow-xs cursor-pointer">
-          <span>View All Events</span>
-          <span>→</span>
-        </a>
       </div>
     </div>
-  </div>
-}
+  </section>
+
+  <!-- Row 3: Recent Alerts | Task Summary | Yard Map (Live) -->
+  <section class="grid grid-cols-1 gap-3.5 md:grid-cols-2 min-[1200px]:grid-cols-[minmax(0,1.55fr)_minmax(0,0.9fr)_minmax(0,1.05fr)] items-stretch min-w-0">
+    <app-needs-attention class="dashboard-panel min-w-0 md:col-span-2 min-[1200px]:col-span-1" />
+
+    <div class="dashboard-panel min-w-0">
+      <div class="dashboard-card flex h-full flex-col p-4">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <h3 class="card-title truncate">Task Summary</h3>
+            <span class="demo-tag" title="Sample values: no API for these yet">Demo</span>
+          </div>
+          <a routerLink="/tasks" class="card-link">View All</a>
+        </div>
+        <ul class="flex flex-1 flex-col justify-between gap-2">
+          @for (t of taskSummary; track t.id) {
+            <li class="flex items-center gap-3">
+              <span class="task-icon" [class]="'task-' + t.tone" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M9 13h6" /><path d="M9 17h6" /></svg>
+              </span>
+              <span class="flex flex-col leading-tight">
+                <b class="task-count">{{ t.count }}</b>
+                <span class="task-label">{{ t.label }}</span>
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+
+    <app-yard-overview class="dashboard-panel min-w-0" />
+  </section>
+</div>

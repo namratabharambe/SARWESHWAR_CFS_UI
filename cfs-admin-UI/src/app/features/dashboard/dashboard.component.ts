@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardService } from './services/dashboard.service';
 import { AuthService, ContextClient } from 'core/auth/auth.service';
@@ -6,11 +6,12 @@ import { AdminRepository, matchIds } from 'core/data/admin.repository';
 import { InventoryService } from 'shared/services/inventory.service';
 import { Site } from 'shared/types/admin/admin.interface';
 import { KpiMetricCardComponent } from './components/kpi-metric-card/kpi-metric-card.component';
-import { RecentGateActivityComponent } from './components/recent-gate-activity/recent-gate-activity.component';
 import { YardCapacityUtilizationComponent } from './components/yard-capacity-utilization/yard-capacity-utilization.component';
 import { YardOverviewComponent } from './components/yard-overview/yard-overview.component';
 import { NeedsAttentionComponent } from './components/needs-attention/needs-attention.component';
 import { GatePerformanceComponent } from './components/gate-performance/gate-performance.component';
+import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
+import { DEMO_GATE_AVG_MINS, DEMO_TASK_SUMMARY } from './dashboard-demo.data';
 
 @Component({
   selector: 'app-dashboard',
@@ -19,10 +20,10 @@ import { GatePerformanceComponent } from './components/gate-performance/gate-per
     RouterLink,
     KpiMetricCardComponent,
     YardOverviewComponent,
-    RecentGateActivityComponent,
     YardCapacityUtilizationComponent,
     NeedsAttentionComponent,
     GatePerformanceComponent,
+    DateRangePresetPickerComponent,
   ],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
@@ -34,22 +35,13 @@ export class DashboardComponent {
   public readonly repository = inject(AdminRepository);
   public readonly inventoryService = inject(InventoryService);
 
-  @HostListener('window:keydown.escape')
-  public onEscKey(): void {
-    if (this.dashboardService.selectedGateActivity()) {
-      this.dashboardService.closeActivityPreview();
-    }
-  }
+  /** Gate Summary card: counts for the selected range; average minutes are placeholders until an API reports them. */
+  public readonly gateSummary = computed(() => [
+    { key: 'in', label: 'IN', count: this.dashboardService.rangeGateIn(), avgMins: DEMO_GATE_AVG_MINS.in },
+    { key: 'out', label: 'OUT', count: this.dashboardService.rangeGateOut(), avgMins: DEMO_GATE_AVG_MINS.out },
+  ]);
 
-  // Re-stamps whenever a fresh batch of gate activity arrives.
-  public readonly lastUpdated = computed<string>(() => {
-    this.dashboardService.filteredGateActivities();
-    return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
-  });
-
-  public refresh(): void {
-    this.dashboardService.loadGateActivities(this.effectiveSelectedSiteId(), this.effectiveSelectedClientId());
-  }
+  public readonly taskSummary = DEMO_TASK_SUMMARY;
 
   public switchingContext = signal<boolean>(false);
   public readonly contextSuccessMessage = signal<string>('');

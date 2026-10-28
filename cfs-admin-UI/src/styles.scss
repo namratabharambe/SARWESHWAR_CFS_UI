@@ -113,7 +113,7 @@ select {
 .dark .glass-card,
 .dark .bento-card {
   background: #111a2e;
-  border: 1px solid rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(1, 113, 253, 0.18);
   box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
 }
 
@@ -130,7 +130,7 @@ select {
   background: rgba(17, 26, 46, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(59, 130, 246, 0.25);
+  border: 1px solid rgba(1, 113, 253, 0.25);
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5);
 }
 
@@ -150,7 +150,7 @@ select {
   &:hover {
     transform: translateY(-1px);
     box-shadow: 0 10px 25px -4px rgba(0, 102, 255, 0.25);
-    border-color: rgba(59, 130, 246, 0.4);
+    border-color: rgba(1, 113, 253, 0.4);
   }
 }
 
@@ -179,9 +179,9 @@ select {
 
   &:focus {
     outline: none;
-    border-color: #2563eb;
+    border-color: #0069bc;
     background-color: #ffffff;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    box-shadow: 0 0 0 3px rgba(0, 105, 188, 0.15);
   }
 }
 
@@ -189,7 +189,7 @@ select {
 .dark .glass-select,
 .dark .cfs-input,
 .dark .cfs-select {
-  border: 1px solid rgba(59, 130, 246, 0.25);
+  border: 1px solid rgba(1, 113, 253, 0.25);
   background-color: rgba(15, 23, 42, 0.75);
   color: #f8fafc;
 
@@ -226,8 +226,8 @@ select,
 
   &:focus {
     outline: none !important;
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+    border-color: #0069bc !important;
+    box-shadow: 0 0 0 3px rgba(0, 105, 188, 0.15) !important;
   }
 }
 
@@ -285,16 +285,16 @@ button:not(:disabled) {
 
 /* Electric Blue Action Button */
 .btn-electric {
-  background: #2563eb;
+  background: #0069bc;
   color: #ffffff;
   font-weight: 600;
   border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 2px 4px rgba(0, 105, 188, 0.2);
   transition: all 0.18s ease;
 
   &:hover {
-    background: #1d4ed8;
-    box-shadow: 0 4px 8px rgba(37, 99, 235, 0.3);
+    background: #07559a;
+    box-shadow: 0 4px 8px rgba(0, 105, 188, 0.3);
   }
 
   &:active {
@@ -322,11 +322,11 @@ button:not(:disabled) {
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(59, 130, 246, 0.35);
+  background: rgba(1, 113, 253, 0.35);
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(59, 130, 246, 0.6);
+  background: rgba(1, 113, 253, 0.6);
 }
 
 /* Universal Label & Typography Enhancements - Make All Pages Clearly Legible */
@@ -559,7 +559,7 @@ body.modal-open {
 
   .border-blue-200,
   .border-blue-300 {
-    border-color: rgba(37, 99, 235, 0.35) !important;
+    border-color: rgba(0, 105, 188, 0.35) !important;
   }
 
   /* Purple / Special Badges */
@@ -690,12 +690,12 @@ html.dark {
 
 /* Smooth text selection */
 ::selection {
-  background: #2563eb;
+  background: #0069bc;
   color: #ffffff;
 }
 
 .dark ::selection {
-  background: #1d4ed8;
+  background: #07559a;
   color: #ffffff;
 }
 
@@ -726,7 +726,7 @@ html.dark {
 /* Management cards & Admin panels dark mode elegance */
 .dark .management-card {
   background: #111a2e !important;
-  border: 1px solid rgba(59, 130, 246, 0.18) !important;
+  border: 1px solid rgba(1, 113, 253, 0.18) !important;
   box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4) !important;
 }
 
@@ -734,12 +734,12 @@ html.dark {
 .dark .data-table th {
   background: rgba(17, 26, 45, 0.6) !important;
   color: #94a3b8 !important;
-  border-bottom: 1px solid rgba(59, 130, 246, 0.16) !important;
+  border-bottom: 1px solid rgba(1, 113, 253, 0.16) !important;
 }
 
 .dark .data-table td {
   color: #e2e8f0 !important;
-  border-bottom: 1px solid rgba(59, 130, 246, 0.1) !important;
+  border-bottom: 1px solid rgba(1, 113, 253, 0.1) !important;
 }
 
 .dark .data-table tr.table-row:hover {
@@ -750,7 +750,7 @@ html.dark {
 .dark .filter-input,
 .dark .filter-select {
   background-color: rgba(17, 26, 45, 0.85) !important;
-  border-color: rgba(59, 130, 246, 0.25) !important;
+  border-color: rgba(1, 113, 253, 0.25) !important;
   color: #f8fafc !important;
 }
 
@@ -772,7 +772,7 @@ html.dark {
 .dark .queue-lane,
 .dark .task-detail-card {
   background-color: #111a2d !important;
-  border-color: rgba(59, 130, 246, 0.22) !important;
+  border-color: rgba(1, 113, 253, 0.22) !important;
   color: #f8fafc !important;
   box-shadow:
     0 25px 60px -12px rgba(0, 0, 0, 0.75),
@@ -833,7 +833,7 @@ app-kpi-metric-card>div:hover {
 .dark .gate-events-card,
 .dark .kpi-card {
   background: #111a2e;
-  border: 1px solid rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(1, 113, 253, 0.18);
   box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
 }
 
@@ -844,7 +844,7 @@ app-kpi-metric-card>div:hover {
   box-shadow:
     0 12px 28px -4px rgba(0, 102, 255, 0.3),
     0 4px 8px -2px rgba(0, 0, 0, 0.5) !important;
-  border-color: rgba(59, 130, 246, 0.5) !important;
+  border-color: rgba(1, 113, 253, 0.5) !important;
 }
 
 /* Dashboard Cards (Refined Enterprise Elevation & Hover) */
@@ -868,7 +868,7 @@ app-kpi-metric-card>div:hover {
   box-shadow:
     0 14px 32px -6px rgba(0, 102, 255, 0.22),
     0 6px 14px -3px rgba(0, 0, 0, 0.5) !important;
-  border-color: #3b82f6 !important;
+  border-color: #0171fd !important;
 }
 
 /* Universal Inputs & Dropdowns Hover Border System (Light & Dark Mode) */
@@ -887,8 +887,8 @@ textarea,
 
   &:focus,
   &.is-active {
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+    border-color: #0069bc !important;
+    box-shadow: 0 0 0 3px rgba(0, 105, 188, 0.15) !important;
     outline: none !important;
   }
 }
@@ -902,7 +902,7 @@ textarea,
   .filter-input,
   .filter-select {
     &:hover {
-      border-color: #3b82f6 !important;
+      border-color: #0171fd !important;
     }
 
     &:focus,
@@ -927,11 +927,11 @@ textarea,
   }
 }
 
-/* 2. Unified Primary Action Buttons (Enterprise Blue Standard: #2563EB) */
+/* 2. Unified Primary Action Buttons (Enterprise Blue Standard: #0069bc) */
 .btn-electric,
 .btn-primary,
 .btn-modal-submit {
-  background: #2563eb !important;
+  background: #0069bc !important;
   color: #ffffff !important;
   font-family: 'Inter', sans-serif !important;
   font-weight: 500 !important;
@@ -941,16 +941,16 @@ textarea,
   transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
 
   &:hover:not(:disabled) {
-    background: #1d4ed8 !important;
+    background: #07559a !important;
     transform: translateY(-0.5px) !important;
-    box-shadow: 0 2px 6px 0 rgba(37, 99, 235, 0.25) !important;
+    box-shadow: 0 2px 6px 0 rgba(0, 105, 188, 0.25) !important;
   }
 
   &:focus-visible {
     outline: none !important;
     box-shadow:
       0 0 0 2px #ffffff,
-      0 0 0 4px #3b82f6 !important;
+      0 0 0 4px #0171fd !important;
   }
 
   &:active:not(:disabled) {
@@ -991,7 +991,7 @@ textarea,
     outline: none !important;
     box-shadow:
       0 0 0 2px #ffffff,
-      0 0 0 4px #3b82f6 !important;
+      0 0 0 4px #0171fd !important;
   }
 }
 
@@ -1000,7 +1000,7 @@ textarea,
 .dark .btn-action-reset,
 .dark .btn-refresh,
 .dark .btn-extra-filters {
-  border: 1px solid rgba(59, 130, 246, 0.25) !important;
+  border: 1px solid rgba(1, 113, 253, 0.25) !important;
   background: #1e293b !important;
   color: #e2e8f0 !important;
 
@@ -1014,7 +1014,7 @@ textarea,
 .dark .btn-edit,
 .dark .btn-action.btn-edit {
   background-color: #1e293b !important;
-  border: 1px solid rgba(59, 130, 246, 0.25) !important;
+  border: 1px solid rgba(1, 113, 253, 0.25) !important;
   color: #cbd5e1 !important;
 
   &:hover:not(:disabled) {
@@ -1060,8 +1060,8 @@ textarea,
 
   &:focus {
     outline: none !important;
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+    border-color: #0069bc !important;
+    box-shadow: 0 0 0 3px rgba(0, 105, 188, 0.18) !important;
   }
 }
 
@@ -1071,7 +1071,7 @@ textarea,
 .dark .custom-date-input,
 .dark .gate-search-input,
 .dark .cfs-input {
-  border: 1px solid rgba(59, 130, 246, 0.25) !important;
+  border: 1px solid rgba(1, 113, 253, 0.25) !important;
   background-color: #111a2d !important;
   color: #f8fafc !important;
 
@@ -1240,7 +1240,7 @@ textarea,
 
   .bg-blue-50,
   .bg-blue-100 {
-    background-color: rgba(59, 130, 246, 0.18) !important;
+    background-color: rgba(1, 113, 253, 0.18) !important;
     border: 1px solid rgba(96, 165, 250, 0.3) !important;
   }
 
@@ -1310,7 +1310,7 @@ textarea,
 .dark .table-header-cell {
   color: #cbd5e1 !important;
   background: #0f172a !important;
-  border-bottom: 1px solid rgba(59, 130, 246, 0.16) !important;
+  border-bottom: 1px solid rgba(1, 113, 253, 0.16) !important;
 }
 
 .data-table td,
@@ -1330,12 +1330,12 @@ textarea,
 .dark .table-data-cell {
   color: #e2e8f0 !important;
   background: #111a2e;
-  border-bottom: 1px solid rgba(59, 130, 246, 0.1) !important;
+  border-bottom: 1px solid rgba(1, 113, 253, 0.1) !important;
 }
 
 .data-table tr.table-row:hover,
 .gate-events-table-wrapper tr.gate-row:hover {
-  background-color: rgba(37, 99, 235, 0.04) !important;
+  background-color: rgba(0, 105, 188, 0.04) !important;
 }
 
 .dark .data-table tr.table-row:hover,
@@ -1894,7 +1894,7 @@ header p.text-sm {
 
 .dark .quick-action-pill {
   background: #111a2e;
-  border-color: rgba(59, 130, 246, 0.2);
+  border-color: rgba(1, 113, 253, 0.2);
   color: #f1f5f9;
   box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.4);
 

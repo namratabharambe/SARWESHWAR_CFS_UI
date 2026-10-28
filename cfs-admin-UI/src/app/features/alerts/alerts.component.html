@@ -73,7 +73,7 @@
       <button
         type="button"
         routerLink="/reports"
-        class="flex h-9 items-center gap-1.5 rounded-xl bg-[#525EA7] px-3.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer">
+        class="flex h-9 items-center gap-1.5 rounded-xl bg-brand px-3.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
         <span class="material-icons-outlined text-sm">analytics</span>
         <span>{{ 'COMMON.VIEW_REPORT' | translate }}</span>
       </button>
@@ -169,7 +169,7 @@
           [value]="alertService.searchQuery()"
           (input)="onSearchInput($any($event.target).value)"
           placeholder="Search alerts by code, type, container, truck..."
-          class="h-9 w-full rounded-xl border border-slate-200 bg-white/90 pl-9 pr-4 text-xs font-medium text-slate-900 placeholder-slate-400 focus:border-[#525EA7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500" />
+          class="h-9 w-full rounded-xl border border-slate-200 bg-white/90 pl-9 pr-4 text-xs font-medium text-slate-900 placeholder-slate-400 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500" />
       </div>
 
       <!-- Right: Gate Alert & Move Alert Buttons -->
@@ -180,7 +180,7 @@
           (click)="setCategoryFilter('Gate')"
           class="flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-all shadow-xs cursor-pointer"
           [ngClass]="{
-            'border-[#525EA7] bg-[#525EA7] text-white hover:bg-[#434d8a]': alertService.categoryFilter() === 'Gate',
+            'border-brand bg-brand text-white hover:bg-brand-dark': alertService.categoryFilter() === 'Gate',
             'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200':
               alertService.categoryFilter() !== 'Gate',
           }">
@@ -194,7 +194,7 @@
           (click)="setCategoryFilter('Move')"
           class="flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-all shadow-xs cursor-pointer"
           [ngClass]="{
-            'border-[#525EA7] bg-[#525EA7] text-white hover:bg-[#434d8a]': alertService.categoryFilter() === 'Move',
+            'border-brand bg-brand text-white hover:bg-brand-dark': alertService.categoryFilter() === 'Move',
             'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200':
               alertService.categoryFilter() !== 'Move',
           }">

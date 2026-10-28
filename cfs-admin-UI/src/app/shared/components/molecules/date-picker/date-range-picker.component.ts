@@ -21,7 +21,7 @@ const label = (v: string) => {
     <div class="relative w-full text-left">
       <div role="button" tabindex="0" (click)="toggle()" (keydown.enter)="toggle()"
         class="flex h-9 cursor-pointer select-none items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
-        [class.ring-2]="open()" [class.ring-[#525EA7]/20]="open()">
+        [class.ring-2]="open()" [class.ring-brand/20]="open()">
         <span class="truncate" [class.text-slate-400]="!from()" [class.text-slate-900]="from()" [class.dark:text-white]="from()">
           {{ text() }}
         </span>
@@ -46,11 +46,11 @@ const label = (v: string) => {
               <button type="button" (click)="pick(c.t)" (mouseenter)="hover.set(c.t)"
                 class="h-8 text-xs font-semibold"
                 [class.rounded-lg]="c.edge || !c.inRange"
-                [class.bg-[#525EA7]]="c.edge" [class.text-white]="c.edge"
-                [class.bg-[#525EA7]/15]="c.inRange && !c.edge"
+                [class.bg-brand]="c.edge" [class.text-white]="c.edge"
+                [class.bg-brand/15]="c.inRange && !c.edge"
                 [class.text-slate-900]="c.cur && !c.edge" [class.dark:text-slate-200]="c.cur && !c.edge"
                 [class.text-slate-300]="!c.cur && !c.edge"
-                [class.ring-1]="c.today && !c.edge" [class.ring-[#525EA7]]="c.today && !c.edge">
+                [class.ring-1]="c.today && !c.edge" [class.ring-brand]="c.today && !c.edge">
                 {{ c.n }}
               </button>
             }

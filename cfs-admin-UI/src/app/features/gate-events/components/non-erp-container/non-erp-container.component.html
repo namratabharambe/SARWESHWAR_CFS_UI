@@ -9,7 +9,7 @@
       <button
         type="button"
         (click)="back.emit()"
-        class="btn-back-to-gate group flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-[#0f2851] shadow-xs transition-all hover:border-[#525EA7] hover:bg-slate-50 hover:text-[#525EA7] active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 dark:hover:border-blue-400 dark:hover:text-blue-300"
+        class="btn-back-to-gate group flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-[#0f2851] shadow-xs transition-all hover:border-brand hover:bg-slate-50 hover:text-brand active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 dark:hover:border-blue-400 dark:hover:text-blue-300"
         [title]="
           gateMode() === 'out'
             ? ('GATE_EVENTS.BACK_TO_GATE_OUT' | translate)
@@ -63,7 +63,7 @@
     <div class="header-actions flex flex-wrap items-center gap-2.5">
       <button
         type="button"
-        class="btn-add-non-erp flex items-center gap-2 rounded-xl bg-[#525EA7] px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+        class="btn-add-non-erp flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer"
         (click)="openAddModal()"
         title="Add Non ERP Container">
         <svg class="h-4 w-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -83,14 +83,14 @@
     aria-label="Non-ERP KPI Summary">
     <!-- Card 1: Today's Non-ERP In/Out -->
     <div
-      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
+      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
       <div class="flex items-center gap-3">
         <div
           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
           [ngClass]="
             gateMode() === 'out'
               ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400'
-              : 'bg-blue-50 text-[#525EA7] dark:bg-blue-950/60 dark:text-blue-400'
+              : 'bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400'
           ">
           @if (gateMode() === 'out') {
             <!-- Gate Out Departure Symbol -->
@@ -142,7 +142,7 @@
 
     <!-- Card 2: OCR Verified -->
     <div
-      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
+      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
       <div class="flex items-center gap-3">
         <div
           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400">
@@ -167,7 +167,7 @@
 
     <!-- Card 3: Pending Review -->
     <div
-      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
+      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
       <div class="flex items-center gap-3">
         <div
           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
@@ -192,7 +192,7 @@
 
     <!-- Card 4: Exceptions / Hold -->
     <div
-      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
+      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)]">
       <div class="flex items-center gap-3">
         <div
           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
@@ -221,7 +221,7 @@
   <!-- 3. UNIFIED TABLE CARD WITH TOOLBAR & FILTERS                              -->
   <!-- ========================================================================= -->
   <div
-    class="gate-events-card rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
+    class="gate-events-card rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
     <!-- Streamlined Toolbar: Search on Left, Filter Options & Export on Right -->
     <div
       class="filters-bar-container relative flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#111a2e]">
@@ -238,7 +238,7 @@
         </svg>
         <input
           type="text"
-          class="gate-search-input h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="gate-search-input h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           [placeholder]="'GATE_EVENTS.SEARCH_NON_ERP_PLACEHOLDER' | translate"
           [ngModel]="searchQuery()"
           (ngModelChange)="onSearchChange($event)" />
@@ -262,7 +262,7 @@
           <select
             [ngModel]="gateFilter()"
             (ngModelChange)="onGateFilterChange($event)"
-            class="h-9 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+            class="h-9 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
             <option value="ALL">{{ 'GATE_EVENTS.ALL_GATES' | translate }}</option>
             <option value="Gate 01">Gate 01</option>
             <option value="Gate 02">Gate 02</option>
@@ -278,7 +278,7 @@
           <select
             [ngModel]="statusFilter()"
             (ngModelChange)="onStatusFilterChange($event)"
-            class="h-9 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+            class="h-9 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
             <option value="ALL">{{ 'GATE_EVENTS.ALL_STATUS' | translate }}</option>
             <option value="VERIFIED">{{ 'GATE_EVENTS.OCR_VERIFIED' | translate }}</option>
             <option value="REVIEW">{{ 'GATE_EVENTS.PENDING_REVIEW' | translate }}</option>
@@ -291,7 +291,7 @@
           <button
             type="button"
             (click)="searchQuery.set(''); statusFilter.set('ALL'); gateFilter.set('ALL'); currentPage.set(1)"
-            class="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0f2851] shadow-xs transition-colors hover:border-[#525EA7] hover:text-[#525EA7] hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">
+            class="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0f2851] shadow-xs transition-colors hover:border-brand hover:text-brand hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">
             {{ 'COMMON.CLEAR' | translate }}
           </button>
         }
@@ -300,7 +300,7 @@
         <button
           type="button"
           (click)="exportCsv()"
-          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-[#525EA7] px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
           [title]="selectedIds().size > 0 ? ('Export ' + selectedIds().size + ' selected item(s) to CSV') : ('GATE_EVENTS.EXPORT_CSV' | translate)">
           <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <path
@@ -324,7 +324,7 @@
                 type="checkbox"
                 [checked]="selectedIds().size === filteredEvents().length && filteredEvents().length > 0"
                 (change)="toggleSelectAll()"
-                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-[#525EA7] focus:ring-[#525EA7] dark:border-slate-700 dark:bg-slate-800 cursor-pointer" />
+                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand dark:border-slate-700 dark:bg-slate-800 cursor-pointer" />
             </th>
             <th class="min-w-[85px] px-4 py-3.5">{{ 'GATE_EVENTS.COL_TIME' | translate }}</th>
             <th class="min-w-[85px] px-4 py-3.5">{{ 'GATE_EVENTS.COL_GATE' | translate }}</th>
@@ -351,7 +351,7 @@
                   type="checkbox"
                   [checked]="isSelected(item.id)"
                   (change)="toggleSelect(item.id)"
-                  class="gate-checkbox h-4 w-4 rounded border-slate-300 text-[#525EA7] focus:ring-[#525EA7] dark:border-slate-700 dark:bg-slate-800 cursor-pointer" />
+                  class="gate-checkbox h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand dark:border-slate-700 dark:bg-slate-800 cursor-pointer" />
               </td>
 
               <!-- Time -->
@@ -373,7 +373,7 @@
                   </span>
                 } @else {
                   <span
-                    class="inline-flex items-center rounded-md bg-blue-100 px-2 py-0.5 text-xs font-bold text-[#525EA7] dark:bg-blue-950/60 dark:text-blue-300">
+                    class="inline-flex items-center rounded-md bg-blue-100 px-2 py-0.5 text-xs font-bold text-brand dark:bg-blue-950/60 dark:text-blue-300">
                     OUT
                   </span>
                 }
@@ -388,7 +388,7 @@
               <td class="whitespace-nowrap px-4 py-3.5">
                 <div class="flex items-center gap-1.5">
                   <span
-                    class="inline-block rounded-md border border-[#525EA7]/25 bg-[#525EA7]/10 px-2 py-1 font-mono text-xs font-bold text-[#525EA7] transition-all group-hover:scale-105 group-hover:shadow-sm dark:border-blue-400/30 dark:bg-blue-900/30 dark:text-blue-300">
+                    class="inline-block rounded-md border border-brand/25 bg-brand/10 px-2 py-1 font-mono text-xs font-bold text-brand transition-all group-hover:scale-105 group-hover:shadow-sm dark:border-blue-400/30 dark:bg-blue-900/30 dark:text-blue-300">
                     {{ item.containerNo }}
                   </span>
                   <span
@@ -458,7 +458,7 @@
                 <button
                   type="button"
                   (click)="openLightbox(item.imageUrl, item.containerNo)"
-                  class="camera-photo-thumb group/thumb relative mx-auto h-8 w-11 shrink-0 cursor-pointer overflow-hidden rounded-md border border-slate-200 bg-slate-100 p-0 transition-all hover:scale-105 hover:border-[#525EA7] hover:shadow-md dark:border-slate-700 dark:bg-slate-800"
+                  class="camera-photo-thumb group/thumb relative mx-auto h-8 w-11 shrink-0 cursor-pointer overflow-hidden rounded-md border border-slate-200 bg-slate-100 p-0 transition-all hover:scale-105 hover:border-brand hover:shadow-md dark:border-slate-700 dark:bg-slate-800"
                   [title]="'GATE_EVENTS.VIEW_DETAILS' | translate">
                   @if (item.imageUrl) {
                     <img
@@ -481,7 +481,7 @@
                     <button
                       type="button"
                       (click)="approveEvent(item)"
-                      class="rounded-xl bg-[#525EA7] px-3 py-1 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+                      class="rounded-xl bg-brand px-3 py-1 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer"
                       [title]="'GATE_EVENTS.APPROVE' | translate">
                       {{ 'GATE_EVENTS.APPROVE' | translate }}
                     </button>
@@ -489,7 +489,7 @@
                   <button
                     type="button"
                     (click)="openDetails(item)"
-                    class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-[#0f2851] shadow-xs transition-all hover:border-[#525EA7] hover:text-[#525EA7] hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 dark:hover:border-blue-400 dark:hover:text-blue-300"
+                    class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-[#0f2851] shadow-xs transition-all hover:border-brand hover:text-brand hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 dark:hover:border-blue-400 dark:hover:text-blue-300"
                     [title]="'COMMON.VIEW_DETAILS' | translate">
                     {{ 'COMMON.VIEW_DETAILS' | translate }}
                   </button>
@@ -541,7 +541,7 @@
         <!-- Header -->
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-6 py-4 dark:border-slate-800 dark:bg-[#0f172a]">
           <div class="flex items-center gap-3">
-            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#525EA7]/10 text-[#525EA7] dark:bg-blue-950/60 dark:text-blue-400">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand/10 text-brand dark:bg-blue-950/60 dark:text-blue-400">
               <svg class="h-5 w-5 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2">
                 <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                 <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
@@ -577,7 +577,7 @@
               type="text"
               [(ngModel)]="newContainerForm.containerNo"
               placeholder="e.g. MSCU7823412"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 font-mono text-xs font-semibold uppercase text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 font-mono text-xs font-semibold uppercase text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
           </div>
 
           <!-- Truck Number -->
@@ -589,7 +589,7 @@
               type="text"
               [(ngModel)]="newContainerForm.truckNo"
               placeholder="e.g. MH 12 RN 4589"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 font-mono text-xs font-semibold uppercase text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 font-mono text-xs font-semibold uppercase text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
           </div>
 
           <!-- Size / Type -->
@@ -599,7 +599,7 @@
             </label>
             <select
               [(ngModel)]="newContainerForm.sizeType"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
               <option value="20FT GP">20FT GP</option>
               <option value="40FT GP">40FT GP</option>
               <option value="40FT HC">40FT HC</option>
@@ -615,7 +615,7 @@
             </label>
             <select
               [(ngModel)]="newContainerForm.gate"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
               <option value="Gate 01">Gate 01</option>
               <option value="Gate 02">Gate 02</option>
               <option value="Gate 03">Gate 03</option>
@@ -629,7 +629,7 @@
             </label>
             <select
               [(ngModel)]="newContainerForm.category"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
               <option value="Direct Shipper Drop">Direct Shipper Drop</option>
               <option value="Sub-contractor Repositioning">Sub-contractor Repositioning</option>
               <option value="Empty Depot Transfer">Empty Depot Transfer</option>
@@ -647,7 +647,7 @@
               type="text"
               [(ngModel)]="newContainerForm.transporter"
               placeholder="e.g. Trans India Logistics"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
           </div>
 
           <!-- Driver Name -->
@@ -659,7 +659,7 @@
               type="text"
               [(ngModel)]="newContainerForm.driver"
               placeholder="e.g. Rameshwar Singh"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
           </div>
 
           <!-- Driver Phone -->
@@ -671,7 +671,7 @@
               type="text"
               [(ngModel)]="newContainerForm.driverPhone"
               placeholder="e.g. +91 98220 12345"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
           </div>
 
           <!-- Remarks -->
@@ -683,7 +683,7 @@
               rows="2"
               [(ngModel)]="newContainerForm.remarks"
               placeholder="Provide reason for non-ERP manual entry..."
-              class="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"></textarea>
+              class="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"></textarea>
           </div>
         </div>
 
@@ -698,7 +698,7 @@
           <button
             type="button"
             (click)="saveNewContainer()"
-            class="rounded-xl bg-[#525EA7] px-5 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer">
+            class="rounded-xl bg-brand px-5 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
             Save Container
           </button>
         </div>
@@ -808,7 +808,7 @@
             <button
               type="button"
               (click)="approveEvent(detail); closeDetails()"
-              class="rounded-xl bg-[#525EA7] px-5 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer">
+              class="rounded-xl bg-brand px-5 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
               {{ 'GATE_EVENTS.APPROVE' | translate }}
             </button>
           }
