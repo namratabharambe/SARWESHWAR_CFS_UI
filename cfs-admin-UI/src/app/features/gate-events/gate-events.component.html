@@ -21,116 +21,53 @@
   <!-- ========================================================================= -->
   <!-- 2. GATE EVENT DETAIL VIEW (Modular Component)                              -->
   <!-- ========================================================================= -->
+  @if (isDetailRoute && view === 'review') {
+  <app-review-correction [event]="selectedEvent" [direction]="gateMode() === 'out' ? 'out' : 'in'" [prevId]="detailPrevId()"
+    [nextId]="detailNextId()" (back)="closeDetails()" (save)="saveCorrection($event)" (toast)="alertMessage.set($event)" />
+  } @else if (isDetailRoute && gateMode() === 'out') {
+  <app-departure-validation [event]="selectedEvent" [prevId]="detailPrevId()" [nextId]="detailNextId()" (back)="closeDetails()"
+    (toast)="alertMessage.set($event)" />
+  } @else if (isDetailRoute && gateMode() === 'in') {
+  <app-arrival-details [event]="selectedEvent" [prevId]="detailPrevId()" [nextId]="detailNextId()" (back)="closeDetails()"
+    (validate)="validateArrival($event)" (reject)="rejectArrival($event)" (reRunOcr)="reRunOcrForEvent($event)"
+    (toast)="alertMessage.set($event)" />
+  } @else {
   <app-gate-event-detail [event]="selectedEvent" (back)="closeDetails()" (approve)="approveSingleEvent($event)"
     (markException)="markExceptionForEvent($event)" (reRunOcr)="reRunOcrForEvent($event)"
     (createTask)="createTaskForEvent($event)" (toast)="alertMessage.set($event)">
   </app-gate-event-detail>
+  }
+  } @else if (isDetailRoute) {
+  <!-- Detail route (Arrival Details / Departure Validation) while loading, or when the visit can't be found -->
+  <div class="flex flex-col items-center gap-3 rounded-[14px] border border-slate-200 bg-white px-6 py-14 text-center dark:border-slate-800 dark:bg-[#111a2e]" role="status">
+    @if (detailState() === 'loading') {
+    <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
+    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading {{ gateMode() === 'out' ? 'departure' : 'arrival' }} details…</span>
+    } @else {
+    <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ gateMode() === 'out' ? 'Departure event not found' : 'Select event from Truck Queue' }}</strong>
+    <button type="button" (click)="closeDetails()"
+      class="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">← Back to {{ gateMode() === 'out' ? 'Departure Requests' : 'Truck Queue' }}</button>
+    }
+  </div>
   } @else {
   <!-- ========================================================================= -->
   <!-- 3. GATE EVENTS TABLE VIEW                                                 -->
   <!-- ========================================================================= -->
-  <!-- Page Header with 3 Mode Buttons (All, Gate In, Gate Out) & Action Buttons -->
-  <header class="page-title-header flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-    <div class="header-title-content flex flex-col gap-3">
-      <h1
-        class="page-title text-[28px] md:text-3xl font-black tracking-tight text-[#0f2851] leading-tight dark:text-white">
-        {{ gateMode() === 'all' ? 'Gate Events' : (gateMode() === 'out' ? 'Gate Out' : 'Gate In') }}
-      </h1>
-
-      <!-- 3 Top Mode Buttons: All | Gate In | Gate Out (Shown below the heading) -->
-      <div
-        class="inline-flex items-center self-start rounded-xl bg-slate-100 p-1 dark:bg-slate-800 shadow-2xs border border-slate-200/60 dark:border-slate-700/60">
-        <button type="button" (click)="setMode('all')"
-          class="flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer"
-          [class.bg-[#525EA7]]="gateMode() === 'all'" [class.text-white]="gateMode() === 'all'"
-          [class.shadow-xs]="gateMode() === 'all'" [class.hover:bg-[#434d8a]]="gateMode() === 'all'"
-          [class.text-slate-600]="gateMode() !== 'all'" [class.dark:text-slate-300]="gateMode() !== 'all'"
-          [class.hover:text-[#525EA7]]="gateMode() !== 'all'">
-          <span>All</span>
-          <span class="rounded-full px-1.5 py-0.2 text-[10px] font-extrabold"
-            [class.bg-white/25]="gateMode() === 'all'" [class.text-white]="gateMode() === 'all'"
-            [class.bg-slate-200/90]="gateMode() !== 'all'" [class.text-slate-700]="gateMode() !== 'all'"
-            [class.dark:bg-slate-700]="gateMode() !== 'all'" [class.dark:text-slate-300]="gateMode() !== 'all'">
-            {{ tabCounts().all }}
-          </span>
-        </button>
-
-        <button type="button" (click)="setMode('in')"
-          class="flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer"
-          [class.bg-[#525EA7]]="gateMode() === 'in'" [class.text-white]="gateMode() === 'in'"
-          [class.shadow-xs]="gateMode() === 'in'" [class.hover:bg-[#434d8a]]="gateMode() === 'in'"
-          [class.text-slate-600]="gateMode() !== 'in'" [class.dark:text-slate-300]="gateMode() !== 'in'"
-          [class.hover:text-[#525EA7]]="gateMode() !== 'in'">
-          <span>Gate In</span>
-          <span class="rounded-full px-1.5 py-0.2 text-[10px] font-extrabold"
-            [class.bg-white/25]="gateMode() === 'in'" [class.text-white]="gateMode() === 'in'"
-            [class.bg-slate-200/90]="gateMode() !== 'in'" [class.text-slate-700]="gateMode() !== 'in'"
-            [class.dark:bg-slate-700]="gateMode() !== 'in'" [class.dark:text-slate-300]="gateMode() !== 'in'">
-            {{ tabCounts().in }}
-          </span>
-        </button>
-
-        <button type="button" (click)="setMode('out')"
-          class="flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer"
-          [class.bg-[#525EA7]]="gateMode() === 'out'" [class.text-white]="gateMode() === 'out'"
-          [class.shadow-xs]="gateMode() === 'out'" [class.hover:bg-[#434d8a]]="gateMode() === 'out'"
-          [class.text-slate-600]="gateMode() !== 'out'" [class.dark:text-slate-300]="gateMode() !== 'out'"
-          [class.hover:text-[#525EA7]]="gateMode() !== 'out'">
-          <span>Gate Out</span>
-          <span class="rounded-full px-1.5 py-0.2 text-[10px] font-extrabold"
-            [class.bg-white/25]="gateMode() === 'out'" [class.text-white]="gateMode() === 'out'"
-            [class.bg-slate-200/90]="gateMode() !== 'out'" [class.text-slate-700]="gateMode() !== 'out'"
-            [class.dark:bg-slate-700]="gateMode() !== 'out'" [class.dark:text-slate-300]="gateMode() !== 'out'">
-            {{ tabCounts().out }}
-          </span>
-        </button>
-      </div>
-    </div>
-
-    <div class="header-actions flex flex-wrap items-center gap-2.5">
-      <!-- Non ERP Container Button (Hidden in 'All' mode) -->
-      @if (gateMode() !== 'all') {
-      <button type="button"
-        class="btn-non-erp-container flex items-center gap-2 rounded-xl bg-[#525EA7] px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
-        (click)="openNonErpContainerModal()" title="Non ERP Container">
-        <svg class="btn-non-erp-svg h-4 w-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2">
-          <path
-            d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-          <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-          <line x1="12" y1="22.08" x2="12" y2="12" />
-        </svg>
-        <span>Non ERP Container</span>
-      </button>
-      }
-
-      <!-- Manual Gate Entry (Gate In only, hidden in 'All' and 'Gate Out' mode) -->
-      @if (gateMode() === 'in') {
-      <button type="button"
-        class="btn-manual-gate-entry flex items-center gap-2 rounded-xl bg-[#525EA7] px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
-        (click)="openGateInModal()" title="Manual Gate Entry">
-        <svg class="h-4 w-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round"
-          stroke-linejoin="round">
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-        </svg>
-        <span>Manual Gate Entry</span>
-      </button>
-      }
-    </div>
-  </header>
-
+  <!-- Title, All / Inbound / Outbound and the Non ERP / Manual Gate Entry buttons live in the Gate Events layout. -->
+  <!-- KPI cards: All events page only -->
+  @if (gateMode() === 'all') {
   <!-- 4 KPI Metrics Cards Grid with Click-to-Filter (Works like Tasks) -->
   <section class="kpi-metrics-grid grid grid-cols-2 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
     aria-label="Gate KPI Summary">
     <!-- Card 1: Total Gate In (All mode) OR Today's Gate In (Gate In mode) OR Today's Gate Out (Gate Out mode) -->
     @let card1Key = gateMode() === 'all' ? 'Total Gate In' : (gateMode() === 'out' ? "Today's Gate Out" : "Today's Gate In");
     <div (click)="selectKpiCard(card1Key)"
-      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-[#525EA7]/40"
-      [class.ring-2]="selectedKpiFilter() === card1Key" [class.ring-[#525EA7]]="selectedKpiFilter() === card1Key"
+      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-brand/40"
+      [class.ring-2]="selectedKpiFilter() === card1Key" [class.ring-brand]="selectedKpiFilter() === card1Key"
       [class.bg-blue-50/20]="selectedKpiFilter() === card1Key">
       <div class="flex items-center gap-3">
         <div class="kpi-icon-wrapper flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-          [ngClass]="gateMode() === 'out' ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400' : 'bg-blue-50 text-[#525EA7] dark:bg-blue-950/60 dark:text-blue-400'">
+          [ngClass]="gateMode() === 'out' ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400' : 'bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400'">
           @if (gateMode() === 'out') {
           <!-- Departure Symbol -->
           <svg class="kpi-svg h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -169,8 +106,8 @@
     <!-- Card 2: Total Gate Out (All or Out mode) OR Total Gate In (Gate In mode) -->
     @let card2Key = gateMode() === 'in' ? 'Total Gate In' : 'Total Gate Out';
     <div (click)="selectKpiCard(card2Key)"
-      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-[#525EA7]/40"
-      [class.ring-2]="selectedKpiFilter() === card2Key" [class.ring-[#525EA7]]="selectedKpiFilter() === card2Key"
+      class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-brand/40"
+      [class.ring-2]="selectedKpiFilter() === card2Key" [class.ring-brand]="selectedKpiFilter() === card2Key"
       [class.bg-blue-50/20]="selectedKpiFilter() === card2Key">
       <div class="flex items-center gap-3">
         <div class="kpi-icon-wrapper flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
@@ -206,9 +143,9 @@
 
     <!-- Card 3: OCR Verified -->
     <div (click)="selectKpiCard('OCR Verified')"
-      class="kpi-card card-ocr flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-[#525EA7]/40"
+      class="kpi-card card-ocr flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-brand/40"
       [class.ring-2]="selectedKpiFilter() === 'OCR Verified'"
-      [class.ring-[#525EA7]]="selectedKpiFilter() === 'OCR Verified'"
+      [class.ring-brand]="selectedKpiFilter() === 'OCR Verified'"
       [class.bg-purple-50/20]="selectedKpiFilter() === 'OCR Verified'">
       <div class="flex items-center gap-3">
         <div
@@ -235,8 +172,8 @@
 
     <!-- Card 4: In Review / Pending Review Count -->
     <div (click)="selectKpiCard('In Review')"
-      class="kpi-card card-review flex flex-col justify-between rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-[#525EA7]/40"
-      [class.ring-2]="selectedKpiFilter() === 'In Review'" [class.ring-[#525EA7]]="selectedKpiFilter() === 'In Review'"
+      class="kpi-card card-review flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e] cursor-pointer hover:shadow-md hover:border-brand/40"
+      [class.ring-2]="selectedKpiFilter() === 'In Review'" [class.ring-brand]="selectedKpiFilter() === 'In Review'"
       [class.bg-amber-50/20]="selectedKpiFilter() === 'In Review'">
       <div class="flex items-center gap-3">
         <div
@@ -267,7 +204,7 @@
   <div class="flex items-center gap-2">
     <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Active filter:</span>
     <span
-      class="inline-flex items-center gap-1.5 rounded-full border border-[#525EA7]/30 bg-[#525EA7]/10 px-3 py-1 text-xs font-bold text-[#525EA7] dark:bg-[#525EA7]/20 dark:text-blue-300">
+      class="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-xs font-bold text-brand dark:bg-brand/20 dark:text-blue-300">
       <span>{{ selectedKpiFilter() }}</span>
       <button type="button" class="cursor-pointer hover:opacity-70 ml-1 text-sm font-black leading-none"
         (click)="selectKpiCard('All')" title="Clear filter">✕</button>
@@ -275,14 +212,37 @@
   </div>
   }
 
+  }
+
   <!-- Main Table Card Container -->
   <div
-    class="gate-events-card rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
+    class="gate-events-card rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
     @if (isLoading()) {
-    <div class="h-0.5 w-full overflow-hidden bg-[#525EA7]/15" role="progressbar" aria-label="Loading gate events">
-      <div class="gate-loading-bar h-full w-1/3 bg-[#525EA7]"></div>
+    <div class="h-0.5 w-full overflow-hidden bg-brand/15" role="progressbar" aria-label="Loading gate events">
+      <div class="gate-loading-bar h-full w-1/3 bg-brand"></div>
     </div>
     }
+    <!-- Status tabs: Truck Queue (board M09 screen 2) / Departure Requests (screen 8) -->
+    @if (sectionTabs().length) {
+    <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 pt-3 pb-3 dark:border-slate-800" role="tablist"
+      [attr.aria-label]="gateMode() === 'out' ? 'Departure request status' : 'Truck queue status'">
+      @for (t of sectionTabs(); track t.id) {
+      <button type="button" role="tab" [attr.aria-selected]="activeSectionTab() === t.id" (click)="setSectionTab(t.id)"
+        class="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
+        [class.bg-brand]="activeSectionTab() === t.id" [class.text-white]="activeSectionTab() === t.id"
+        [class.bg-slate-100]="activeSectionTab() !== t.id" [class.text-slate-600]="activeSectionTab() !== t.id"
+        [class.hover:bg-slate-200]="activeSectionTab() !== t.id"
+        [class.dark:bg-slate-800]="activeSectionTab() !== t.id" [class.dark:text-slate-300]="activeSectionTab() !== t.id">
+        <span>{{ t.label }} ({{ t.count }})</span>
+        @if (t.demo) {
+        <span class="rounded-full border border-dashed border-current px-1.5 text-[9px] font-extrabold uppercase opacity-80"
+          title="No data for this status from the API yet">Demo</span>
+        }
+      </button>
+      }
+    </div>
+    }
+
     <!-- Streamlined Toolbar: Search on Left Corner, Date + Confidence + Export on Right Corner -->
     <div
       class="filters-bar-container relative flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#111a2e]">
@@ -296,7 +256,7 @@
             clip-rule="evenodd" />
         </svg>
         <input type="text"
-          class="gate-search-input h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="gate-search-input h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           [placeholder]="'GATE_EVENTS.SEARCH_PLACEHOLDER' | translate" [ngModel]="searchQuery()"
           (ngModelChange)="onSearchChange($event)" />
         @if (searchQuery()) {
@@ -313,15 +273,15 @@
       <div class="filter-controls-right flex flex-wrap items-center gap-2.5 shrink-0">
         <button type="button" (click)="toggleFilters()" [attr.aria-expanded]="showFilters()"
           class="flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all cursor-pointer"
-          [class.border-[#525EA7]]="showFilters() || activeFilterCount() > 0"
-          [class.bg-[#525EA7]/10]="showFilters() || activeFilterCount() > 0"
-          [class.text-[#525EA7]]="showFilters() || activeFilterCount() > 0"
+          [class.border-brand]="showFilters() || activeFilterCount() > 0"
+          [class.bg-brand/10]="showFilters() || activeFilterCount() > 0"
+          [class.text-brand]="showFilters() || activeFilterCount() > 0"
           [class.border-slate-200]="!showFilters() && activeFilterCount() === 0"
           [class.text-slate-600]="!showFilters() && activeFilterCount() === 0">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
           <span>Filters</span>
           @if (activeFilterCount() > 0) {
-          <span class="rounded-full bg-[#525EA7] px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>
+          <span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>
           }
           <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showFilters()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
         </button>
@@ -335,7 +295,7 @@
         <!-- Export with scope menu -->
         <div class="relative">
           <button type="button"
-            class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-[#525EA7] px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+            class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
             (click)="showExportMenu.update(v => !v)" aria-haspopup="menu" [attr.aria-expanded]="showExportMenu()" title="Export gate events as CSV">
             <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd"
@@ -383,7 +343,7 @@
             @default {
             <input type="text" [placeholder]="f.placeholder || ''" [ngModel]="draft()[f.key] || ''"
               (ngModelChange)="setDraft(f.key, $event)" (keydown.enter)="applyDraft()"
-              class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-[#525EA7] focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
             }
           }
         </div>
@@ -393,27 +353,359 @@
         <button type="button" (click)="resetFilters()"
           class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Reset</button>
         <button type="button" (click)="applyDraft()"
-          class="h-9 rounded-xl bg-[#525EA7] px-4 text-xs font-bold text-white hover:bg-[#434d8a] cursor-pointer">Apply</button>
+          class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">Apply</button>
       </div>
     </div>
     }
 
-    <!-- Data Table -->
+    <!-- Exception Arrivals (board M09 screen 5) / Outbound Exceptions (screen 10): one row per issue -->
+    @if (view === 'exceptions') {
     <div class="table-responsive-wrapper overflow-x-auto">
-      <table class="gate-events-table w-full text-left text-xs text-slate-700 dark:text-slate-300">
+      <table class="exceptions-table w-full text-center text-xs text-slate-700 dark:text-slate-300">
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="col-checkbox px-4 py-3.5">
-              <input type="checkbox"
-                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-[#525EA7] focus:ring-[#525EA7]"
-                [checked]="isAllSelected()" (change)="toggleSelectAll()" title="Select all" />
-            </th>
+            <th class="px-3 py-3.5 whitespace-nowrap">Date / Time</th>
+            <th class="px-3 py-3.5">Container / Truck No.</th>
+            <th class="px-3 py-3.5">Issue Type</th>
+            <th class="px-3 py-3.5">Confidence</th>
+            <th class="px-3 py-3.5">Status</th>
+            <th class="px-3 py-3.5">Photos</th>
+            <th class="px-3 py-3.5">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          @if (isLoading() && pagedExceptionRows().length === 0) {
+          <tr>
+            <td colspan="7" class="p-10 text-center">
+              <div class="flex flex-col items-center justify-center gap-3" role="status">
+                <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Checking {{ gateMode() === 'out' ? 'departures' : 'arrivals' }} for exceptions…</span>
+              </div>
+            </td>
+          </tr>
+          }
+          @for (r of pagedExceptionRows(); track r.e.id + r.issue.type + r.issue.detail) {
+          <tr class="cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+            (click)="viewDetails(r.e)" title="Click to view details for {{ r.e.containerNo }}">
+            <td class="px-3 py-3 font-medium whitespace-nowrap">{{ r.when }}</td>
+            <td class="px-3 py-3 font-mono font-semibold whitespace-nowrap">
+              <span [class.text-rose-600]="r.issue.detail === 'Container number not read'">{{ r.issue.detail === 'Container number not read' ? 'UNKNOWN' : r.e.containerNo }}</span>
+              <span class="text-slate-400"> / </span>{{ r.e.truckNo }}
+            </td>
+            <td class="px-3 py-3 whitespace-nowrap" [title]="r.issue.detail">
+              <span class="inline-flex items-center gap-1.5 font-semibold" [class.text-rose-600]="r.issue.status !== 'Review'"
+                [class.text-slate-700]="r.issue.status === 'Review'" [class.dark:text-slate-200]="r.issue.status === 'Review'">
+                <span class="text-rose-500" aria-hidden="true">⚠</span>{{ r.issue.type }}
+              </span>
+            </td>
+            <td class="px-3 py-3 font-bold" [class.text-emerald-600]="r.e.confidence >= 95" [class.text-amber-600]="r.e.confidence >= 90 && r.e.confidence < 95" [class.text-rose-600]="r.e.confidence < 90">{{ r.e.confidence }}%</td>
+            <td class="px-3 py-3">
+              <span class="inline-flex rounded-md border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
+                [class.border-rose-200]="r.issue.status !== 'Review'" [class.bg-rose-50]="r.issue.status !== 'Review'"
+                [class.text-rose-700]="r.issue.status !== 'Review'"
+                [class.border-blue-200]="r.issue.status === 'Review'" [class.bg-blue-50]="r.issue.status === 'Review'"
+                [class.text-blue-700]="r.issue.status === 'Review'">{{ r.issue.status }}</span>
+            </td>
+            <td class="px-3 py-3" (click)="$event.stopPropagation()">
+              <button type="button"
+                class="btn-view-photos inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-brand transition-all hover:border-brand hover:bg-brand/10 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-300 cursor-pointer"
+                title="View photos" [attr.aria-label]="'View photos for ' + (r.e.containerNo || r.e.truckNo)"
+                [attr.aria-busy]="isPhotosLoading(r.e)" [disabled]="isPhotosLoading(r.e)"
+                (click)="openVisitPhotos(r.e, $event)">
+                @if (isPhotosLoading(r.e)) {
+                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" opacity="0.25" />
+                  <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round" />
+                </svg>
+                } @else {
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                }
+              </button>
+            </td>
+            <td class="relative px-3 py-3" data-row-menu (click)="$event.stopPropagation()">
+              <button type="button" (click)="toggleRowMenu(r.e.id + r.issue.type, $event)" aria-haspopup="menu"
+                [attr.aria-expanded]="openRowMenu() === r.e.id + r.issue.type" [attr.aria-label]="'Actions for ' + r.e.containerNo"
+                class="rounded-md px-2 py-1 text-base font-black leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer dark:hover:bg-slate-800 dark:hover:text-white">
+                ⋯
+              </button>
+              @if (openRowMenu() === r.e.id + r.issue.type) {
+              <div role="menu"
+                class="absolute right-3 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
+                <button type="button" role="menuitem" (click)="viewDetails(r.e)"
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">View Details</button>
+                <button type="button" role="menuitem" (click)="openReview(r.e)"
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Review &amp; Correction</button>
+              </div>
+              }
+            </td>
+          </tr>
+          } @empty {
+          @if (!isLoading()) {
+          <tr>
+            <td colspan="7" class="p-8 text-center">
+              <div class="flex flex-col items-center justify-center gap-2">
+                <span class="text-3xl">✅</span>
+                <strong class="text-sm font-semibold text-slate-900 dark:text-white">No exceptions in this view</strong>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  {{ exceptionTabIsDemo() ? 'This check is not available from the API yet.' : 'Try another tab or adjust the filters.' }}
+                </p>
+              </div>
+            </td>
+          </tr>
+          }
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else if (gateMode() === 'in') {
+    <!-- Inbound Truck Queue table (board M09, screen 2) -->
+    <div class="table-responsive-wrapper overflow-x-auto">
+      <table class="truck-queue-table w-full text-center text-xs text-slate-700 dark:text-slate-300">
+        <thead
+          class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
+          <tr>
+            <th class="px-3 py-3.5 whitespace-nowrap">Date / Time</th>
+            <th class="px-3 py-3.5">Container No.</th>
+            <th class="px-3 py-3.5">Truck No.</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">Size</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">Booking No. <span class="demo-col" title="Sample values: no API for this yet">Demo</span></th>
+            <th class="px-3 py-3.5 whitespace-nowrap">Docs <span class="demo-col" title="Sample values: no API for this yet">Demo</span></th>
+            <th class="px-3 py-3.5">Confidence</th>
+            <th class="px-3 py-3.5">Status</th>
+            <th class="px-3 py-3.5">Photos</th>
+            <th class="px-3 py-3.5">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          @if (isLoading() && queueRows().length === 0) {
+          <tr>
+            <td colspan="10" class="p-10 text-center">
+              <div class="flex flex-col items-center justify-center gap-3" role="status">
+                <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading truck queue…</span>
+              </div>
+            </td>
+          </tr>
+          }
+          @for (r of queueRows(); track r.e.id) {
+          <tr class="cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+            (click)="viewDetails(r.e)" title="Click to view arrival details for {{ r.e.containerNo }}">
+            <td class="px-3 py-3 font-medium whitespace-nowrap">{{ r.when }}</td>
+            <td class="px-3 py-3 font-mono font-bold text-[#0f2851] dark:text-white">
+              @if (r.e.isDualContainer && r.e.containers.length > 1) {
+              <div class="flex flex-col items-center gap-0.5">
+                @for (c of r.e.containers; track c.index) { <span>{{ c.containerNo }}</span> }
+              </div>
+              } @else {
+              {{ r.e.containerNo }}
+              }
+            </td>
+            <td class="px-3 py-3 font-mono font-semibold">{{ r.e.truckNo }}</td>
+            <td class="px-3 py-3 whitespace-nowrap">
+              {{ r.e.size || (r.e.isDualContainer ? '2x 20 FT' : (r.e.containers[0]?.size || "40' HC")) }}
+            </td>
+            <td class="px-3 py-3 font-mono text-slate-500 dark:text-slate-400">{{ r.booking }}</td>
+            <td class="px-3 py-3 whitespace-nowrap">
+              <span class="inline-flex items-center gap-1.5 font-semibold">
+                <span class="h-2 w-2 rounded-full" [class.bg-emerald-500]="r.docs === 3"
+                  [class.bg-amber-500]="r.docs === 1 || r.docs === 2" [class.bg-rose-500]="r.docs === 0"></span>
+                {{ r.docs }}/3
+              </span>
+            </td>
+            <td class="px-3 py-3 font-bold" [class.text-emerald-600]="r.e.confidence >= 95" [class.text-amber-600]="r.e.confidence >= 90 && r.e.confidence < 95" [class.text-rose-600]="r.e.confidence < 90">{{ r.e.confidence }}%</td>
+            <td class="px-3 py-3">
+              <span class="inline-flex rounded-md border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
+                [class.border-emerald-200]="r.status === 'Processed'" [class.bg-emerald-50]="r.status === 'Processed'"
+                [class.text-emerald-700]="r.status === 'Processed'"
+                [class.border-amber-200]="r.status === 'OCR Review'" [class.bg-amber-50]="r.status === 'OCR Review'"
+                [class.text-amber-700]="r.status === 'OCR Review'"
+                [class.border-rose-200]="r.status === 'Exception'" [class.bg-rose-50]="r.status === 'Exception'"
+                [class.text-rose-700]="r.status === 'Exception'">
+                {{ r.status }}
+              </span>
+            </td>
+            <!-- Photos: icon only, images load in the viewer on click -->
+            <td class="px-3 py-3" (click)="$event.stopPropagation()">
+              <button type="button"
+                class="btn-view-photos inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-brand transition-all hover:border-brand hover:bg-brand/10 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-300 cursor-pointer"
+                title="View photos" [attr.aria-label]="'View photos for ' + (r.e.containerNo || r.e.truckNo)"
+                [attr.aria-busy]="isPhotosLoading(r.e)" [disabled]="isPhotosLoading(r.e)"
+                (click)="openVisitPhotos(r.e, $event)">
+                @if (isPhotosLoading(r.e)) {
+                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" opacity="0.25" />
+                  <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round" />
+                </svg>
+                } @else {
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                }
+              </button>
+            </td>
+            <td class="relative px-3 py-3" data-row-menu (click)="$event.stopPropagation()">
+              <button type="button" (click)="toggleRowMenu(r.e.id, $event)" aria-haspopup="menu"
+                [attr.aria-expanded]="openRowMenu() === r.e.id" [attr.aria-label]="'Actions for ' + r.e.containerNo"
+                class="rounded-md px-2 py-1 text-base font-black leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer dark:hover:bg-slate-800 dark:hover:text-white">
+                ⋯
+              </button>
+              @if (openRowMenu() === r.e.id) {
+              <div role="menu"
+                class="absolute right-3 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
+                <button type="button" role="menuitem" (click)="viewDetails(r.e)"
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">View Details</button>
+                <button type="button" role="menuitem" (click)="openReview(r.e)"
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Review &amp; Correction</button>
+              </div>
+              }
+            </td>
+          </tr>
+          } @empty {
+          @if (!isLoading()) {
+          <tr>
+            <td colspan="10" class="p-8 text-center">
+              <div class="flex flex-col items-center justify-center gap-2">
+                <span class="text-3xl">🔍</span>
+                <strong class="text-sm font-semibold text-slate-900 dark:text-white">No trucks in this view</strong>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  {{ queueTab() === 'queued' || queueTab() === 'processing' ? 'Queue states are not available from the API yet.' : 'Try another tab or adjust the filters.' }}
+                </p>
+              </div>
+            </td>
+          </tr>
+          }
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else if (gateMode() === 'out') {
+    <!-- Outbound Departure Request List (board M09, screen 8) -->
+    <div class="table-responsive-wrapper overflow-x-auto">
+      <table class="departure-table w-full text-center text-xs text-slate-700 dark:text-slate-300">
+        <thead
+          class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
+          <tr>
+            <th class="px-3 py-3.5 whitespace-nowrap">Date / Time</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">Task ID <span class="demo-col" title="Sample values: no API for this yet">Demo</span></th>
+            <th class="px-3 py-3.5">Container No.</th>
+            <th class="px-3 py-3.5">Truck No.</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">Gate Pass <span class="demo-col" title="Sample values: no API for this yet">Demo</span></th>
+            <th class="px-3 py-3.5">Confidence</th>
+            <th class="px-3 py-3.5">Status</th>
+            <th class="px-3 py-3.5">Photos</th>
+            <th class="px-3 py-3.5">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          @if (isLoading() && departureRows().length === 0) {
+          <tr>
+            <td colspan="9" class="p-10 text-center">
+              <div class="flex flex-col items-center justify-center gap-3" role="status">
+                <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading departure requests…</span>
+              </div>
+            </td>
+          </tr>
+          }
+          @for (r of departureRows(); track r.e.id) {
+          <tr class="cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+            (click)="viewDetails(r.e)" title="Click to open departure validation for {{ r.e.containerNo }}">
+            <td class="px-3 py-3 font-medium whitespace-nowrap">{{ r.when }}</td>
+            <td class="px-3 py-3 font-mono font-semibold text-brand underline-offset-2 hover:underline dark:text-blue-300">{{ r.taskId }}</td>
+            <td class="px-3 py-3 font-mono font-bold text-[#0f2851] dark:text-white">
+              @if (r.e.isDualContainer && r.e.containers.length > 1) {
+              <div class="flex flex-col items-center gap-0.5">
+                @for (c of r.e.containers; track c.index) { <span>{{ c.containerNo }}</span> }
+              </div>
+              } @else {
+              {{ r.e.containerNo }}
+              }
+            </td>
+            <td class="px-3 py-3 font-mono font-semibold">{{ r.e.truckNo }}</td>
+            <td class="px-3 py-3 font-mono text-slate-500 dark:text-slate-400">{{ r.gatePass }}</td>
+            <td class="px-3 py-3 font-bold" [class.text-emerald-600]="r.e.confidence >= 95" [class.text-amber-600]="r.e.confidence >= 90 && r.e.confidence < 95" [class.text-rose-600]="r.e.confidence < 90">{{ r.e.confidence }}%</td>
+            <td class="px-3 py-3">
+              <span class="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 whitespace-nowrap dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
+                <span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ r.status }}
+              </span>
+            </td>
+            <td class="px-3 py-3" (click)="$event.stopPropagation()">
+              <button type="button"
+                class="btn-view-photos inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-brand transition-all hover:border-brand hover:bg-brand/10 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-300 cursor-pointer"
+                title="View photos" [attr.aria-label]="'View photos for ' + (r.e.containerNo || r.e.truckNo)"
+                [attr.aria-busy]="isPhotosLoading(r.e)" [disabled]="isPhotosLoading(r.e)"
+                (click)="openVisitPhotos(r.e, $event)">
+                @if (isPhotosLoading(r.e)) {
+                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" opacity="0.25" />
+                  <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round" />
+                </svg>
+                } @else {
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                }
+              </button>
+            </td>
+            <td class="relative px-3 py-3" data-row-menu (click)="$event.stopPropagation()">
+              <button type="button" (click)="toggleRowMenu(r.e.id, $event)" aria-haspopup="menu"
+                [attr.aria-expanded]="openRowMenu() === r.e.id" [attr.aria-label]="'Actions for ' + r.e.containerNo"
+                class="rounded-md px-2 py-1 text-base font-black leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer dark:hover:bg-slate-800 dark:hover:text-white">
+                ⋯
+              </button>
+              @if (openRowMenu() === r.e.id) {
+              <div role="menu"
+                class="absolute right-3 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
+                <button type="button" role="menuitem" (click)="viewDetails(r.e)"
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">View Details</button>
+                <button type="button" role="menuitem" (click)="openReview(r.e)"
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Review &amp; Correction</button>
+              </div>
+              }
+            </td>
+          </tr>
+          } @empty {
+          @if (!isLoading()) {
+          <tr>
+            <td colspan="9" class="p-8 text-center">
+              <div class="flex flex-col items-center justify-center gap-2">
+                <span class="text-3xl">🔍</span>
+                <strong class="text-sm font-semibold text-slate-900 dark:text-white">No departures in this view</strong>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  {{ departureTab() === 'ready' || departureTab() === 'progress' ? 'Departure requests are not available from the API yet.' : 'Try another tab or adjust the filters.' }}
+                </p>
+              </div>
+            </td>
+          </tr>
+          }
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else {
+    <!-- Data Table -->
+    <div class="table-responsive-wrapper overflow-x-auto">
+      <table class="gate-events-table w-full text-center text-xs text-slate-700 dark:text-slate-300">
+        <thead
+          class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
+          <tr>
             <th class="col-time px-4 py-3.5">
               <span>Created Date / Time</span>
             </th>
             <th class="col-cycle px-4 py-3.5">Cycle</th>
-            <th class="col-direction px-4 py-3.5">{{ 'GATE_EVENTS.COL_DIR' | translate }}</th>
+            <th class="col-direction px-4 py-3.5">Direction</th>
             <th class="col-truck px-4 py-3.5">{{ 'GATE_EVENTS.COL_TRUCK' | translate }}</th>
             <th class="col-container px-4 py-3.5">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }}</th>
             <th class="col-size px-4 py-3.5 whitespace-nowrap">Size</th>
@@ -421,15 +713,15 @@
             <th class="col-confidence px-4 py-3.5">{{ 'GATE_EVENTS.COL_CONFIDENCE' | translate }}</th>
             <th class="col-status px-4 py-3.5">{{ 'GATE_EVENTS.COL_STATUS' | translate }}</th>
             <th class="col-damage px-4 py-3.5">{{ 'GATE_EVENTS.COL_DAMAGE' | translate }}</th>
-            <th class="col-photos px-4 py-3.5">{{ 'GATE_EVENTS.COL_PHOTOS' | translate }}</th>
+            <th class="col-photos px-4 py-3.5">Photos</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
           @if (isLoading() && paginatedEvents().length === 0) {
           <tr>
-            <td colspan="12" class="p-10 text-center">
+            <td colspan="11" class="p-10 text-center">
               <div class="flex flex-col items-center justify-center gap-3" role="status">
-                <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-[#525EA7]/20 border-t-[#525EA7]"></span>
+                <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
                 <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading gate events…</span>
               </div>
             </td>
@@ -437,15 +729,7 @@
           }
           @for (event of paginatedEvents(); track event.id) {
           <tr class="gate-event-row cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-            [class.bg-blue-50/40]="isSelected(event.id)" [class.dark:bg-blue-950/20]="isSelected(event.id)"
             (click)="openDetails(event)" title="Click to view full detail for {{ event.containerNo }}">
-            <!-- Checkbox -->
-            <td class="col-checkbox px-4 py-3.5" (click)="$event.stopPropagation()">
-              <input type="checkbox"
-                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                [checked]="isSelected(event.id)" (change)="toggleSelect(event.id)" />
-            </td>
-
             <!-- Created Date / Time -->
             <td class="col-time px-4 py-3.5">
               <span class="cell-event-time font-medium text-slate-600 dark:text-slate-300">{{
@@ -506,7 +790,7 @@
             <!-- Container No -->
             <td class="col-container px-4 py-3.5">
               @if (event.isDualContainer && event.containers.length > 1) {
-              <div class="flex flex-col gap-1">
+              <div class="flex flex-col items-center gap-1">
                 <div class="inline-flex items-center gap-1">
                   <span
                     class="rounded bg-blue-100 px-1.5 py-0.2 text-[10px] font-extrabold text-blue-800 dark:bg-blue-950 dark:text-blue-300">
@@ -539,7 +823,7 @@
             <!-- OCR Result -->
             <td class="col-ocr px-4 py-3.5">
               @if (event.isDualContainer && event.containers.length > 1) {
-              <div class="flex flex-col gap-0.5 font-mono text-xs text-slate-700 dark:text-slate-300">
+              <div class="flex flex-col items-center gap-0.5 font-mono text-xs text-slate-700 dark:text-slate-300">
                 @for (c of event.containers; track c.index) {
                 <div class="flex items-center gap-1">
                   <span class="text-[10px] text-slate-400">C{{ c.index }}:</span>
@@ -557,7 +841,7 @@
 
             <!-- Confidence Rating -->
             <td class="col-confidence px-4 py-3.5">
-              <div class="confidence-pill-wrap flex items-center gap-1.5">
+              <div class="confidence-pill-wrap flex items-center justify-center gap-1.5">
                 <span class="confidence-percent text-xs font-bold" [class.text-emerald-600]="event.confidence >= 95"
                   [class.text-amber-600]="event.confidence >= 90 && event.confidence < 95"
                   [class.text-rose-600]="event.confidence < 90">{{ event.confidence }}%</span>
@@ -591,67 +875,33 @@
 
             <!-- Camera Photos (4-Angle) Column -->
             <td class="col-photos px-4 py-3.5" (click)="$event.stopPropagation()">
-              <div class="camera-thumbnails-row flex items-center gap-1.5 whitespace-nowrap">
-                @if (event.photos && event.photos.length > 0) {
-                <!-- Thumbnail 1 (First Photo) -->
+              <div class="camera-thumbnails-row flex items-center justify-center gap-1.5 whitespace-nowrap">
                 <button type="button"
-                  class="camera-photo-thumb group/thumb relative h-8 w-11 shrink-0 cursor-pointer overflow-hidden rounded-md border border-slate-200 bg-slate-100 p-0 transition-all hover:scale-105 hover:border-blue-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800"
-                  [style.background-color]="event.photos[0].color"
-                  [title]="event.photos[0].label + (event.photos[0].formattedCreatedAt ? ' • Created: ' + event.photos[0].formattedCreatedAt : '')"
-                  (click)="openRowLightbox(event.photos, 0, event.containerNo || event.truckNo, $event)">
-                  @if (event.photos[0].url) {
-                  <img [src]="event.photos[0].url" [alt]="event.photos[0].label" class="h-full w-full object-cover"
-                    decoding="async" loading="lazy" (error)="$any($event.target).style.display='none'" />
-                  <div
-                    class="thumb-hover-overlay absolute inset-0 bg-blue-600/15 opacity-0 transition-opacity group-hover/thumb:opacity-100">
-                  </div>
+                  class="btn-view-photos inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-brand transition-all hover:border-brand hover:bg-brand/10 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-300 cursor-pointer"
+                  title="View photos" [attr.aria-label]="'View photos for ' + (event.containerNo || event.truckNo)"
+                  [attr.aria-busy]="isPhotosLoading(event)" [disabled]="isPhotosLoading(event)"
+                  (click)="openVisitPhotos(event, $event)">
+                  @if (isPhotosLoading(event)) {
+                  <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" opacity="0.25" />
+                    <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round" />
+                  </svg>
                   } @else {
-                  <div class="thumb-container-ribs flex h-full items-center justify-center">
-                    <span class="text-[9px] font-bold text-white/80">{{ event.photos[0].tag }}</span>
-                  </div>
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
                   }
                 </button>
-
-                <!-- Thumbnail 2 (Second Photo or +N Overlay if > 2 Photos) -->
-                @if (event.photos.length >= 2) {
-                <button type="button"
-                  class="camera-photo-thumb group/thumb relative h-8 w-11 shrink-0 cursor-pointer overflow-hidden rounded-md border border-slate-200 bg-slate-100 p-0 transition-all hover:scale-105 hover:border-blue-500 hover:shadow-md dark:border-slate-700 dark:bg-slate-800"
-                  [style.background-color]="event.photos[1].color"
-                  [title]="(event.photos.length > 2 ? '+' + (event.photos.length - 2) + ' more photos • ' : '') + event.photos[1].label + (event.photos[1].formattedCreatedAt ? ' • Created: ' + event.photos[1].formattedCreatedAt : '')"
-                  (click)="openRowLightbox(event.photos, 1, event.containerNo || event.truckNo, $event)">
-                  @if (event.photos[1].url) {
-                  <img [src]="event.photos[1].url" [alt]="event.photos[1].label" class="h-full w-full object-cover"
-                    decoding="async" loading="lazy" (error)="$any($event.target).style.display='none'" />
-                  } @else {
-                  <div class="thumb-container-ribs flex h-full items-center justify-center">
-                    <span class="text-[9px] font-bold text-white/80">{{ event.photos[1].tag }}</span>
-                  </div>
-                  }
-
-                  <!-- +N Badge Overlay for additional hidden photos -->
-                  @if (event.photos.length > 2) {
-                  <div
-                    class="photos-count-overlay absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-[1px] transition-colors group-hover/thumb:bg-blue-600/85">
-                    <span class="text-[11px] font-extrabold text-white tracking-tight drop-shadow-sm">+{{
-                      event.photos.length - 2 }}</span>
-                  </div>
-                  } @else {
-                  <div
-                    class="thumb-hover-overlay absolute inset-0 bg-blue-600/15 opacity-0 transition-opacity group-hover/thumb:opacity-100">
-                  </div>
-                  }
-                </button>
-                }
-                } @else {
-                <span class="text-xs text-slate-400 italic">No photos</span>
-                }
               </div>
             </td>
           </tr>
           } @empty {
           @if (!isLoading()) {
           <tr>
-            <td colspan="12" class="empty-state-cell p-8 text-center">
+            <td colspan="11" class="empty-state-cell p-8 text-center">
               <div class="empty-message-box flex flex-col items-center justify-center gap-2">
                 <span class="empty-icon text-3xl">🔍</span>
                 <strong class="text-sm font-semibold text-slate-900 dark:text-white">No gate events match your filter
@@ -668,8 +918,10 @@
       </table>
     </div>
 
+    }
+
     <!-- Pagination Footer -->
-    <app-pagination [totalItems]="filteredEvents().length" [currentPage]="displayPage()" [pageSize]="pageSize()"
+    <app-pagination [totalItems]="totalItems()" [currentPage]="displayPage()" [pageSize]="pageSize()"
       [pageSizeOptions]="[10, 15, 25, 50, 100]" itemLabel="events" (pageChange)="setPage($event)"
       (pageSizeChange)="onPageSizeChange($event)" />
   </div>

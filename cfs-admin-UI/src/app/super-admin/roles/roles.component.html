@@ -1,0 +1,91 @@
+<app-sa-page-header
+  [crumbs]="['Home', 'Administration', 'Roles & Permissions']"
+  title="Roles & Permissions"
+  subtitle="Manage platform roles and control access across tenants and sites.">
+  <button type="button" class="btn" (click)="exportMatrix()"><span class="material-icons">download</span>Export Matrix</button>
+  <button type="button" class="btn btn--primary" (click)="form.set({ role: null })"><span class="material-icons">add</span>Create Role</button>
+</app-sa-page-header>
+
+<div class="layout">
+  <aside class="roles panel" aria-label="Roles">
+    <ul>
+      @for (r of roles(); track r.id) {
+        <li>
+          <button type="button" class="role" [class.on]="r.id === selected().id" [attr.aria-pressed]="r.id === selected().id" (click)="select(r)">
+            <span class="r-top">
+              <strong>{{ r.name }}</strong>
+              <span class="badge badge--{{ r.type }}">{{ r.type }}</span>
+            </span>
+            <span class="r-desc">{{ r.description }}</span>
+            <span class="r-users"><span class="material-icons-outlined">group</span>{{ r.users }} user{{ r.users === 1 ? '' : 's' }}</span>
+          </button>
+          @if (!r.fullAccess) {
+            <button type="button" class="dots" (click)="openMenu($event, r)" aria-haspopup="menu" [attr.aria-label]="'Actions for ' + r.name">
+              <span class="material-icons">more_vert</span>
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </aside>
+
+  <section class="matrix panel" aria-label="Permission matrix">
+    <div class="groups">
+    @for (g of groups(); track g.id) {
+      <div class="group">
+        <div class="g-head">
+          <button type="button" class="g-toggle" (click)="toggleCollapse(g.id)" [attr.aria-expanded]="!collapsed().has(g.id)">
+            <span class="material-icons">{{ collapsed().has(g.id) ? 'chevron_right' : 'expand_more' }}</span>
+            @if (g.icon) { <span class="material-icons-outlined mod">{{ g.icon }}</span> }
+            <strong>{{ g.name }}</strong>
+            <small>{{ groupState(g).on }} / {{ g.perms.length }}</small>
+          </button>
+          @if (!readOnly()) {
+            <label class="all">
+              <input type="checkbox" [checked]="groupState(g).all" [indeterminate]="groupState(g).some" (change)="toggleGroup(g, $any($event.target).checked)" [attr.aria-label]="'Toggle all ' + g.name + ' permissions'" />
+              <span>All</span>
+            </label>
+          }
+        </div>
+        @if (!collapsed().has(g.id)) {
+          <ul class="perms">
+            @for (p of g.perms; track p.id) {
+              <li>
+                <label [class.off]="readOnly()">
+                  <input type="checkbox" [checked]="isOn(p.id)" [disabled]="readOnly()" (change)="toggle(p.id, $any($event.target).checked)" />
+                  <span>{{ p.label }}</span>
+                  <span class="state" [class.state--on]="isOn(p.id)">{{ isOn(p.id) ? 'Enabled' : 'Disabled' }}</span>
+                </label>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    }
+    </div>
+
+    @if (!readOnly()) {
+      <footer class="bar">
+        <span>{{ dirty() ? 'You have unsaved changes.' : 'No unsaved changes.' }}</span>
+        <button type="button" class="btn" (click)="discard()" [disabled]="!dirty()">Discard Changes</button>
+        <button type="button" class="btn btn--primary" (click)="pending.set({ kind: 'save' })" [disabled]="!dirty()">Save Changes</button>
+      </footer>
+    }
+  </section>
+</div>
+
+@if (menu(); as m) {
+  <div class="menu" role="menu" [style.top.px]="m.top" [style.right.px]="m.right" (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem" (click)="edit(m.role)"><span class="material-icons-outlined">edit</span>Edit</button>
+    <button type="button" role="menuitem" (click)="duplicate(m.role)"><span class="material-icons-outlined">content_copy</span>Duplicate</button>
+    <button type="button" role="menuitem" class="danger" (click)="askDelete(m.role)"><span class="material-icons-outlined">delete</span>Delete</button>
+  </div>
+}
+
+@if (form(); as f) {
+  <app-sa-role-form [role]="f.role" [roles]="roles()" (saved)="saveRole($event)" (closed)="form.set(null)" />
+}
+
+@if (confirmCopy(); as c) {
+  <app-sa-confirm [title]="c.title" [message]="c.message" [confirmLabel]="c.label" [danger]="c.danger" (confirmed)="confirmPending()" (cancelled)="pending.set(null)" />
+}

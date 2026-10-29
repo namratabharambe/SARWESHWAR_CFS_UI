@@ -10,8 +10,12 @@ export interface DashboardKpiMetric {
   trendLabel?: string;
   hasSparkline?: boolean;
   route?: string;
-  iconType: 'calendar' | 'truck-in' | 'truck-out' | 'tasks' | 'inventory' | 'exception';
-  colorTheme: 'blue' | 'green' | 'orange' | 'purple' | 'sky' | 'red';
+  /** Small unit shown after the value, e.g. "days". */
+  unit?: string;
+  /** True when the value is placeholder data (no API yet); the card shows a "Demo" tag. */
+  demo?: boolean;
+  iconType: 'calendar' | 'truck-in' | 'truck-out' | 'tasks' | 'inventory' | 'exception' | 'containers' | 'yard' | 'clock';
+  colorTheme: 'blue' | 'green' | 'orange' | 'purple' | 'sky' | 'red' | 'yellow' | 'gray';
 }
 
 export type YardContainerStatus = 'import' | 'export' | 'empty' | 'hazard' | 'maintenance' | 'vacant';

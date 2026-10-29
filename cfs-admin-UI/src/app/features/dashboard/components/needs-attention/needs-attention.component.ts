@@ -1,19 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AlertService } from 'shared/services/alert.service';
-import { TaskService } from 'shared/services/task.service';
-import { InventoryService } from 'shared/services/inventory.service';
-import { DashboardService } from '../../services/dashboard.service';
+import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { DashboardAlertRow, DEMO_ALERTS } from '../../dashboard-demo.data';
 
-export interface AttentionItem {
-  id: 'alerts' | 'tasks' | 'ocr' | 'overstay';
-  title: string;
-  detail: string;
-  count: number;
-  route: string;
-  tone: string;
+/** "10 mins ago", "2 hours ago", "3 days ago". */
+export function timeAgo(at: number, now = Date.now()): string {
+  const mins = Math.max(0, Math.round((now - at) / 60_000));
+  if (mins < 60) return `${mins} ${mins === 1 ? 'min' : 'mins'} ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
 
+/**
+ * Recent Alerts (PN120 board M06, screen 2): the four newest open alerts with a priority badge.
+ * Falls back to sample rows with a "Demo" tag while the alerts API returns nothing.
+ */
 @Component({
   selector: 'app-needs-attention',
   standalone: true,
@@ -24,26 +28,20 @@ export interface AttentionItem {
 })
 export class NeedsAttentionComponent {
   private readonly alerts = inject(AlertService).alerts;
-  private readonly tasks = inject(TaskService).allTasks;
-  private readonly containers = inject(InventoryService).containers;
-  private readonly activities = inject(DashboardService).filteredGateActivities;
 
-  public readonly items = computed<AttentionItem[]>(() => {
-    const critical = this.alerts().filter(
-      (a) => (a.severity === 'Critical' || a.severity === 'High') && a.status !== 'Resolved' && a.status !== 'Dismissed',
-    ).length;
-    const overdue = this.tasks().filter((t) => t.isOverdue && t.status !== 'Completed').length;
-    const ocr = this.activities().filter((a) => a.status === 'Review' || a.status === 'Flagged').length;
-    const overstay = this.containers().filter((c) => c.yardStatus === 'Overstay').length;
+  private readonly realRows = computed<DashboardAlertRow[]>(() =>
+    this.alerts()
+      .filter((a) => a.status !== 'Resolved' && a.status !== 'Dismissed')
+      .map((a) => ({
+        level: a.severity === 'Critical' || a.severity === 'High' ? 'High' : a.severity === 'Medium' || a.severity === 'Warning' ? 'Medium' : 'Info',
+        title: `${a.alertType}: ${a.scannedContainerNo || a.truckNo}`,
+        detail: a.gateLocation,
+        at: parseAnyDate(a.timestamp)?.getTime() ?? 0,
+      }) as DashboardAlertRow)
+      .sort((x, y) => y.at - x.at)
+      .slice(0, 4),
+  );
 
-    return [
-      { id: 'alerts', title: 'Critical alerts', detail: `${critical} requiring immediate review`, count: critical, route: '/alerts', tone: 'tone-bad' },
-      { id: 'tasks', title: 'Overdue tasks', detail: `${overdue} ${overdue === 1 ? 'movement' : 'movements'} past due`, count: overdue, route: '/tasks', tone: 'tone-warn' },
-      { id: 'ocr', title: 'OCR reviews', detail: `${ocr} awaiting verification`, count: ocr, route: '/gate-events', tone: 'tone-accent' },
-      { id: 'overstay', title: 'Overstay containers', detail: `${overstay} in yard over 7 days`, count: overstay, route: '/inventory', tone: 'tone-good' },
-    ];
-  });
-
-  /** Number of categories that currently have something open. */
-  public readonly openCount = computed<number>(() => this.items().filter((i) => i.count > 0).length);
+  public readonly isDemo = computed(() => this.realRows().length === 0);
+  public readonly rows = computed(() => (this.isDemo() ? DEMO_ALERTS : this.realRows()).map((r) => ({ ...r, ago: timeAgo(r.at) })));
 }

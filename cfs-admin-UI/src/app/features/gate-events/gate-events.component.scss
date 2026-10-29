@@ -27,7 +27,7 @@
     box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.45) !important;
 
     &:hover {
-      border-color: #3b82f6 !important;
+      border-color: #0171fd !important;
       box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.75) !important;
     }
   }
@@ -57,7 +57,7 @@
     }
 
     &:hover {
-      border-color: #3b82f6 !important;
+      border-color: #0171fd !important;
       box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.6) !important;
     }
   }
@@ -134,4 +134,21 @@
   to {
     transform: translateX(300%);
   }
+}
+
+/* Truck Queue: marks columns that show sample values (no API yet) */
+.demo-col {
+  margin-left: 4px;
+  border: 1px dashed currentColor;
+  border-radius: 9999px;
+  padding: 0 5px;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #8a6d00;
+  vertical-align: middle;
+}
+
+:host-context(.dark) .demo-col {
+  color: #fcd34d;
 }

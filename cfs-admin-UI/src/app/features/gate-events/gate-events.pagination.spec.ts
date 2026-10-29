@@ -4,7 +4,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { GateEventsComponent } from './gate-events.component';
+import { GateEventsComponent, queueStatus } from './gate-events.component';
+import { laneFromDevice } from './gate-events.util';
 import { GateEventService } from 'shared/services/gate-event.service';
 
 /** Fake server: 40 visits, 25 completed (gate in + gate out), 15 still in yard. Pages by visit. */
@@ -39,37 +40,43 @@ function setup(cap = 1000) {
   });
   const svc = TestBed.inject(GateEventService);
   vi.spyOn(svc, 'getGateCounts').mockReturnValue(of({ totalGateIn: 40, totalGateOut: 25, totalCount: 40 } as any));
-  vi.spyOn(svc, 'getVisits').mockImplementation((o: any) => {
+  const getVisits = vi.spyOn(svc, 'getVisits').mockImplementation((o: any) => {
+    const list = ALL;
     const page = o?.page ?? 1;
     const size = Math.min(o?.pageSize ?? 25, cap);
-    const items = ALL.slice((page - 1) * size, page * size);
-    return of({ items, page, pageSize: size, totalCount: ALL.length, totalPages: Math.ceil(ALL.length / size) } as any);
+    const items = list.slice((page - 1) * size, page * size);
+    return of({ items, page, pageSize: size, totalCount: list.length, totalPages: Math.ceil(list.length / size) } as any);
   });
   const fixture = TestBed.createComponent(GateEventsComponent);
   fixture.detectChanges();
-  return fixture.componentInstance;
+  return { c: fixture.componentInstance, getVisits };
 }
 
-describe('GateEventsComponent rows per page', () => {
-  const cases: Array<['all' | 'in' | 'out', number]> = [
-    ['all', 65],
-    ['in', 40],
-    ['out', 25],
-  ];
-
-  for (const [mode, total] of cases) {
-    it(`${mode}: every page shows exactly "rows per page" rows and pages add up to ${total}`, () => {
-      const c = setup();
+describe('GateEventsComponent server paging', () => {
+  it('sends the same payload on All, Inbound and Outbound (no direction parameters)', () => {
+    const { c, getVisits } = setup();
+    for (const mode of ['all', 'in', 'out'] as const) {
       c.setMode(mode);
+      const sent = getVisits.mock.lastCall![0] as any;
+      expect(sent.eventType).toBeUndefined();
+    }
+  });
+
+  for (const [mode, dir, total] of [['in', 'IN', 40], ['out', 'OUT', 25]] as const) {
+    it(`${mode}: loads every visit and pages ${dir} rows in the browser, exact rows per page`, () => {
+      const { c } = setup(15);
+      c.setMode(mode);
+      expect(c.needsAllRows()).toBe(true);
       for (const size of [10, 25]) {
         c.onPageSizeChange(size);
         const pages = Math.ceil(total / size);
         let seen = 0;
         for (let p = 1; p <= pages; p++) {
           c.setPage(p);
-          const rows = c.paginatedEvents().length;
-          expect(rows).toBe(p < pages ? size : total - size * (pages - 1));
-          seen += rows;
+          const rows = c.paginatedEvents();
+          expect(rows.length).toBe(p < pages ? size : total - size * (pages - 1));
+          expect(rows.every((e) => e.direction === dir)).toBe(true);
+          seen += rows.length;
         }
         expect(seen).toBe(total);
         expect(c.totalPages()).toBe(pages);
@@ -77,26 +84,93 @@ describe('GateEventsComponent rows per page', () => {
     });
   }
 
-  it('keeps rows per page when switching tabs and when a filter is applied', () => {
-    const c = setup();
-    c.onPageSizeChange(25);
-    c.setMode('in');
-    expect(c.pageSize()).toBe(25);
-    expect(c.paginatedEvents().length).toBe(25);
-    const forty = c.filteredEvents().filter((e) => e.size === '40').length;
-    c.onFilterApply({ values: { size: '40' }, sort: 'date-desc' });
-    expect(forty).toBeGreaterThan(0);
-    expect(c.pageSize()).toBe(25);
-    expect(c.paginatedEvents().length).toBe(Math.min(25, forty));
-    expect(c.paginatedEvents().every((e) => e.size === '40' && e.direction === 'IN')).toBe(true);
-    expect(c.totalPages()).toBe(1);
+  it('all: pages by visit; a visit with gate in and gate out shows both rows', () => {
+    const { c, getVisits } = setup();
+    c.setMode('all');
+    c.onPageSizeChange(10);
+    expect(getVisits).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }));
+    expect(c.totalPages()).toBe(4); // 40 visits / 10
+    expect(c.paginatedEvents().length).toBe(20); // the first 10 visits all have gate in + gate out
   });
 
-  it('loads every visit when the server caps page size', () => {
-    const c = setup(15);
+  it('All: a browser-only filter loads every visit; clearing it goes back to server paging', () => {
+    const { c } = setup();
+    c.onPageSizeChange(25);
     c.setMode('all');
+    expect(c.needsAllRows()).toBe(false);
+    c.onFilterApply({ values: { size: '40' }, sort: 'date-desc' });
+    expect(c.needsAllRows()).toBe(true);
+    expect(c.events().length).toBe(65); // every visit loaded, not just one page
+    const forty = c.events().filter((e) => e.size === '40').length;
+    expect(forty).toBeGreaterThan(0);
+    expect(c.paginatedEvents().length).toBe(Math.min(25, forty));
+    expect(c.paginatedEvents().every((e) => e.size === '40')).toBe(true);
+
+    c.resetFilters();
+    expect(c.needsAllRows()).toBe(false);
+    expect(c.totalPages()).toBe(2); // 40 visits / 25, server-paged again
+  });
+
+  it('loads every visit when the server caps page size (browser-only sort active)', () => {
+    const { c } = setup(15);
+    c.setMode('all');
+    c.onFilterApply({ values: {}, sort: 'date-asc' });
     expect(c.filteredEvents().length).toBe(65);
     const ids = c.filteredEvents().map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('Inbound Truck Queue: status tabs count and filter rows; Queued / Processing are empty demo tabs', () => {
+    const { c } = setup();
+    c.setMode('in');
+    c.onPageSizeChange(10);
+    const tabs = Object.fromEntries(c.queueTabs().map((t) => [t.id, t.count]));
+    expect(tabs).toEqual({ all: 40, queued: 0, processing: 0, review: 0, exceptions: 0 });
+    expect(c.queueRows().length).toBe(10);
+    expect(c.queueRows()[0]).toMatchObject({ no: 1, status: 'Processed' });
+    c.setPage(2);
+    expect(c.queueRows()[0].no).toBe(11);
+    c.setQueueTab('queued');
+    expect(c.queueRows().length).toBe(0);
+    expect(c.currentPage()).toBe(1);
+  });
+});
+
+describe('Outbound Departure Request List', () => {
+  it('lists departures as Completed; Ready / In Progress are empty demo tabs', () => {
+    const { c } = setup();
+    c.setMode('out');
+    c.onPageSizeChange(10);
+    const tabs = Object.fromEntries(c.sectionTabs().map((t) => [t.id, t.count]));
+    expect(tabs).toEqual({ all: 25, ready: 0, progress: 0, completed: 25, review: expect.any(Number) });
+    const rows = c.departureRows();
+    expect(rows.length).toBe(10);
+    expect(rows.every((r) => r.status === 'Completed' && r.e.direction === 'OUT')).toBe(true);
+    expect(rows[0].taskId).toMatch(/^DEP\d{9}$/);
+    expect(rows[0].gatePass).toMatch(/^GP-\d{6}$/);
+    c.setPage(3);
+    expect(c.departureRows()[0].no).toBe(21);
+    c.setSectionTab('ready');
+    expect(c.departureRows().length).toBe(0);
+    c.setSectionTab('completed');
+    expect(c.paginatedEvents().length).toBe(10);
+  });
+});
+
+describe('Truck Queue helpers', () => {
+  const row = { containerNo: 'MSCU1234567', damageFlag: false, status: 'Verified' as const, confidence: 97 };
+  it('derives the status from real data', () => {
+    expect(queueStatus(row)).toBe('Processed');
+    expect(queueStatus({ ...row, confidence: 85 })).toBe('OCR Review');
+    expect(queueStatus({ ...row, status: 'Review' })).toBe('OCR Review');
+    expect(queueStatus({ ...row, damageFlag: true })).toBe('Exception');
+    expect(queueStatus({ ...row, containerNo: 'MSCU 000000 0' })).toBe('Exception');
+    expect(queueStatus({ ...row, containerNo: '' })).toBe('Exception');
+  });
+  it('reads the lane from the camera device id', () => {
+    expect(laneFromDevice('CAM-L6-IN-01')).toBe('L6');
+    expect(laneFromDevice('lane_2')).toBe('L2');
+    expect(laneFromDevice('9f3a2b1c-77')).toBe('9F3A2B');
+    expect(laneFromDevice('')).toBe('—');
   });
 });

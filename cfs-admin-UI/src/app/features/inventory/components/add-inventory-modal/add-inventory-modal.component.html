@@ -9,7 +9,7 @@
       <div class="flex items-center justify-between border-b border-slate-100 px-6 py-5 dark:border-slate-800">
         <div class="flex items-center gap-3">
           <div
-            class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#525EA7]/10 text-[#525EA7] dark:bg-indigo-950/60 dark:text-indigo-400">
+            class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand/10 text-brand dark:bg-indigo-950/60 dark:text-indigo-400">
             <span class="material-icons-outlined text-2xl">add_box</span>
           </div>
           <div>
@@ -50,7 +50,7 @@
               [ngModel]="containerNo()"
               (ngModelChange)="containerNo.set($event)"
               placeholder="e.g. MSCU 556123 4"
-              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold uppercase text-[#0f2851] placeholder-slate-400 shadow-2xs focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold uppercase text-[#0f2851] placeholder-slate-400 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
           </div>
 
           <!-- Size Type -->
@@ -138,7 +138,7 @@
                 [ngModel]="row()"
                 (ngModelChange)="row.set($event)"
                 placeholder="12"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold text-slate-900 shadow-2xs focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold text-slate-900 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
             </div>
             <div>
               <label class="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{{
@@ -149,7 +149,7 @@
                 [ngModel]="bay()"
                 (ngModelChange)="bay.set($event)"
                 placeholder="05"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold text-slate-900 shadow-2xs focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold text-slate-900 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
             </div>
             <div>
               <label class="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{{
@@ -160,7 +160,7 @@
                 [ngModel]="tier()"
                 (ngModelChange)="tier.set($event)"
                 placeholder="02"
-                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold text-slate-900 shadow-2xs focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-bold text-slate-900 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
             </div>
           </div>
         </div>
@@ -176,7 +176,7 @@
               [ngModel]="customerName()"
               (ngModelChange)="customerName.set($event)"
               placeholder="e.g. Tata Motors Ltd"
-              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-2xs focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900 placeholder-slate-400 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
           </div>
           <div>
             <label class="mb-1 block font-bold text-slate-700 dark:text-slate-300">Booking / BL No</label>
@@ -185,7 +185,7 @@
               [ngModel]="bookingNo()"
               (ngModelChange)="bookingNo.set($event)"
               placeholder="e.g. BKGS2051709"
-              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-slate-900 placeholder-slate-400 shadow-2xs focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-slate-900 placeholder-slate-400 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
           </div>
         </div>
       </div>
@@ -201,7 +201,7 @@
         <button
           type="button"
           (click)="submitForm()"
-          class="rounded-xl bg-[#525EA7] px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer">
+          class="rounded-xl bg-brand px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
           {{ 'COMMON.SAVE' | translate }}
         </button>
       </div>

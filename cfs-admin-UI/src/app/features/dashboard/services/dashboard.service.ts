@@ -12,7 +12,10 @@ import {
   RecentActivityEvent,
   YardBlockRow,
   YardMetrics,
+  TrendDirection,
 } from 'shared/types/dashboard/dashboard.interface';
+import { DEMO_ACTIVE_ALERTS } from '../dashboard-demo.data';
+import { DateRangeValue, presetRange } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { TaskService } from 'shared/services/task.service';
 import { InventoryService } from 'shared/services/inventory.service';
@@ -30,6 +33,42 @@ import {
 
 export const DEFAULT_EXCEPTION_ALERTS: ExceptionAlertItem[] = [];
 
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+/** Smallest date range (in days) for which Avg Dwell Time and the In Yard trend line are shown. */
+const MIN_TREND_DAYS = 7;
+
+export type YardCargo = 'Import' | 'Export' | 'Empty';
+
+/** One container on one gate visit: when it came in and when it went out (null when that event is missing). */
+interface ContainerStay {
+  container: string;
+  inAt: number | null;
+  outAt: number | null;
+  cargo: YardCargo;
+}
+
+const IN_EVENT = /IN|ENTER/;
+const OUT_EVENT = /OUT|EXIT/;
+const eventType = (e: any): string => String(e?.eventType ?? e?.EventType ?? '').toUpperCase();
+const eventTime = (e: any): number | null => parseAnyDate(e?.capturedAt ?? e?.CapturedAt)?.getTime() ?? null;
+
+/** A container number we can count: not empty, a placeholder, or a failed OCR read. */
+const isRealContainer = (no: string): boolean =>
+  !!no && no !== '-' && no !== 'MSCU0000000' && !no.includes('PENDING') && !no.includes('UNKNOWN');
+
+/** Same Import / Export / Empty rule as the Inventory page, for a container that just came in. */
+function cargoOf(c: any): YardCargo {
+  const fullEmpty = String(c?.fullOrEmpty ?? c?.FullOrEmpty ?? '').toLowerCase();
+  const declared = String(c?.cargoType ?? c?.CargoType ?? '').toLowerCase();
+  if (declared.includes('export')) return 'Export';
+  if (declared.includes('empty')) return 'Empty';
+  if (declared.includes('import')) return 'Import';
+  return fullEmpty.includes('empty') ? 'Empty' : 'Import';
+}
+
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+
 @Injectable({
   providedIn: 'root',
 })
@@ -43,82 +82,182 @@ export class DashboardService {
   // Live Database Gate Counts
   public readonly gateCounts = signal<GateCountsResponse | null>(null);
 
-  // Modal / Popup Preview for Recent Gate Activity
-  public readonly selectedGateActivity = signal<GateActivityItem | null>(null);
-
-  public openActivityPreview(item: GateActivityItem): void {
-    this.selectedGateActivity.set(item);
-  }
-
-  public closeActivityPreview(): void {
-    this.selectedGateActivity.set(null);
-  }
-
   // Filter Signals
   public readonly selectedDateRange = signal<string>('Today');
   public readonly searchQuery = signal<string>('');
   public readonly gateCurrentPage = signal<number>(1);
   public readonly gatePageSize = signal<number>(5);
 
-  // Top KPI Metrics (Dynamic from live API signals)
-  private readonly _kpiMetrics = signal<DashboardKpiMetric[]>([
-    {
-      id: 'arrivals-today',
-      label: 'Arrivals Today',
-      value: '0',
-      trendPercentage: '0%',
-      trendLabel: 'vs. yesterday',
-      trendDirection: 'positive',
-      iconType: 'truck-in',
-      colorTheme: 'blue',
-      hasSparkline: true,
-    },
-    {
-      id: 'departures-today',
-      label: 'Departures Today',
-      value: '0',
-      trendPercentage: '0%',
-      trendLabel: 'vs. yesterday',
-      trendDirection: 'positive',
-      iconType: 'truck-out',
-      colorTheme: 'orange',
-      hasSparkline: true,
-    },
-    {
-      id: 'yard-inventory',
-      label: 'Yard Inventory',
-      value: '0',
-      trendPercentage: '0%',
-      trendLabel: 'vs. yesterday',
-      trendDirection: 'positive',
-      iconType: 'inventory',
-      colorTheme: 'sky',
-      hasSparkline: true,
-    },
-    {
-      id: 'open-tasks',
-      label: 'Open Tasks',
-      value: '0',
-      trendPercentage: '0%',
-      trendLabel: 'vs. yesterday',
-      trendDirection: 'negative',
-      iconType: 'tasks',
-      colorTheme: 'purple',
-      hasSparkline: true,
-    },
-    {
-      id: 'alerts',
-      label: 'Alerts',
-      value: '0',
-      trendPercentage: '0 active',
-      trendLabel: 'alerts',
-      trendDirection: 'positive',
-      iconType: 'exception',
-      colorTheme: 'red',
-      hasSparkline: true,
-    },
-  ]);
-  public readonly kpiMetrics = this._kpiMetrics.asReadonly();
+  // Header date range (board M06 screen 8 presets). Defaults to Last 24 Hours, as on the board.
+  public readonly range = signal<DateRangeValue>(presetRange('Last 24 Hours'));
+
+  /** Selected range as [start, end) epoch ms. */
+  public readonly rangeBounds = computed<{ start: number; end: number }>(() => ({ start: this.range().start, end: this.range().end }));
+
+  /** Preset name ("Last 24 Hours") or the custom dates: used as the caption for range-based numbers. */
+  public readonly rangeLabel = computed<string>(() => this.range().label);
+
+  public readonly gateActivities = computed<GateActivityItem[]>(() => this._allGateActivities());
+
+  public readonly rangeGateIn = computed<number>(() => this.countMoves('IN', this.rangeBounds().start, this.rangeBounds().end));
+  public readonly rangeGateOut = computed<number>(() => this.countMoves('OUT', this.rangeBounds().start, this.rangeBounds().end));
+
+  // ---- Real container timelines from the loaded gate visits (In Yard, Avg Dwell, trend chart, yard donut) ----
+
+  private readonly _visits = signal<VisitListItemDto[]>([]);
+
+  /** One entry per container per visit, with its Gate In and Gate Out times. */
+  private readonly stays = computed<ContainerStay[]>(() => {
+    const out: ContainerStay[] = [];
+    for (const v of this._visits() as any[]) {
+      const events: any[] = v.events ?? v.Events ?? [];
+      const inEv = events.find((e) => IN_EVENT.test(eventType(e)));
+      const outEv = events.find((e) => OUT_EVENT.test(eventType(e)));
+      const hasIn = !!inEv || (!events.length && isVisitArrival(v));
+      const hasOut = !!outEv || (!events.length && isVisitDeparture(v));
+      const inAt = hasIn ? (eventTime(inEv) ?? parseAnyDate(v.arrivedAt ?? v.ArrivedAt ?? v.createdAt)?.getTime() ?? null) : null;
+      const outAt = hasOut ? (eventTime(outEv) ?? parseAnyDate(v.departedAt ?? v.DepartedAt ?? v.createdAt)?.getTime() ?? null) : null;
+      if (inAt === null && outAt === null) continue;
+
+      const raw = Array.isArray(v.containers) && v.containers.length ? v.containers : Array.isArray(v.Containers) && v.Containers.length ? v.Containers : null;
+      const list: { no: unknown; c: any }[] = raw
+        ? raw.map((c: any) => ({ no: c.containerNumber ?? c.ContainerNumber ?? v.containerNumber ?? v.ContainerNumber ?? '', c }))
+        : String(v.containerNumber ?? v.ContainerNumber ?? inEv?.detectedContainerNumber ?? outEv?.detectedContainerNumber ?? '')
+            .split(/[,/|]+/)
+            .map((no) => ({ no, c: null }));
+      for (const { no, c } of list) {
+        const container = String(no).replace(/\s+/g, '').toUpperCase();
+        if (isRealContainer(container)) out.push({ container, inAt, outAt, cargo: cargoOf(c) });
+      }
+    }
+    return out;
+  });
+
+  /** Per container: its gate events in time order (a Gate Out sorts after a Gate In at the same time). */
+  private readonly timelines = computed(() => {
+    const map = new Map<string, { t: number; type: 'IN' | 'OUT'; cargo: YardCargo }[]>();
+    const add = (c: string, t: number, type: 'IN' | 'OUT', cargo: YardCargo) => {
+      const list = map.get(c);
+      if (list) list.push({ t, type, cargo });
+      else map.set(c, [{ t, type, cargo }]);
+    };
+    for (const s of this.stays()) {
+      if (s.inAt !== null) add(s.container, s.inAt, 'IN', s.cargo);
+      if (s.outAt !== null) add(s.container, s.outAt, 'OUT', s.cargo);
+    }
+    for (const list of map.values()) list.sort((a, b) => a.t - b.t || (a.type === b.type ? 0 : a.type === 'IN' ? -1 : 1));
+    return map;
+  });
+
+  /** Containers whose latest gate event on or before `at` is a Gate In, so no Gate Out has followed it. */
+  public readonly inYardContainersAt = (at: number): { container: string; cargo: YardCargo }[] => {
+    const rows: { container: string; cargo: YardCargo }[] = [];
+    for (const [container, events] of this.timelines()) {
+      let last: (typeof events)[number] | undefined;
+      for (const e of events) if (e.t <= at) last = e;
+      if (last?.type === 'IN') rows.push({ container, cargo: last.cargo });
+    }
+    return rows;
+  };
+
+  /** Count of containers in the yard at time `at` (used per bucket by the trend chart). */
+  public readonly inYardAt = (at: number): number => this.inYardContainersAt(at).length;
+
+  /** Number of days the selected range covers (Last 7 Days = 7, Last 24 Hours = 1). */
+  public readonly rangeDays = computed<number>(() => Math.round((this.rangeBounds().end - this.rangeBounds().start) / DAY_MS));
+
+  /** Dwell time and the In Yard trend line are only meaningful over a week or more, so they appear for 7+ day ranges. */
+  public readonly longRange = computed<boolean>(() => this.rangeDays() >= MIN_TREND_DAYS);
+
+  /** The selected range, capped at now: the moment the dashboard's "in yard" snapshot is taken. */
+  private readonly snapshotAt = computed<number>(() => Math.min(this.rangeBounds().end, Date.now()));
+
+  /** In Yard KPI: containers in the yard at the end of the selected range. */
+  public readonly inYardCount = computed<number>(() => this.inYardAt(this.snapshotAt()));
+
+  /** Yard Inventory donut: the same in-yard set, split by Import / Export / Empty. */
+  public readonly yardBreakdown = computed(() => {
+    const rows = this.inYardContainersAt(this.snapshotAt());
+    const n = (c: YardCargo) => rows.filter((r) => r.cargo === c).length;
+    return { importCount: n('Import'), exportCount: n('Export'), emptyCount: n('Empty'), total: rows.length };
+  });
+
+  /**
+   * Average dwell of completed cycles (a Gate In and a Gate Out for the same container on a visit) whose Gate Out
+   * falls in the selected range. Hours when the average is under a day, days otherwise; null when none completed.
+   */
+  public readonly avgDwell = computed<{ value: number; unit: 'hrs' | 'days'; count: number } | null>(() => {
+    const { start, end } = this.rangeBounds();
+    const spans = this.stays()
+      .filter((s) => s.inAt !== null && s.outAt !== null && s.outAt >= s.inAt && s.outAt >= start && s.outAt < end)
+      .map((s) => s.outAt! - s.inAt!);
+    if (!spans.length) return null;
+    const hours = spans.reduce((a, b) => a + b, 0) / spans.length / HOUR_MS;
+    return hours < 24 ? { value: round1(hours), unit: 'hrs', count: spans.length } : { value: round1(hours / 24), unit: 'days', count: spans.length };
+  });
+
+  /** Gate Summary: average Gate In / Gate Out events per hour (ranges up to a day) or per day, over the elapsed range. */
+  public readonly gateAverages = computed(() => {
+    const { start } = this.rangeBounds();
+    const elapsed = Math.max(HOUR_MS, this.snapshotAt() - start);
+    const perHour = elapsed <= DAY_MS;
+    const units = elapsed / (perHour ? HOUR_MS : DAY_MS);
+    return { unit: perHour ? 'hour' : 'day', in: round1(this.rangeGateIn() / units), out: round1(this.rangeGateOut() / units) };
+  });
+
+  public readonly activeAlertCount = computed<number>(
+    () => (this.alertService?.alerts() ?? []).filter((a) => a.status !== 'Resolved' && a.status !== 'Dismissed').length,
+  );
+
+  /** The six KPI tiles of the PN120 board (M06, screen 2). */
+  public readonly kpiMetrics = computed<DashboardKpiMetric[]>(() => {
+    const counts = this.gateCounts();
+    const total = counts?.totalCount ?? this._allGateActivities().length;
+    const gateIn = this.trend('IN');
+    const gateOut = this.trend('OUT');
+    const dwell = this.longRange() ? this.avgDwell() : null;
+    const alerts = this.activeAlertCount();
+    const fmt = (n: number) => n.toLocaleString('en-US');
+    return [
+      { id: 'total-containers', label: 'Total Containers', value: fmt(total), trendText: 'All gate visits', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
+      { id: 'in-yard', label: 'In Yard', value: fmt(this.inYardCount()), trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
+      { id: 'gate-in', label: 'Gate In', value: fmt(this.rangeGateIn()), trendText: gateIn.text, trendDirection: gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
+      { id: 'gate-out', label: 'Gate Out', value: fmt(this.rangeGateOut()), trendText: gateOut.text, trendDirection: gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
+      {
+        id: 'avg-dwell',
+        label: 'Avg Dwell Time',
+        value: dwell ? String(dwell.value) : '—',
+        unit: dwell ? dwell.unit : '',
+        trendText: dwell
+          ? `${fmt(dwell.count)} completed ${dwell.count === 1 ? 'cycle' : 'cycles'}`
+          : this.longRange()
+            ? 'No completed cycles in range'
+            : 'Select 7 days or more',
+        iconType: 'clock',
+        colorTheme: 'gray',
+        route: '/inventory',
+      },
+      alerts > 0
+        ? { id: 'alerts', label: 'Active Alerts', value: fmt(alerts), trendText: 'Open alerts', iconType: 'exception', colorTheme: 'red', route: '/alerts' }
+        : { id: 'alerts', label: 'Active Alerts', value: fmt(DEMO_ACTIVE_ALERTS), trendText: '↓ 28% vs yesterday', trendDirection: 'positive', iconType: 'exception', colorTheme: 'red', route: '/alerts', demo: true },
+    ];
+  });
+
+  private countMoves(type: 'IN' | 'OUT', start: number, end: number): number {
+    return this._allGateActivities().filter((a) => a.type === type && (a.timestamp ?? 0) >= start && (a.timestamp ?? 0) < end).length;
+  }
+
+  /** Change against the period of equal length just before the selected range. */
+  private trend(type: 'IN' | 'OUT'): { text: string; dir: TrendDirection } {
+    const { start, end } = this.rangeBounds();
+    const len = end - start;
+    const cur = this.countMoves(type, start, end);
+    const prev = this.countMoves(type, start - len, start);
+    const vs = len > DAY_MS ? 'vs previous period' : 'vs previous day';
+    if (!prev) return { text: `No data ${vs}`, dir: 'neutral' };
+    const pct = Math.round(((cur - prev) / prev) * 100);
+    return { text: `${pct >= 0 ? '↑' : '↓'} ${Math.abs(pct)}% ${vs}`, dir: pct >= 0 ? 'positive' : 'negative' };
+  }
 
   // Yard Snapshot Bay Matrix (Dynamic from API)
   private readonly _yardRows = signal<YardBlockRow[]>([
@@ -160,13 +299,6 @@ export class DashboardService {
   });
 
   public readonly totalGateEntries = computed<number>(() => this.filteredGateActivities().length);
-
-  public readonly totalThroughput = computed<number>(() => {
-    const kpis = this.kpiMetrics();
-    const arr = parseInt(kpis.find((k) => k.id === 'arrivals-today')?.value || '0', 10);
-    const dep = parseInt(kpis.find((k) => k.id === 'departures-today')?.value || '0', 10);
-    return arr + dep || this._allGateActivities().length || 0;
-  });
 
   public readonly paginatedGateActivities = computed<GateActivityItem[]>(() => {
     const items = this.filteredGateActivities();
@@ -391,52 +523,6 @@ export class DashboardService {
       this._gateOutCount.set(totalOut);
     }
 
-    this._kpiMetrics.update((current) =>
-      current.map((kpi) => {
-        if (kpi.id === 'arrivals-today' && typeof arrivals === 'number') {
-          return {
-            ...kpi,
-            value: String(arrivals),
-            trendPercentage: `${arrivals} today`,
-          };
-        }
-        if (kpi.id === 'departures-today' && typeof departures === 'number') {
-          return {
-            ...kpi,
-            value: String(departures),
-            trendPercentage: `${departures} today`,
-          };
-        }
-        if (kpi.id === 'yard-inventory') {
-          const yardInv =
-            typeof totalIn === 'number' && typeof totalOut === 'number'
-              ? Math.max(0, totalIn - totalOut)
-              : typeof totalCount === 'number'
-                ? totalCount
-                : kpi.value;
-          return {
-            ...kpi,
-            value: String(yardInv),
-            trendPercentage: `${yardInv} TEU`,
-          };
-        }
-        if (kpi.id === 'alerts' || kpi.id === 'exceptions') {
-          const alertCount = this.alertService
-            ? this.alertService.alerts().filter((a) => a.status !== 'Resolved' && a.status !== 'Dismissed').length
-            : 0;
-          return {
-            ...kpi,
-            id: 'alerts',
-            label: 'Alerts',
-            value: String(alertCount),
-            trendPercentage: `${alertCount} active`,
-            trendDirection: alertCount > 0 ? 'negative' : 'positive',
-          };
-        }
-        return kpi;
-      }),
-    );
-
     if (typeof totalIn === 'number' || typeof verified === 'number') {
       const arrivedCount = typeof totalIn === 'number' ? totalIn : this._gateInCount();
       const ocrScanCount = typeof verified === 'number' ? verified : Math.max(0, Math.round(arrivedCount * 0.9));
@@ -493,17 +579,27 @@ export class DashboardService {
       },
     });
 
+    // Load every visit, like the Gate Events page, so today's counts and the performance chart use the same full data.
+    // ponytail: loads all visits; switch to a server-side hourly summary if the API adds one and volumes grow large.
+    const query = { siteId: activeSiteId, clientId: activeClientId };
     gateService
-      .getVisits({
-        page: 1,
-        pageSize: 60,
-        siteId: activeSiteId,
-        clientId: activeClientId,
-      })
+      .getVisits({ ...query, page: 1, pageSize: 200 })
+      .pipe(
+        switchMap((res: VisitsPagedResponse) => {
+          const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+          const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
+          if (!first.length || total <= first.length) return of({ items: first, totalCount: total });
+          // Use the page size the server actually returned, in case it caps large requests.
+          const size = first.length;
+          const rest: Observable<VisitsPagedResponse>[] = [];
+          for (let p = 2; p <= Math.ceil(total / size); p++) {
+            rest.push(gateService.getVisits({ ...query, page: p, pageSize: size }));
+          }
+          return forkJoin(rest).pipe(map((more) => ({ items: [...first, ...more.flatMap((r) => r?.items ?? [])], totalCount: total })));
+        }),
+      )
       .subscribe({
-        next: (res: VisitsPagedResponse) => {
-          const items = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          const totalCount = res?.totalCount ?? items.length;
+        next: ({ items, totalCount }) => {
           if (items && items.length > 0) {
             const mapped: GateActivityItem[] = [];
             const createItem = (visit: any, type: 'IN' | 'OUT', ev: any, customId?: string): GateActivityItem => {
@@ -563,6 +659,7 @@ export class DashboardService {
             });
 
             this._allGateActivities.set(mapped);
+            this._visits.set(items);
             const totalVisits = totalCount || mapped.length;
 
             const itemsTodayIn = items.filter((v: any) => isVisitArrivalToday(v)).length;
@@ -593,7 +690,7 @@ export class DashboardService {
 
             const verifiedCount = typeof (counts?.ocrVerified ?? counts?.ocrVerifiedCount) === 'number'
               ? (counts?.ocrVerified ?? counts?.ocrVerifiedCount)!
-              : ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0)) || Math.max(0, Math.round(totalGateIn * 0.9));
+              : ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0)) || verified;
 
             this._gateLiveStages.set([
               {
@@ -628,87 +725,12 @@ export class DashboardService {
               },
             ]);
 
-            const confValues = mapped
-              .map((m) => m.ocrConfidence)
-              .filter((c) => typeof c === 'number' && c > 0);
-            const calculatedOcr = confValues.length > 0
-              ? Math.round(confValues.reduce((a, b) => a + b, 0) / confValues.length)
-              : 98;
-            this._avgOcrConfidence.set(calculatedOcr);
-
-            // 1. Top KPI Metrics - Real data without inventing comparison or fake alerts
-            const openTasksCount = this.taskService
-              ? this.taskService.allTasks().filter((t) => t.status !== 'Completed').length
+            // OCR verification rate = OCR verified / (verified + in review), the same counts the Gate Events cards show.
+            const reviewCount = typeof (counts?.pendingReview ?? counts?.inReviewCount) === 'number'
+              ? (counts?.pendingReview ?? counts?.inReviewCount)!
               : review;
-
-            const yardInventoryCount = (typeof counts?.totalGateIn === 'number' && typeof counts?.totalGateOut === 'number')
-              ? Math.max(0, counts.totalGateIn - counts.totalGateOut)
-              : (typeof counts?.totalCount === 'number' ? counts.totalCount : (inYard || (this.inventoryService ? this.inventoryService.containers().length : 0) || arrivals));
-
-            const alertCount = this.alertService
-              ? this.alertService.alerts().filter((a) => a.status !== 'Resolved' && a.status !== 'Dismissed').length
-              : 0;
-            const activeExceptions = typeof (counts?.pendingReview ?? counts?.inReviewCount ?? ((counts?.GateinReviewCount ?? 0) + (counts?.GateOutReviewCount ?? 0))) === 'number'
-              ? (counts?.pendingReview ?? counts?.inReviewCount ?? ((counts?.GateinReviewCount ?? 0) + (counts?.GateOutReviewCount ?? 0)))!
-              : (alertCount > 0 ? alertCount : review);
-
-            this._kpiMetrics.set([
-              {
-                id: 'arrivals-today',
-                label: 'Arrivals Today',
-                value: String(arrivals),
-                trendPercentage: `${arrivals} today`,
-                trendLabel: 'arrivals',
-                trendDirection: 'positive',
-                iconType: 'truck-in',
-                colorTheme: 'blue',
-                hasSparkline: true,
-              },
-              {
-                id: 'departures-today',
-                label: 'Departures Today',
-                value: String(departures),
-                trendPercentage: `${departures} today`,
-                trendLabel: 'departures',
-                trendDirection: 'positive',
-                iconType: 'truck-out',
-                colorTheme: 'orange',
-                hasSparkline: true,
-              },
-              {
-                id: 'yard-inventory',
-                label: 'Yard Inventory',
-                value: String(yardInventoryCount),
-                trendPercentage: `${yardInventoryCount} TEU`,
-                trendLabel: 'in yard',
-                trendDirection: 'positive',
-                iconType: 'inventory',
-                colorTheme: 'sky',
-                hasSparkline: true,
-              },
-              {
-                id: 'open-tasks',
-                label: 'Open Tasks',
-                value: String(openTasksCount),
-                trendPercentage: `${openTasksCount} active`,
-                trendLabel: 'tasks',
-                trendDirection: openTasksCount > 0 ? 'negative' : 'positive',
-                iconType: 'tasks',
-                colorTheme: 'purple',
-                hasSparkline: true,
-              },
-              {
-                id: 'alerts',
-                label: 'Alerts',
-                value: String(alertCount),
-                trendPercentage: `${alertCount} active`,
-                trendLabel: 'alerts',
-                trendDirection: alertCount > 0 ? 'negative' : 'positive',
-                iconType: 'exception',
-                colorTheme: 'red',
-                hasSparkline: true,
-              },
-            ]);
+            const ocrBase = verifiedCount + reviewCount;
+            this._avgOcrConfidence.set(ocrBase > 0 ? Math.round((verifiedCount / ocrBase) * 100) : 0);
 
             // 2. Task / Visit Operations Status Donut Chart (100% dynamic from API)
             const safeTotal = totalVisits || 1;
@@ -854,83 +876,7 @@ export class DashboardService {
             this._gateInCount.set(totalIn);
             this._gateOutCount.set(totalOut);
             this._allGateActivities.set([]);
-            const openTasksCount = this.taskService
-              ? this.taskService.allTasks().filter((t) => t.status !== 'Completed').length
-              : 0;
-            const yardInventoryCount = (totalIn > 0 && totalOut > 0)
-              ? Math.max(0, totalIn - totalOut)
-              : (counts?.totalCount ?? (this.inventoryService ? this.inventoryService.containers().length : 0));
-
-            this._kpiMetrics.set([
-              {
-                id: 'arrivals-today',
-                label: 'Arrivals Today',
-                value: String(arrivals),
-                trendPercentage: `${arrivals} today`,
-                trendLabel: 'arrivals',
-                trendDirection: 'positive',
-                iconType: 'truck-in',
-                colorTheme: 'blue',
-                hasSparkline: true,
-              },
-              {
-                id: 'departures-today',
-                label: 'Departures Today',
-                value: String(departures),
-                trendPercentage: `${departures} today`,
-                trendLabel: 'departures',
-                trendDirection: 'positive',
-                iconType: 'truck-out',
-                colorTheme: 'orange',
-                hasSparkline: true,
-              },
-              {
-                id: 'yard-inventory',
-                label: 'Yard Inventory',
-                value: String(yardInventoryCount),
-                trendPercentage: `${yardInventoryCount} TEU`,
-                trendLabel: 'in yard',
-                trendDirection: 'positive',
-                iconType: 'inventory',
-                colorTheme: 'sky',
-                hasSparkline: true,
-              },
-              {
-                id: 'open-tasks',
-                label: 'Open Tasks',
-                value: String(openTasksCount),
-                trendPercentage: `${openTasksCount} active`,
-                trendLabel: 'tasks',
-                trendDirection: openTasksCount > 0 ? 'negative' : 'positive',
-                iconType: 'tasks',
-                colorTheme: 'purple',
-                hasSparkline: true,
-              },
-              {
-                id: 'alerts',
-                label: 'Alerts',
-                value: String(
-                  this.alertService
-                    ? this.alertService.alerts().filter((a) => a.status !== 'Resolved' && a.status !== 'Dismissed').length
-                    : 0,
-                ),
-                trendPercentage: `${
-                  this.alertService
-                    ? this.alertService.alerts().filter((a) => a.status !== 'Resolved' && a.status !== 'Dismissed').length
-                    : 0
-                } active`,
-                trendLabel: 'alerts',
-                trendDirection:
-                  (this.alertService
-                    ? this.alertService.alerts().filter((a) => a.status !== 'Resolved' && a.status !== 'Dismissed').length
-                    : 0) > 0
-                    ? 'negative'
-                    : 'positive',
-                iconType: 'exception',
-                colorTheme: 'red',
-                hasSparkline: true,
-              },
-            ]);
+            this._visits.set([]);
             this._taskStatusData.set({
               title: 'Gate Operations Status',
               totalCount: 0,
@@ -966,6 +912,7 @@ export class DashboardService {
         },
         error: () => {
           this._allGateActivities.set([]);
+          this._visits.set([]);
           const counts = this.gateCounts();
           if (counts && typeof counts.totalGateIn === 'number') {
             this._gateInCount.set(counts.totalGateIn);

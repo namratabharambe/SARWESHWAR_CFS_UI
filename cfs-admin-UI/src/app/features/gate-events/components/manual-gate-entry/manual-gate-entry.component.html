@@ -16,7 +16,7 @@
             class="breadcrumb-nav flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"
             aria-label="Breadcrumb">
             <span
-              class="crumb crumb-home inline-flex items-center gap-1 text-slate-500 hover:text-[#525EA7] dark:text-slate-400">
+              class="crumb crumb-home inline-flex items-center gap-1 text-slate-500 hover:text-brand dark:text-slate-400">
               <svg class="home-icon h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
@@ -26,14 +26,14 @@
             <span class="crumb-separator text-slate-400">›</span>
             <span class="crumb">{{ 'INVENTORY.IMPORT' | translate }}</span>
             <span class="crumb-separator text-slate-400">›</span>
-            <span class="crumb crumb-active font-bold text-[#525EA7] dark:text-indigo-400">{{
+            <span class="crumb crumb-active font-bold text-brand dark:text-indigo-400">{{
               'GATE_EVENTS.TITLE' | translate
             }}</span>
           </nav>
 
           <!-- Title with Truck Icon -->
           <div class="title-row mt-0.5 flex items-center gap-2.5">
-            <div class="truck-icon-badge flex h-9 w-9 items-center justify-center rounded-xl bg-[#525EA7]/10 text-[#525EA7] dark:bg-indigo-950/60 dark:text-indigo-400">
+            <div class="truck-icon-badge flex h-9 w-9 items-center justify-center rounded-xl bg-brand/10 text-brand dark:bg-indigo-950/60 dark:text-indigo-400">
               <svg class="truck-svg h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                 <path
                   d="M20 8h-3V4H1v13h2a3 3 0 006 0h6a3 3 0 006 0h2v-5l-3-4zM6 18.5A1.5 1.5 0 117.5 17 1.5 1.5 0 016 18.5zm11 0a1.5 1.5 0 111.5-1.5 1.5 1.5 0 01-1.5 1.5zM17 12V9.5h2.5l1.8 2.5H17z" />
@@ -103,7 +103,7 @@
               >
               <input
                 type="text"
-                class="form-control uppercase-input h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-bold uppercase text-[#0f2851] placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control uppercase-input h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-bold uppercase text-[#0f2851] placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="CONTAINER NO"
                 [ngModel]="containerNo()"
                 (ngModelChange)="containerNo.set($event)"
@@ -143,7 +143,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Tare Weight"
                 [ngModel]="tareWeight()"
                 (ngModelChange)="tareWeight.set($event)"
@@ -217,7 +217,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Gate In Type"
                 [ngModel]="offloadLocation()"
                 (ngModelChange)="offloadLocation.set($event)"
@@ -230,7 +230,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Vessel Name"
                 [ngModel]="vesselName()"
                 (ngModelChange)="vesselName.set($event)"
@@ -254,7 +254,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Shipping Line"
                 [ngModel]="shippingLine()"
                 (ngModelChange)="shippingLine.set($event)"
@@ -265,7 +265,7 @@
               <label class="form-label block text-xs font-bold text-slate-700 dark:text-slate-300">IGM Seal</label>
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="IGM Seal"
                 [ngModel]="igmSeal()"
                 (ngModelChange)="igmSeal.set($event)"
@@ -281,7 +281,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Seal No 1"
                 [ngModel]="sealNo1()"
                 (ngModelChange)="sealNo1.set($event)"
@@ -294,7 +294,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Seal No 2"
                 [ngModel]="sealNo2()"
                 (ngModelChange)="sealNo2.set($event)"
@@ -307,7 +307,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Custom Seal No."
                 [ngModel]="customSealNo()"
                 (ngModelChange)="customSealNo.set($event)"
@@ -320,7 +320,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="Customer Name"
                 [ngModel]="customerName()"
                 (ngModelChange)="customerName.set($event)"
@@ -334,7 +334,7 @@
               <label class="form-label block text-xs font-bold text-slate-700 dark:text-slate-300">EIR No.</label>
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="EIR No."
                 [ngModel]="eirNo()"
                 (ngModelChange)="eirNo.set($event)"
@@ -347,7 +347,7 @@
               >
               <input
                 type="text"
-                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                class="form-control h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                 placeholder="EIR Weight"
                 [ngModel]="eirWeight()"
                 (ngModelChange)="eirWeight.set($event)"
@@ -400,7 +400,7 @@
               <div class="remarks-input-wrapper flex items-center gap-2">
                 <input
                   type="text"
-                  class="form-control remarks-input h-9 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-[#525EA7] focus:outline-none focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+                  class="form-control remarks-input h-9 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-2xs transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
                   placeholder="Remarks"
                   [ngModel]="remarks()"
                   (ngModelChange)="remarks.set($event)"
@@ -426,7 +426,7 @@
                 <!-- Plus Button to add into Table -->
                 <button
                   type="button"
-                  class="btn-add-plus flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#525EA7] text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+                  class="btn-add-plus flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer"
                   (click)="addItemToTable()"
                   title="Add to table"
                   aria-label="Add entry to table">
@@ -438,11 +438,11 @@
 
               @if (attachedFileName()) {
                 <span
-                  class="attachment-chip mt-1 inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#525EA7]/20 bg-[#525EA7]/10 px-2 py-0.5 text-xs font-semibold text-[#525EA7] dark:border-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300">
+                  class="attachment-chip mt-1 inline-flex w-fit items-center gap-1.5 rounded-lg border border-brand/20 bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand dark:border-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300">
                   📎 {{ attachedFileName() }}
                   <button
                     type="button"
-                    class="btn-remove-attach text-[#525EA7] hover:text-[#434d8a] dark:text-indigo-300 cursor-pointer"
+                    class="btn-remove-attach text-brand hover:text-brand-dark dark:text-indigo-300 cursor-pointer"
                     (click)="attachedFileName.set('')">
                     ✕
                   </button>
@@ -456,7 +456,7 @@
                 class="checkbox-label inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
                 <input
                   type="checkbox"
-                  class="form-checkbox h-4 w-4 rounded border-slate-300 text-[#525EA7] focus:ring-[#525EA7] dark:border-slate-600 dark:bg-slate-800"
+                  class="form-checkbox h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand dark:border-slate-600 dark:bg-slate-800"
                   [ngModel]="doorToDoor()"
                   (ngModelChange)="doorToDoor.set($event)"
                   name="doorToDoor" />
@@ -621,7 +621,7 @@
             <!-- Primary Save & Submit Button: Clean modern rounded pill shape with check icon -->
             <button
               type="button"
-              class="btn-electric flex items-center justify-center gap-2 rounded-xl bg-[#525EA7] px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+              class="btn-electric flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer"
               (click)="submitForm()"
               title="Save & Submit Gate In"
               aria-label="Save Gate In">
@@ -642,25 +642,25 @@
           <div class="legal-right flex items-center gap-2">
             <a
               href="javascript:void(0)"
-              class="legal-link text-slate-500 hover:text-[#525EA7] dark:text-slate-400 dark:hover:text-indigo-400"
+              class="legal-link text-slate-500 hover:text-brand dark:text-slate-400 dark:hover:text-indigo-400"
               >Help</a
             >
             <span class="legal-sep text-slate-300 dark:text-slate-700">|</span>
             <a
               href="javascript:void(0)"
-              class="legal-link text-slate-500 hover:text-[#525EA7] dark:text-slate-400 dark:hover:text-indigo-400"
+              class="legal-link text-slate-500 hover:text-brand dark:text-slate-400 dark:hover:text-indigo-400"
               >Support</a
             >
             <span class="legal-sep text-slate-300 dark:text-slate-700">|</span>
             <a
               href="javascript:void(0)"
-              class="legal-link text-slate-500 hover:text-[#525EA7] dark:text-slate-400 dark:hover:text-indigo-400"
+              class="legal-link text-slate-500 hover:text-brand dark:text-slate-400 dark:hover:text-indigo-400"
               >Privacy</a
             >
             <span class="legal-sep text-slate-300 dark:text-slate-700">|</span>
             <a
               href="javascript:void(0)"
-              class="legal-link text-slate-500 hover:text-[#525EA7] dark:text-slate-400 dark:hover:text-indigo-400"
+              class="legal-link text-slate-500 hover:text-brand dark:text-slate-400 dark:hover:text-indigo-400"
               >Terms</a
             >
           </div>

@@ -698,10 +698,15 @@ export class AuthService {
   }
 
   public generateDefaultModules(): NavigationModuleDto[] {
-    const isSys = this.isSystemAdmin();
-    const isClient = this.isClientAdmin();
-    const isSite = this.isSiteAdmin();
+    return this.buildModules(this.isSystemAdmin(), this.isClientAdmin(), this.isSiteAdmin());
+  }
 
+  /** Every module of the portal whatever the current user's role (Super Admin Roles & Permissions matrix). */
+  public moduleCatalog(): NavigationModuleDto[] {
+    return this.buildModules(true, true, false);
+  }
+
+  private buildModules(isSys: boolean, isClient: boolean, isSite: boolean): NavigationModuleDto[] {
     const modules: NavigationModuleDto[] = [
       {
         id: 'dashboard',

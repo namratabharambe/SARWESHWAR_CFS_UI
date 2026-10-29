@@ -28,10 +28,15 @@ describe('DashboardComponent', () => {
   it('should create and render dashboard sub-components', () => {
     expect(component).toBeTruthy();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('app-kpi-metric-card')).toBeTruthy();
-    expect(compiled.querySelector('app-yard-overview')).toBeTruthy();
-    expect(compiled.querySelector('app-recent-gate-activity')).toBeTruthy();
-    expect(compiled.querySelector('app-needs-attention')).toBeTruthy();
+    // Board M06 screen 2: six KPI tiles, then trend / inventory / gate summary, then alerts / tasks / yard map.
+    expect(compiled.querySelectorAll('app-kpi-metric-card').length).toBe(6);
     expect(compiled.querySelector('app-gate-performance')).toBeTruthy();
+    expect(compiled.querySelector('app-yard-capacity-utilization')).toBeTruthy();
+    expect(compiled.querySelector('app-needs-attention')).toBeTruthy();
+    expect(compiled.querySelector('app-yard-overview')).toBeTruthy();
+    expect(compiled.querySelector('app-recent-gate-activity')).toBeNull();
+    for (const title of ['Gate Summary', 'Task Summary', 'Container Movement Trend', 'Yard Inventory', 'Recent Alerts', 'Yard Overview']) {
+      expect(compiled.textContent).toContain(title);
+    }
   });
 });

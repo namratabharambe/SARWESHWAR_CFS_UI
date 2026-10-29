@@ -25,7 +25,7 @@
     <button
       type="button"
       (click)="setCategory('gate-operations')"
-      class="flex shrink-0 items-center gap-2 rounded-xl bg-[#525EA7] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer">
+      class="flex shrink-0 items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
       <span class="material-icons-outlined text-base">sensor_occupied</span>
       <span>Gate Operation</span>
       <span class="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -45,7 +45,7 @@
       }">
       <div class="flex items-center gap-2.5 min-w-0">
         <div
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#525EA7] dark:bg-blue-950/60 dark:text-blue-400">
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400">
           <span class="material-icons-outlined text-lg">login</span>
         </div>
         <div class="overflow-hidden min-w-0">
@@ -168,7 +168,7 @@
   </section>
 
   <!-- 4. Gate Operations Table Card (Matching Gate Module layout, table structure, date filter & export button) -->
-  <section class="gate-events-card reports-table-card rounded-[14px] border border-[rgba(82,94,167,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
+  <section class="gate-events-card reports-table-card rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
     <!-- Streamlined Toolbar: Search on Left Corner, Date Filter + Export on Right Corner (Same as Gate Module) -->
     <div
       class="filters-bar-container relative flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#111a2e]">
@@ -181,7 +181,7 @@
             clip-rule="evenodd" />
         </svg>
         <input type="text"
-          class="gate-search-input h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-[#525EA7] focus:bg-white focus:ring-2 focus:ring-[#525EA7]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          class="gate-search-input h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           placeholder="Search records in report..."
           [ngModel]="searchQuery()"
           (ngModelChange)="onSearchInput($event)" />
@@ -210,7 +210,7 @@
 
         <!-- Export Button (Same as Gate Events & Inventory, with selection count) -->
         <button type="button"
-          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-[#525EA7] px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#434d8a] active:scale-95 cursor-pointer"
+          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
           (click)="exportData()"
           [title]="selectedIds().size > 0 ? ('Export ' + selectedIds().size + ' selected record(s) as CSV') : 'Export report data as CSV'">
           <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
@@ -246,7 +246,7 @@
           <tr>
             <th class="col-checkbox px-4 py-3.5 w-10">
               <input type="checkbox"
-                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-[#525EA7] focus:ring-[#525EA7]"
+                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand"
                 [checked]="isAllSelected()" (change)="toggleSelectAll()" title="Select all" />
             </th>
             <th class="px-4 py-3.5 whitespace-nowrap">Visit No</th>
@@ -269,7 +269,7 @@
               <!-- Checkbox (Like Inventory page) -->
               <td class="col-checkbox px-4 py-3.5 w-10" (click)="$event.stopPropagation()">
                 <input type="checkbox"
-                  class="gate-checkbox h-4 w-4 rounded border-slate-300 text-[#525EA7] focus:ring-[#525EA7]"
+                  class="gate-checkbox h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand"
                   [checked]="isSelected(row.id)" (change)="toggleSelect(row.id)" />
               </td>
 

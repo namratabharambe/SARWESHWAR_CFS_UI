@@ -35,13 +35,13 @@
   }
 
   &.is-active {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    border-color: #0069bc;
+    box-shadow: 0 0 0 3px rgba(0, 105, 188, 0.15);
   }
 
   :host-context(.dark) & {
     background-color: rgba(17, 26, 45, 0.85);
-    border-color: rgba(59, 130, 246, 0.25);
+    border-color: rgba(1, 113, 253, 0.25);
     color: #cbd5e1;
 
     &:hover {
@@ -82,7 +82,7 @@
   :host-context(.dark) & {
     box-shadow:
       0 20px 40px -5px rgba(0, 0, 0, 0.6),
-      0 0 0 1px rgba(59, 130, 246, 0.25);
+      0 0 0 1px rgba(1, 113, 253, 0.25);
   }
 }
 
