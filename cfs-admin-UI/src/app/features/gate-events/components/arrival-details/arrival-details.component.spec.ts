@@ -29,7 +29,7 @@ const event: any = {
 };
 
 describe('ArrivalDetailsComponent', () => {
-  it('shows OCR results, lane and event id from the visit, and escapes the JSON panel', () => {
+  it('shows OCR results, lane and event id from the visit, with no JSON panel', () => {
     TestBed.configureTestingModule({ imports: [ArrivalDetailsComponent], providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(ArrivalDetailsComponent);
     fixture.componentRef.setInput('event', event);
@@ -46,8 +46,6 @@ describe('ArrivalDetailsComponent', () => {
       ['Condition', 'Sound', null],
     ]);
     expect(c.additionalInfo()[0]).toEqual({ label: 'Driver Name', value: 'Ravi Sharma', demo: false });
-    // API text is shown, never run: tags in the data are escaped before highlighting.
-    expect(c.jsonFormatted()).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    expect((fixture.nativeElement as HTMLElement).querySelector('pre img')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('JSON');
   });
 });

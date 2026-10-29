@@ -13,19 +13,9 @@ interface OcrRow {
 
 const TRANSPORTERS = ['Shree Logistics', 'OM Trans', 'Patel Transport', 'VRL Logistics', 'SafeMove'];
 
-/** HTML-escapes text, then colors JSON keys and string values (Tailwind classes, so they apply inside innerHTML). */
-function highlightJson(json: string): string {
-  const esc = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return esc.replace(/("(?:\\.|[^"\\])*")(\s*:)?/g, (_m, str: string, colon?: string) =>
-    colon
-      ? `<span class="text-[#0f2851] dark:text-blue-200">${str}</span>${colon}`
-      : `<span class="text-rose-600 dark:text-rose-300">${str}</span>`,
-  );
-}
-
 /**
  * Arrival Event Details (PN120 board M09, screen 3) for one inbound event: images, OCR results, additional info,
- * the visit record as JSON, notes, Reject Arrival and Validate & Queue Task. ‹ › step through the Truck Queue order.
+ * notes, Reject Arrival and Validate & Queue Task. ‹ › step through the Truck Queue order.
  * Validate / Reject only update the screen until the task API exists (board pin 1: the backend must validate first).
  */
 @Component({
@@ -46,7 +36,6 @@ export class ArrivalDetailsComponent {
   public readonly reRunOcr = output<GateEventItem>();
   public readonly toast = output<string>();
 
-  public readonly jsonView = signal<'formatted' | 'raw'>('formatted');
   public readonly notes = signal('');
   public readonly menuOpen = signal(false);
   public readonly viewerIndex = signal<number | null>(null);
@@ -101,11 +90,6 @@ export class ArrivalDetailsComponent {
       { label: 'Documents', value: '3 / 3 Verified', demo: true },
     ];
   });
-
-  /** The gate visit record from the API, as the board's "Port Authority JSON" panel. */
-  private readonly record = computed(() => this.event().rawVisit ?? this.event().rawDto ?? {});
-  public readonly jsonFormatted = computed(() => highlightJson(JSON.stringify(this.record(), null, 2)));
-  public readonly jsonRaw = computed(() => JSON.stringify(this.record()));
 
   public confClass(conf: number): string {
     if (conf >= 90) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';

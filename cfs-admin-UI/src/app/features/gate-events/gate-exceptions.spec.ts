@@ -56,6 +56,18 @@ describe('outboundIssues', () => {
   });
 });
 
+describe('outboundIssues: low confidence', () => {
+  it('flags a gate-out under 90% OCR confidence as a Review on the Low Confidence tab', () => {
+    const e = row({ confidence: 72 }, {
+      events: [
+        { eventType: 'GATE_IN', detectedContainerNumber: 'MSCU1234567', detectedTruckNumber: 'MH12AB1234' },
+        { eventType: 'GATE_OUT', detectedContainerNumber: 'MSCU1234567', detectedTruckNumber: 'MH12AB1234' },
+      ],
+    });
+    expect(outboundIssues(e)).toEqual([{ tab: 'lowconf', type: 'Low Confidence', detail: 'OCR 72% confidence', status: 'Review' }]);
+  });
+});
+
 describe('Outbound Exceptions page', () => {
   it('lists one row per issue with tab counts; demo tabs stay empty', () => {
     const v = (id: string, outEv: Record<string, any>) => ({
@@ -95,7 +107,7 @@ describe('Outbound Exceptions page', () => {
     const c = fixture.componentInstance;
 
     const tabs = Object.fromEntries(c.sectionTabs().map((t) => [t.id, t.count]));
-    expect(tabs).toEqual({ all: 2, wrong: 1, unauthorized: 0, hold: 0, docs: 0 });
+    expect(tabs).toEqual({ all: 2, wrong: 1, lowconf: 0, unauthorized: 0, hold: 0, docs: 0 });
     expect(c.pagedExceptionRows().map((r) => r.issue.type).sort()).toEqual(['Incomplete Scan', 'Wrong Container']);
     c.setSectionTab('hold');
     expect(c.pagedExceptionRows().length).toBe(0);

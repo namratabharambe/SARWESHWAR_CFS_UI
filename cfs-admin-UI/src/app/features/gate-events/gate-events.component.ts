@@ -5,7 +5,7 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, forkJoin, map, of, skip, switchMap, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
-import { containerUnread, demoBookingNo, demoGatePass, demoTaskId, laneFromDevice, stableHash } from './gate-events.util';
+import { containerUnread, demoBookingNo, demoGatePass, demoTaskId, stableHash } from './gate-events.util';
 import { TranslatePipe } from 'shared/pipes';
 import {
   GatePhotoStripComponent,
@@ -55,7 +55,7 @@ export type QueueTab = 'all' | 'queued' | 'processing' | 'review' | 'exceptions'
 export type QueueStatus = 'Processed' | 'OCR Review' | 'Exception';
 
 /** Departure Request List (PN120 board M09, screen 8). */
-export type DepartureTab = 'all' | 'ready' | 'progress' | 'completed';
+export type DepartureTab = 'all' | 'ready' | 'progress' | 'completed' | 'review';
 
 /**
  * Truck Queue status from real data. Exception: no container number read, or damage flagged.
@@ -69,6 +69,11 @@ export function queueStatus(e: { containerNo: string; damageFlag: boolean; statu
 }
 
 export type { GateCameraPhoto };
+
+/** Size filter options (same on every Gate Events page). */
+const SIZE_OPTIONS = ['20 FT', '40 FT', '45 FT'];
+/** Container length in feet from labels like "40 FT", "40' HC" or "2x 20 FT". */
+const sizeFeet = (s: string | undefined): string => s?.match(/\d{2}/)?.[0] ?? '';
 
 export interface ActiveLightboxGallery {
   photos: GateCameraPhoto[];
@@ -182,7 +187,6 @@ export class GateEventsComponent implements OnInit {
   ];
 
   public readonly filterFields = computed<FilterField[]>(() => {
-    const sizes = [...new Set(this.events().map((e) => e.size).filter(Boolean))].sort();
     // Direction is a filter only on the "All" tab; Gate In / Gate Out tabs already fix it.
     const onAllTab = this.gateMode() === 'all';
     const fields: FilterField[] = [
@@ -199,7 +203,7 @@ export class GateEventsComponent implements OnInit {
           { label: 'Gate Out', value: 'OUT' },
         ],
       } as FilterField] : []),
-      { key: 'size', label: 'Size', type: 'select', options: [{ label: 'All sizes', value: 'All' }, ...sizes.map((x) => ({ label: x, value: x }))] },
+      { key: 'size', label: 'Size', type: 'select', options: [{ label: 'All sizes', value: 'All' }, ...SIZE_OPTIONS.map((x) => ({ label: x, value: x }))] },
       { key: 'confidence', label: 'Confidence', type: 'select', options: this.confidenceOptions },
       {
         key: 'status',
@@ -1329,14 +1333,11 @@ export class GateEventsComponent implements OnInit {
   public readonly queueRows = computed(() => {
     const offset = (this.displayPage() - 1) * this.pageSize();
     return this.paginatedEvents().map((e, i) => {
-      const inEvent: any =
-        (e.rawVisit?.events ?? []).find((x: any) => /IN|ENTER/i.test(String(x.eventType ?? x.EventType ?? ''))) ?? e.rawVisit?.events?.[0];
       const docs = stableHash(e.id + ':docs') % 4;
       return {
         e,
-        no: offset + i + 1,
-        time: e.timestamp ? new Date(e.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—',
-        lane: laneFromDevice(String(inEvent?.deviceId ?? inEvent?.DeviceId ?? '')),
+        no: offset + i + 1, // row number: not shown in the table, kept for paging logic and tests
+        when: e.formattedCreatedAt || e.eventTime || '—',
         booking: demoBookingNo(e.id),
         docs,
         status: queueStatus(e),
@@ -1355,6 +1356,7 @@ export class GateEventsComponent implements OnInit {
       { id: 'ready', label: 'Ready', count: 0, demo: true },
       { id: 'progress', label: 'In Progress', count: 0, demo: true },
       { id: 'completed', label: 'Completed', count: rows.length, demo: false },
+      { id: 'review', label: 'OCR Review', count: rows.filter((e) => queueStatus(e) === 'OCR Review').length, demo: false },
     ];
   });
 
@@ -1364,7 +1366,8 @@ export class GateEventsComponent implements OnInit {
     return this.paginatedEvents().map((e, i) => {
       return {
         e,
-        no: offset + i + 1,
+        no: offset + i + 1, // row number: not shown in the table, kept for paging logic and tests
+        when: e.formattedCreatedAt || e.eventTime || '—',
         taskId: demoTaskId(e.id, e.timestamp),
         gatePass: demoGatePass(e.id),
         status: 'Completed' as const,
@@ -1399,18 +1402,9 @@ export class GateEventsComponent implements OnInit {
   public readonly pagedExceptionRows = computed(() => {
     const size = this.pageSize();
     const start = (this.displayPage() - 1) * size;
-    const pattern = this.gateMode() === 'out' ? /OUT|EXIT/i : /IN|ENTER/i;
     return this.exceptionRows()
       .slice(start, start + size)
-      .map((r, i) => {
-        const ev: any = (r.e.rawVisit?.events ?? []).find((x: any) => pattern.test(String(x.eventType ?? x.EventType ?? '')));
-        return {
-          ...r,
-          no: start + i + 1,
-          time: r.e.timestamp ? new Date(r.e.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—',
-          lane: laneFromDevice(String(ev?.deviceId ?? ev?.DeviceId ?? '')),
-        };
-      });
+      .map((r) => ({ ...r, when: r.e.formattedCreatedAt || r.e.eventTime || '—' }));
   });
 
   /** Status tabs of the open page: Truck Queue / Departure Requests, or the section's Exceptions; none on All. */
@@ -1492,9 +1486,10 @@ export class GateEventsComponent implements OnInit {
       if (tab === 'queued' || tab === 'processing') return false; // no queue state from the API yet
       if (depTab === 'ready' || depTab === 'progress') return false; // no departure requests from the API yet
       if (tab === 'review' && queueStatus(item) !== 'OCR Review') return false;
+      if (depTab === 'review' && queueStatus(item) !== 'OCR Review') return false;
       if (tab === 'exceptions' && queueStatus(item) !== 'Exception') return false;
       if (containerQ && !item.containerNo.replace(/\s+/g, '').toLowerCase().includes(containerQ)) return false;
-      if (size && item.size !== size) return false;
+      if (size && sizeFeet(item.size) !== sizeFeet(size)) return false;
       if (status && item.status !== status) return false;
       if (rangeStart !== undefined || rangeEnd !== undefined) {
         const t = this.eventTime(item);

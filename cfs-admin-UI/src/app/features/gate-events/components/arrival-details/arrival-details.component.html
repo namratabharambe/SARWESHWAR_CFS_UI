@@ -108,31 +108,8 @@
       </dl>
     </div>
 
-    <!-- Visit record JSON (board: Port Authority JSON Data) -->
-    <div class="flex min-w-0 flex-col rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">Port Authority JSON Data</h3>
-          <p class="text-[10px] text-slate-400">Gate visit record from the API</p>
-        </div>
-        <div class="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold dark:bg-slate-800" role="tablist">
-          <button type="button" role="tab" [attr.aria-selected]="jsonView() === 'formatted'" (click)="jsonView.set('formatted')"
-            class="rounded-md px-3 py-1 cursor-pointer" [class.bg-brand]="jsonView() === 'formatted'" [class.text-white]="jsonView() === 'formatted'"
-            [class.text-slate-600]="jsonView() !== 'formatted'">Formatted</button>
-          <button type="button" role="tab" [attr.aria-selected]="jsonView() === 'raw'" (click)="jsonView.set('raw')"
-            class="rounded-md px-3 py-1 cursor-pointer" [class.bg-brand]="jsonView() === 'raw'" [class.text-white]="jsonView() === 'raw'"
-            [class.text-slate-600]="jsonView() !== 'raw'">Raw</button>
-        </div>
-      </div>
-      @if (jsonView() === 'formatted') {
-      <pre class="max-h-64 overflow-auto rounded-lg bg-slate-50 p-3 font-mono text-[11px] leading-relaxed text-slate-700 dark:bg-slate-900 dark:text-slate-300" [innerHTML]="jsonFormatted()"></pre>
-      } @else {
-      <pre class="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-50 p-3 font-mono text-[11px] text-slate-700 dark:bg-slate-900 dark:text-slate-300">{{ jsonRaw() }}</pre>
-      }
-    </div>
-
     <!-- Notes + decision -->
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-3 lg:col-span-2">
       <textarea rows="4" placeholder="Optional notes…" [value]="notes()" (input)="notes.set($any($event.target).value)"
         aria-label="Optional notes"
         class="w-full flex-1 resize-none rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"></textarea>

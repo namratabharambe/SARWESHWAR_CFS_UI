@@ -142,7 +142,7 @@ describe('Outbound Departure Request List', () => {
     c.setMode('out');
     c.onPageSizeChange(10);
     const tabs = Object.fromEntries(c.sectionTabs().map((t) => [t.id, t.count]));
-    expect(tabs).toEqual({ all: 25, ready: 0, progress: 0, completed: 25 });
+    expect(tabs).toEqual({ all: 25, ready: 0, progress: 0, completed: 25, review: expect.any(Number) });
     const rows = c.departureRows();
     expect(rows.length).toBe(10);
     expect(rows.every((r) => r.status === 'Completed' && r.e.direction === 'OUT')).toBe(true);

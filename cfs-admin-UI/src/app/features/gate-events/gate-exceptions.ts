@@ -27,6 +27,7 @@ export const EXCEPTION_TABS: Record<'in' | 'out', { id: ExceptionTab; label: str
   out: [
     { id: 'all', label: 'All', demo: false },
     { id: 'wrong', label: 'Wrong Container', demo: false },
+    { id: 'lowconf', label: 'Low Confidence', demo: false },
     { id: 'unauthorized', label: 'Unauthorized Move', demo: true },
     { id: 'hold', label: 'Hold Violation', demo: true },
     { id: 'docs', label: 'Doc Mismatch', demo: true },
@@ -64,7 +65,7 @@ export function inboundIssues(e: GateEventItem): GateIssue[] {
   return issues;
 }
 
-/** Gate-out issues from the independent gate-out check (step 6): mismatches and missing scan evidence are Stop. */
+/** Gate-out issues from the independent gate-out check (step 6): mismatches and missing scan evidence are Stop; low OCR confidence is a Review. */
 export function outboundIssues(e: GateEventItem): GateIssue[] {
   const c = checkDeparture(e.rawVisit);
   const issues: GateIssue[] = [];
@@ -73,6 +74,9 @@ export function outboundIssues(e: GateEventItem): GateIssue[] {
   }
   if (c.truckOk === false) {
     issues.push({ tab: 'wrong', type: 'Wrong Truck', detail: `Expected ${c.expected.truck}`, status: 'Stop' });
+  }
+  if (e.confidence < 90) {
+    issues.push({ tab: 'lowconf', type: 'Low Confidence', detail: `OCR ${e.confidence}% confidence`, status: 'Review' });
   }
   const missing = c.reasons.filter((r) => !r.includes('mismatch'));
   if (missing.length) {
