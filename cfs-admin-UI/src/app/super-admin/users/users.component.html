@@ -21,13 +21,13 @@
   <label class="select">
     <select (change)="setRole($any($event.target).value)" aria-label="Filter by role">
       <option value="" [selected]="!role()">All Roles</option>
-      @for (r of roles; track r) { <option [value]="r" [selected]="r === role()">{{ r }}</option> }
+      @for (r of roles(); track r) { <option [value]="r" [selected]="r === role()">{{ r }}</option> }
     </select>
   </label>
   <label class="select">
     <select (change)="setTenant($any($event.target).value)" aria-label="Filter by tenant">
       <option value="" [selected]="!tenant()">All Tenants</option>
-      @for (t of tenants; track t) { <option [value]="t" [selected]="t === tenant()">{{ t }}</option> }
+      @for (t of tenants(); track t) { <option [value]="t" [selected]="t === tenant()">{{ t }}</option> }
     </select>
   </label>
   <label class="select">
@@ -131,7 +131,7 @@
 }
 
 @if (form(); as f) {
-  <app-sa-user-form [user]="f.user" [existingEmails]="existingEmails()" (saved)="save($event)" (closed)="form.set(null)" />
+  <app-sa-user-form [user]="f.user" [existingEmails]="existingEmails()" [roleOptions]="roles()" [tenantOptions]="tenants()" [siteMap]="tenantSites()" [live]="live" (saved)="save($event)" (closed)="form.set(null)" />
 }
 
 @if (resetFor(); as r) {

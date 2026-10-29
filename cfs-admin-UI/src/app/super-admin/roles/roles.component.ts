@@ -1,5 +1,9 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { forkJoin } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
+import { RoleService } from 'shared/services/role.service';
+import { UserService } from 'shared/services/user.service';
+import { TenantStore } from '../tenants/tenant-store.service';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { PageHeaderComponent } from '../shared/page-header.component';
 import { ToastService } from '../shared/toast.service';
@@ -28,8 +32,27 @@ export class RolesComponent {
   private readonly toast = inject(ToastService);
   private readonly auth = inject(AuthService);
 
+  private readonly roleApi = inject(RoleService);
+  private readonly userApi = inject(UserService);
+  readonly live = inject(TenantStore).live;
   readonly roles = signal<Role[]>(ROLES);
   readonly selectedId = signal(ROLES[0].id);
+
+  constructor() {
+    if (!this.live) return;
+    // Live: the role names come from the portal API. It stores no permissions, so the matrix stays on screen only.
+    this.roles.set([ROLES[0]]);
+    forkJoin({ roles: this.roleApi.listRoles(), users: this.userApi.listUsers() }).subscribe(({ roles, users }) => {
+      const count = (name: string) => users.filter((u) => (u.role ?? u.roles?.[0]) === name).length;
+      this.roles.set([ROLES[0], ...roles.map((r) => ({ id: r.id, name: r.name, description: r.description ?? '', type: 'System' as const, users: count(r.name), perms: {} }))]);
+    });
+  }
+
+  /** Live: roles and permissions can't be created, changed or deleted until the backend supports it. */
+  private blocked(): boolean {
+    if (this.live) this.toast.show('Creating, editing and deleting roles or permissions is not connected to the backend yet.', 'info');
+    return this.live;
+  }
   /** Unsaved edits for the selected custom role, null when untouched */
   readonly draft = signal<PermMap | null>(null);
   readonly collapsed = signal<ReadonlySet<string>>(new Set());
@@ -109,6 +132,7 @@ export class RolesComponent {
   edit(role: Role): void { this.menu.set(null); this.form.set({ role }); }
   duplicate(role: Role): void {
     this.menu.set(null);
+    if (this.blocked()) return;
     let name = `${role.name} (Copy)`;
     for (let i = 2; this.roles().some((r) => r.name.toLowerCase() === name.toLowerCase()); i++) name = `${role.name} (Copy ${i})`;
     const copy: Role = { ...role, id: `r${Date.now()}`, name, type: 'Custom', users: 0, perms: { ...role.perms }, fullAccess: false };
@@ -126,6 +150,7 @@ export class RolesComponent {
 
   // ---- create / edit details ----
   saveRole(d: RoleDraft): void {
+    if (this.blocked()) return this.form.set(null);
     const editing = this.form()?.role;
     if (editing) {
       this.roles.update((l) => l.map((r) => (r.id === editing.id ? { ...r, name: d.name, description: d.description } : r)));
@@ -147,6 +172,7 @@ export class RolesComponent {
     this.pending.set(null);
     if (!p) return;
     if (p.kind === 'switch') return this.go(p.role!.id);
+    if (this.blocked()) return;
     if (p.kind === 'save') {
       const d = this.draft();
       const id = this.selectedId();

@@ -7,6 +7,8 @@
   </button>
 </app-sa-page-header>
 
+@if (error()) { <p class="empty" role="alert">{{ error() }}</p> }
+
 <section class="cards" aria-label="Tenant summary">
   <app-sa-stat-card label="Total Tenants" [value]="'' + counts().total" icon="apartment" tone="blue" [sub]="trend().total" />
   <app-sa-stat-card label="Active Tenants" [value]="'' + counts().active" icon="check_circle" tone="green" [sub]="trend().active" />
@@ -72,7 +74,7 @@
             </td>
           </tr>
         } @empty {
-          <tr><td colspan="9" class="empty">No tenants match your search or filters.</td></tr>
+          <tr><td colspan="9" class="empty">{{ loading() ? 'Loading tenants…' : 'No tenants match your search or filters.' }}</td></tr>
         }
       </tbody>
     </table>

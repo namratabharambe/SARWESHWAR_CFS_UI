@@ -1,5 +1,6 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { SuperAdminAuthService } from '../auth/super-admin-auth.service';
 import { ToastHostComponent } from '../shared/toast-host.component';
 import { SidebarComponent } from './sidebar.component';
 import { TopbarComponent } from './topbar.component';
@@ -12,6 +13,7 @@ import { TopbarComponent } from './topbar.component';
 })
 export class SuperAdminLayoutComponent {
   readonly sidebarOpen = signal(false);
+  readonly demo = inject(SuperAdminAuthService).isLoggedIn();
 
   constructor() {
     // The app-wide dark theme recolours headings, tables and labels to near-white, which disappears on this

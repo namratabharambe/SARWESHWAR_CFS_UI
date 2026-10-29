@@ -1,4 +1,12 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { forkJoin } from 'rxjs';
+import { AuthService } from 'core/auth/auth.service';
+import { RoleService } from 'shared/services/role.service';
+import { SiteService } from 'shared/services/site.service';
+import { UserService } from 'shared/services/user.service';
+import { Site as ApiSite } from 'shared/types/site/site.interface';
+import { User as ApiUser } from 'shared/types/user/user.interface';
+import { TenantStore, isActive } from '../tenants/tenant-store.service';
 import { AvatarComponent } from '../shared/avatar.component';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { DrawerComponent } from '../shared/drawer.component';
@@ -31,14 +39,72 @@ interface Pending {
 export class UsersComponent {
   private readonly toast = inject(ToastService);
 
-  readonly roles = ROLES;
-  readonly tenants = TENANT_NAMES;
-  readonly allSites = ALL_SITES;
+  private readonly api = inject(UserService);
+  private readonly roleApi = inject(RoleService);
+  private readonly siteApi = inject(SiteService);
+  private readonly cfsAuth = inject(AuthService);
+  private readonly tenantStore = inject(TenantStore);
+  readonly live = this.tenantStore.live;
+  private readonly demo = signal<User[]>(USERS);
+  private readonly fromApi = signal<ApiUser[]>([]);
+  private readonly apiSites = signal<ApiSite[]>([]);
+  private readonly apiRoles = signal<string[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal('');
+
+  readonly roles = computed<string[]>(() => (this.live ? this.apiRoles() : ROLES));
+  readonly tenants = computed(() => (this.live ? this.tenantStore.tenants().map((t) => t.name) : TENANT_NAMES));
+  /** Site names by tenant name. */
+  readonly tenantSites = computed<Record<string, string[]>>(() => {
+    if (!this.live) return TENANT_SITES;
+    const names = new Map(this.tenantStore.tenants().map((t) => [t.id, t.name]));
+    const out: Record<string, string[]> = {};
+    for (const s of this.apiSites()) (out[names.get(s.clientId) ?? ''] ??= []).push(s.name);
+    return out;
+  });
+  readonly allSites = computed(() => (this.live ? this.apiSites().map((s) => s.name) : ALL_SITES));
   readonly statuses = STATUSES;
   readonly pageSizes = PAGE_SIZES;
   readonly tone = USER_TONE;
 
-  readonly users = signal<User[]>(USERS);
+  /** Live: users from the API, joined with tenant and site names. Demo: sample data. */
+  readonly users = computed<User[]>(() => {
+    if (!this.live) return this.demo();
+    const tenants = new Map(this.tenantStore.tenants().map((t) => [t.id, t.name]));
+    const sites = new Map(this.apiSites().map((s) => [s.id, s.name]));
+    return this.fromApi().map((a) => {
+      const ids = a.siteRoles?.map((r) => r.siteId) ?? a.siteIds ?? (a.siteId ? [a.siteId] : []);
+      const tenant = a.clientName ?? tenants.get(a.clientId ?? '') ?? 'Platform';
+      return {
+        id: a.id ?? a.userId ?? '', name: `${a.firstName ?? ''} ${a.lastName ?? ''}`.trim() || (a.userName ?? ''),
+        email: a.email ?? a.userName ?? '', phone: a.mobileNumber ?? a.phoneNumber ?? '',
+        role: (a.role ?? a.roles?.[0] ?? a.siteRoles?.[0]?.role ?? '') as UserRole, tenant,
+        sites: tenant === 'Platform' && !ids.length ? ['All Sites'] : ids.map((id) => sites.get(id) ?? id),
+        status: isActive(a) ? 'Active' : 'Inactive', lastLogin: null, createdOn: '', twoFactor: false, events: [],
+      } satisfies User;
+    });
+  });
+
+  constructor() {
+    this.tenantStore.refresh();
+    this.load();
+  }
+
+  private load(): void {
+    if (!this.live) return;
+    this.loading.set(true);
+    this.error.set('');
+    forkJoin({ users: this.api.listUsers(), sites: this.siteApi.listSites(), roles: this.roleApi.listRoles() }).subscribe({
+      next: ({ users, sites, roles }) => {
+        this.fromApi.set(users ?? []);
+        this.apiSites.set(sites ?? []);
+        this.apiRoles.set((roles ?? []).map((r) => r.name));
+        this.loading.set(false);
+      },
+      error: () => { this.loading.set(false); this.error.set('Users could not be loaded. Check your connection and try again.'); },
+    });
+  }
+
   readonly search = signal('');
   readonly role = signal<UserRole | ''>('');
   readonly tenant = signal('');
@@ -90,7 +156,7 @@ export class UsersComponent {
   readonly hasFilters = computed(() => !!(this.search() || this.role() || this.tenant() || this.site() || this.status()));
 
   /** Siblings of a tenant filter: only offer that tenant's sites once chosen. */
-  readonly siteFilterOptions = computed(() => (this.tenant() ? TENANT_SITES[this.tenant()] ?? [] : this.allSites));
+  readonly siteFilterOptions = computed(() => (this.tenant() ? this.tenantSites()[this.tenant()] ?? [] : this.allSites()));
 
   readonly confirmCopy = computed(() => {
     const p = this.pending();
@@ -146,6 +212,7 @@ export class UsersComponent {
     if (kind === 'edit') return this.form.set({ user });
     if (kind === 'reset') return this.resetFor.set(user);
     if (kind === 'resend') {
+      if (this.live) return this.toast.show('Resending invitations is not available in the backend yet.', 'info');
       this.log(user.id, 'Invitation resend simulated');
       return this.toast.show(`Resend simulated for ${user.name}. No email was sent in this prototype.`, 'info');
     }
@@ -159,6 +226,9 @@ export class UsersComponent {
     if (!p) return;
     if (p.kind === 'bulk-activate' || p.kind === 'bulk-deactivate') return this.applyBulk(p.kind === 'bulk-activate');
     const user = p.user!;
+    if (this.live) {
+      return this.setActiveLive([user.id], p.kind !== 'deactivate', `${user.name} was ${p.kind === 'deactivate' ? 'deactivated' : p.kind === 'unlock' ? 'unlocked' : 'activated'}.`);
+    }
     switch (p.kind) {
       case 'unlock': this.setStatus1(user.id, 'Active', 'Account unlocked'); return this.toast.show(`${user.name}'s account was unlocked.`);
       case 'activate': this.setStatus1(user.id, 'Active', 'Account activated'); return this.toast.show(`${user.name} was activated.`);
@@ -170,6 +240,16 @@ export class UsersComponent {
     const u = this.resetFor();
     this.resetFor.set(null);
     if (!u) return;
+    if (this.live) {
+      this.cfsAuth.forgotPassword(u.email).subscribe({
+        next: () => this.toast.show(`A password reset link was requested for ${u.email}.`),
+        error: (e) =>
+          e?.status === 200 || e?.status === 204
+            ? this.toast.show(`A password reset link was requested for ${u.email}.`)
+            : this.toast.show('The reset request failed. Please try again.', 'error'),
+      });
+      return;
+    }
     this.log(u.id, 'Password reset requested (simulated)');
     this.toast.show(`Password reset request simulated for ${u.name}. No email was sent and no password was generated or shown.`);
   }
@@ -187,8 +267,12 @@ export class UsersComponent {
   }
   private applyBulk(activate: boolean): void {
     const ids = new Set(this.bulkTargets(activate).map((u) => u.id));
+    if (this.live) {
+      this.setActiveLive([...ids], activate, `${ids.size} user${ids.size === 1 ? '' : 's'} ${activate ? 'activated' : 'deactivated'}.`);
+      return this.clearSelection();
+    }
     const to: UserStatus = activate ? 'Active' : 'Inactive';
-    this.users.update((l) => l.map((u) => (ids.has(u.id) ? { ...u, status: to, events: [{ when: 'Just now', actor: 'Super Admin', text: `Account ${activate ? 'activated' : 'deactivated'} (bulk)` }, ...u.events] } : u)));
+    this.demo.update((l) => l.map((u) => (ids.has(u.id) ? { ...u, status: to, events: [{ when: 'Just now', actor: 'Super Admin', text: `Account ${activate ? 'activated' : 'deactivated'} (bulk)` }, ...u.events] } : u)));
     this.toast.show(`${ids.size} user${ids.size === 1 ? '' : 's'} ${activate ? 'activated' : 'deactivated'}.`);
     this.clearSelection();
   }
@@ -203,15 +287,43 @@ export class UsersComponent {
   }
 
   // ---- save (invite / edit) ----
+  private setActiveLive(ids: string[], active: boolean, message: string): void {
+    forkJoin(ids.map((id) => this.api.setActive(id, active))).subscribe({
+      next: () => { this.toast.show(message); this.load(); },
+      error: () => { this.toast.show('The status could not be changed.', 'error'); this.load(); },
+    });
+  }
+
+  /** Live: edit changes name and phone; invite creates the account with the temporary password given in the form. */
+  private saveLive(editing: User | null, d: UserDraft): void {
+    const [first, ...rest] = d.name.trim().split(/\s+/);
+    const person = { FirstName: first, LastName: rest.join(' '), Email: editing?.email ?? d.email, MobileNumber: d.phone || null };
+    const clientId = this.tenantStore.tenants().find((t) => t.name === d.tenant)?.id;
+    const siteId = this.apiSites().find((s) => s.name === d.site && s.clientId === clientId)?.id;
+    const call = editing
+      ? this.api.updateUser(editing.id, person)
+      : this.api.createUser({ ...person, UserName: d.email, Password: d.password, ClientId: clientId, SiteId: siteId, Role: d.role });
+    call.subscribe({
+      next: () => {
+        this.toast.show(editing ? `${d.name.trim()} was updated.` : `${d.name.trim()} was created.`);
+        this.form.set(null);
+        this.load();
+        this.tenantStore.refresh();
+      },
+      error: (e) => this.toast.show(e?.error?.message || e?.error?.detail || 'The user could not be saved.', 'error'),
+    });
+  }
+
   save(d: UserDraft): void {
     const editing = this.form()?.user;
+    if (this.live) return this.saveLive(editing ?? null, d);
     const scope = ROLE_SCOPE[d.role];
     const tenant = scope.tenant ? d.tenant : 'Platform';
-    const sites = d.role === 'Super Admin' ? ['All Sites'] : d.role === 'Tenant Admin' ? TENANT_SITES[tenant] ?? [] : [d.site];
+    const sites = d.role === 'Super Admin' ? ['All Sites'] : d.role === 'Tenant Admin' ? this.tenantSites()[tenant] ?? [] : [d.site];
     if (editing) {
       if (editing.role === 'Super Admin' && d.role !== 'Super Admin' && this.wouldRemoveLastSuperAdmin([editing.id])) return this.blockLastSuperAdmin();
       const roleChanged = editing.role !== d.role;
-      this.users.update((l) =>
+      this.demo.update((l) =>
         l.map((u) => u.id === editing.id
           ? { ...u, name: d.name.trim(), phone: d.phone, role: d.role, tenant, sites, events: roleChanged ? [{ when: 'Just now', actor: 'Super Admin', text: `Role changed to ${d.role}` }, ...u.events] : u.events }
           : u),
@@ -223,7 +335,7 @@ export class UsersComponent {
         status: 'Invited', lastLogin: null, createdOn: new Date().toISOString().slice(0, 10), twoFactor: false, invitationExpiry: d.invitationExpiry,
         events: [{ when: 'Just now', actor: 'Super Admin', text: `Invitation recorded (expires in ${d.invitationExpiry}), simulated` }, { when: 'Just now', actor: 'Super Admin', text: 'Account created' }],
       };
-      this.users.update((l) => [user, ...l]);
+      this.demo.update((l) => [user, ...l]);
       this.page.set(1);
       this.toast.show(`Invitation recorded for ${user.name}. No email was sent in this prototype.`);
     }
@@ -231,10 +343,10 @@ export class UsersComponent {
   }
 
   private setStatus1(id: string, status: UserStatus, text: string): void {
-    this.users.update((l) => l.map((u) => (u.id === id ? { ...u, status, events: [{ when: 'Just now', text }, ...u.events] } : u)));
+    this.demo.update((l) => l.map((u) => (u.id === id ? { ...u, status, events: [{ when: 'Just now', text }, ...u.events] } : u)));
   }
   private log(id: string, text: string): void {
-    this.users.update((l) => l.map((u) => (u.id === id ? { ...u, events: [{ when: 'Just now', text }, ...u.events] } : u)));
+    this.demo.update((l) => l.map((u) => (u.id === id ? { ...u, events: [{ when: 'Just now', text }, ...u.events] } : u)));
   }
 
   @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {

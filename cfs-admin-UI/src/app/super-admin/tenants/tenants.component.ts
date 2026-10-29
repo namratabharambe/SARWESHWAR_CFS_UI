@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { ToastService } from '../shared/toast.service';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { DateRangeService } from '../shared/date-range.service';
 import { DrawerComponent } from '../shared/drawer.component';
@@ -30,12 +31,20 @@ const BADGE_TONE: Record<TenantStatus, 'success' | 'warning' | 'error' | 'neutra
 export class TenantsComponent {
   private readonly router = inject(Router);
 
+  constructor() {
+    this.store.refresh();
+  }
+
   readonly statuses = STATUSES;
   readonly plans = PLANS;
   readonly pageSizes = PAGE_SIZES;
   readonly tone = BADGE_TONE;
 
-  readonly tenants = inject(TenantStore).tenants;
+  private readonly store = inject(TenantStore);
+  private readonly toast = inject(ToastService);
+  readonly tenants = this.store.tenants;
+  readonly loading = this.store.loading;
+  readonly error = this.store.error;
   readonly range = inject(DateRangeService).trendKey;
   readonly search = signal('');
   readonly status = signal<TenantStatus | ''>('');
@@ -117,6 +126,7 @@ export class TenantsComponent {
 
   save(draft: TenantDraft): void {
     const f = this.form();
+    if (this.store.live) return this.saveLive(f?.tenant ?? null, draft);
     if (f?.tenant) {
       this.tenants.update((l) => l.map((t) => (t.id === f.tenant!.id ? { ...t, ...draft } : t)));
     } else {
@@ -125,6 +135,19 @@ export class TenantsComponent {
       this.page.set(1);
     }
     this.form.set(null);
+  }
+
+  /** Live: the API stores the name only, so the other fields are not kept. */
+  private saveLive(tenant: Tenant | null, draft: TenantDraft): void {
+    const call = tenant ? this.store.rename(tenant.id, draft.name) : this.store.create(draft.name);
+    call.subscribe({
+      next: () => {
+        this.toast.show(`${draft.name} was saved. Domain, plan, contact and logo are not stored by the backend yet.`);
+        this.form.set(null);
+        this.page.set(1);
+      },
+      error: (e) => this.toast.show(e?.error?.message || e?.error?.detail || 'The tenant could not be saved.', 'error'),
+    });
   }
 
   /** Three letters of the name plus a number, unique among the current tenants. */
@@ -140,6 +163,14 @@ export class TenantsComponent {
   confirmToggle(): void {
     const t = this.confirm();
     if (!t) return;
+    if (this.store.live) {
+      this.store.setActive(t.id, t.status !== 'Active').subscribe({
+        next: () => this.toast.show(`${t.name} is now ${t.status === 'Active' ? 'inactive' : 'active'}.`),
+        error: () => this.toast.show('The status could not be changed.', 'error'),
+      });
+      this.confirm.set(null);
+      return;
+    }
     const next: TenantStatus = t.status === 'Active' ? 'Suspended' : 'Active';
     this.tenants.update((l) => l.map((x) => (x.id === t.id ? { ...x, status: next } : x)));
     this.confirm.set(null);

@@ -1,5 +1,9 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { SiteService } from 'shared/services/site.service';
+import { Site as ApiSite } from 'shared/types/site/site.interface';
+import { ToastService } from '../shared/toast.service';
+import { TenantStore, isActive } from '../tenants/tenant-store.service';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { DateRangeService } from '../shared/date-range.service';
 import { DrawerComponent } from '../shared/drawer.component';
@@ -24,13 +28,53 @@ import { DrawerTab, Region, Site, SiteDraft, SiteLocation, SiteStatus, SiteUser 
   styleUrls: ['../shared/filter-bar.scss', './sites.component.scss'],
 })
 export class SitesComponent {
+  constructor() {
+    this.tenantStore.refresh();
+    this.load();
+  }
+
+  private load(): void {
+    if (!this.live) return;
+    this.loading.set(true);
+    this.error.set('');
+    this.api.listSites().subscribe({
+      next: (l) => { this.fromApi.set(l ?? []); this.loading.set(false); },
+      error: () => { this.loading.set(false); this.error.set('Sites could not be loaded. Check your connection and try again.'); },
+    });
+  }
+
+  /** The API stores client, name, code and active state only; every other field is left empty. */
+  private toSite(a: ApiSite, tenant: string, i: number): Site {
+    const city = a.city ?? '';
+    return {
+      id: a.id, tenant, name: a.name ?? a.siteName ?? '', code: a.code ?? a.siteCode ?? '', type: '', address: '', city, state: '',
+      location: city, region: '' as Region, country: '', status: isActive(a) ? 'Active' : 'Inactive', contactEmail: '', contactPhone: '',
+      timeZone: '', operatingHours: '', metrics: { areas: 0, yardBlocks: 0, gates: 0, equipment: 0 },
+      config: { dateFormat: '', defaultCapacity: 0, gateOperation: false, notifications: false }, locations: [], users: [],
+      icon: 'warehouse', hue: (['blue', 'teal', 'amber', 'purple', 'red', 'green'] as const)[i % 6],
+    };
+  }
+
   readonly statuses = STATUSES;
   readonly regions = REGIONS;
   readonly countries = COUNTRIES;
   readonly pageSizes = PAGE_SIZES;
   readonly tone = SITE_TONE;
 
-  readonly sites = signal<Site[]>(SITES);
+  private readonly api = inject(SiteService);
+  private readonly tenantStore = inject(TenantStore);
+  private readonly toast = inject(ToastService);
+  readonly live = this.tenantStore.live;
+  private readonly demo = signal<Site[]>(SITES);
+  private readonly fromApi = signal<ApiSite[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  /** Live: sites from the API, with the tenant name looked up by client id. Demo: sample data. */
+  readonly sites = computed<Site[]>(() => {
+    if (!this.live) return this.demo();
+    const names = new Map(this.tenantStore.tenants().map((t) => [t.id, t.name]));
+    return this.fromApi().map((a, i) => this.toSite(a, names.get(a.clientId) ?? '', i));
+  });
   readonly range = inject(DateRangeService).trendKey;
   readonly search = signal('');
   readonly status = signal<SiteStatus | ''>('');
@@ -115,8 +159,9 @@ export class SitesComponent {
 
   save(d: SiteDraft): void {
     const editing = this.form()?.site;
+    if (this.live) return this.saveLive(editing ?? null, d);
     if (editing) {
-      this.sites.update((l) =>
+      this.demo.update((l) =>
         l.map((s) =>
           s.id === editing.id
             ? { ...s, ...d, location: d.city !== s.city || d.state !== s.state ? `${d.city} (${d.state})` : s.location }
@@ -130,10 +175,25 @@ export class SitesComponent {
         config: { dateFormat: 'DD MMM YYYY', defaultCapacity: 5000, gateOperation: false, notifications: true },
         locations: [], users: [], icon: 'warehouse', hue: 'blue',
       };
-      this.sites.update((l) => [...l, added]);
+      this.demo.update((l) => [...l, added]);
       this.page.set(this.pageCount());
     }
     this.form.set(null);
+  }
+
+  private saveLive(site: Site | null, d: SiteDraft): void {
+    const clientId = this.tenantStore.tenants().find((t) => t.name === d.tenant)?.id;
+    if (!clientId) return this.toast.show('Choose a tenant for this site.', 'error');
+    const body = { ClientId: clientId, Name: d.name, Code: d.code };
+    (site ? this.api.updateSite(site.id, body) : this.api.createSite(body)).subscribe({
+      next: () => {
+        this.toast.show(`${d.name} was saved. Only name, code and tenant are stored by the backend yet.`);
+        this.form.set(null);
+        this.load();
+        this.tenantStore.refresh();
+      },
+      error: (e) => this.toast.show(e?.error?.message || e?.error?.detail || 'The site could not be saved.', 'error'),
+    });
   }
 
   /** Activate happens immediately; deactivate asks first. Never deletes. */
@@ -148,18 +208,27 @@ export class SitesComponent {
     this.confirm.set(null);
   }
   private setSiteStatus(id: string, status: SiteStatus): void {
-    this.sites.update((l) => l.map((s) => (s.id === id ? { ...s, status } : s)));
+    if (this.live) {
+      this.api.setActive(id, status === 'Active').subscribe({
+        next: () => this.load(),
+        error: () => this.toast.show('The status could not be changed.', 'error'),
+      });
+      return;
+    }
+    this.demo.update((l) => l.map((s) => (s.id === id ? { ...s, status } : s)));
   }
 
   addLocation(loc: Omit<SiteLocation, 'id'>): void {
+    if (this.live) return this.toast.show('Locations are not stored by the backend yet.', 'info');
     this.patchDetail((s) => ({ ...s, locations: [...s.locations, { ...loc, id: `${s.id}-l${Date.now()}` }] }));
   }
   assignUser(u: SiteUser): void {
+    if (this.live) return this.toast.show('Assigning users here is not connected to the backend yet.', 'info');
     this.patchDetail((s) => ({ ...s, users: [...s.users, u] }));
   }
   private patchDetail(fn: (s: Site) => Site): void {
     const id = this.detailId();
-    this.sites.update((l) => l.map((s) => (s.id === id ? fn(s) : s)));
+    this.demo.update((l) => l.map((s) => (s.id === id ? fn(s) : s)));
   }
 
   @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {

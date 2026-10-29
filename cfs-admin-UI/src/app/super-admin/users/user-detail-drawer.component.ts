@@ -191,7 +191,7 @@ export class UserDetailDrawerComponent {
 
   readonly roleKey = computed(() => this.user().role.toLowerCase().replace(/\s+/g, '-'));
   readonly caps = ['View', 'Create', 'Edit', 'Manage'] as const;
-  readonly perms = computed(() => PERM_GROUPS.map((group, i) => ({ group, caps: LEVEL_CAPS[ROLE_PERMS[this.user().role][i]] })));
+  readonly perms = computed(() => PERM_GROUPS.map((group, i) => ({ group, caps: LEVEL_CAPS[ROLE_PERMS[this.user().role]?.[i] ?? 'None'] })));
   readonly moreOpen = signal(false);
   readonly actions = computed(() => {
     const st = this.user().status;

@@ -54,7 +54,14 @@ import { User, UserDraft, UserRole } from './users.models';
           </select>
           @if (form.controls.site.touched && scope().site && !form.value.site) { <small class="err" role="alert">Site is required for this role.</small> }
         </div>
-        @if (!user()) {
+        @if (!user() && live()) {
+          <div class="f f--full">
+            <label for="uf-pw">Temporary Password <span aria-hidden="true">*</span></label>
+            <input id="uf-pw" type="password" autocomplete="new-password" formControlName="password" [attr.aria-invalid]="form.controls.password.invalid && (form.controls.password.touched || submitted())" />
+            @if (form.controls.password.invalid && (form.controls.password.touched || submitted())) { <small class="err" role="alert">Enter at least 8 characters.</small> }
+          </div>
+        }
+        @if (!user() && !live()) {
           <div class="f">
             <label for="uf-exp">Invitation Expiry</label>
             <select id="uf-exp" formControlName="invitationExpiry">
@@ -65,7 +72,7 @@ import { User, UserDraft, UserRole } from './users.models';
       </form>
       <ng-container footer>
         <button type="button" class="btn" (click)="closed.emit()">Cancel</button>
-        <button type="submit" form="user-form" class="btn btn--primary" [disabled]="!canSubmit() || busy()">{{ busy() ? 'Sending…' : user() ? 'Save Changes' : 'Send Invitation' }}</button>
+        <button type="submit" form="user-form" class="btn btn--primary" [disabled]="!canSubmit() || busy()">{{ busy() ? 'Sending…' : user() ? 'Save Changes' : live() ? 'Create User' : 'Send Invitation' }}</button>
       </ng-container>
     </app-sa-modal>
   `,
@@ -92,8 +99,13 @@ export class UserFormComponent implements OnInit, OnDestroy {
   readonly saved = output<UserDraft>();
   readonly closed = output<void>();
 
-  readonly roles = ROLES;
-  readonly tenants = TENANT_NAMES;
+  readonly roleOptions = input<string[]>(ROLES);
+  readonly tenantOptions = input<string[]>(TENANT_NAMES);
+  readonly siteMap = input<Record<string, string[]>>(TENANT_SITES);
+  /** Real sign-in: the API creates the account itself, so a temporary password is asked for and role/scope are fixed on edit. */
+  readonly live = input(false);
+  get roles() { return this.roleOptions(); }
+  get tenants() { return this.tenantOptions(); }
   readonly expiries = EXPIRIES;
   readonly submitted = signal(false);
   readonly busy = signal(false);
@@ -108,11 +120,12 @@ export class UserFormComponent implements OnInit, OnDestroy {
     tenant: [''],
     site: [{ value: '', disabled: true }],
     invitationExpiry: [EXPIRIES[2]],
+    password: [''],
   });
 
   private readonly v = toSignal(this.form.valueChanges.pipe(startWith(this.form.getRawValue())), { initialValue: this.form.getRawValue() });
   readonly scope = computed(() => ROLE_SCOPE[(this.v().role as UserRole) || 'Viewer'] ?? { tenant: true, site: true });
-  readonly siteOptions = computed(() => TENANT_SITES[this.v().tenant ?? ''] ?? []);
+  readonly siteOptions = computed(() => this.siteMap()[this.v().tenant ?? ''] ?? []);
   readonly duplicate = computed(() => {
     const e = (this.v().email ?? '').trim().toLowerCase();
     return !!e && e !== this.user()?.email.toLowerCase() && this.existingEmails().includes(e);
@@ -121,6 +134,7 @@ export class UserFormComponent implements OnInit, OnDestroy {
   /** Valid + scope-complete + not a duplicate. Drives the submit button. */
   readonly canSubmit = computed(() => {
     const v = this.v();
+    if (this.user() && this.live()) return !!v.name?.trim() && this.form.valid; // role and scope are read-only here
     const sc = this.scope();
     return !!v.name?.trim() && !!v.role && this.form.valid && !this.duplicate() && (!sc.tenant || !!v.tenant) && (!sc.site || !!v.site);
   });
@@ -134,12 +148,15 @@ export class UserFormComponent implements OnInit, OnDestroy {
     if (u) {
       this.form.patchValue({ name: u.name, email: u.email, phone: u.phone, role: u.role, tenant: u.tenant === 'Platform' ? '' : u.tenant, site: u.sites.length === 1 && u.sites[0] !== 'All Sites' ? u.sites[0] : '' });
       this.form.controls.email.disable();
+      // The existing API edits name and phone only; role and scope are set when the user is created.
+      if (this.live()) [this.form.controls.role, this.form.controls.tenant, this.form.controls.site].forEach((c) => c.disable({ emitEvent: false }));
     }
+    if (this.live() && !u) this.form.controls.password.addValidators([Validators.required, Validators.minLength(8)]);
     // Site select is only usable once a tenant is chosen; changing tenant clears a site that no longer belongs to it.
     this.form.controls.tenant.valueChanges.subscribe((t) => {
       const site = this.form.controls.site;
       t && this.scope().site ? site.enable({ emitEvent: false }) : site.disable({ emitEvent: false });
-      if (!(TENANT_SITES[t] ?? []).includes(site.value)) site.setValue('', { emitEvent: false });
+      if (!(this.siteMap()[t] ?? []).includes(site.value)) site.setValue('', { emitEvent: false });
     });
     this.form.controls.role.valueChanges.subscribe(() => {
       const f = this.form.controls;
@@ -161,7 +178,7 @@ export class UserFormComponent implements OnInit, OnDestroy {
     const s = this.scope();
     if (this.busy() || !this.canSubmit()) return this.form.markAllAsTouched();
     const draft = { ...v, email: v.email.trim(), role: v.role as UserRole };
-    if (this.user()) return this.saved.emit(draft);
+    if (this.user() || this.live()) return this.saved.emit(draft);
     // Invitations are simulated: show a short processing state, no network call.
     this.busy.set(true);
     this.timer = setTimeout(() => this.saved.emit(draft), 700);

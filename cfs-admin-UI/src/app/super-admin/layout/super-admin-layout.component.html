@@ -5,6 +5,9 @@
   }
   <div class="sa__main">
     <app-sa-topbar (menu)="sidebarOpen.set(true)" />
+    @if (demo) {
+      <p class="sa__demo" role="status">Demo account: Tenants, Sites, Users and Roles show sample data. Sign in with a SystemAdmin account to see live data.</p>
+    }
     <main class="sa__content" id="sa-content">
       <router-outlet />
     </main>

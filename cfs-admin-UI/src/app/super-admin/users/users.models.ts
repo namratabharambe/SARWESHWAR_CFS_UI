@@ -38,6 +38,8 @@ export interface UserDraft {
   tenant: string;
   site: string;
   invitationExpiry: string;
+  /** Live create only: the temporary password the existing API requires */
+  password?: string;
 }
 
 export type DrawerTab = 'overview' | 'permissions' | 'sites' | 'activity';
