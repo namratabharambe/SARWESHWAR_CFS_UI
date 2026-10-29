@@ -16,17 +16,27 @@ export interface MovementBucket {
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Rounds up to 1, 2 or 5 × 10^n so axis ticks stay readable (at least 2). */
-export function niceMax(v: number): number {
-  if (v <= 2) return 2;
-  const p = 10 ** Math.floor(Math.log10(v));
-  return ([1, 2, 5, 10].find((m) => m * p >= v) ?? 10) * p;
+/**
+ * One shared Y axis for bars and line: steps of 5 (0-5, 5-10, ...) while values are small, then 10, 20, 25, 50, 100 ...
+ * so there are never more than five intervals.
+ */
+export function chartAxis(max: number): { max: number; ticks: number[] } {
+  const top = Math.max(5, Math.ceil(max));
+  let step = 5;
+  for (let p = 1; Math.ceil(top / step) > 5; ) {
+    const next = [5, 10, 20, 25, 50].map((m) => m * p).find((s) => s > step);
+    if (next) step = next;
+    else p *= 10;
+  }
+  const axisMax = Math.ceil(top / step) * step;
+  return { max: axisMax, ticks: Array.from({ length: axisMax / step + 1 }, (_, i) => axisMax - i * step) };
 }
 
 /**
- * Container Movement Trend (PN120 board M06, screen 2): stacked Gate In / Gate Out bars per bucket and an
- * In Yard line. Buckets are hours for a one-day range, days up to 31 days, weeks beyond that.
- * In Yard is worked back from the current count: in yard at time t = now − gate-ins after t + gate-outs after t.
+ * Container Movement Trend (PN120 board M06, screen 2): Gate In and Gate Out bars side by side per bucket, and an
+ * In Yard line on the same Y axis. Buckets are hours for a one-day range, days up to 31 days, weeks beyond that.
+ * In Yard at the end of a bucket is the number of containers whose latest gate event up to then is a Gate In;
+ * the line is only drawn for date ranges of 7 days or more.
  */
 @Component({
   selector: 'app-gate-performance',
@@ -39,7 +49,10 @@ export class GatePerformanceComponent {
   public readonly activities = input<GateActivityItem[]>([]);
   public readonly start = input<number>(0);
   public readonly end = input<number>(0);
-  public readonly inYardNow = input<number>(0);
+  /** Containers in the yard at a given time (from the dashboard service). */
+  public readonly inYardAt = input<(t: number) => number>(() => 0);
+  /** The In Yard line is drawn only when this is true (date ranges of 7 days or more). */
+  public readonly showInYard = input<boolean>(true);
 
   public readonly buckets = computed<MovementBucket[]>(() => {
     const start = this.start();
@@ -49,20 +62,20 @@ export class GatePerformanceComponent {
     const every = Math.ceil(n / 6);
     const now = Date.now();
     const stamped = this.activities().filter((a) => typeof a.timestamp === 'number' && a.timestamp > 0);
+    const inYardAt = this.inYardAt();
+    const showInYard = this.showInYard();
 
     return Array.from({ length: n }, (_, i) => {
       const bStart = start + i * step;
       const bEnd = bStart + step;
       let inCount = 0;
       let outCount = 0;
-      let netAfter = 0; // gate-ins minus gate-outs after this bucket ends
       for (const a of stamped) {
         const t = a.timestamp!;
         if (t >= bStart && t < bEnd) {
           if (a.type === 'IN') inCount++;
           else outCount++;
         }
-        if (t >= bEnd) netAfter += a.type === 'IN' ? 1 : -1;
       }
       const d = new Date(bStart);
       return {
@@ -73,34 +86,33 @@ export class GatePerformanceComponent {
         showLabel: i % every === 0,
         inCount,
         outCount,
-        inYard: bStart > now ? null : Math.max(0, this.inYardNow() - netAfter),
+        inYard: !showInYard || bStart > now ? null : inYardAt(Math.min(bEnd, now)),
         x: ((i + 0.5) / n) * 100,
       };
     });
   });
 
-  public readonly barWidth = computed(() => (100 / this.buckets().length) * 0.6);
-  public readonly barMax = computed(() => niceMax(Math.max(...this.buckets().map((b) => b.inCount + b.outCount))));
-  public readonly lineMax = computed(() => niceMax(Math.max(0, ...this.buckets().map((b) => b.inYard ?? 0))));
-  public readonly barTicks = computed(() => [this.barMax(), this.barMax() / 2, 0]);
-  public readonly lineTicks = computed(() => [this.lineMax(), this.lineMax() / 2, 0]);
+  public readonly axis = computed(() => chartAxis(Math.max(0, ...this.buckets().flatMap((b) => [b.inCount, b.outCount, b.inYard ?? 0]))));
+
+  /** Width of one bar; the In and Out bars of a bucket touch each other. */
+  public readonly barWidth = computed(() => (100 / this.buckets().length) * 0.34);
 
   public readonly linePoints = computed(() =>
     this.buckets()
       .filter((b) => b.inYard !== null)
-      .map((b) => `${b.x.toFixed(2)},${this.yLine(b.inYard!).toFixed(2)}`)
+      .map((b) => `${b.x.toFixed(2)},${this.y(b.inYard!).toFixed(2)}`)
       .join(' '),
   );
 
-  public readonly hasData = computed(() => this.buckets().some((b) => b.inCount + b.outCount > 0));
+  public readonly hasData = computed(() => this.buckets().some((b) => b.inCount + b.outCount > 0 || (b.inYard ?? 0) > 0));
 
   /** Bar height in % of plot height. */
   public h(v: number): number {
-    return (v / this.barMax()) * 100;
+    return (v / this.axis().max) * 100;
   }
 
-  /** Line y position in % from top. */
-  public yLine(v: number): number {
-    return 100 - (v / this.lineMax()) * 100;
+  /** Y position in % from the top. */
+  public y(v: number): number {
+    return 100 - this.h(v);
   }
 }

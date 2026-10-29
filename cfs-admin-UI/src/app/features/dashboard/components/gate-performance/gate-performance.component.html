@@ -4,34 +4,38 @@
     <div class="flex items-center gap-3 text-[11px] font-semibold" style="color: var(--db-text-2)">
       <span class="legend"><i class="sq" style="background: var(--db-series-in)"></i>Gate In</span>
       <span class="legend"><i class="sq" style="background: var(--db-series-out)"></i>Gate Out</span>
-      <span class="legend"><i class="ln" style="background: var(--db-series-yard)"></i>In Yard</span>
+      @if (showInYard()) {
+        <span class="legend"><i class="ln" style="background: var(--db-series-yard)"></i>In Yard</span>
+      }
     </div>
   </div>
 
   <div class="flex min-h-[200px] flex-1 flex-col pt-2">
     <div class="relative flex min-h-0 flex-1 gap-2">
-      <div class="axis-y" title="Gate movements">
-        @for (t of barTicks(); track $index) { <span>{{ t }}</span> }
+      <div class="axis-y" title="Containers">
+        @for (t of axis().ticks; track t) { <span>{{ t }}</span> }
       </div>
 
       <div class="plot relative flex-1">
         <svg class="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          @for (t of barTicks(); track $index) {
-            <line x1="0" x2="100" [attr.y1]="100 - h(t)" [attr.y2]="100 - h(t)" class="grid-line" vector-effect="non-scaling-stroke" />
+          @for (t of axis().ticks; track t) {
+            <line x1="0" x2="100" [attr.y1]="y(t)" [attr.y2]="y(t)" class="grid-line" vector-effect="non-scaling-stroke" />
           }
           @for (b of buckets(); track b.x) {
-            <rect [attr.x]="b.x - barWidth() / 2" [attr.width]="barWidth()" [attr.y]="100 - h(b.inCount)" [attr.height]="h(b.inCount)"
+            <rect [attr.x]="b.x - barWidth()" [attr.width]="barWidth()" [attr.y]="y(b.inCount)" [attr.height]="h(b.inCount)"
               style="fill: var(--db-series-in)" />
-            <rect [attr.x]="b.x - barWidth() / 2" [attr.width]="barWidth()" [attr.y]="100 - h(b.inCount + b.outCount)"
-              [attr.height]="h(b.outCount)" style="fill: var(--db-series-out)" />
+            <rect [attr.x]="b.x" [attr.width]="barWidth()" [attr.y]="y(b.outCount)" [attr.height]="h(b.outCount)"
+              style="fill: var(--db-series-out)" />
           }
-          <polyline [attr.points]="linePoints()" class="yard-line" vector-effect="non-scaling-stroke" />
+          @if (showInYard()) {
+            <polyline [attr.points]="linePoints()" class="yard-line" vector-effect="non-scaling-stroke" />
+          }
         </svg>
 
         @for (b of buckets(); track b.x) {
           <div class="hover-col" [style.left.%]="b.x">
             @if (b.inYard !== null) {
-              <span class="marker" [style.top.%]="yLine(b.inYard)"></span>
+              <span class="marker" [style.top.%]="y(b.inYard)"></span>
             }
             <div class="tip" [class.tip-left]="b.x > 70" [class.tip-right]="b.x < 30">
               <b>{{ b.label }}</b>
@@ -49,10 +53,6 @@
             No gate movements in this range
           </div>
         }
-      </div>
-
-      <div class="axis-y axis-right" title="Containers in yard">
-        @for (t of lineTicks(); track $index) { <span>{{ t }}</span> }
       </div>
     </div>
 

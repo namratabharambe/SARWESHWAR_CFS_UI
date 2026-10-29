@@ -1,22 +1,19 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { InventoryService } from 'shared/services/inventory.service';
-import { DEMO_TRANSHIPMENT } from '../../dashboard-demo.data';
+import { DashboardService } from '../../services/dashboard.service';
 
 export interface InventorySlice {
   label: string;
   count: number;
   color: string;
-  /** Placeholder value: listed with a "Demo" tag and left out of the donut. */
-  demo?: boolean;
   /** Arc length and offset on a circle of circumference 100 (pathLength). */
   dash: number;
   offset: number;
 }
 
 /**
- * Yard Inventory (Live), PN120 board M06 screen 2: donut of Import / Export / Empty from the same counts as the
- * Inventory page. Transhipment has no source yet, so it shows as a Demo row only.
+ * Yard Inventory, PN120 board M06 screen 2: donut of Import / Export / Empty for the containers in the yard at the
+ * end of the selected date range (the same set as the In Yard tile).
  */
 @Component({
   selector: 'app-yard-capacity-utilization',
@@ -27,15 +24,12 @@ export interface InventorySlice {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class YardCapacityUtilizationComponent {
-  private readonly kpis = inject(InventoryService).kpiMetrics;
-
-  public readonly total = computed(() => {
-    const k = this.kpis();
-    return k.importCount + k.exportCount + k.emptyCount;
-  });
+  private readonly dashboard = inject(DashboardService);
+  public readonly rangeLabel = this.dashboard.rangeLabel;
+  public readonly total = computed(() => this.dashboard.yardBreakdown().total);
 
   public readonly slices = computed<InventorySlice[]>(() => {
-    const k = this.kpis();
+    const k = this.dashboard.yardBreakdown();
     const total = this.total() || 1;
     let offset = 0;
     const real = [
@@ -48,6 +42,6 @@ export class YardCapacityUtilizationComponent {
       offset += dash;
       return slice;
     });
-    return [...real, { label: 'Transhipment', count: DEMO_TRANSHIPMENT, color: '#e5484d', demo: true, dash: 0, offset: 0 }];
+    return real;
   });
 }

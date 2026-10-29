@@ -30,7 +30,3 @@ export const DEMO_TASK_SUMMARY = [
   { id: 'documents', count: 14, label: 'Documents Pending', tone: 'slate' },
 ] as const;
 
-/** Average gate processing minutes per direction (no API reports this yet). */
-export const DEMO_GATE_AVG_MINS = { in: 18, out: 22 };
-
-export const DEMO_TRANSHIPMENT = 62;

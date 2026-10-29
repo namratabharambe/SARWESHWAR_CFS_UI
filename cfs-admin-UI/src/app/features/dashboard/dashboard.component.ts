@@ -11,7 +11,7 @@ import { YardOverviewComponent } from './components/yard-overview/yard-overview.
 import { NeedsAttentionComponent } from './components/needs-attention/needs-attention.component';
 import { GatePerformanceComponent } from './components/gate-performance/gate-performance.component';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
-import { DEMO_GATE_AVG_MINS, DEMO_TASK_SUMMARY } from './dashboard-demo.data';
+import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
 
 @Component({
   selector: 'app-dashboard',
@@ -35,11 +35,14 @@ export class DashboardComponent {
   public readonly repository = inject(AdminRepository);
   public readonly inventoryService = inject(InventoryService);
 
-  /** Gate Summary card: counts for the selected range; average minutes are placeholders until an API reports them. */
-  public readonly gateSummary = computed(() => [
-    { key: 'in', label: 'IN', count: this.dashboardService.rangeGateIn(), avgMins: DEMO_GATE_AVG_MINS.in },
-    { key: 'out', label: 'OUT', count: this.dashboardService.rangeGateOut(), avgMins: DEMO_GATE_AVG_MINS.out },
-  ]);
+  /** Gate Summary card: event counts for the selected range and their average per hour (up to a day) or per day. */
+  public readonly gateSummary = computed(() => {
+    const avg = this.dashboardService.gateAverages();
+    return [
+      { key: 'in', label: 'IN', count: this.dashboardService.rangeGateIn(), avg: avg.in, unit: avg.unit },
+      { key: 'out', label: 'OUT', count: this.dashboardService.rangeGateOut(), avg: avg.out, unit: avg.unit },
+    ];
+  });
 
   public readonly taskSummary = DEMO_TASK_SUMMARY;
 

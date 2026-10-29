@@ -1,12 +1,13 @@
 <div class="dashboard-card flex h-full flex-col p-4">
-  <h3 class="card-title mb-2">Yard Inventory (Live)</h3>
+  <h3 class="card-title">Yard Inventory</h3>
+  <p class="mb-2 text-[11px]" style="color: var(--db-muted)">In yard at end of {{ rangeLabel() }}</p>
 
   <div class="flex flex-1 flex-wrap items-center justify-center gap-4">
     <div class="donut-wrap">
       <svg viewBox="0 0 42 42" class="donut" role="img" [attr.aria-label]="total() + ' containers'">
         <circle cx="21" cy="21" r="15.9" class="donut-track" />
         @for (s of slices(); track s.label) {
-          @if (!s.demo && s.dash > 0) {
+          @if (s.dash > 0) {
             <circle cx="21" cy="21" r="15.9" pathLength="100" class="donut-arc" [style.stroke]="s.color"
               [attr.stroke-dasharray]="s.dash + ' ' + (100 - s.dash)" [attr.stroke-dashoffset]="s.offset" />
           }
@@ -23,9 +24,6 @@
         <li class="legend-row">
           <span class="legend-dot" [style.background]="s.color"></span>
           <span class="legend-name">{{ s.label }}</span>
-          @if (s.demo) {
-            <span class="demo-tag" title="Sample value: no API for this yet">Demo</span>
-          }
           <span class="legend-val">{{ s.count | number }}</span>
         </li>
       }

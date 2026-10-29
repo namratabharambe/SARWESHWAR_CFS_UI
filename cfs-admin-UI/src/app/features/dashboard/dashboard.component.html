@@ -24,7 +24,7 @@
   <section class="grid grid-cols-1 gap-3.5 md:grid-cols-2 min-[1200px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1.05fr)_minmax(0,0.9fr)] items-stretch min-w-0">
     <app-gate-performance class="dashboard-panel min-w-0 md:col-span-2 min-[1200px]:col-span-1"
       [activities]="dashboardService.gateActivities()" [start]="dashboardService.rangeBounds().start"
-      [end]="dashboardService.rangeBounds().end" [inYardNow]="dashboardService.inYardNow()" />
+      [end]="dashboardService.rangeBounds().end" [inYardAt]="dashboardService.inYardAt" [showInYard]="dashboardService.longRange()" />
     <app-yard-capacity-utilization class="dashboard-panel min-w-0" />
 
     <div class="dashboard-panel min-w-0">
@@ -44,8 +44,7 @@
                 </div>
               </div>
               <div class="gate-avg">
-                <span>Avg <b>{{ g.avgMins }} mins</b></span>
-                <span class="demo-tag" title="Sample value: no API reports gate processing time yet">Demo</span>
+                <span>Avg <b>{{ g.avg }} / {{ g.unit }}</b></span>
               </div>
             </div>
           }
