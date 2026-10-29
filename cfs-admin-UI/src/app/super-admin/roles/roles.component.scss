@@ -1,4 +1,6 @@
-:host { display: block; }
+// The page fills exactly the space between the top bar and the footer (64px + 20px above, 32px + 43px below), so the
+// footer never covers the cards and the page itself does not scroll. The two cards scroll inside.
+:host { display: flex; flex-direction: column; height: calc(100vh - 160px); min-height: 480px; }
 
 .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--sa-border); background: #fff; color: var(--sa-text); cursor: pointer;
   .material-icons { font-size: 18px; }
@@ -6,16 +8,14 @@
   &:disabled { opacity: 0.5; cursor: default; } }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--sa-blue); outline-offset: 2px; }
 
-.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
 .panel { background: var(--sa-card); border: 1px solid var(--sa-border); border-radius: var(--sa-radius); box-shadow: var(--sa-shadow); padding: 14px; }
 
-.layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; align-items: start; }
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; align-items: stretch; }
 
 .roles {
-  .search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--sa-border); border-radius: 8px; color: var(--sa-muted); margin-bottom: 10px;
-    input { flex: 1; border: 0; background: none; font: inherit; font-size: 13px; padding: 10px 0; color: var(--sa-text); min-width: 0; outline-offset: 6px; } }
-  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  li { position: relative; }
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  ul { list-style: none; margin: 0; padding: 0 6px 0 0; display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; }
+  li { position: relative; flex-shrink: 0; }
   .none { color: var(--sa-muted); font-size: 13px; padding: 12px 4px; }
 }
 .role { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 12px 38px 12px 12px; border: 1px solid var(--sa-border); border-radius: 10px; background: #fff; font: inherit; color: var(--sa-text); cursor: pointer;
@@ -29,12 +29,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sa-blue); o
 .badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; &--System { background: #ece8fa; color: #5b44b5; } &--Custom { background: #e3f6ee; color: #067a55; } }
 
 .matrix {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  > header, > .source, > .note { flex-shrink: 0; }
+  .groups { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
   header { margin-bottom: 12px; h2 { margin: 0 0 4px; font-size: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } p { margin: 0 0 4px; font-size: 13px; color: var(--sa-muted); } small { font-size: 12px; color: var(--sa-muted); } }
   .note { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; background: #eef4fb; border: 1px solid #cfe0f2; border-radius: 8px; font-size: 13px; color: var(--sa-blue); .material-icons-outlined { font-size: 20px; } }
+  .source { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 12px; background: #f7fafd; border: 1px solid var(--sa-border); border-radius: 8px; font-size: 12.5px; color: var(--sa-muted); .material-icons-outlined { font-size: 20px; color: var(--sa-blue); } strong { color: var(--sa-text); } }
 }
 .group { border: 1px solid var(--sa-border); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
 .g-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 12px 4px 4px; background: #f3f8fd; }
 .g-toggle { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 8px; font: inherit; font-size: 13px; color: var(--sa-text); cursor: pointer; flex: 1; text-align: left; small { color: var(--sa-muted); font-size: 12px; } }
+.mod { font-size: 18px; color: var(--sa-blue); }
 .all { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sa-muted); cursor: pointer; input { accent-color: var(--sa-blue); width: 16px; height: 16px; } }
 .perms { list-style: none; margin: 0; padding: 4px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); column-gap: 20px;
   label { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #eef2f6; font-size: 13px; cursor: pointer; &.off { cursor: default; } }
@@ -47,6 +52,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sa-blue); o
   button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: var(--sa-text); cursor: pointer; text-align: left;
     &:hover { background: #f3f8fd; } .material-icons-outlined { font-size: 18px; } &.danger { color: var(--sa-error); } } }
 
-@media (max-width: 1100px) { .layout { grid-template-columns: 260px minmax(0, 1fr); } .cards { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 800px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 520px) { .cards { grid-template-columns: 1fr; } .perms { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .layout { grid-template-columns: 260px minmax(0, 1fr); } }
+@media (max-width: 800px) { :host { height: auto; min-height: 0; } .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; flex: none; } .roles ul { max-height: 300px; } .matrix .groups { max-height: 65vh; } }
+@media (max-width: 520px) { .perms { grid-template-columns: 1fr; } }
+
+// Visible scrollbars: the roles list and the permission list each scroll inside their own card.
+.roles ul, .matrix .groups { overflow-y: scroll; scrollbar-width: thin; scrollbar-color: #8fa6c0 #eaf0f7; }
+.roles ul::-webkit-scrollbar, .matrix .groups::-webkit-scrollbar { width: 10px; }
+.roles ul::-webkit-scrollbar-track, .matrix .groups::-webkit-scrollbar-track { background: #eaf0f7; border-radius: 8px; }
+.roles ul::-webkit-scrollbar-thumb, .matrix .groups::-webkit-scrollbar-thumb { background: #8fa6c0; border-radius: 8px; border: 2px solid #eaf0f7; }
+.roles ul::-webkit-scrollbar-thumb:hover, .matrix .groups::-webkit-scrollbar-thumb:hover { background: #6f8aa9; }

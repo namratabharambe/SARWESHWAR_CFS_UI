@@ -16,32 +16,33 @@
   <label class="search">
     <span class="material-icons-outlined">search</span>
     <input type="search" [value]="search()" (input)="setSearch($any($event.target).value)" placeholder="Search by name or email..." aria-label="Search users" />
+    <button type="button" class="clr" (click)="setSearch('')" aria-label="Clear search"><span class="material-icons">close</span></button>
   </label>
-  <label class="select"><span>Role</span>
+  <label class="select">
     <select (change)="setRole($any($event.target).value)" aria-label="Filter by role">
       <option value="" [selected]="!role()">All Roles</option>
       @for (r of roles; track r) { <option [value]="r" [selected]="r === role()">{{ r }}</option> }
     </select>
   </label>
-  <label class="select"><span>Tenant</span>
+  <label class="select">
     <select (change)="setTenant($any($event.target).value)" aria-label="Filter by tenant">
       <option value="" [selected]="!tenant()">All Tenants</option>
       @for (t of tenants; track t) { <option [value]="t" [selected]="t === tenant()">{{ t }}</option> }
     </select>
   </label>
-  <label class="select"><span>Site</span>
+  <label class="select">
     <select (change)="setSite($any($event.target).value)" aria-label="Filter by site">
       <option value="" [selected]="!site()">All Sites</option>
       @for (s of siteFilterOptions(); track s) { <option [value]="s" [selected]="s === site()">{{ s }}</option> }
     </select>
   </label>
-  <label class="select"><span>Status</span>
+  <label class="select">
     <select (change)="setStatus($any($event.target).value)" aria-label="Filter by status">
       <option value="" [selected]="!status()">All Statuses</option>
       @for (s of statuses; track s) { <option [value]="s" [selected]="s === status()">{{ s }}</option> }
     </select>
   </label>
-  <button type="button" class="link" (click)="reset()" [disabled]="!hasFilters()"><span class="material-icons">refresh</span>Reset Filters</button>
+  <button type="button" class="reset" (click)="reset()" [disabled]="!hasFilters()" title="Reset filters" aria-label="Reset filters"><span class="material-icons">restart_alt</span></button>
 </div>
 
 @if (selected().size) {
@@ -53,7 +54,7 @@
   </div>
 }
 
-<div class="layout" [class.has-drawer]="detail()">
+<div class="layout">
   <section class="panel">
     <div class="scroll">
       <table>
@@ -82,7 +83,7 @@
               </td>
               <td class="muted">{{ u.email }}</td>
               <td><span class="role role--{{ u.role.toLowerCase().replace(' ', '-') }}">{{ u.role }}</span></td>
-              <td>{{ u.tenant }}</td>
+              <td>@if (u.tenant === 'Platform') { {{ u.tenant }} } @else { <span class="tn"><app-sa-tenant-logo [name]="u.tenant" [size]="22" />{{ u.tenant }}</span> }</td>
               <td>{{ u.sites[0] }}@if (u.sites.length > 1) { <span class="more">+{{ u.sites.length - 1 }}</span> }</td>
               <td><app-sa-status-badge [label]="u.status" [tone]="tone[u.status]" /></td>
               <td class="muted">{{ u.lastLogin ?? 'Never' }}</td>
@@ -104,10 +105,9 @@
   </section>
 
   @if (detail(); as d) {
-    <div class="drawer-backdrop" (click)="detailId.set(null)" aria-hidden="true"></div>
-    <div class="drawer-wrap">
-      <app-sa-user-drawer [user]="d" [(tab)]="tab" (closed)="detailId.set(null)" (action)="act($event, d)" />
-    </div>
+    <app-sa-drawer label="User details" (closed)="detailId.set(null)">
+        <app-sa-user-drawer [user]="d" [(tab)]="tab" (closed)="detailId.set(null)" (action)="act($event, d)" />
+    </app-sa-drawer>
   }
 </div>
 

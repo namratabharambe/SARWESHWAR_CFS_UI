@@ -1,6 +1,8 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { DateRangeService } from '../shared/date-range.service';
+import { DrawerComponent } from '../shared/drawer.component';
 import { ModalComponent } from '../shared/modal.component';
 import { PageHeaderComponent } from '../shared/page-header.component';
 import { PagerComponent } from '../shared/pager.component';
@@ -8,21 +10,20 @@ import { StatCardComponent } from '../shared/stat-card.component';
 import { StatusBadgeComponent } from '../shared/status-badge.component';
 import { SITE_TONE, SiteDetailDrawerComponent } from './site-detail-drawer.component';
 import { SiteFormComponent } from './site-form.component';
-import { TENANTS } from '../tenants/tenants.data';
-import { COUNTRIES, DATE_RANGES, PAGE_SIZES, REGIONS, SITES, STATUSES, TREND } from './sites.data';
+import { TenantLogoComponent } from '../tenants/tenant-logo.component';
+import { COUNTRIES, PAGE_SIZES, REGIONS, SITES, STATUSES, TREND } from './sites.data';
 import { DrawerTab, Region, Site, SiteDraft, SiteLocation, SiteStatus, SiteUser } from './sites.models';
 
 @Component({
   selector: 'app-sa-sites',
   imports: [
     PageHeaderComponent, StatCardComponent, StatusBadgeComponent, PagerComponent, SiteDetailDrawerComponent,
-    SiteFormComponent, ConfirmDialogComponent, ModalComponent,
+    SiteFormComponent, ConfirmDialogComponent, ModalComponent, DrawerComponent, TenantLogoComponent,
   ],
   templateUrl: './sites.component.html',
-  styleUrl: './sites.component.scss',
+  styleUrls: ['../shared/filter-bar.scss', './sites.component.scss'],
 })
 export class SitesComponent {
-  readonly dateRanges = DATE_RANGES;
   readonly statuses = STATUSES;
   readonly regions = REGIONS;
   readonly countries = COUNTRIES;
@@ -30,7 +31,7 @@ export class SitesComponent {
   readonly tone = SITE_TONE;
 
   readonly sites = signal<Site[]>(SITES);
-  readonly range = signal('Last 30 Days');
+  readonly range = inject(DateRangeService).trendKey;
   readonly search = signal('');
   readonly status = signal<SiteStatus | ''>('');
   readonly region = signal<Region | ''>('');
@@ -69,10 +70,7 @@ export class SitesComponent {
   readonly groups = computed(() => {
     const map = new Map<string, Site[]>();
     for (const site of this.filtered()) map.set(site.tenant, [...(map.get(site.tenant) ?? []), site]);
-    return [...map].map(([tenant, sites]) => {
-      const meta = TENANTS.find((t) => t.name === tenant);
-      return { tenant, icon: meta?.icon ?? 'business', hue: meta?.hue ?? 'blue', sites };
-    });
+    return [...map].map(([tenant, sites]) => ({ tenant, sites }));
   });
   /** Pagination counts tenants, so a tenant's sites are never split across pages. */
   readonly pageCount = computed(() => Math.max(1, Math.ceil(this.groups().length / this.pageSize())));

@@ -10,6 +10,7 @@ export const ADMIN_NAV: NavItem[] = [
   { label: 'Sites', slug: 'sites', icon: 'location_on' },
   { label: 'Users', slug: 'users', icon: 'group' },
   { label: 'Roles & Permissions', slug: 'roles-permissions', icon: 'admin_panel_settings' },
+  { label: 'Subscription Plans', slug: 'subscription-plans', icon: 'workspace_premium' },
 ];
 
 /** Human label for any slug, used by the placeholder page. */

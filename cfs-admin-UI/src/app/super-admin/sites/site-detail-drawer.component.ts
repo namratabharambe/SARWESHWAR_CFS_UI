@@ -1,6 +1,7 @@
 import { Component, computed, input, model, output, signal } from '@angular/core';
 import { ModalComponent } from '../shared/modal.component';
 import { StatusBadgeComponent } from '../shared/status-badge.component';
+import { TenantLogoComponent } from '../tenants/tenant-logo.component';
 import { LOCATION_TYPES, USER_POOL } from './sites.data';
 import { DrawerTab, Site, SiteLocation, SiteUser } from './sites.models';
 
@@ -8,7 +9,7 @@ export const SITE_TONE = { Active: 'success', Maintenance: 'warning', Inactive: 
 
 @Component({
   selector: 'app-sa-site-drawer',
-  imports: [StatusBadgeComponent, ModalComponent],
+  imports: [StatusBadgeComponent, ModalComponent, TenantLogoComponent],
   template: `
     <section class="dr" aria-label="Site details">
       <header>
@@ -37,7 +38,7 @@ export const SITE_TONE = { Active: 'success', Maintenance: 'warning', Inactive: 
                 <small>Image placeholder</small>
               </div>
               <dl>
-                <dt>Tenant</dt><dd>{{ site().tenant }}</dd>
+                <dt>Tenant</dt><dd class="tn"><app-sa-tenant-logo [name]="site().tenant" [size]="22" />{{ site().tenant }}</dd>
                 <dt>Site Code</dt><dd>{{ site().code }}</dd>
                 <dt>Site Type</dt><dd>{{ site().type }}</dd>
                 <dt>Location</dt><dd>{{ site().location }}</dd>
@@ -141,7 +142,7 @@ export const SITE_TONE = { Active: 'success', Maintenance: 'warning', Inactive: 
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; }
-    .dr { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--sa-card); border: 1px solid var(--sa-border); border-radius: var(--sa-radius); box-shadow: var(--sa-shadow); }
+    .dr { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--sa-card); }
     header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
     h2 { margin: 0; font-size: 16px; flex: 1; min-width: 0; }
     .x { background: none; border: 0; cursor: pointer; color: var(--sa-muted); border-radius: 6px; }
@@ -157,6 +158,7 @@ export const SITE_TONE = { Active: 'success', Maintenance: 'warning', Inactive: 
       small { position: absolute; bottom: 4px; left: 6px; font-size: 10px; color: #0d477e; } }
     dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 12.5px; }
     dt { color: var(--sa-muted); } dd { margin: 0; font-weight: 600; word-break: break-word; }
+    .tn { display: flex; align-items: center; gap: 6px; }
     .rows { grid-template-columns: 130px 1fr; padding-top: 4px; }
     .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px;
       div { display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--sa-border); border-radius: 8px; .material-icons-outlined { font-size: 18px; color: var(--sa-blue); } }
@@ -169,7 +171,7 @@ export const SITE_TONE = { Active: 'success', Maintenance: 'warning', Inactive: 
     td { padding: 8px; border-top: 1px solid var(--sa-border); }
     .empty, .note { color: var(--sa-muted); font-size: 12px; text-align: center; padding: 16px 0; }
     .note { text-align: left; padding: 10px 0 0; }
-    footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--sa-border); }
+    footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--sa-border); background: #f7fafd; }
     .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--sa-border); background: #fff; color: var(--sa-text); cursor: pointer; .material-icons { font-size: 17px; }
       &--primary { background: var(--sa-yellow); border-color: var(--sa-yellow); color: var(--sa-navy-dark); } &--sm { padding: 5px 10px; font-size: 12px; } }
     button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--sa-blue); outline-offset: 2px; }

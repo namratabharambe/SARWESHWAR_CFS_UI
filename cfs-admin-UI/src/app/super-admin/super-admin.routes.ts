@@ -18,6 +18,10 @@ export const SUPER_ADMIN_ROUTES: Routes = [
         loadComponent: () => import('./tenants/tenants.component').then((m) => m.TenantsComponent),
       },
       {
+        path: 'subscription-plans',
+        loadComponent: () => import('./plans/plans.component').then((m) => m.PlansComponent),
+      },
+      {
         path: 'sites',
         loadComponent: () => import('./sites/sites.component').then((m) => m.SitesComponent),
       },

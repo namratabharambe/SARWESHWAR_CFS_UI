@@ -1,6 +1,6 @@
 export type RoleType = 'System' | 'Custom';
 
-/** permission id -> enabled */
+/** permission id -> enabled. A permission that is missing is disabled (unless the role has full access). */
 export type PermMap = Record<string, boolean>;
 
 export interface Role {
@@ -10,6 +10,8 @@ export interface Role {
   type: RoleType;
   users: number;
   perms: PermMap;
+  /** Every permission is on, including ones added later (Super Admin). */
+  fullAccess?: boolean;
 }
 
 export interface Permission {
@@ -18,6 +20,8 @@ export interface Permission {
 }
 
 export interface PermGroup {
+  id: string;
   name: string;
+  icon?: string;
   perms: Permission[];
 }

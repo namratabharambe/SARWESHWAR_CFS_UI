@@ -1,10 +1,11 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { AuthService } from 'core/auth/auth.service';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { PageHeaderComponent } from '../shared/page-header.component';
-import { StatCardComponent } from '../shared/stat-card.component';
 import { ToastService } from '../shared/toast.service';
+import { adminGroups, portalGroups } from './permission-catalog';
 import { RoleDraft, RoleFormComponent } from './role-form.component';
-import { ALL_PERM_IDS, GROUPS, ROLES } from './roles.data';
+import { ROLES } from './roles.data';
 import { PermGroup, PermMap, Role } from './roles.models';
 
 interface Pending {
@@ -12,21 +13,23 @@ interface Pending {
   role?: Role;
 }
 
+/**
+ * Roles & Permissions. The matrix follows the modules themselves: Super Admin sees the Administration console
+ * modules, every other role sees the admin portal modules (read from the portal's navigation, so a module added
+ * there appears here automatically). Super Admin always has full access; every other role can be edited.
+ */
 @Component({
   selector: 'app-sa-roles',
-  imports: [PageHeaderComponent, StatCardComponent, RoleFormComponent, ConfirmDialogComponent],
+  imports: [PageHeaderComponent, RoleFormComponent, ConfirmDialogComponent],
   templateUrl: './roles.component.html',
   styleUrl: './roles.component.scss',
 })
 export class RolesComponent {
   private readonly toast = inject(ToastService);
-
-  readonly groups = GROUPS;
-  readonly totalPerms = ALL_PERM_IDS.length;
+  private readonly auth = inject(AuthService);
 
   readonly roles = signal<Role[]>(ROLES);
   readonly selectedId = signal(ROLES[0].id);
-  readonly search = signal('');
   /** Unsaved edits for the selected custom role, null when untouched */
   readonly draft = signal<PermMap | null>(null);
   readonly collapsed = signal<ReadonlySet<string>>(new Set());
@@ -34,23 +37,23 @@ export class RolesComponent {
   readonly form = signal<{ role: Role | null } | null>(null);
   readonly pending = signal<Pending | null>(null);
 
+  private readonly portal = computed<PermGroup[]>(() => portalGroups(this.auth.moduleCatalog()));
+  private readonly admin = computed<PermGroup[]>(() => adminGroups());
+
   readonly selected = computed(() => this.roles().find((r) => r.id === this.selectedId()) ?? this.roles()[0]);
-  readonly readOnly = computed(() => this.selected().type === 'System');
+  /** Only Super Admin is fixed (full access); every other role, system or custom, can be edited. */
+  readonly readOnly = computed(() => !!this.selected().fullAccess);
+  /** Super Admin manages the Administration console; every other role uses the admin portal. */
+  readonly isConsoleRole = computed(() => this.selected().id === 'super-admin');
+  readonly groups = computed<PermGroup[]>(() => (this.isConsoleRole() ? this.admin() : this.portal()));
+  readonly allIds = computed(() => this.groups().flatMap((g) => g.perms.map((p) => p.id)));
+
   readonly perms = computed<PermMap>(() => this.draft() ?? this.selected().perms);
   readonly dirty = computed(() => {
     const d = this.draft();
-    return !!d && ALL_PERM_IDS.some((id) => d[id] !== this.selected().perms[id]);
+    return !!d && this.allIds().some((id) => !!d[id] !== !!this.selected().perms[id]);
   });
-  readonly enabledCount = computed(() => ALL_PERM_IDS.filter((id) => this.perms()[id]).length);
-
-  readonly counts = computed(() => {
-    const all = this.roles();
-    return { total: all.length, system: all.filter((r) => r.type === 'System').length, custom: all.filter((r) => r.type === 'Custom').length };
-  });
-  readonly visible = computed(() => {
-    const q = this.search().trim().toLowerCase();
-    return this.roles().filter((r) => !q || r.name.toLowerCase().includes(q) || r.description.toLowerCase().includes(q));
-  });
+  readonly enabledCount = computed(() => this.allIds().filter((id) => this.isOn(id)).length);
 
   readonly confirmCopy = computed(() => {
     const p = this.pending();
@@ -73,7 +76,10 @@ export class RolesComponent {
   }
 
   // ---- permissions ----
-  isOn(id: string): boolean { return !!this.perms()[id]; }
+  /** On when switched on for the role, or when the role has full access and nothing says otherwise. */
+  isOn(id: string): boolean {
+    return this.perms()[id] ?? !!this.selected().fullAccess;
+  }
   toggle(id: string, on: boolean): void {
     if (this.readOnly()) return;
     this.draft.set({ ...this.perms(), [id]: on });
@@ -88,8 +94,8 @@ export class RolesComponent {
     g.perms.forEach((p) => (next[p.id] = on));
     this.draft.set(next);
   }
-  toggleCollapse(name: string): void {
-    this.collapsed.update((s) => { const n = new Set(s); n.has(name) ? n.delete(name) : n.add(name); return n; });
+  toggleCollapse(id: string): void {
+    this.collapsed.update((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   }
   discard(): void { this.draft.set(null); }
 
@@ -105,9 +111,9 @@ export class RolesComponent {
     this.menu.set(null);
     let name = `${role.name} (Copy)`;
     for (let i = 2; this.roles().some((r) => r.name.toLowerCase() === name.toLowerCase()); i++) name = `${role.name} (Copy ${i})`;
-    const copy: Role = { ...role, id: `r${Date.now()}`, name, type: 'Custom', users: 0, perms: { ...role.perms } };
+    const copy: Role = { ...role, id: `r${Date.now()}`, name, type: 'Custom', users: 0, perms: { ...role.perms }, fullAccess: false };
     this.roles.update((l) => [...l, copy]);
-    if (this.dirty()) this.draft.set(null);
+    this.draft.set(null);
     this.selectedId.set(copy.id);
     this.toast.show(`Created ${name}.`);
   }
@@ -126,10 +132,7 @@ export class RolesComponent {
       this.toast.show(`${d.name} was updated.`);
     } else {
       const src = this.roles().find((r) => r.id === d.copyFrom);
-      const role: Role = {
-        id: `r${Date.now()}`, name: d.name, description: d.description, type: 'Custom', users: 0,
-        perms: src ? { ...src.perms } : Object.fromEntries(ALL_PERM_IDS.map((id) => [id, false])),
-      };
+      const role: Role = { id: `r${Date.now()}`, name: d.name, description: d.description, type: 'Custom', users: 0, perms: src ? { ...src.perms } : {} };
       this.roles.update((l) => [...l, role]);
       this.draft.set(null);
       this.selectedId.set(role.id);
@@ -160,8 +163,8 @@ export class RolesComponent {
   // ---- export ----
   exportMatrix(): void {
     const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const lines = [['Role', 'Permission Group', 'Permission', 'Allowed'].map(q).join(',')];
-    for (const g of GROUPS) for (const p of g.perms) lines.push([this.selected().name, g.name, p.label, this.isOn(p.id) ? 'Yes' : 'No'].map(q).join(','));
+    const lines = [['Role', 'Module', 'Permission', 'Allowed'].map(q).join(',')];
+    for (const g of this.groups()) for (const p of g.perms) lines.push([this.selected().name, g.name, p.label, this.isOn(p.id) ? 'Yes' : 'No'].map(q).join(','));
     const file = `permission-matrix-${this.selected().name.toLowerCase().replace(/\s+/g, '-')}.csv`;
     const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');

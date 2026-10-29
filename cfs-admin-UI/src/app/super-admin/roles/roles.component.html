@@ -6,21 +6,10 @@
   <button type="button" class="btn btn--primary" (click)="form.set({ role: null })"><span class="material-icons">add</span>Create Role</button>
 </app-sa-page-header>
 
-<section class="cards" aria-label="Role summary">
-  <app-sa-stat-card label="Total Roles" [value]="'' + counts().total" icon="admin_panel_settings" tone="blue" sub="Platform roles" subTone="neutral" />
-  <app-sa-stat-card label="System Roles" [value]="'' + counts().system" icon="lock" tone="purple" sub="Protected" subTone="neutral" />
-  <app-sa-stat-card label="Custom Roles" [value]="'' + counts().custom" icon="tune" tone="green" sub="Editable" subTone="neutral" />
-  <app-sa-stat-card label="Permission Groups" [value]="'' + groups.length" icon="category" tone="orange" sub="Access areas" subTone="neutral" />
-</section>
-
 <div class="layout">
   <aside class="roles panel" aria-label="Roles">
-    <label class="search">
-      <span class="material-icons-outlined">search</span>
-      <input type="search" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Search roles..." aria-label="Search roles" />
-    </label>
     <ul>
-      @for (r of visible(); track r.id) {
+      @for (r of roles(); track r.id) {
         <li>
           <button type="button" class="role" [class.on]="r.id === selected().id" [attr.aria-pressed]="r.id === selected().id" (click)="select(r)">
             <span class="r-top">
@@ -30,39 +19,24 @@
             <span class="r-desc">{{ r.description }}</span>
             <span class="r-users"><span class="material-icons-outlined">group</span>{{ r.users }} user{{ r.users === 1 ? '' : 's' }}</span>
           </button>
-          @if (r.type === 'Custom') {
+          @if (!r.fullAccess) {
             <button type="button" class="dots" (click)="openMenu($event, r)" aria-haspopup="menu" [attr.aria-label]="'Actions for ' + r.name">
               <span class="material-icons">more_vert</span>
             </button>
           }
         </li>
-      } @empty {
-        <li class="none">No roles match your search.</li>
       }
     </ul>
   </aside>
 
   <section class="matrix panel" aria-label="Permission matrix">
-    <header>
-      <div>
-        <h2>{{ selected().name }} <span class="badge badge--{{ selected().type }}">{{ selected().type }}</span></h2>
-        <p>{{ selected().description }}</p>
-        <small>{{ selected().users }} assigned user{{ selected().users === 1 ? '' : 's' }} · {{ enabledCount() }} of {{ totalPerms }} permissions enabled</small>
-      </div>
-    </header>
-
-    @if (readOnly()) {
-      <div class="note" role="note">
-        <span class="material-icons-outlined">lock</span>
-        <span>This is a protected system role. Its permissions are read-only and can't be changed or deleted.</span>
-      </div>
-    }
-
-    @for (g of groups; track g.name) {
+    <div class="groups">
+    @for (g of groups(); track g.id) {
       <div class="group">
         <div class="g-head">
-          <button type="button" class="g-toggle" (click)="toggleCollapse(g.name)" [attr.aria-expanded]="!collapsed().has(g.name)">
-            <span class="material-icons">{{ collapsed().has(g.name) ? 'chevron_right' : 'expand_more' }}</span>
+          <button type="button" class="g-toggle" (click)="toggleCollapse(g.id)" [attr.aria-expanded]="!collapsed().has(g.id)">
+            <span class="material-icons">{{ collapsed().has(g.id) ? 'chevron_right' : 'expand_more' }}</span>
+            @if (g.icon) { <span class="material-icons-outlined mod">{{ g.icon }}</span> }
             <strong>{{ g.name }}</strong>
             <small>{{ groupState(g).on }} / {{ g.perms.length }}</small>
           </button>
@@ -73,7 +47,7 @@
             </label>
           }
         </div>
-        @if (!collapsed().has(g.name)) {
+        @if (!collapsed().has(g.id)) {
           <ul class="perms">
             @for (p of g.perms; track p.id) {
               <li>
@@ -88,6 +62,7 @@
         }
       </div>
     }
+    </div>
 
     @if (!readOnly()) {
       <footer class="bar">

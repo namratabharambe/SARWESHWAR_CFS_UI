@@ -2,11 +2,16 @@ import { DatePipe } from '@angular/common';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { DateRangeService } from '../shared/date-range.service';
+import { DrawerComponent } from '../shared/drawer.component';
 import { PageHeaderComponent } from '../shared/page-header.component';
 import { StatCardComponent } from '../shared/stat-card.component';
 import { StatusBadgeComponent } from '../shared/status-badge.component';
+import { TenantDrawerComponent } from './tenant-drawer.component';
+import { TenantLogoComponent } from './tenant-logo.component';
+import { TenantStore } from './tenant-store.service';
 import { TenantFormComponent, TenantFormMode } from './tenant-form.component';
-import { DATE_RANGES, PAGE_SIZES, PLANS, STATUSES, TENANTS, TREND } from './tenants.data';
+import { PAGE_SIZES, PLANS, STATUSES, TREND } from './tenants.data';
 import { Tenant, TenantDraft, TenantPlan, TenantStatus } from './tenants.models';
 
 const BADGE_TONE: Record<TenantStatus, 'success' | 'warning' | 'error' | 'neutral'> = {
@@ -18,30 +23,30 @@ const BADGE_TONE: Record<TenantStatus, 'success' | 'warning' | 'error' | 'neutra
 
 @Component({
   selector: 'app-sa-tenants',
-  imports: [DatePipe, PageHeaderComponent, StatCardComponent, StatusBadgeComponent, TenantFormComponent, ConfirmDialogComponent],
+  imports: [DatePipe, PageHeaderComponent, StatCardComponent, StatusBadgeComponent, TenantFormComponent, TenantDrawerComponent, TenantLogoComponent, DrawerComponent, ConfirmDialogComponent],
   templateUrl: './tenants.component.html',
-  styleUrl: './tenants.component.scss',
+  styleUrls: ['../shared/filter-bar.scss', './tenants.component.scss'],
 })
 export class TenantsComponent {
   private readonly router = inject(Router);
 
-  readonly dateRanges = DATE_RANGES;
   readonly statuses = STATUSES;
   readonly plans = PLANS;
   readonly pageSizes = PAGE_SIZES;
   readonly tone = BADGE_TONE;
 
-  readonly tenants = signal<Tenant[]>(TENANTS);
-  readonly range = signal('Last 30 Days');
+  readonly tenants = inject(TenantStore).tenants;
+  readonly range = inject(DateRangeService).trendKey;
   readonly search = signal('');
   readonly status = signal<TenantStatus | ''>('');
   readonly plan = signal<TenantPlan | ''>('');
   readonly page = signal(1);
   readonly pageSize = signal(PAGE_SIZES[0]);
-  readonly selected = signal<ReadonlySet<string>>(new Set());
+  readonly detailId = signal<string | null>(null);
 
   readonly menu = signal<{ tenant: Tenant; top: number; right: number } | null>(null);
   readonly form = signal<{ mode: TenantFormMode; tenant: Tenant | null } | null>(null);
+  readonly detail = computed(() => this.tenants().find((t) => t.id === this.detailId()) ?? null);
   readonly confirm = signal<Tenant | null>(null);
 
   readonly trend = computed(() => TREND[this.range()]);
@@ -74,7 +79,6 @@ export class TenantsComponent {
     return `Showing ${start}–${start + this.rows().length - 1} of ${total} tenants`;
   });
 
-  readonly selectedOnPage = computed(() => this.rows().filter((t) => this.selected().has(t.id)).length);
   readonly existingCodes = computed(() => this.tenants().map((t) => t.code));
   readonly hasFilters = computed(() => !!(this.search() || this.status() || this.plan()));
 
@@ -84,11 +88,10 @@ export class TenantsComponent {
   setPageSize(v: string): void { this.pageSize.set(Number(v)); this.page.set(1); }
   reset(): void { this.search.set(''); this.status.set(''); this.plan.set(''); this.page.set(1); }
 
-  toggleRow(id: string): void {
-    this.selected.update((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  }
-  toggleAllOnPage(checked: boolean): void {
-    this.selected.update((s) => { const n = new Set(s); this.rows().forEach((t) => (checked ? n.add(t.id) : n.delete(t.id))); return n; });
+
+  openDetail(t: Tenant): void {
+    this.menu.set(null);
+    this.detailId.set(t.id);
   }
 
   openMenu(e: MouseEvent, tenant: Tenant): void {
@@ -104,6 +107,7 @@ export class TenantsComponent {
   }
   manageSites(): void {
     this.menu.set(null);
+    this.detailId.set(null);
     this.router.navigate(['/super-admin/sites']);
   }
   askToggle(t: Tenant): void {
@@ -116,11 +120,20 @@ export class TenantsComponent {
     if (f?.tenant) {
       this.tenants.update((l) => l.map((t) => (t.id === f.tenant!.id ? { ...t, ...draft } : t)));
     } else {
-      const added: Tenant = { ...draft, id: `t${Date.now()}`, users: 0, status: 'Pending', icon: 'business', hue: 'blue' };
+      const added: Tenant = { ...draft, code: draft.code || this.makeCode(draft.name), id: `t${Date.now()}`, users: 0, status: 'Pending', icon: 'business', hue: 'blue' };
       this.tenants.update((l) => [added, ...l]);
       this.page.set(1);
     }
     this.form.set(null);
+  }
+
+  /** Three letters of the name plus a number, unique among the current tenants. */
+  private makeCode(name: string): string {
+    const letters = (name.replace(/[^a-z]/gi, '').toUpperCase() + 'XXX').slice(0, 3);
+    const taken = new Set(this.tenants().map((t) => t.code));
+    let n = this.tenants().length + 1;
+    while (taken.has(letters + String(n).padStart(3, '0'))) n++;
+    return letters + String(n).padStart(3, '0');
   }
 
   /** Active -> Suspended; anything else -> Active. Never deletes. */

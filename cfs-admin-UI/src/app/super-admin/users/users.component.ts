@@ -1,6 +1,8 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { AvatarComponent } from '../shared/avatar.component';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { DrawerComponent } from '../shared/drawer.component';
+import { TenantLogoComponent } from '../tenants/tenant-logo.component';
 import { PageHeaderComponent } from '../shared/page-header.component';
 import { PagerComponent } from '../shared/pager.component';
 import { StatCardComponent } from '../shared/stat-card.component';
@@ -21,10 +23,10 @@ interface Pending {
   selector: 'app-sa-users',
   imports: [
     PageHeaderComponent, StatCardComponent, StatusBadgeComponent, PagerComponent, AvatarComponent,
-    UserDetailDrawerComponent, UserFormComponent, ConfirmDialogComponent, ResetPasswordDialogComponent,
+    UserDetailDrawerComponent, UserFormComponent, ConfirmDialogComponent, ResetPasswordDialogComponent, DrawerComponent, TenantLogoComponent,
   ],
   templateUrl: './users.component.html',
-  styleUrl: './users.component.scss',
+  styleUrls: ['../shared/filter-bar.scss', './users.component.scss'],
 })
 export class UsersComponent {
   private readonly toast = inject(ToastService);
@@ -233,10 +235,6 @@ export class UsersComponent {
   }
   private log(id: string, text: string): void {
     this.users.update((l) => l.map((u) => (u.id === id ? { ...u, events: [{ when: 'Just now', text }, ...u.events] } : u)));
-  }
-
-  @HostListener('document:keydown.escape') onEsc(): void {
-    if (this.detailId() && !this.form() && !this.pending()) this.detailId.set(null);
   }
 
   @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {

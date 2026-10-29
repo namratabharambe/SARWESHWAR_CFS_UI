@@ -5,14 +5,6 @@
     <h1>Administration Dashboard</h1>
     <p>Overview of your platform, tenants, sites and security posture.</p>
   </div>
-  <label class="range">
-    <span class="material-icons-outlined">calendar_today</span>
-    <select [value]="dateRange()" (change)="dateRange.set($any($event.target).value)" aria-label="Date range">
-      @for (r of dateRanges; track r) {
-        <option [value]="r" [selected]="r === dateRange()">{{ r }}</option>
-      }
-    </select>
-  </label>
 </div>
 
 <section class="kpis" aria-label="Key metrics">

@@ -135,7 +135,7 @@ export const USER_TONE: Record<UserStatus, 'success' | 'neutral' | 'error' | 'wa
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; }
-    .dr { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--sa-card); border: 1px solid var(--sa-border); border-radius: var(--sa-radius); box-shadow: var(--sa-shadow); }
+    .dr { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--sa-card); }
     header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 4px; }
     h2 { margin: 0; font-size: 16px; }
     .hd { display: flex; align-items: center; gap: 2px; }
@@ -169,8 +169,8 @@ export const USER_TONE: Record<UserStatus, 'success' | 'neutral' | 'error' | 'wa
     .tl { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--sa-border);
       li { position: relative; padding: 0 0 12px 10px; font-size: 12.5px; &::before { content: ''; position: absolute; left: -20px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--sa-blue); }
         small { display: block; color: var(--sa-muted); font-size: 11px; } } }
-    footer { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--sa-border); }
-    .btn { display: flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--sa-border); background: #fff; color: var(--sa-text); cursor: pointer; .material-icons { font-size: 17px; }
+    footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--sa-border); background: #f7fafd; }
+    .btn { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; font: inherit; font-size: 12.5px; font-weight: 600; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--sa-border); background: #fff; color: var(--sa-text); cursor: pointer; .material-icons { font-size: 17px; }
       &--danger { color: var(--sa-error); border-color: #f5b5b5; } }
     button:focus-visible { outline: 2px solid var(--sa-blue); outline-offset: 2px; }
   `,

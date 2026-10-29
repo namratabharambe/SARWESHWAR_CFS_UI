@@ -9,21 +9,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 .panel { background: var(--sa-card); border: 1px solid var(--sa-border); border-radius: var(--sa-radius); box-shadow: var(--sa-shadow); padding: 16px; }
 
-.toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-.search { flex: 1 1 280px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--sa-border); border-radius: 8px; color: var(--sa-muted);
-  input { flex: 1; border: 0; background: none; font: inherit; font-size: 13px; padding: 11px 0; color: var(--sa-text); outline-offset: 6px; min-width: 0; } }
-.select { display: flex; flex-direction: column; padding: 4px 10px; border: 1px solid var(--sa-border); border-radius: 8px; min-width: 130px;
-  span { font-size: 11px; color: var(--sa-muted); }
-  select { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--sa-text); padding: 0; cursor: pointer; } }
-.link { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--sa-blue); cursor: pointer;
-  .material-icons { font-size: 18px; } &:disabled { color: var(--sa-muted); cursor: default; opacity: 0.6; } }
 
 .scroll { overflow-x: auto; border: 1px solid var(--sa-border); border-radius: 10px; }
 table { width: 100%; min-width: 960px; border-collapse: collapse; font-size: 13px; }
 th { text-align: left; font-size: 12px; font-weight: 600; color: var(--sa-text); background: #f3f8fd; padding: 11px 12px; white-space: nowrap; }
 td { padding: 10px 12px; border-top: 1px solid var(--sa-border); vertical-align: middle; }
-tr.is-sel td { background: #f7fbff; }
-.chk { width: 40px; input { width: 16px; height: 16px; cursor: pointer; accent-color: var(--sa-blue); } }
+tbody tr { cursor: pointer; &:hover td { background: #f9fbfe; } }
+tr.is-sel td { background: #f0f6fd; }
+.dash { color: var(--sa-muted); }
 .act { text-align: center; width: 70px; }
 .empty { text-align: center; color: var(--sa-muted); padding: 32px; }
 

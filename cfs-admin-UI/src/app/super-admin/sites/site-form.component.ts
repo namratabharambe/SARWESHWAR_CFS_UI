@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, input, output } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ModalComponent } from '../shared/modal.component';
-import { TENANTS } from '../tenants/tenants.data';
+import { TenantStore } from '../tenants/tenant-store.service';
 import { COUNTRIES, REGIONS, SITE_TYPES, STATUSES, TIME_ZONES } from './sites.data';
 import { Site, SiteDraft } from './sites.models';
 
@@ -69,8 +69,9 @@ export class SiteFormComponent implements OnInit {
   readonly saved = output<SiteDraft>();
   readonly closed = output<void>();
 
+  private readonly tenantStore = inject(TenantStore);
   readonly fields: Field[] = [
-    { key: 'tenant', label: 'Tenant', kind: 'select', options: TENANTS.map((t) => t.name), full: true },
+    { key: 'tenant', label: 'Tenant', kind: 'select', options: this.tenantStore.tenants().map((t) => t.name), full: true },
     { key: 'name', label: 'Site Name' },
     { key: 'code', label: 'Site Code', placeholder: 'e.g. NST001' },
     { key: 'type', label: 'Site Type', kind: 'select', options: SITE_TYPES },

@@ -6,7 +6,8 @@ export interface Tenant {
   name: string;
   code: string;
   domain: string;
-  plan: TenantPlan;
+  /** Empty until a plan is chosen */
+  plan: TenantPlan | '';
   sites: number;
   users: number;
   status: TenantStatus;
@@ -17,6 +18,8 @@ export interface Tenant {
   contactEmail: string;
   contactPhone: string;
   /** Material icon name and colour key for the row avatar */
+  /** Uploaded logo as a data URL; empty/undefined means the coloured icon is used */
+  logo?: string;
   icon: string;
   hue: 'blue' | 'teal' | 'amber' | 'purple' | 'red' | 'green';
 }
@@ -24,5 +27,5 @@ export interface Tenant {
 /** Fields collected by the add/edit form. */
 export type TenantDraft = Pick<
   Tenant,
-  'name' | 'code' | 'domain' | 'plan' | 'sites' | 'subscriptionStart' | 'subscriptionEnd' | 'contactName' | 'contactEmail' | 'contactPhone'
+  'name' | 'code' | 'domain' | 'logo' | 'plan' | 'sites' | 'subscriptionStart' | 'subscriptionEnd' | 'contactName' | 'contactEmail' | 'contactPhone'
 >;

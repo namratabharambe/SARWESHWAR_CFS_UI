@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { ToastHostComponent } from '../shared/toast-host.component';
 import { SidebarComponent } from './sidebar.component';
@@ -12,4 +12,18 @@ import { TopbarComponent } from './topbar.component';
 })
 export class SuperAdminLayoutComponent {
   readonly sidebarOpen = signal(false);
+
+  constructor() {
+    // The app-wide dark theme recolours headings, tables and labels to near-white, which disappears on this
+    // area's light surfaces. Keep the area light, and put the user's theme back when they leave.
+    const root = document.documentElement;
+    const wasDark = root.classList.contains('dark');
+    root.classList.remove('dark');
+    root.setAttribute('data-mode', 'light');
+    inject(DestroyRef).onDestroy(() => {
+      if (!wasDark) return;
+      root.classList.add('dark');
+      root.setAttribute('data-mode', 'dark');
+    });
+  }
 }
