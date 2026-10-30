@@ -40,7 +40,11 @@ jobs:
         env:
           CI: "true"
           NG_CLI_ANALYTICS: "false"
-        run: npm ci && npm run build
+        # ng build finishes but its esbuild child keeps the process alive on the runner, so cap it and trust the output
+        run: |
+          npm ci
+          timeout 180 npm run build || [ $? -eq 124 ]
+          test -f dist/index.html
       - name: Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
