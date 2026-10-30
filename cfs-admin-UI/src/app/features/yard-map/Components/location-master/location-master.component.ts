@@ -2,7 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   HostListener,
+  inject,
   output,
   signal,
 } from '@angular/core';
@@ -14,6 +16,39 @@ import {
 import { LocationEditComponent } from '../location-edit/location-edit.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DeleteConfirmationModalComponent, SuccessNotificationModalComponent } from 'shared/components/molecules';
+import { YardMapService } from '../../yard-map.service';
+import { ParkingSlot } from '../../yard-map.models';
+
+function mapParkingSlotToLocationRecord(slot: ParkingSlot): LocationMasterRecord {
+  return {
+    id: slot.id,
+    location: slot.name || slot.code,
+    block: slot.block || 'A',
+    bay: slot.bay || '-',
+    row: slot.row || '-',
+    stack: slot.stackNumber != null ? slot.stackNumber : (slot.stack != null && slot.stack !== '' ? slot.stack : '-'),
+    tier: '-',
+    slotType: '-',
+    capacity: '1 × 20',
+    status: '-',
+    occupied: '-',
+    assignedContainer: slot.containerNumber,
+    centerLat: slot.lat,
+    centerLng: slot.lng,
+    maxTier: slot.maxTiers || 3,
+    reeferSupport: slot.cargoType === 'Reefer',
+    hazardSupport: slot.cargoType === 'Hazardous',
+    laneRestriction: 'None',
+    sizeCompatibility: { c20: true, c40: true, c45: false },
+    area: 30,
+    elevation: 0,
+    vertices: (slot.polygonPoints || []).map((p, idx) => ({ id: idx + 1, lat: p.lat, lng: p.lng })),
+    adjacentNorth: '',
+    adjacentSouth: '',
+    adjacentEast: '',
+    adjacentWest: '',
+  };
+}
 
 @Component({
   selector: 'app-location-master',
@@ -33,22 +68,24 @@ export class LocationMasterComponent {
   // Output event to notify parent (YardMapComponent) to focus on a location
   public readonly viewOnMap = output<LocationMasterRecord>();
 
+  private readonly yardService = inject(YardMapService);
+
   // View state: 'list' (Location Master Table) | 'edit' (Location Create / Edit)
   public readonly activeView = signal<'list' | 'edit'>('list');
   public readonly selectedLocation = signal<LocationMasterRecord | null>(null);
 
-  // Full dataset of 2,856 locations
-  public readonly allData = signal<LocationMasterRecord[]>(generateLocationMasterData());
+  // Full dataset of locations from API
+  public readonly allData = signal<LocationMasterRecord[]>([]);
 
   // Dropdown filter options
-  public readonly blockOptions = ['All Blocks', 'A-01', 'B-01', 'C-01', 'C-02', 'D-01', 'D-02', 'E-01', 'F-01', 'G-01', 'H-02', 'I-01'];
-  public readonly bayOptions = ['All Bays', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18'];
-  public readonly rowOptions = ['All', '01', '02', '03', '04', '05', '06'];
-  public readonly tierOptions = ['All', '01', '02', '03', '04'];
-  public readonly slotTypeOptions = ['All Types', 'Standard', 'Reefer', 'Empty', 'Hazard'];
-  public readonly capacityOptions = ['All', "1 x 40'", "1 x 20'", "2 x 20'"];
-  public readonly statusOptions = ['All', 'Available', 'Occupied'];
-  public readonly occupiedOptions = ['All', 'Yes', 'No'];
+  public blockOptions: string[] = ['All Blocks', 'A', 'B', 'BX', 'C', 'CX', 'ED', 'D', 'E', 'EX', 'F', '14', 'G', 'H', 'I', 'HS'];
+  public bayOptions: string[] = ['All Bays', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18'];
+  public rowOptions: string[] = ['All', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', '01', '02', '03', '04', '05', '06'];
+  public readonly tierOptions = ['All', '-'];
+  public readonly slotTypeOptions = ['All Types', '-'];
+  public readonly capacityOptions = ['All', '1 × 20'];
+  public readonly statusOptions = ['All', '-'];
+  public readonly occupiedOptions = ['All', '-'];
 
   // Collapsible Filters Panel State & Export Menu
   public readonly showFilters = signal<boolean>(false);
@@ -193,6 +230,8 @@ export class LocationMasterComponent {
           r.location.toLowerCase().includes(search) ||
           r.block.toLowerCase().includes(search) ||
           r.bay.toLowerCase().includes(search) ||
+          r.row.toLowerCase().includes(search) ||
+          (r.stack != null && String(r.stack).toLowerCase().includes(search)) ||
           r.slotType.toLowerCase().includes(search) ||
           r.capacity.toLowerCase().includes(search)
       );
@@ -205,8 +244,8 @@ export class LocationMasterComponent {
         const valA = a[sort];
         const valB = b[sort];
         return isAsc
-          ? String(valA).localeCompare(String(valB), undefined, { numeric: true })
-          : String(valB).localeCompare(String(valA), undefined, { numeric: true });
+          ? String(valA ?? '').localeCompare(String(valB ?? ''), undefined, { numeric: true })
+          : String(valB ?? '').localeCompare(String(valA ?? ''), undefined, { numeric: true });
       });
     }
 
@@ -262,6 +301,65 @@ export class LocationMasterComponent {
 
     return [1, '...', current - 1, current, current + 1, '...', total];
   });
+
+  constructor() {
+    const existing = this.yardService.slots();
+    if (existing && existing.length > 0) {
+      this.populateDataFromSlots(existing);
+    } else {
+      this.allData.set(
+        generateLocationMasterData().map((d) => ({
+          ...d,
+          stack: '-',
+          tier: '-',
+          slotType: '-',
+          capacity: '1 × 20',
+          status: '-',
+          occupied: '-',
+        }))
+      );
+    }
+
+    // Reactively update whenever yardService.slots() emits
+    effect(() => {
+      const slots = this.yardService.slots();
+      if (slots && slots.length > 0) {
+        this.populateDataFromSlots(slots);
+      }
+    });
+
+    // Ensure API endpoint api/parking-spots is called
+    this.yardService.loadParkingSpots().subscribe({
+      next: (slots) => {
+        if (slots && slots.length > 0) {
+          this.populateDataFromSlots(slots);
+        }
+      },
+    });
+  }
+
+  private populateDataFromSlots(slots: ParkingSlot[]): void {
+    const mapped = slots.map(mapParkingSlotToLocationRecord);
+    this.allData.set(mapped);
+
+    const blocks = new Set<string>();
+    const bays = new Set<string>();
+    const rows = new Set<string>();
+    for (const r of mapped) {
+      if (r.block && r.block !== '-') blocks.add(r.block);
+      if (r.bay && r.bay !== '-') bays.add(r.bay);
+      if (r.row && r.row !== '-') rows.add(r.row);
+    }
+    if (blocks.size > 0) {
+      this.blockOptions = ['All Blocks', ...Array.from(blocks).sort()];
+    }
+    if (bays.size > 0) {
+      this.bayOptions = ['All Bays', ...Array.from(bays).sort()];
+    }
+    if (rows.size > 0) {
+      this.rowOptions = ['All', ...Array.from(rows).sort()];
+    }
+  }
 
   public onSearchChange(val: string): void {
     this.searchQuery.set(val);
@@ -453,11 +551,11 @@ export class LocationMasterComponent {
       list.map((item) =>
         item.id === target.id
           ? {
-              ...item,
-              status: 'Occupied',
-              occupied: 'Yes',
-              assignedContainer: form.containerNo,
-            }
+            ...item,
+            status: 'Occupied',
+            occupied: 'Yes',
+            assignedContainer: form.containerNo,
+          }
           : item
       )
     );
@@ -478,12 +576,12 @@ export class LocationMasterComponent {
         list.map((item) =>
           item.id === record.id
             ? {
-                ...item,
-                status: 'Available',
-                occupied: 'No',
-                isBlocked: false,
-                blockReason: undefined,
-              }
+              ...item,
+              status: 'Available',
+              occupied: 'No',
+              isBlocked: false,
+              blockReason: undefined,
+            }
             : item
         )
       );
@@ -505,11 +603,11 @@ export class LocationMasterComponent {
       list.map((item) =>
         item.id === target.id
           ? {
-              ...item,
-              status: 'Blocked',
-              isBlocked: true,
-              blockReason: reason,
-            }
+            ...item,
+            status: 'Blocked',
+            isBlocked: true,
+            blockReason: reason,
+          }
           : item
       )
     );

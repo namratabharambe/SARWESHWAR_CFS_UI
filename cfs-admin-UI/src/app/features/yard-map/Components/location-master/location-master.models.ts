@@ -10,11 +10,12 @@ export interface LocationMasterRecord {
   block: string;
   bay: string;
   row: string;
+  stack?: string | number;
   tier: string;
-  slotType: 'Standard' | 'Reefer' | 'Empty' | 'Hazard';
-  capacity: "1 x 40'" | "1 x 20'" | "2 x 20'";
-  status: 'Occupied' | 'Available' | 'Blocked';
-  occupied: 'Yes' | 'No';
+  slotType: 'Standard' | 'Reefer' | 'Empty' | 'Hazard' | string;
+  capacity: "1 x 40'" | "1 x 20'" | "1 x 20'" | string;
+  status: 'Occupied' | 'Available' | 'Blocked' | string;
+  occupied: 'Yes' | 'No' | string;
   assignedContainer?: string;
   isBlocked?: boolean;
   blockReason?: string;
@@ -229,7 +230,7 @@ export const EXACT_LOCATION_MASTER_DATA: LocationMasterRecord[] = [
     row: '01',
     tier: '01',
     slotType: 'Standard',
-    capacity: "2 x 20'",
+    capacity: "1 x 20'",
     status: 'Occupied',
     occupied: 'Yes',
     reeferSupport: false,
@@ -477,7 +478,7 @@ export const EXACT_LOCATION_MASTER_DATA: LocationMasterRecord[] = [
     row: '01',
     tier: '01',
     slotType: 'Standard',
-    capacity: "2 x 20'",
+    capacity: "1 x 20'",
     status: 'Occupied',
     occupied: 'Yes',
     reeferSupport: false,

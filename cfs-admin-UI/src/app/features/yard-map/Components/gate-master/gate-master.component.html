@@ -22,7 +22,7 @@
     </h2>
 
     <button type="button" (click)="openAddModal()"
-      class="flex items-center gap-1.5 rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
+      class="flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-dark px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
       <span class="material-icons text-base font-bold">add</span>
       <span>Add Gate</span>
     </button>
@@ -287,7 +287,7 @@
           Cancel
         </button>
         <button type="button" (click)="saveGate()"
-          class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-5 py-2 text-xs font-bold text-white shadow-xs cursor-pointer transition">
+          class="rounded-xl bg-brand hover:bg-brand-dark px-5 py-2 text-xs font-bold text-white shadow-xs cursor-pointer transition">
           {{ modalMode() === 'add' ? 'Save Gate' : 'Update Gate' }}
         </button>
       </div>

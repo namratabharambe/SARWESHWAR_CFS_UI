@@ -301,7 +301,7 @@
   padding: 0 24px;
   position: sticky;
   top: 0;
-  z-index: 40 !important;
+  z-index: 1050 !important;
   background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -312,6 +312,10 @@
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease;
+}
+
+.popover-dropdown {
+  z-index: 1060 !important;
 }
 
 :host-context(.dark) .topbar {

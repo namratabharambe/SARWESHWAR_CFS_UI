@@ -21,32 +21,32 @@
     <button
       type="button"
       (click)="openAddModal()"
-      class="flex items-center gap-1.5 rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
+      class="flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-dark px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
       <span class="material-icons text-base">add</span>
       <span>Add Equipment</span>
     </button>
   </div>
 
-  <!-- Category Filter Pill Tabs Row (Matches #525EA7 Active Badge Style Exactly) -->
-  <div class="flex items-center gap-2 overflow-x-auto scrollbar-none pb-2 mb-4 shrink-0">
+  <!-- Category Filter Pill Tabs Row (Matches Brand Active Badge Style Exactly) -->
+  <div class="flex items-center gap-2 overflow-x-auto scrollbar-none pt-1.5 pb-2 mb-4 shrink-0">
     <!-- All -->
     <button
       type="button"
       (click)="selectTab('All')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'All'"
-      [class.border-[#525EA7]]="selectedTab() === 'All'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'All'"
+      [class.bg-brand]="selectedTab() === 'All'"
+      [class.border-brand]="selectedTab() === 'All'"
       [class.text-white]="selectedTab() === 'All'"
       [class.bg-white]="selectedTab() !== 'All'"
       [class.text-slate-700]="selectedTab() !== 'All'"
       [class.border-slate-200/90]="selectedTab() !== 'All'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'All'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'All'"
       [class.dark:text-slate-200]="selectedTab() !== 'All'"
       [class.dark:border-slate-800]="selectedTab() !== 'All'">
       <span>All</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'All'"
         [class.text-white]="selectedTab() === 'All'"
         [class.bg-slate-100]="selectedTab() !== 'All'"
@@ -61,20 +61,20 @@
     <button
       type="button"
       (click)="selectTab('Reach Stackers')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'Reach Stackers'"
-      [class.border-[#525EA7]]="selectedTab() === 'Reach Stackers'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'Reach Stackers'"
+      [class.bg-brand]="selectedTab() === 'Reach Stackers'"
+      [class.border-brand]="selectedTab() === 'Reach Stackers'"
       [class.text-white]="selectedTab() === 'Reach Stackers'"
       [class.bg-white]="selectedTab() !== 'Reach Stackers'"
       [class.text-slate-700]="selectedTab() !== 'Reach Stackers'"
       [class.border-slate-200/90]="selectedTab() !== 'Reach Stackers'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'Reach Stackers'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'Reach Stackers'"
       [class.dark:text-slate-200]="selectedTab() !== 'Reach Stackers'"
       [class.dark:border-slate-800]="selectedTab() !== 'Reach Stackers'">
       <span>Reach Stackers</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'Reach Stackers'"
         [class.text-white]="selectedTab() === 'Reach Stackers'"
         [class.bg-slate-100]="selectedTab() !== 'Reach Stackers'"
@@ -89,20 +89,20 @@
     <button
       type="button"
       (click)="selectTab('RTGs')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'RTGs'"
-      [class.border-[#525EA7]]="selectedTab() === 'RTGs'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'RTGs'"
+      [class.bg-brand]="selectedTab() === 'RTGs'"
+      [class.border-brand]="selectedTab() === 'RTGs'"
       [class.text-white]="selectedTab() === 'RTGs'"
       [class.bg-white]="selectedTab() !== 'RTGs'"
       [class.text-slate-700]="selectedTab() !== 'RTGs'"
       [class.border-slate-200/90]="selectedTab() !== 'RTGs'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'RTGs'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'RTGs'"
       [class.dark:text-slate-200]="selectedTab() !== 'RTGs'"
       [class.dark:border-slate-800]="selectedTab() !== 'RTGs'">
       <span>RTGs</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'RTGs'"
         [class.text-white]="selectedTab() === 'RTGs'"
         [class.bg-slate-100]="selectedTab() !== 'RTGs'"
@@ -117,20 +117,20 @@
     <button
       type="button"
       (click)="selectTab('Forklifts')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'Forklifts'"
-      [class.border-[#525EA7]]="selectedTab() === 'Forklifts'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'Forklifts'"
+      [class.bg-brand]="selectedTab() === 'Forklifts'"
+      [class.border-brand]="selectedTab() === 'Forklifts'"
       [class.text-white]="selectedTab() === 'Forklifts'"
       [class.bg-white]="selectedTab() !== 'Forklifts'"
       [class.text-slate-700]="selectedTab() !== 'Forklifts'"
       [class.border-slate-200/90]="selectedTab() !== 'Forklifts'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'Forklifts'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'Forklifts'"
       [class.dark:text-slate-200]="selectedTab() !== 'Forklifts'"
       [class.dark:border-slate-800]="selectedTab() !== 'Forklifts'">
       <span>Forklifts</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'Forklifts'"
         [class.text-white]="selectedTab() === 'Forklifts'"
         [class.bg-slate-100]="selectedTab() !== 'Forklifts'"
@@ -145,20 +145,20 @@
     <button
       type="button"
       (click)="selectTab('Tablets')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'Tablets'"
-      [class.border-[#525EA7]]="selectedTab() === 'Tablets'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'Tablets'"
+      [class.bg-brand]="selectedTab() === 'Tablets'"
+      [class.border-brand]="selectedTab() === 'Tablets'"
       [class.text-white]="selectedTab() === 'Tablets'"
       [class.bg-white]="selectedTab() !== 'Tablets'"
       [class.text-slate-700]="selectedTab() !== 'Tablets'"
       [class.border-slate-200/90]="selectedTab() !== 'Tablets'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'Tablets'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'Tablets'"
       [class.dark:text-slate-200]="selectedTab() !== 'Tablets'"
       [class.dark:border-slate-800]="selectedTab() !== 'Tablets'">
       <span>Tablets</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'Tablets'"
         [class.text-white]="selectedTab() === 'Tablets'"
         [class.bg-slate-100]="selectedTab() !== 'Tablets'"
@@ -173,20 +173,20 @@
     <button
       type="button"
       (click)="selectTab('EdgeBox')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'EdgeBox'"
-      [class.border-[#525EA7]]="selectedTab() === 'EdgeBox'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'EdgeBox'"
+      [class.bg-brand]="selectedTab() === 'EdgeBox'"
+      [class.border-brand]="selectedTab() === 'EdgeBox'"
       [class.text-white]="selectedTab() === 'EdgeBox'"
       [class.bg-white]="selectedTab() !== 'EdgeBox'"
       [class.text-slate-700]="selectedTab() !== 'EdgeBox'"
       [class.border-slate-200/90]="selectedTab() !== 'EdgeBox'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'EdgeBox'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'EdgeBox'"
       [class.dark:text-slate-200]="selectedTab() !== 'EdgeBox'"
       [class.dark:border-slate-800]="selectedTab() !== 'EdgeBox'">
       <span>EdgeBox</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'EdgeBox'"
         [class.text-white]="selectedTab() === 'EdgeBox'"
         [class.bg-slate-100]="selectedTab() !== 'EdgeBox'"
@@ -201,20 +201,20 @@
     <button
       type="button"
       (click)="selectTab('GPS Devices')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'GPS Devices'"
-      [class.border-[#525EA7]]="selectedTab() === 'GPS Devices'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'GPS Devices'"
+      [class.bg-brand]="selectedTab() === 'GPS Devices'"
+      [class.border-brand]="selectedTab() === 'GPS Devices'"
       [class.text-white]="selectedTab() === 'GPS Devices'"
       [class.bg-white]="selectedTab() !== 'GPS Devices'"
       [class.text-slate-700]="selectedTab() !== 'GPS Devices'"
       [class.border-slate-200/90]="selectedTab() !== 'GPS Devices'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'GPS Devices'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'GPS Devices'"
       [class.dark:text-slate-200]="selectedTab() !== 'GPS Devices'"
       [class.dark:border-slate-800]="selectedTab() !== 'GPS Devices'">
       <span>GPS Devices</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'GPS Devices'"
         [class.text-white]="selectedTab() === 'GPS Devices'"
         [class.bg-slate-100]="selectedTab() !== 'GPS Devices'"
@@ -229,20 +229,20 @@
     <button
       type="button"
       (click)="selectTab('OCR Cameras')"
-      class="flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
-      [class.bg-[#525EA7]]="selectedTab() === 'OCR Cameras'"
-      [class.border-[#525EA7]]="selectedTab() === 'OCR Cameras'"
+      class="equipment-tab-btn flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap cursor-pointer border shadow-2xs"
+      [class.active-tab]="selectedTab() === 'OCR Cameras'"
+      [class.bg-brand]="selectedTab() === 'OCR Cameras'"
+      [class.border-brand]="selectedTab() === 'OCR Cameras'"
       [class.text-white]="selectedTab() === 'OCR Cameras'"
       [class.bg-white]="selectedTab() !== 'OCR Cameras'"
       [class.text-slate-700]="selectedTab() !== 'OCR Cameras'"
       [class.border-slate-200/90]="selectedTab() !== 'OCR Cameras'"
-      [class.hover:bg-slate-50]="selectedTab() !== 'OCR Cameras'"
       [class.dark:bg-[#111a2e]]="selectedTab() !== 'OCR Cameras'"
       [class.dark:text-slate-200]="selectedTab() !== 'OCR Cameras'"
       [class.dark:border-slate-800]="selectedTab() !== 'OCR Cameras'">
       <span>OCR Cameras</span>
       <span
-        class="rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
+        class="badge-count rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors"
         [class.bg-white/25]="selectedTab() === 'OCR Cameras'"
         [class.text-white]="selectedTab() === 'OCR Cameras'"
         [class.bg-slate-100]="selectedTab() !== 'OCR Cameras'"
@@ -547,7 +547,7 @@
           <button
             type="button"
             (click)="saveModal()"
-            class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-6 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer">
+            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer">
             Save Equipment
           </button>
         </div>

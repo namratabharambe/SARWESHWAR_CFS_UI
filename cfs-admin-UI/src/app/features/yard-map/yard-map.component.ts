@@ -8,6 +8,7 @@ import {
   OnInit,
   ViewEncapsulation,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
@@ -445,9 +446,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly blockClusters = computed<BlockCluster[]>(() => {
     const slots = this.allSlots();
     const apiBlocks = this.yardSummary()?.blocks;
-    const blockKeys = (apiBlocks && Array.isArray(apiBlocks))
+    const blockKeys = (apiBlocks && Array.isArray(apiBlocks) && apiBlocks.length > 0)
       ? apiBlocks
-      : [];
+      : Array.from(new Set(slots.map((s) => s.block).filter(Boolean) as string[]));
     const meta: Record<string, { title: string; icon: string; color: string }> = {
       A: { title: 'Block A', icon: 'apartment', color: '#0072B2' },
       B: { title: 'Block B', icon: 'directions_boat', color: '#E69F00' },
@@ -488,8 +489,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         return false;
       });
 
-      const centerLat = userMarkedBlockCoords[b].lat;
-      const centerLng = userMarkedBlockCoords[b].lng;
+      const centerLat = userMarkedBlockCoords[b]?.lat ?? (bSlots.reduce((acc, s) => acc + s.lat, 0) / (bSlots.length || 1));
+      const centerLng = userMarkedBlockCoords[b]?.lng ?? (bSlots.reduce((acc, s) => acc + s.lng, 0) / (bSlots.length || 1));
       const occupied = bSlots.filter((s) => s.status === 'occupied').length;
 
       clusters.push({
@@ -507,12 +508,34 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     return clusters;
   });
 
+  constructor() {
+    // Reactively refresh Leaflet layers when slots data updates from API
+    effect(() => {
+      const slots = this.allSlots();
+      if (this.map && slots.length > 0) {
+        this.renderGpsPolygons();
+        this.initBlockBadges();
+        this.debouncedUpdateZoomLevelOfDetail();
+      }
+    });
+  }
+
   public ngOnInit(): void {
     this.yardService.loadYardSummary().subscribe({
       next: () => {
         if (this.map) {
           this.initBlockBadges();
           this.updateZoomLevelOfDetail();
+        }
+      },
+    });
+
+    this.yardService.loadParkingSpots().subscribe({
+      next: () => {
+        if (this.map) {
+          this.renderGpsPolygons();
+          this.initBlockBadges();
+          this.debouncedUpdateZoomLevelOfDetail();
         }
       },
     });
@@ -843,9 +866,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const currentLoc = this.filterLocation();
     const activeCluster = this.selectedBlockCluster();
     const slotsToRender = this.displayedSlots();
+    const renderedSlotKeys = new Set<string>();
 
     for (const slot of slotsToRender) {
       if (!slot.polygonPoints || slot.polygonPoints.length === 0) continue;
+      const slotKey = (slot.name || slot.code || slot.id).trim().toLowerCase();
+      if (renderedSlotKeys.has(slotKey)) continue;
+      renderedSlotKeys.add(slotKey);
 
       const latLngs: [number, number][] = slot.polygonPoints.map((p) => [p.lat, p.lng]);
       const isSlotSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
@@ -921,10 +948,10 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // Helper to compute slot orientation angle (degrees) aligned with container's long edge
   public getSlotOrientationAngle(slot: ParkingSlot): number {
-    if (typeof slot.orientationAngle === 'number') {
+    if (typeof slot.orientationAngle === 'number' && slot.orientationAngle !== 0) {
       return slot.orientationAngle;
     }
-    if (!slot.polygonPoints || slot.polygonPoints.length < 3) return 0;
+    if (!slot.polygonPoints || slot.polygonPoints.length < 3) return 86.6;
     const p1 = slot.polygonPoints[0];
     const p2 = slot.polygonPoints[1];
     const p3 = slot.polygonPoints[2];
@@ -949,7 +976,21 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   // Helper to detect if container slot is vertically oriented (height > width)
   private isVerticalSlot(slot: ParkingSlot): boolean {
     const angle = this.getSlotOrientationAngle(slot);
-    return Math.abs(angle) > 45 && Math.abs(angle) < 135;
+    if (Math.abs(angle) > 40 && Math.abs(angle) < 140) return true;
+
+    if (slot.polygonPoints && slot.polygonPoints.length >= 3) {
+      let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+      for (const p of slot.polygonPoints) {
+        if (p.lat < minLat) minLat = p.lat;
+        if (p.lat > maxLat) maxLat = p.lat;
+        if (p.lng < minLng) minLng = p.lng;
+        if (p.lng > maxLng) maxLng = p.lng;
+      }
+      const dLat = (maxLat - minLat) * 111000;
+      const dLng = (maxLng - minLng) * 104900;
+      return dLat > dLng * 1.15;
+    }
+    return true;
   }
 
   // Calculate actual screen-space bounding box and pixel dimensions of a slot
@@ -1117,13 +1158,14 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.markerLayerGroup) return;
 
     const isOccupied = slot.status === 'occupied';
+    const isVert = this.isVerticalSlot(slot);
     const angle = this.getSlotOrientationAngle(slot);
-    const isVert = isVertical ?? (Math.abs(angle) > 45 && Math.abs(angle) < 135);
+    const effectiveAngle = isVert ? (Math.abs(angle) > 30 ? angle : 86.6) : angle;
     const orientationClass = isVert ? 'vertical-slot-badge' : 'horizontal-slot-badge';
     const stateClass = isSelected ? 'selected-beacon' : isOccupied ? 'occupied' : 'available';
 
     const baseTransform = 'translate(-50%, -50%)';
-    const cssTransform = `${baseTransform} rotate(${angle}deg)`;
+    const cssTransform = `${baseTransform} rotate(${effectiveAngle}deg)`;
 
     const blockKey = (slot.block || (slot.code ? slot.code.split('-')[0] : 'A')).toUpperCase();
     const showContainerNo = this.layerContainers() && !!slot.containerNumber;
@@ -1403,6 +1445,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.map.flyToBounds(bounds, { padding: [40, 40], maxZoom: 19.5, duration: 1.2 });
     }
     this.triggerToast(`Applied filters (${filtered.length} locations)`);
+    this.scrollToMapSection();
   }
 
   // Clear all filters and return to whole map view
@@ -1434,12 +1477,23 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.triggerToast('All filters cleared. Whole yard map active.');
   }
 
+  // Automatically scrolls the viewport up to align tabs and map directly below sticky topbar
+  public scrollToMapSection(): void {
+    setTimeout(() => {
+      const el = document.getElementById('yard-subnav-section');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+  }
+
   public selectAndHighlightSlot(slot: ParkingSlot): void {
     this.filterDropdownOpen.set(false);
     this.selectedTier.set(slot.tierLevel || 1);
     this.yardService.selectSlot(slot);
     this.renderGpsPolygons();
     this.map?.panTo([slot.lat, slot.lng], { animate: true, duration: 0.5 });
+    this.scrollToMapSection();
   }
 
   public selectTier(tier: number): void {
@@ -1499,11 +1553,16 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public openLocationOnMap(record: LocationMasterRecord): void {
     this.selectTab('Yard Map Overview');
-    const match = this.allSlots().find((s) => s.name.toLowerCase().includes(record.block.toLowerCase()));
+    const match = this.allSlots().find(
+      (s) =>
+        s.name.toLowerCase() === record.location.toLowerCase() ||
+        s.id === record.id ||
+        s.name.toLowerCase().includes(record.block.toLowerCase()),
+    );
     if (match) {
-      this.yardService.selectSlot(match);
+      this.selectAndHighlightSlot(match);
       if (this.map) {
-        this.map.flyTo([match.lat, match.lng], 20, { duration: 1 });
+        this.map.flyTo([match.lat, match.lng], 20.5, { duration: 1 });
       }
     }
   }

@@ -2,6 +2,7 @@ import { CommonModule, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   output,
   signal,
 } from '@angular/core';
@@ -13,7 +14,11 @@ import {
   YardZoneRecord,
 } from './zone-category-master.models';
 
-import { DeleteConfirmationModalComponent, SuccessNotificationModalComponent } from 'shared/components/molecules';
+import {
+  DeleteConfirmationModalComponent,
+  PaginationComponent,
+  SuccessNotificationModalComponent,
+} from 'shared/components/molecules';
 
 @Component({
   selector: 'app-zone-category-master',
@@ -22,6 +27,7 @@ import { DeleteConfirmationModalComponent, SuccessNotificationModalComponent } f
     CommonModule,
     FormsModule,
     DecimalPipe,
+    PaginationComponent,
     DeleteConfirmationModalComponent,
     SuccessNotificationModalComponent,
   ],
@@ -40,6 +46,51 @@ export class ZoneCategoryMasterComponent {
 
   // Categories list state
   public readonly categoriesList = signal<CategoryMasterRecord[]>([...EXACT_CATEGORY_MASTER_DATA]);
+
+  // Pagination options
+  public readonly pageSizeOptions = [5, 10, 20, 50];
+
+  // Yard Zones Pagination
+  public readonly currentZonesPage = signal<number>(1);
+  public readonly zonesPageSize = signal<number>(10);
+  public readonly paginatedZones = computed(() => {
+    const list = this.zonesList();
+    const p = this.currentZonesPage();
+    const s = this.zonesPageSize();
+    const start = (p - 1) * s;
+    return list.slice(start, start + s);
+  });
+
+  public setZonesPage(page: number | string): void {
+    if (typeof page !== 'number') return;
+    this.currentZonesPage.set(page);
+  }
+
+  public onZonesPageSizeChange(newSize: any): void {
+    this.zonesPageSize.set(Number(newSize));
+    this.currentZonesPage.set(1);
+  }
+
+  // Category Master Pagination
+  public readonly currentCategoriesPage = signal<number>(1);
+  public readonly categoriesPageSize = signal<number>(10);
+  public readonly paginatedCategories = computed(() => {
+    const list = this.categoriesList();
+    const p = this.currentCategoriesPage();
+    const s = this.categoriesPageSize();
+    const start = (p - 1) * s;
+    return list.slice(start, start + s);
+  });
+
+  public setCategoriesPage(page: number | string): void {
+    if (typeof page !== 'number') return;
+    this.currentCategoriesPage.set(page);
+  }
+
+  public onCategoriesPageSizeChange(newSize: any): void {
+    this.categoriesPageSize.set(Number(newSize));
+    this.currentCategoriesPage.set(1);
+  }
 
   // Action popover state
   public readonly openActionId = signal<string | null>(null);

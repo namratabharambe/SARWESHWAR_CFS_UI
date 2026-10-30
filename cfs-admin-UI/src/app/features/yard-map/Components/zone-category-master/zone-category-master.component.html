@@ -63,7 +63,7 @@
       <button
         type="button"
         (click)="openAddZoneModal()"
-        class="flex items-center gap-1.5 rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
+        class="flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-dark px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
         <span class="material-icons text-base">add</span>
         <span>Add Zone</span>
       </button>
@@ -71,7 +71,7 @@
       <button
         type="button"
         (click)="openAddCategoryModal()"
-        class="flex items-center gap-1.5 rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
+        class="flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-dark px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
         <span class="material-icons text-base">add</span>
         <span>Add Category</span>
       </button>
@@ -96,7 +96,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-800 dark:text-slate-200">
-            @for (zone of zonesList(); track zone.id; let idx = $index) {
+            @for (zone of paginatedZones(); track zone.id; let idx = $index) {
               <tr class="cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                 <!-- Zone ID (Clickable Blue Link) -->
                 <td class="py-3 px-4 whitespace-nowrap">
@@ -198,6 +198,16 @@
           </tbody>
         </table>
       </div>
+
+      <!-- Pagination Footer -->
+      <app-pagination
+        [totalItems]="zonesList().length"
+        [currentPage]="currentZonesPage()"
+        [pageSize]="zonesPageSize()"
+        [pageSizeOptions]="pageSizeOptions"
+        itemLabel="zones"
+        (pageChange)="setZonesPage($event)"
+        (pageSizeChange)="onZonesPageSizeChange($event)" />
     </div>
   }
 
@@ -218,7 +228,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-800 dark:text-slate-200">
-            @for (cat of categoriesList(); track cat.id) {
+            @for (cat of paginatedCategories(); track cat.id) {
               <tr class="cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                 <td class="py-3 px-4 whitespace-nowrap font-bold text-blue-600">
                   {{ cat.categoryCode }}
@@ -271,6 +281,16 @@
           </tbody>
         </table>
       </div>
+
+      <!-- Pagination Footer -->
+      <app-pagination
+        [totalItems]="categoriesList().length"
+        [currentPage]="currentCategoriesPage()"
+        [pageSize]="categoriesPageSize()"
+        [pageSizeOptions]="pageSizeOptions"
+        itemLabel="categories"
+        (pageChange)="setCategoriesPage($event)"
+        (pageSizeChange)="onCategoriesPageSizeChange($event)" />
     </div>
   }
 
@@ -399,7 +419,7 @@
           <button
             type="button"
             (click)="saveZoneModal()"
-            class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
+            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
             Save Zone
           </button>
         </div>
@@ -494,7 +514,7 @@
           <button
             type="button"
             (click)="saveCategoryModal()"
-            class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
+            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
             Save Category
           </button>
         </div>

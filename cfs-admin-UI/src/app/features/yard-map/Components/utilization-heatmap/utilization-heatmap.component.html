@@ -1,4 +1,4 @@
-<div class="relative w-full rounded-2xl border border-slate-200/90 bg-white p-3.5 md:p-4 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
+<div class="master-outer-card relative w-full rounded-2xl border border-slate-200/90 bg-white p-5 md:p-6 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
 
   <!-- Toast Notification Feedback -->
   @if (toastMessage()) {
@@ -27,32 +27,44 @@
     </div>
   </div>
 
-  <!-- Sub-Tabs & View By Row (Matches Screenshot) -->
-  <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-2 mb-4 shrink-0">
+  <!-- Sub-Tabs & View By Row (Matches other Master Pages) -->
+  <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-3 mb-4 shrink-0">
     <!-- Sub-tabs: Utilization Heatmap | Capacity Setup -->
-    <div class="flex items-center gap-8">
+    <div class="flex items-center gap-2">
       <button
         type="button"
         (click)="switchSubTab('heatmap')"
-        class="relative py-1 text-xs md:text-sm font-bold transition-colors cursor-pointer"
-        [class.text-[#525EA7]]="activeSubTab() === 'heatmap'"
-        [class.text-slate-500]="activeSubTab() !== 'heatmap'">
+        class="utilization-subtab-btn flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer border shadow-2xs"
+        [class.active-tab]="activeSubTab() === 'heatmap'"
+        [class.bg-brand]="activeSubTab() === 'heatmap'"
+        [class.border-brand]="activeSubTab() === 'heatmap'"
+        [class.text-white]="activeSubTab() === 'heatmap'"
+        [class.bg-white]="activeSubTab() !== 'heatmap'"
+        [class.text-slate-700]="activeSubTab() !== 'heatmap'"
+        [class.border-slate-200/90]="activeSubTab() !== 'heatmap'"
+        [class.dark:bg-[#111a2e]]="activeSubTab() !== 'heatmap'"
+        [class.dark:text-slate-200]="activeSubTab() !== 'heatmap'"
+        [class.dark:border-slate-800]="activeSubTab() !== 'heatmap'">
+        <span class="material-icons text-base">whatshot</span>
         <span>Utilization Heatmap</span>
-        @if (activeSubTab() === 'heatmap') {
-          <span class="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-[#525EA7] rounded-full"></span>
-        }
       </button>
 
       <button
         type="button"
         (click)="switchSubTab('capacity')"
-        class="relative py-1 text-xs md:text-sm font-bold transition-colors cursor-pointer"
-        [class.text-[#525EA7]]="activeSubTab() === 'capacity'"
-        [class.text-slate-500]="activeSubTab() !== 'capacity'">
+        class="utilization-subtab-btn flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer border shadow-2xs"
+        [class.active-tab]="activeSubTab() === 'capacity'"
+        [class.bg-brand]="activeSubTab() === 'capacity'"
+        [class.border-brand]="activeSubTab() === 'capacity'"
+        [class.text-white]="activeSubTab() === 'capacity'"
+        [class.bg-white]="activeSubTab() !== 'capacity'"
+        [class.text-slate-700]="activeSubTab() !== 'capacity'"
+        [class.border-slate-200/90]="activeSubTab() !== 'capacity'"
+        [class.dark:bg-[#111a2e]]="activeSubTab() !== 'capacity'"
+        [class.dark:text-slate-200]="activeSubTab() !== 'capacity'"
+        [class.dark:border-slate-800]="activeSubTab() !== 'capacity'">
+        <span class="material-icons text-base">table_chart</span>
         <span>Capacity Setup</span>
-        @if (activeSubTab() === 'capacity') {
-          <span class="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-[#525EA7] rounded-full"></span>
-        }
       </button>
     </div>
 
@@ -109,52 +121,52 @@
     <!-- RIGHT COLUMN: Compact Legend & Capacity Summary Cards (No Unwanted Space) -->
     <div class="w-full lg:w-64 xl:w-72 shrink-0 flex flex-col gap-3">
       <!-- CARD 1: Utilization Legend (Compact) -->
-      <div class="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-3.5 shadow-2xs flex flex-col gap-2.5">
+      <div class="heatmap-legend-card rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-3.5 shadow-2xs flex flex-col gap-2.5 transition-all">
         <h3 class="text-xs font-black text-[#071330] dark:text-white uppercase tracking-wider">
           Utilization Legend
         </h3>
 
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-1.5">
           <!-- 0 - 20 (Low) -->
-          <div class="flex items-center justify-between text-xs font-semibold">
+          <div class="legend-item flex items-center justify-between text-xs font-semibold px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
             <div class="flex items-center gap-2.5">
-              <span class="h-3.5 w-6 rounded-xs bg-[#0066ff] shadow-2xs shrink-0"></span>
+              <span class="h-3.5 w-6 rounded-xs bg-[#0066ff] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">0 - 20</span>
             </div>
             <span class="text-slate-400 italic font-medium text-[11px]">(Low)</span>
           </div>
 
           <!-- 21 - 40 (Moderate) -->
-          <div class="flex items-center justify-between text-xs font-semibold">
+          <div class="legend-item flex items-center justify-between text-xs font-semibold px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
             <div class="flex items-center gap-2.5">
-              <span class="h-3.5 w-6 rounded-xs bg-[#10b981] shadow-2xs shrink-0"></span>
+              <span class="h-3.5 w-6 rounded-xs bg-[#10b981] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">21 - 40</span>
             </div>
             <span class="text-slate-400 italic font-medium text-[11px]">(Moderate)</span>
           </div>
 
           <!-- 41 - 60 (Medium) -->
-          <div class="flex items-center justify-between text-xs font-semibold">
+          <div class="legend-item flex items-center justify-between text-xs font-semibold px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
             <div class="flex items-center gap-2.5">
-              <span class="h-3.5 w-6 rounded-xs bg-[#facc15] shadow-2xs shrink-0"></span>
+              <span class="h-3.5 w-6 rounded-xs bg-[#facc15] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">41 - 60</span>
             </div>
             <span class="text-slate-400 italic font-medium text-[11px]">(Medium)</span>
           </div>
 
           <!-- 61 - 80 (High) -->
-          <div class="flex items-center justify-between text-xs font-semibold">
+          <div class="legend-item flex items-center justify-between text-xs font-semibold px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
             <div class="flex items-center gap-2.5">
-              <span class="h-3.5 w-6 rounded-xs bg-[#f97316] shadow-2xs shrink-0"></span>
+              <span class="h-3.5 w-6 rounded-xs bg-[#f97316] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">61 - 80</span>
             </div>
             <span class="text-slate-400 italic font-medium text-[11px]">(High)</span>
           </div>
 
           <!-- 81 - 100 (Critical) -->
-          <div class="flex items-center justify-between text-xs font-semibold">
+          <div class="legend-item flex items-center justify-between text-xs font-semibold px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
             <div class="flex items-center gap-2.5">
-              <span class="h-3.5 w-6 rounded-xs bg-[#ef4444] shadow-2xs shrink-0"></span>
+              <span class="h-3.5 w-6 rounded-xs bg-[#ef4444] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">81 - 100</span>
             </div>
             <span class="text-slate-400 italic font-medium text-[11px]">(Critical)</span>
@@ -163,13 +175,13 @@
       </div>
 
       <!-- CARD 2: Yard Capacity Summary (Compact & Balanced) -->
-      <div class="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-3.5 shadow-2xs flex flex-col gap-2.5">
+      <div class="heatmap-summary-card rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-3.5 shadow-2xs flex flex-col gap-2.5 transition-all">
         <h3 class="text-xs font-black text-[#071330] dark:text-white uppercase tracking-wider mb-0.5">
           Yard Capacity Summary
         </h3>
 
         <!-- Total Capacity -->
-        <div class="flex items-baseline justify-between py-0.5">
+        <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
           <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Capacity</span>
           <span class="text-base font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().totalCapacity | number }}
@@ -179,7 +191,7 @@
         <div class="border-t border-slate-100 dark:border-slate-800"></div>
 
         <!-- Occupied -->
-        <div class="flex items-baseline justify-between py-0.5">
+        <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
           <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Occupied</span>
           <span class="text-xs font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().occupied | number }} <span class="text-[11px] font-semibold text-slate-400">({{ capacitySummary().occupiedPercent }}%)</span>
@@ -189,7 +201,7 @@
         <div class="border-t border-slate-100 dark:border-slate-800"></div>
 
         <!-- Available -->
-        <div class="flex items-baseline justify-between py-0.5">
+        <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
           <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Available</span>
           <span class="text-xs font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().available | number }} <span class="text-[11px] font-semibold text-slate-400">({{ capacitySummary().availablePercent }}%)</span>
@@ -199,7 +211,7 @@
         <div class="border-t border-slate-100 dark:border-slate-800"></div>
 
         <!-- Blocked -->
-        <div class="flex items-baseline justify-between py-0.5">
+        <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
           <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Blocked</span>
           <span class="text-xs font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().blocked | number }} <span class="text-[11px] font-semibold text-slate-400">({{ capacitySummary().blockedPercent }}%)</span>
@@ -210,11 +222,11 @@
   </div>
 
   <!-- TAB 2: CAPACITY SETUP TABLE -->
-  <div [class.hidden]="activeSubTab() !== 'capacity'" class="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] shadow-2xs overflow-hidden">
+  <div [class.hidden]="activeSubTab() !== 'capacity'" class="master-inner-card rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] shadow-2xs overflow-hidden">
     <div class="overflow-x-auto">
-      <table class="w-full text-left border-collapse">
+      <table class="capacity-table w-full text-left border-collapse">
         <thead>
-          <tr class="bg-[#f8fafc] dark:bg-slate-900/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-[#071330] dark:text-slate-200">
+          <tr class="bg-[#f8fafc] dark:bg-slate-900/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-[#071330] dark:text-slate-200 select-none">
             <th scope="col" class="py-3 px-4">Block</th>
             <th scope="col" class="py-3 px-4">Category</th>
             <th scope="col" class="py-3 px-4 text-center">Total Capacity</th>
@@ -226,9 +238,9 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-800 dark:text-slate-200">
-          @for (b of blockRecords(); track b.block) {
-            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
-              <td class="py-3 px-4 font-bold text-blue-600">{{ b.block }}</td>
+          @for (b of paginatedBlockRecords(); track b.block) {
+            <tr class="capacity-row cursor-pointer transition-colors hover:bg-[#eaf4fe] dark:hover:bg-slate-800/80">
+              <td class="py-3 px-4 font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer">{{ b.block }}</td>
               <td class="py-3 px-4 font-medium">{{ b.category }}</td>
               <td class="py-3 px-4 text-center font-bold">{{ b.totalCapacity }}</td>
               <td class="py-3 px-4 text-center font-semibold text-rose-600">{{ b.occupied }}</td>
@@ -257,5 +269,15 @@
         </tbody>
       </table>
     </div>
+
+    <!-- Pagination Footer -->
+    <app-pagination
+      [totalItems]="blockRecords().length"
+      [currentPage]="currentCapacityPage()"
+      [pageSize]="capacityPageSize()"
+      [pageSizeOptions]="pageSizeOptions"
+      itemLabel="blocks"
+      (pageChange)="setCapacityPage($event)"
+      (pageSizeChange)="onCapacityPageSizeChange($event)" />
   </div>
 </div>

@@ -52,7 +52,7 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
   public readonly row = signal<string>('01');
   public readonly tier = signal<string>('01');
   public readonly slotType = signal<'Standard' | 'Reefer' | 'Empty' | 'Hazard'>('Standard');
-  public readonly capacity = signal<"1 x 40'" | "1 x 20'" | "2 x 20'">("1 x 40'");
+  public readonly capacity = signal<"1 x 40'" | "1 x 20'" | "1 x 20'">("1 x 40'");
   public readonly reeferSupport = signal<boolean>(false);
   public readonly hazardSupport = signal<boolean>(false);
   public readonly maxTier = signal<number>(5);
@@ -84,7 +84,7 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
   public readonly availableLocations = EXACT_LOCATION_MASTER_DATA;
   public readonly blockOptions = ['A-01', 'B-01', 'C-01', 'C-02', 'D-01', 'D-02', 'E-01', 'F-01', 'G-01', 'H-02', 'I-01'];
   public readonly slotTypeOptions: ('Standard' | 'Reefer' | 'Empty' | 'Hazard')[] = ['Standard', 'Reefer', 'Empty', 'Hazard'];
-  public readonly capacityOptions: ("1 x 40'" | "1 x 20'" | "2 x 20'")[] = ["1 x 40'", "1 x 20'", "2 x 20'"];
+  public readonly capacityOptions: ("1 x 40'" | "1 x 20'" | "1 x 20'")[] = ["1 x 40'", "1 x 20'", "1 x 20'"];
   public readonly laneRestrictionOptions = ['None', 'One-way Inbound', 'One-way Outbound', 'Restricted Heavy'];
 
   constructor() {
@@ -97,25 +97,25 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
       this.bay.set(rec.bay);
       this.row.set(rec.row);
       this.tier.set(rec.tier);
-      this.slotType.set(rec.slotType);
-      this.capacity.set(rec.capacity);
-      this.reeferSupport.set(rec.reeferSupport);
-      this.hazardSupport.set(rec.hazardSupport);
-      this.maxTier.set(rec.maxTier);
-      this.laneRestriction.set(rec.laneRestriction);
-      this.sizeCompatibility.set({ ...rec.sizeCompatibility });
-      this.status.set(rec.status);
+      this.slotType.set((rec.slotType as any) || 'Standard');
+      this.capacity.set((rec.capacity as any) || "2 × 20'");
+      this.reeferSupport.set(rec.reeferSupport ?? false);
+      this.hazardSupport.set(rec.hazardSupport ?? false);
+      this.maxTier.set(rec.maxTier ?? 5);
+      this.laneRestriction.set(rec.laneRestriction ?? 'None');
+      this.sizeCompatibility.set(rec.sizeCompatibility ? { ...rec.sizeCompatibility } : { c20: true, c40: true, c45: false });
+      this.status.set((rec.status as any) || 'Available');
 
-      this.adjacentNorth.set(rec.adjacentNorth);
-      this.adjacentSouth.set(rec.adjacentSouth);
-      this.adjacentEast.set(rec.adjacentEast);
-      this.adjacentWest.set(rec.adjacentWest);
+      this.adjacentNorth.set(rec.adjacentNorth ?? '');
+      this.adjacentSouth.set(rec.adjacentSouth ?? '');
+      this.adjacentEast.set(rec.adjacentEast ?? '');
+      this.adjacentWest.set(rec.adjacentWest ?? '');
 
-      this.centerLat.set(rec.centerLat);
-      this.centerLng.set(rec.centerLng);
-      this.area.set(rec.area);
-      this.elevation.set(rec.elevation);
-      this.vertices.set([...rec.vertices]);
+      this.centerLat.set(rec.centerLat ?? 19.07625);
+      this.centerLng.set(rec.centerLng ?? 72.90725);
+      this.area.set(rec.area ?? 620);
+      this.elevation.set(rec.elevation ?? 3.2);
+      this.vertices.set(rec.vertices ? [...rec.vertices] : []);
 
       if (this.map) {
         this.renderMapPolygon();
@@ -186,18 +186,18 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
       this.bay.set(match.bay);
       this.row.set(match.row);
       this.tier.set(match.tier);
-      this.slotType.set(match.slotType);
-      this.capacity.set(match.capacity);
-      this.status.set(match.status);
-      this.adjacentNorth.set(match.adjacentNorth);
-      this.adjacentSouth.set(match.adjacentSouth);
-      this.adjacentEast.set(match.adjacentEast);
-      this.adjacentWest.set(match.adjacentWest);
-      this.centerLat.set(match.centerLat);
-      this.centerLng.set(match.centerLng);
-      this.area.set(match.area);
-      this.elevation.set(match.elevation);
-      this.vertices.set([...match.vertices]);
+      this.slotType.set((match.slotType as any) || 'Standard');
+      this.capacity.set((match.capacity as any) || "1 x 20'");
+      this.status.set((match.status as any) || 'Available');
+      this.adjacentNorth.set(match.adjacentNorth ?? '');
+      this.adjacentSouth.set(match.adjacentSouth ?? '');
+      this.adjacentEast.set(match.adjacentEast ?? '');
+      this.adjacentWest.set(match.adjacentWest ?? '');
+      this.centerLat.set(match.centerLat ?? 19.07625);
+      this.centerLng.set(match.centerLng ?? 72.90725);
+      this.area.set(match.area ?? 620);
+      this.elevation.set(match.elevation ?? 3.2);
+      this.vertices.set(match.vertices ? [...match.vertices] : []);
 
       this.renderMapPolygon();
       this.recenterMap();

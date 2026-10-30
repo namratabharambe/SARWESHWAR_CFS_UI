@@ -3,6 +3,7 @@ import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  computed,
   ElementRef,
   OnDestroy,
   output,
@@ -11,6 +12,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
+import { PaginationComponent } from 'shared/components/molecules';
 import {
   BlockHeatmapRecord,
   EXACT_BLOCK_HEATMAP_DATA,
@@ -21,7 +23,7 @@ import {
 @Component({
   selector: 'app-utilization-heatmap',
   standalone: true,
-  imports: [CommonModule, FormsModule, DecimalPipe],
+  imports: [CommonModule, FormsModule, DecimalPipe, PaginationComponent],
   templateUrl: './utilization-heatmap.component.html',
   styleUrls: ['./utilization-heatmap.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +45,29 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
   // Data
   public readonly blockRecords = signal<BlockHeatmapRecord[]>([...EXACT_BLOCK_HEATMAP_DATA]);
   public readonly capacitySummary = signal<YardCapacitySummary>(EXACT_YARD_CAPACITY_SUMMARY);
+
+  // Pagination for Capacity Setup Table
+  public readonly currentCapacityPage = signal<number>(1);
+  public readonly capacityPageSize = signal<number>(10);
+  public readonly pageSizeOptions = [5, 10, 20, 50];
+
+  public readonly paginatedBlockRecords = computed(() => {
+    const list = this.blockRecords();
+    const p = this.currentCapacityPage();
+    const s = this.capacityPageSize();
+    const start = (p - 1) * s;
+    return list.slice(start, start + s);
+  });
+
+  public setCapacityPage(page: number | string): void {
+    if (typeof page !== 'number') return;
+    this.currentCapacityPage.set(page);
+  }
+
+  public onCapacityPageSizeChange(newSize: any): void {
+    this.capacityPageSize.set(Number(newSize));
+    this.currentCapacityPage.set(1);
+  }
 
   // Selected block for quick details
   public readonly selectedBlock = signal<BlockHeatmapRecord | null>(null);
