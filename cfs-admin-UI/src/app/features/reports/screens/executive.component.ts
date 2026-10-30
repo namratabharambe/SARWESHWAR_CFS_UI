@@ -3,8 +3,11 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { C, INVENTORY_STATUS, lastDays, wave } from '../reports-demo.data';
+import { downloadCsv, kpiSection, seriesSection, sliceSection } from '../ui/rp-export';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+
+const n = (v: number): string => v.toLocaleString('en-US');
 
 /** Screen 1: Executive KPI Dashboard. Gate In/Out, trend and yard inventory are live; occupancy, alerts delta and the rest are demo. */
 @Component({
@@ -13,19 +16,12 @@ import { RP_UI } from '../ui/rp-widgets';
   imports: [DecimalPipe, RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Executive KPI Dashboard" module="Module 01 · Executive Overview">
+    <rp-page title="Executive KPI Dashboard" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 6" aria-label="Key metrics">
-        <rp-kpi label="Total Containers" [value]="(data.totalContainers() || 1428) | number" icon="inventory_2" tone="blue" delta="↑ 1.2% vs last month" [demo]="!data.totalContainers()" />
-        <rp-kpi label="Gate In" [value]="(data.hasGateData() ? data.gateIn() : 892) | number" icon="login" tone="green" delta="↑ 1.5%" [demo]="!data.hasGateData()" />
-        <rp-kpi label="Gate Out" [value]="(data.hasGateData() ? data.gateOut() : 286) | number" icon="logout" tone="amber" delta="↓ 1.2%" deltaTone="bad" [demo]="!data.hasGateData()" />
-        <rp-kpi label="Gate On-Site" [value]="data.yard().total || 240" icon="local_shipping" tone="sky" delta="↑ 1.0%" [demo]="!data.yard().total" />
-        <rp-kpi label="Avg Dwell Time" value="2.4" unit="days" icon="schedule" tone="gray" delta="↓ 12%" [demo]="true" />
-        <rp-kpi label="Active Alerts" [value]="data.activeAlerts() || 98" icon="warning_amber" tone="red" delta="↑ 21%" deltaTone="bad" [demo]="!data.activeAlerts()" />
-      </section>
+      <rp-kpis [items]="kpis()" />
 
       <section class="rp-grid" style="--cols: 4">
         <div class="rp-card rp-span-2">
@@ -62,6 +58,19 @@ export class ExecutiveComponent {
     { label: 'Free', value: 32, color: '#d5dde8' },
   ];
 
+  public readonly kpis = computed<RpKpiData[]>(() => {
+    const d = this.data;
+    const real = d.hasGateData();
+    return [
+      { label: 'Total Containers', value: n(d.totalContainers() || 1428), icon: 'inventory_2', tone: 'blue', delta: '↑ 1.2% vs last month', demo: !d.totalContainers() },
+      { label: 'Gate In', value: n(real ? d.gateIn() : 892), icon: 'login', tone: 'green', delta: '↑ 1.5%', demo: !real },
+      { label: 'Gate Out', value: n(real ? d.gateOut() : 286), icon: 'logout', tone: 'amber', delta: '↓ 1.2%', deltaTone: 'bad', demo: !real },
+      { label: 'Gate On-Site', value: n(d.yard().total || 240), icon: 'local_shipping', tone: 'sky', delta: '↑ 1.0%', demo: !d.yard().total },
+      { label: 'Avg Dwell Time', value: '2.4', unit: 'days', icon: 'schedule', tone: 'gray', delta: '↓ 12%', demo: true },
+      { label: 'Active Alerts', value: n(d.activeAlerts() || 98), icon: 'warning_amber', tone: 'red', delta: '↑ 21%', deltaTone: 'bad', demo: !d.activeAlerts() },
+    ];
+  });
+
   public readonly trend = computed(() => {
     const d = this.data.daily();
     const real = this.data.hasGateData();
@@ -92,4 +101,14 @@ export class ExecutiveComponent {
       ],
     };
   });
+
+  public export(): void {
+    const t = this.trend();
+    downloadCsv('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.range().label, [
+      kpiSection(this.kpis()),
+      seriesSection('Container Movement Trend (per day)', t.labels, [...t.bars, ...t.lines]),
+      sliceSection('Yard Inventory', this.inventory().slices),
+      sliceSection('Yard Occupancy (Demo)', this.occupancy),
+    ]);
+  }
 }

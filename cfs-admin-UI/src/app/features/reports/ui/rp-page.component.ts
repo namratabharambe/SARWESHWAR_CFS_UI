@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, input, ViewEncapsulation } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output, ViewEncapsulation } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-/** Common frame for every report screen: title, breadcrumb back to the catalog, a filters slot, then the content. */
+/**
+ * Frame for a report screen. Inside a domain page (tabs above) it shows only the filters and Export button; standalone
+ * pages (catalog, builder, scheduled) pass `heading` and optionally `backLink` to get a title with a back arrow.
+ */
 @Component({
   selector: 'rp-page',
   standalone: true,
@@ -11,23 +14,34 @@ import { RouterLink } from '@angular/router';
   styleUrl: './rp-page.component.scss',
   template: `
     <div class="rp-page">
-      <header class="rp-head">
-        <div class="min-w-0">
+      @if (heading()) {
+        <div class="flex items-center gap-2">
+          @if (backLink()) {
+            <a class="rp-icon-btn" [routerLink]="backLink()" aria-label="Back to all reports" title="Back to all reports"><span class="material-icons-outlined">arrow_back</span></a>
+          }
           <h1 class="rp-title">{{ title() }}</h1>
-          <nav class="rp-crumb" aria-label="Breadcrumb">
-            <a routerLink="/reports">Reports</a><span aria-hidden="true">›</span><span>{{ title() }}</span>
-          </nav>
-          @if (module()) {
-            <span class="rp-module">{{ module() }}</span>
+        </div>
+      } @else {
+        <h2 class="sr-only">{{ title() }}</h2>
+      }
+      <div class="rp-head">
+        <div class="rp-filters">
+          <ng-content select="[filters]" />
+          @if (exportable()) {
+            <button type="button" class="rp-btn accent" (click)="exported.emit()" title="Export this report as CSV">
+              <span class="material-icons-outlined">download</span>Export
+            </button>
           }
         </div>
-        <div class="rp-filters"><ng-content select="[filters]" /></div>
-      </header>
+      </div>
       <ng-content />
     </div>
   `,
 })
 export class RpPageComponent {
   public readonly title = input.required<string>();
-  public readonly module = input<string>('');
+  public readonly heading = input<boolean>(false);
+  public readonly backLink = input<string>('');
+  public readonly exportable = input<boolean>(false);
+  public readonly exported = output<void>();
 }

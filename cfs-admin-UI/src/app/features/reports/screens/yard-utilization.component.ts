@@ -3,7 +3,8 @@ import { DateRangePresetPickerComponent } from 'shared/components/molecules/date
 import { ReportsDataService } from '../reports-data.service';
 import { BLOCK_UTILIZATION, C, HEATMAP, lastDays, SLOT_COLORS, SlotState, wave, YARD_BLOCKS } from '../reports-demo.data';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+import { downloadCsv, kpiSection, seriesSection } from '../ui/rp-export';
 
 /** Screen 8: Yard Utilization & Block Heatmap. No slot-capacity API yet, so the whole screen is demo data. */
 @Component({
@@ -12,19 +13,14 @@ import { RP_UI } from '../ui/rp-widgets';
   imports: [RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Yard Utilization & Block Heatmap" module="Module 07 · Spatial Capacity">
+    <rp-page title="Yard Utilization & Block Heatmap" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <select class="rp-select" aria-label="Client"><option>Global Logistics Ltd</option></select>
         <select class="rp-select" aria-label="Container type"><option>All Container Types</option></select>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 4">
-        <rp-kpi label="Yard Occupancy" value="68%" icon="donut_large" tone="blue" delta="↑ 4.5% vs last week" [demo]="true" />
-        <rp-kpi label="Occupied Slots" value="3,412" icon="view_module" tone="sky" delta="↑ 12%" [demo]="true" />
-        <rp-kpi label="Empty Slots" value="1,588" icon="check_box_outline_blank" tone="blue" delta="↓ 15%" deltaTone="bad" [demo]="true" />
-        <rp-kpi label="Total Capacity" value="5,000" icon="storage" tone="sky" delta="No Change" deltaTone="flat" [demo]="true" />
-      </section>
+      <rp-kpis [items]="kpis" />
 
       <section class="rp-grid" style="--cols: 2">
         <div class="rp-card">
@@ -75,4 +71,20 @@ export class YardUtilizationComponent {
       { name: 'Max Capacity', color: C.red, data: Array(30).fill(900) },
     ],
   };
+
+  public readonly kpis: RpKpiData[] = [
+    { label: 'Yard Occupancy', value: '68%', icon: 'donut_large', tone: 'blue', delta: '↑ 4.5% vs last week', demo: true },
+    { label: 'Occupied Slots', value: '3,412', icon: 'view_module', tone: 'sky', delta: '↑ 12%', demo: true },
+    { label: 'Empty Slots', value: '1,588', icon: 'check_box_outline_blank', tone: 'blue', delta: '↓ 15%', deltaTone: 'bad', demo: true },
+    { label: 'Total Capacity', value: '5,000', icon: 'storage', tone: 'sky', delta: 'No Change', deltaTone: 'flat', demo: true },
+  ];
+
+  public export(): void {
+    downloadCsv('yard-utilization-block-heatmap', 'Yard Utilization & Block Heatmap', this.data.range().label, [
+      kpiSection(this.kpis),
+      { title: 'Yard Block Heatmap (Demo)', head: ['Block', ...this.bays.map((b) => `Bay ${b}`)], rows: this.heatmap.map((row, i) => [this.blocks[i], ...row]) },
+      seriesSection('Occupancy Trend (Demo)', this.trend.labels, this.trend.lines),
+      { title: 'Block Utilization (Demo)', head: ['Block', 'Utilization %', 'Note'], rows: this.util.map((b) => [b.block, b.pct, b.label]) },
+    ]);
+  }
 }

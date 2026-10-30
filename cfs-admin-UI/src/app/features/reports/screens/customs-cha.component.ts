@@ -3,7 +3,8 @@ import { DateRangePresetPickerComponent } from 'shared/components/molecules/date
 import { ReportsDataService } from '../reports-data.service';
 import { CHA_ROWS, CLEARANCE_TAT, DOC_SUBMISSION } from '../reports-demo.data';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+import { downloadCsv, kpiSection, sliceSection } from '../ui/rp-export';
 
 /** Screen 12: Customs / CHA Status Report. No customs API yet, so this screen is demo data. */
 @Component({
@@ -12,19 +13,14 @@ import { RP_UI } from '../ui/rp-widgets';
   imports: [RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Customs / CHA Status Report" module="Module 13 · Regulatory Compliance">
+    <rp-page title="Customs / CHA Status Report" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <select class="rp-select" aria-label="Customs"><option>All Customs</option></select>
         <select class="rp-select" aria-label="CHA"><option>All CHA (Customs House Agents)</option></select>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 4">
-        <rp-kpi label="Customs Held" value="426" icon="lock" tone="red" delta="↑ 25%" deltaTone="bad" [demo]="true" />
-        <rp-kpi label="Cleared" value="312" icon="verified_user" tone="green" delta="↑ 73%" [demo]="true" />
-        <rp-kpi label="Under Process" value="86" icon="settings" tone="amber" delta="↓ 20%" deltaTone="bad" [demo]="true" />
-        <rp-kpi label="Alerts" value="28" icon="notification_important" tone="red" delta="↑ 7%" deltaTone="bad" [demo]="true" />
-      </section>
+      <rp-kpis [items]="kpis" />
 
       <section class="rp-grid" style="--cols: 2">
         <div class="rp-card">
@@ -64,4 +60,20 @@ export class CustomsChaComponent {
   public readonly tat = CLEARANCE_TAT;
   public readonly docs = DOC_SUBMISSION;
   public readonly rows = CHA_ROWS;
+
+  public readonly kpis: RpKpiData[] = [
+    { label: 'Customs Held', value: '426', icon: 'lock', tone: 'red', delta: '↑ 25%', deltaTone: 'bad', demo: true },
+    { label: 'Cleared', value: '312', icon: 'verified_user', tone: 'green', delta: '↑ 73%', demo: true },
+    { label: 'Under Process', value: '86', icon: 'settings', tone: 'amber', delta: '↓ 20%', deltaTone: 'bad', demo: true },
+    { label: 'Alerts', value: '28', icon: 'notification_important', tone: 'red', delta: '↑ 7%', deltaTone: 'bad', demo: true },
+  ];
+
+  public export(): void {
+    downloadCsv('customs-cha-status', 'Customs / CHA Status Report', this.data.range().label, [
+      kpiSection(this.kpis),
+      { title: 'Clearance Turnaround Time (Demo)', head: ['Turnaround Bucket', 'Containers'], rows: this.tat.labels.map((l, i) => [l, this.tat.data[i]]) },
+      sliceSection('Document Submission (Demo)', this.docs),
+      { title: 'CHA Wise Status (Demo)', head: ['CHA Name', 'Total', 'Held', 'Cleared', 'Under Process', 'Alerts'], rows: this.rows.map((r) => [r.name, r.total, r.held, r.cleared, r.under, r.alerts]) },
+    ]);
+  }
 }

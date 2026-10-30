@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { ReportService } from 'shared/services/report.service';
 import { ReportCategory } from 'shared/types/report/report.interface';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
@@ -13,7 +12,7 @@ export type GateOperationKpiFilter = 'ALL' | 'GATE_IN' | 'GATE_OUT' | 'NON_ERP_G
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PaginationComponent, DatePickerComponent],
+  imports: [CommonModule, FormsModule, PaginationComponent, DatePickerComponent],
   templateUrl: './reports.component.html',
   styleUrls: ['./reports.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -3,7 +3,8 @@ import { DateRangePresetPickerComponent } from 'shared/components/molecules/date
 import { ReportsDataService } from '../reports-data.service';
 import { AGING_BUCKETS, C, pillFor, TOP_AGING } from '../reports-demo.data';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+import { downloadCsv, kpiSection, sliceSection } from '../ui/rp-export';
 
 /** Screen 9: Dwell Time & Aging Analysis. Dwell needs a yard-stay API, so this screen is demo data. */
 @Component({
@@ -12,19 +13,14 @@ import { RP_UI } from '../ui/rp-widgets';
   imports: [RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Dwell Time & Aging Analysis" module="Module 08 · Inventory Aging">
+    <rp-page title="Dwell Time & Aging Analysis" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <select class="rp-select" aria-label="Containers"><option>All Containers</option></select>
         <select class="rp-select" aria-label="Equipment"><option>All Equipment</option></select>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 4">
-        <rp-kpi label="Avg Dwell Time" value="2.4" unit="days" icon="schedule" tone="sky" delta="↓ 12%" [demo]="true" />
-        <rp-kpi label="Aging Containers >15" value="286" icon="event_busy" tone="red" delta="↑ 12%" deltaTone="bad" [demo]="true" />
-        <rp-kpi label="Aging Containers >30" value="124" icon="hourglass_top" tone="orange" delta="↑ 8%" deltaTone="bad" [demo]="true" />
-        <rp-kpi label="Alert/Hold Containers" value="48" icon="warning_amber" tone="amber" delta="↑ 6%" deltaTone="bad" [demo]="true" />
-      </section>
+      <rp-kpis [items]="kpis" />
 
       <section class="rp-grid" style="--cols: 3">
         <div class="rp-card rp-span-2">
@@ -63,4 +59,20 @@ export class DwellAgingComponent {
     { label: 'Operations', value: 35, color: C.green },
     { label: 'Carrier', value: 20, color: C.red },
   ];
+
+  public readonly kpis: RpKpiData[] = [
+    { label: 'Avg Dwell Time', value: '2.4', unit: 'days', icon: 'schedule', tone: 'sky', delta: '↓ 12%', demo: true },
+    { label: 'Aging Containers >15', value: '286', icon: 'event_busy', tone: 'red', delta: '↑ 12%', deltaTone: 'bad', demo: true },
+    { label: 'Aging Containers >30', value: '124', icon: 'hourglass_top', tone: 'orange', delta: '↑ 8%', deltaTone: 'bad', demo: true },
+    { label: 'Alert/Hold Containers', value: '48', icon: 'warning_amber', tone: 'amber', delta: '↑ 6%', deltaTone: 'bad', demo: true },
+  ];
+
+  public export(): void {
+    downloadCsv('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', this.data.range().label, [
+      kpiSection(this.kpis),
+      { title: 'Container Aging Buckets (Demo)', head: ['Aging Bucket', 'Containers'], rows: this.buckets.labels.map((l, i) => [l, this.buckets.data[i]]) },
+      sliceSection('Alert Dwell Time by Hold Type (Demo)', this.holdTypes),
+      { title: 'Top Aging Containers (Demo)', head: ['Container ID', 'Age (Days)', 'Yard Block', 'Status', 'Customer'], rows: this.top.map((c) => [c.id, c.age, c.block, c.status, c.customer]) },
+    ]);
+  }
 }

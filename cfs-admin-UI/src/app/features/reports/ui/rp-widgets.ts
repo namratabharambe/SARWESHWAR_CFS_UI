@@ -31,6 +31,37 @@ export class RpKpiComponent {
   public readonly tone = input<RpTone>('blue');
 }
 
+
+export interface RpKpiData {
+  label: string;
+  value: string | number;
+  unit?: string;
+  delta?: string;
+  deltaTone?: 'good' | 'bad' | 'flat';
+  icon: string;
+  tone: RpTone;
+  /** True when the value is sample data, not from an API. */
+  demo?: boolean;
+}
+
+/** A row of KPI tiles built from data, so the same array also feeds the CSV export. */
+@Component({
+  selector: 'rp-kpis',
+  standalone: true,
+  imports: [RpKpiComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section class="rp-grid" [style.--cols]="items().length" aria-label="Key metrics">
+      @for (k of items(); track k.label) {
+        <rp-kpi [label]="k.label" [value]="k.value" [unit]="k.unit ?? ''" [delta]="k.delta ?? ''" [deltaTone]="k.deltaTone ?? 'good'" [icon]="k.icon" [tone]="k.tone" [demo]="!!k.demo" />
+      }
+    </section>
+  `,
+})
+export class RpKpisComponent {
+  public readonly items = input.required<RpKpiData[]>();
+}
+
 export interface RpSeries {
   name: string;
   color: string;
@@ -202,4 +233,4 @@ export class RpDonutComponent {
 }
 
 /** Everything a screen needs from the ui folder in one import list. */
-export const RP_UI = [RpKpiComponent, RpChartComponent, RpDonutComponent] as const;
+export const RP_UI = [RpKpisComponent, RpChartComponent, RpDonutComponent] as const;

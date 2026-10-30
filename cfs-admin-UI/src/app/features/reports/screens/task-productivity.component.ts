@@ -3,7 +3,8 @@ import { DateRangePresetPickerComponent } from 'shared/components/molecules/date
 import { ReportsDataService } from '../reports-data.service';
 import { C, lastDays, OPERATORS, TASK_TYPES, wave } from '../reports-demo.data';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+import { downloadCsv, kpiSection, seriesSection, sliceSection } from '../ui/rp-export';
 
 /** Screen 11: Task Productivity / Rehandle / Cascading Moves. Tasks have no report API yet, so this screen is demo data. */
 @Component({
@@ -12,19 +13,14 @@ import { RP_UI } from '../ui/rp-widgets';
   imports: [RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Task Productivity / Rehandle / Cascading Moves" module="Module 10 · Yard Equipment KPI">
+    <rp-page title="Task Productivity / Rehandle / Cascading Moves" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <select class="rp-select" aria-label="Equipment"><option>All Equipment</option></select>
         <select class="rp-select" aria-label="Task type"><option>All Task Types</option></select>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 4">
-        <rp-kpi label="Total Tasks Completed" value="1,428" icon="task_alt" tone="blue" delta="↑ 12%" [demo]="true" />
-        <rp-kpi label="Moves Per Hour (Avg Productivity)" value="42.5" icon="speed" tone="green" delta="↑ 8%" [demo]="true" />
-        <rp-kpi label="Average Rehandles Per Container" value="0.8" icon="replay" tone="amber" delta="↓ 6%" [demo]="true" />
-        <rp-kpi label="Cascading Moves Ratio" value="12%" icon="account_tree" tone="red" delta="↑ 4%" deltaTone="bad" [demo]="true" />
-      </section>
+      <rp-kpis [items]="kpis" />
 
       <section class="rp-grid" style="--cols: 3">
         <div class="rp-card">
@@ -69,4 +65,20 @@ export class TaskProductivityComponent {
     ],
     lines: [{ name: 'Rehandles', color: C.gray, data: Array(30).fill(430), dashed: true }],
   };
+
+  public readonly kpis: RpKpiData[] = [
+    { label: 'Total Tasks Completed', value: '1,428', icon: 'task_alt', tone: 'blue', delta: '↑ 12%', demo: true },
+    { label: 'Moves Per Hour (Avg Productivity)', value: '42.5', icon: 'speed', tone: 'green', delta: '↑ 8%', demo: true },
+    { label: 'Average Rehandles Per Container', value: '0.8', icon: 'replay', tone: 'amber', delta: '↓ 6%', demo: true },
+    { label: 'Cascading Moves Ratio', value: '12%', icon: 'account_tree', tone: 'red', delta: '↑ 4%', deltaTone: 'bad', demo: true },
+  ];
+
+  public export(): void {
+    downloadCsv('task-productivity-rehandle-cascading', 'Task Productivity / Rehandle / Cascading Moves', this.data.range().label, [
+      kpiSection(this.kpis),
+      sliceSection('Task Type Distribution (Demo)', this.types),
+      seriesSection('Moves Trend by Task Type (Demo)', this.trend.labels, [...this.trend.bars, ...this.trend.lines]),
+      { title: 'Rehandles & Cascading Moves Analysis (Demo)', head: ['Equipment ID', 'Operator Name', 'Total Tasks', 'Rehandles per Container', 'Cascading Moves %', 'Productivity (Moves/Hr)'], rows: this.operators.map((o) => [o.eq, o.name, o.total, o.rehandle, o.cascade, o.prod]) },
+    ]);
+  }
 }

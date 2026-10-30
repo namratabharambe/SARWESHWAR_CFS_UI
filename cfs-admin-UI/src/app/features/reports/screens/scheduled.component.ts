@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DEMO_SCHEDULES, ScheduledReport } from '../reports-demo.data';
+import { downloadCsv } from '../ui/rp-export';
 import { RpPageComponent } from '../ui/rp-page.component';
 
 /** Screen 7: Scheduled Reports Management. Schedules are demo rows held in memory until a schedule API exists. */
@@ -12,7 +13,7 @@ import { RpPageComponent } from '../ui/rp-page.component';
   imports: [FormsModule, RouterLink, RpPageComponent, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Scheduled Reports" module="Module 04 · Report Automation">
+    <rp-page title="Scheduled Reports" [heading]="true" backLink="/reports" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <input class="rp-input" style="width: 220px" type="search" placeholder="Search scheduled reports…" [ngModel]="query()" (ngModelChange)="query.set($event); page.set(1)" aria-label="Search scheduled reports" />
         <select class="rp-select" aria-label="Status filter" [ngModel]="status()" (ngModelChange)="status.set($event); page.set(1)">
@@ -83,6 +84,17 @@ export class ScheduledComponent {
   }
   public edit(): void {
     void this.router.navigate(['/reports/builder']);
+  }
+
+  /** Exports every schedule that matches the current search and status filter, not just the visible page. */
+  public export(): void {
+    downloadCsv('scheduled-reports', 'Scheduled Reports', 'All', [
+      {
+        title: 'Scheduled Reports (Demo)',
+        head: ['Report Name', 'Frequency', 'Recipients', 'Last Run', 'Next Run', 'Status'],
+        rows: this.rows().map((s) => [s.name, s.frequency, s.recipients, s.lastRun, s.nextRun, s.active ? 'Active' : 'Paused']),
+      },
+    ]);
   }
 
   private say(msg: string): void {

@@ -3,7 +3,8 @@ import { DateRangePresetPickerComponent } from 'shared/components/molecules/date
 import { ReportsDataService } from '../reports-data.service';
 import { HOLD_ROWS, HOLD_TYPES, pillFor } from '../reports-demo.data';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+import { downloadCsv, kpiSection, sliceSection } from '../ui/rp-export';
 
 /** Screen 13: Hold and Clearance Aging Report. No hold API yet, so this screen is demo data (OCR capture image is a placeholder). */
 @Component({
@@ -12,19 +13,14 @@ import { RP_UI } from '../ui/rp-widgets';
   imports: [RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Hold and Clearance Aging Report" module="Module 15 · Exception Management">
+    <rp-page title="Hold and Clearance Aging Report" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <select class="rp-select" aria-label="Customs type"><option>All Custom Types</option></select>
         <select class="rp-select" aria-label="Hold category"><option>Hold Category</option><option>Customs</option><option>Operational</option><option>Finance</option><option>Inspection</option></select>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 4">
-        <rp-kpi label="On-Hold Containers" value="76" icon="front_hand" tone="blue" delta="↑ 12%" [demo]="true" />
-        <rp-kpi label="Hold > 3 Days" value="28" icon="event_note" tone="amber" delta="↑ 5%" deltaTone="bad" [demo]="true" />
-        <rp-kpi label="Hold > 7 Days" value="14" icon="watch_later" tone="orange" delta="↑ 8%" deltaTone="bad" [demo]="true" />
-        <rp-kpi label="Critical Hold" value="8" icon="crisis_alert" tone="red" delta="↑ 11%" deltaTone="bad" [demo]="true" />
-      </section>
+      <rp-kpis [items]="kpis" />
 
       <section class="rp-grid" style="--cols: 2">
         <div class="rp-card">
@@ -71,4 +67,20 @@ export class HoldsComponent {
   public readonly types = HOLD_TYPES;
   public readonly rows = HOLD_ROWS;
   public readonly pill = pillFor;
+
+  public readonly kpis: RpKpiData[] = [
+    { label: 'On-Hold Containers', value: '76', icon: 'front_hand', tone: 'blue', delta: '↑ 12%', demo: true },
+    { label: 'Hold > 3 Days', value: '28', icon: 'event_note', tone: 'amber', delta: '↑ 5%', deltaTone: 'bad', demo: true },
+    { label: 'Hold > 7 Days', value: '14', icon: 'watch_later', tone: 'orange', delta: '↑ 8%', deltaTone: 'bad', demo: true },
+    { label: 'Critical Hold', value: '8', icon: 'crisis_alert', tone: 'red', delta: '↑ 11%', deltaTone: 'bad', demo: true },
+  ];
+
+  public export(): void {
+    downloadCsv('hold-clearance-aging', 'Hold and Clearance Aging Report', this.data.range().label, [
+      kpiSection(this.kpis),
+      sliceSection('Hold Type Distribution (Demo)', this.types),
+      { title: 'OCR Capture (Demo)', head: ['Container No.', 'Co-Hold Status', 'Detected On', 'Gate/Lane'], rows: [['GESU1234567', 'Active', '24 Apr 2024 10:24', 'Gate 1 Inbound']] },
+      { title: 'On Hold Containers (Demo)', head: ['Container No.', 'Hold Type', 'Days On Hold', 'SLA Status', 'Terminal Block'], rows: this.rows.map((r) => [r.no, r.type, r.days, r.sla, r.block]) },
+    ]);
+  }
 }

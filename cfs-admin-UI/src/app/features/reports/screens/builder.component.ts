@@ -18,7 +18,7 @@ const DAYS = ['M', 'T', 'W', 'Th', 'F', 'Sa', 'Su'];
   imports: [FormsModule, NgTemplateOutlet, RpPageComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Advanced Report Builder" module="Module 03 · Builder Wizard ({{ step() }}/4)">
+    <rp-page title="Advanced Report Builder" [heading]="true" backLink="/reports" [exportable]="cols().length > 0" (exported)="generate()">
       <ol class="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Report builder steps">
         @for (s of steps; track s; let i = $index) {
           <li>

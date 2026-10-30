@@ -68,17 +68,8 @@ rp-page {
   }
 }
 
-.rp-module {
-  display: inline-block;
-  margin-top: 6px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--rp-muted);
-}
-
 .rp-filters {
+  margin-left: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -515,4 +506,36 @@ textarea.rp-input {
   font-size: 12px;
   font-weight: 700;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+/* Domain page: the shell owns the canvas, so the report inside it drops its own frame. */
+.rp-shell .rp-page {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.rp-tabs {
+  a {
+    padding: 8px 14px;
+    border-bottom: 2px solid transparent;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--rp-muted);
+    white-space: nowrap;
+
+    &.on {
+      color: var(--rp-accent);
+      border-color: var(--rp-accent);
+    }
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+
+    small {
+      font-weight: 600;
+    }
+  }
 }

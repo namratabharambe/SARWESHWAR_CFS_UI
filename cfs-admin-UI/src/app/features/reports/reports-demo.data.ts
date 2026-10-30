@@ -28,59 +28,70 @@ export const pillFor = (s: string): string =>
   /critical|on hold|customs hold|held|rejected|full/i.test(s) ? 'red' : /delayed|warning|inspection|busy|pending|under/i.test(s) ? 'amber' : /available|on track|active|approved|cleared/i.test(s) ? 'green' : /transit/i.test(s) ? 'blue' : 'gray';
 
 // ---- Report catalog (screen 2) ----
+export interface DomainReport {
+  /** Route segment under /reports/<domain>/. */
+  key: string;
+  /** Tab label. */
+  tab: string;
+  /** False = planned, shown as a disabled "soon" tab. */
+  built: boolean;
+}
+
 export interface CatalogDomain {
   id: string;
   title: string;
   blurb: string;
   icon: string;
   tone: string;
-  count: number;
+  /** Catalog tab (All Reports / Operations / ...) this domain appears under. */
   tab: string;
+  reports: DomainReport[];
 }
+
+const soon = (tab: string): DomainReport => ({ key: tab.toLowerCase().replace(/[^a-z0-9]+/g, '-'), tab, built: false });
 
 export const CATALOG_DOMAINS: CatalogDomain[] = [
-  { id: 'yard', title: 'Yard Operations', blurb: 'Gate-In & Gate-Out, operations, movements', icon: 'grid_view', tone: 'blue', count: 12, tab: 'Operations' },
-  { id: 'equipment', title: 'Equipment & Assets', blurb: 'Maintenance status, fuel, utilization', icon: 'precision_manufacturing', tone: 'green', count: 8, tab: 'Equipment' },
-  { id: 'gate', title: 'Gate & Appointments', blurb: 'Pre-advise, bookings, gate appointments', icon: 'event_available', tone: 'violet', count: 10, tab: 'Operations' },
-  { id: 'containers', title: 'Containers & Inventory', blurb: 'Status, aging, location, yard map', icon: 'inventory_2', tone: 'sky', count: 15, tab: 'Containers' },
-  { id: 'customs', title: 'Customs & Compliance', blurb: 'Hold, clearance, custom release', icon: 'gavel', tone: 'red', count: 6, tab: 'Compliance' },
-  { id: 'billing', title: 'Customer & Billing', blurb: 'SLA, storage, demurrage, invoice reports', icon: 'receipt_long', tone: 'green', count: 8, tab: 'Commercial' },
-  { id: 'exceptions', title: 'Exceptions & Alerts', blurb: 'Security, operational & critical exceptions', icon: 'warning_amber', tone: 'orange', count: 8, tab: 'Containers' },
-  { id: 'audit', title: 'System & Audit', blurb: 'User activity logs, security, system configs', icon: 'admin_panel_settings', tone: 'gray', count: 5, tab: 'Compliance' },
+  {
+    id: 'yard', title: 'Yard Operations', blurb: 'Gate-In & Gate-Out, operations, movements', icon: 'grid_view', tone: 'blue', tab: 'Operations',
+    reports: [
+      { key: 'executive', tab: 'Executive KPI Dashboard', built: true },
+      { key: 'gate-operations', tab: 'Gate Operations', built: true },
+      { key: 'yard-utilization', tab: 'Yard Utilization & Block Heatmap', built: true },
+      { key: 'movement-trend', tab: 'Container Movement', built: true },
+      soon('Yard Slot Allocation Summary'),
+    ],
+  },
+  {
+    id: 'equipment', title: 'Equipment & Assets', blurb: 'Maintenance status, fuel, utilization', icon: 'precision_manufacturing', tone: 'green', tab: 'Equipment',
+    reports: [{ key: 'task-productivity', tab: 'Task Productivity', built: true }, soon('Equipment Utilization'), soon('Fuel & Maintenance Log')],
+  },
+  {
+    id: 'gate', title: 'Gate & Appointments', blurb: 'Pre-advise, bookings, gate appointments', icon: 'event_available', tone: 'violet', tab: 'Operations',
+    reports: [{ key: 'gate-throughput', tab: 'Gate Throughput & Turnaround', built: true }, soon('Appointment Adherence'), soon('Pre-advise vs Arrival')],
+  },
+  {
+    id: 'containers', title: 'Containers & Inventory', blurb: 'Status, aging, location, yard map', icon: 'inventory_2', tone: 'sky', tab: 'Containers',
+    reports: [{ key: 'dwell-aging', tab: 'Dwell Time & Aging', built: true }, soon('Container Status Summary'), soon('Long-Stay Containers')],
+  },
+  {
+    id: 'customs', title: 'Customs & Compliance', blurb: 'Hold, clearance, custom release', icon: 'gavel', tone: 'red', tab: 'Compliance',
+    reports: [{ key: 'customs-cha', tab: 'Customs / CHA Status', built: true }, soon('Customs Release Log')],
+  },
+  {
+    id: 'billing', title: 'Customer & Billing', blurb: 'SLA, storage, demurrage, invoice reports', icon: 'receipt_long', tone: 'green', tab: 'Commercial',
+    reports: [soon('Customer SLA Report'), soon('Storage & Demurrage')],
+  },
+  {
+    id: 'exceptions', title: 'Exceptions & Alerts', blurb: 'Security, operational & critical exceptions', icon: 'warning_amber', tone: 'orange', tab: 'Containers',
+    reports: [{ key: 'holds', tab: 'Hold & Clearance Aging', built: true }, soon('Critical Exceptions Log')],
+  },
+  {
+    id: 'audit', title: 'System & Audit', blurb: 'User activity logs, security, system configs', icon: 'admin_panel_settings', tone: 'gray', tab: 'Compliance',
+    reports: [soon('User Activity Log')],
+  },
 ];
 
-export interface CatalogReport {
-  domain: string;
-  name: string;
-  /** Route under /reports; reports without one are not built yet. */
-  route?: string;
-}
-
-export const CATALOG_REPORTS: CatalogReport[] = [
-  { domain: 'yard', name: 'Executive KPI Dashboard', route: 'executive' },
-  { domain: 'yard', name: 'Gate Operations Report', route: 'gate-operations' },
-  { domain: 'yard', name: 'Yard Utilization & Block Heatmap', route: 'yard-utilization' },
-  { domain: 'yard', name: 'Container Movement & Inventory Trend', route: 'movement-trend' },
-  { domain: 'yard', name: 'Yard Slot Allocation Summary' },
-  { domain: 'equipment', name: 'Task Productivity / Rehandle / Cascading Moves', route: 'task-productivity' },
-  { domain: 'equipment', name: 'Equipment Utilization' },
-  { domain: 'equipment', name: 'Fuel & Maintenance Log' },
-  { domain: 'gate', name: 'Gate Throughput & Turnaround', route: 'gate-throughput' },
-  { domain: 'gate', name: 'Appointment Adherence' },
-  { domain: 'gate', name: 'Pre-advise vs Arrival' },
-  { domain: 'containers', name: 'Dwell Time & Aging Analysis', route: 'dwell-aging' },
-  { domain: 'containers', name: 'Container Status Summary' },
-  { domain: 'containers', name: 'Long-Stay Containers' },
-  { domain: 'customs', name: 'Customs / CHA Status Report', route: 'customs-cha' },
-  { domain: 'customs', name: 'Customs Release Log' },
-  { domain: 'billing', name: 'Customer SLA Report' },
-  { domain: 'billing', name: 'Storage & Demurrage' },
-  { domain: 'exceptions', name: 'Hold and Clearance Aging Report', route: 'holds' },
-  { domain: 'exceptions', name: 'Critical Exceptions Log' },
-  { domain: 'audit', name: 'User Activity Log' },
-  { domain: 'audit', name: 'Scheduled Reports', route: 'scheduled' },
-  { domain: 'audit', name: 'Advanced Report Builder', route: 'builder' },
-];
+export const builtCount = (d: CatalogDomain): number => d.reports.filter((r) => r.built).length;
 
 // ---- Scheduled reports (screen 7) ----
 export interface ScheduledReport {

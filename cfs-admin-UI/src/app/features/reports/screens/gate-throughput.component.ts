@@ -1,31 +1,28 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { C, GATE_LANES, lastDays, wave } from '../reports-demo.data';
+import { downloadCsv, kpiSection, seriesSection, sliceSection } from '../ui/rp-export';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+
+const n = (v: number): string => v.toLocaleString('en-US');
 
 /** Screen 10: Gate Throughput & Turnaround. Gate In/Out, trend and average turnaround are live; SLA, lanes and shifts are demo. */
 @Component({
   selector: 'app-report-gate-throughput',
   standalone: true,
-  imports: [DecimalPipe, RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
+  imports: [RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Gate Throughput & Turnaround" module="Module 09 · Gate Velocity">
+    <rp-page title="Gate Throughput & Turnaround" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <select class="rp-select" aria-label="Gate"><option>All Gates</option><option>Gate 1</option><option>Gate 2</option></select>
         <select class="rp-select" aria-label="Transaction type"><option>All Transaction Types</option><option>Gate In</option><option>Gate Out</option></select>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 4">
-        <rp-kpi label="Gate-In Transactions" [value]="(data.hasGateData() ? data.gateIn() : 286) | number" icon="local_shipping" tone="blue" delta="↑ 12%" [demo]="!data.hasGateData()" />
-        <rp-kpi label="Gate-Out Transactions" [value]="(data.hasGateData() ? data.gateOut() : 240) | number" icon="outbox" tone="green" delta="↑ 10%" [demo]="!data.hasGateData()" />
-        <rp-kpi label="Average Turnaround Time" [value]="data.avgTurnaroundMinutes() || 32" unit="min" icon="timer" tone="red" delta="↓ 15%" [demo]="!data.avgTurnaroundMinutes()" />
-        <rp-kpi label="Gate SLA Compliance" value="96%" icon="verified" tone="green" delta="↑ 6%" [demo]="true" />
-      </section>
+      <rp-kpis [items]="kpis()" />
 
       <section class="rp-grid" style="--cols: 3">
         <div class="rp-card rp-span-2">
@@ -73,6 +70,17 @@ export class GateThroughputComponent {
     { label: 'Night', value: 13, color: C.orange },
   ];
 
+  public readonly kpis = computed<RpKpiData[]>(() => {
+    const d = this.data;
+    const real = d.hasGateData();
+    return [
+      { label: 'Gate-In Transactions', value: n(real ? d.gateIn() : 286), icon: 'local_shipping', tone: 'blue', delta: '↑ 12%', demo: !real },
+      { label: 'Gate-Out Transactions', value: n(real ? d.gateOut() : 240), icon: 'outbox', tone: 'green', delta: '↑ 10%', demo: !real },
+      { label: 'Average Turnaround Time', value: d.avgTurnaroundMinutes() || 32, unit: 'min', icon: 'timer', tone: 'red', delta: '↓ 15%', demo: !d.avgTurnaroundMinutes() },
+      { label: 'Gate SLA Compliance', value: '96%', icon: 'verified', tone: 'green', delta: '↑ 6%', demo: true },
+    ];
+  });
+
   public readonly trend = computed(() => {
     const d = this.data.daily();
     const real = this.data.hasGateData();
@@ -87,4 +95,14 @@ export class GateThroughputComponent {
       lines: [{ name: 'Total', color: C.orange, data: gin.map((v, i) => v + gout[i]) }],
     };
   });
+
+  public export(): void {
+    const t = this.trend();
+    downloadCsv('gate-throughput-turnaround', 'Gate Throughput & Turnaround', this.data.range().label, [
+      kpiSection(this.kpis()),
+      seriesSection('Gate Transactions Trend (per day)', t.labels, [...t.bars, ...t.lines]),
+      sliceSection('Lane Utilization by Shift (Demo)', this.shifts),
+      { title: 'Gate Performance (Demo)', head: ['Gate Lane', 'Total Transactions', 'Avg Turnaround (min)', 'SLA Compliance %'], rows: this.lanes.map((l) => [l.lane, l.total, l.turn, l.sla]) },
+    ]);
+  }
 }

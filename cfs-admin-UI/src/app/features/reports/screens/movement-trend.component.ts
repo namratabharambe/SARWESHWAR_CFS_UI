@@ -3,8 +3,11 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { C, INVENTORY_STATUS, lastDays, wave } from '../reports-demo.data';
+import { downloadCsv, kpiSection, seriesSection, sliceSection } from '../ui/rp-export';
 import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI } from '../ui/rp-widgets';
+import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+
+const n = (v: number): string => v.toLocaleString('en-US');
 
 /** Screen 14: Container Movement & Inventory Trend. In/Out gate counts and the yard split are live; internal moves, SLA and trend are demo. */
 @Component({
@@ -13,19 +16,14 @@ import { RP_UI } from '../ui/rp-widgets';
   imports: [DecimalPipe, RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Container Movement & Inventory Trend" module="Module 16 · Flow & Stock Analytics">
+    <rp-page title="Container Movement & Inventory Trend" [exportable]="true" (exported)="export()">
       <ng-container filters>
         <select class="rp-select" aria-label="Fleet operator"><option>All Fleet Operators</option></select>
         <select class="rp-select" aria-label="Container type"><option>All Container Types</option><option>Import</option><option>Export</option><option>Empty</option></select>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <section class="rp-grid" style="--cols: 4">
-        <rp-kpi label="Total Movement" [value]="(totalMoves() | number) || '1,428'" icon="swap_horiz" tone="blue" delta="↑ 12%" [demo]="!data.hasGateData()" />
-        <rp-kpi label="Live Inventory" [value]="(inventory().total | number) || ''" icon="inventory_2" tone="green" delta="↑ 1.5%" [demo]="!data.yard().total" />
-        <rp-kpi label="Gate In Today" [value]="todayIn() | number" icon="login" tone="amber" delta="↓ 20%" deltaTone="bad" [demo]="!data.hasGateData()" />
-        <rp-kpi label="Gate Out Today" [value]="todayOut() | number" icon="logout" tone="sky" delta="↑ 10%" [demo]="!data.hasGateData()" />
-      </section>
+      <rp-kpis [items]="kpis()" />
 
       <section class="rp-grid" style="--cols: 3">
         <div class="rp-card rp-span-2">
@@ -68,7 +66,7 @@ export class MovementTrendComponent {
     const real = this.data.hasGateData();
     const gin = real ? d.gateIn : wave(17, 260, 60, 2);
     const gout = real ? d.gateOut : wave(17, 230, 55, 4);
-    const internal = (real ? d.gateIn : gin).map((_, i) => Math.round((gin[i] + gout[i]) * 0.3 + (i % 4) * 4));
+    const internal = gin.map((_, i) => Math.round((gin[i] + gout[i]) * 0.3 + (i % 4) * 4));
     return {
       labels: real ? d.labels : lastDays(17),
       bars: [
@@ -79,10 +77,6 @@ export class MovementTrendComponent {
       lines: [{ name: 'Total Moves', color: C.red, data: gin.map((v, i) => v + gout[i] + internal[i]) }],
     };
   });
-
-  public readonly totalMoves = computed(() => this.trend().lines[0].data.reduce((a, b) => a + b, 0));
-  public readonly todayIn = computed(() => this.trend().bars[0].data.at(-1) ?? 0);
-  public readonly todayOut = computed(() => this.trend().bars[1].data.at(-1) ?? 0);
 
   public readonly inventory = computed(() => {
     const y = this.data.yard();
@@ -97,6 +91,17 @@ export class MovementTrendComponent {
     };
   });
 
+  public readonly kpis = computed<RpKpiData[]>(() => {
+    const t = this.trend();
+    const real = this.data.hasGateData();
+    return [
+      { label: 'Total Movement', value: n(t.lines[0].data.reduce((a, b) => a + b, 0)), icon: 'swap_horiz', tone: 'blue', delta: '↑ 12%', demo: !real },
+      { label: 'Live Inventory', value: n(this.inventory().total), icon: 'inventory_2', tone: 'green', delta: '↑ 1.5%', demo: !this.data.yard().total },
+      { label: 'Gate In Today', value: n(t.bars[0].data.at(-1) ?? 0), icon: 'login', tone: 'amber', delta: '↓ 20%', deltaTone: 'bad', demo: !real },
+      { label: 'Gate Out Today', value: n(t.bars[1].data.at(-1) ?? 0), icon: 'logout', tone: 'sky', delta: '↑ 10%', demo: !real },
+    ];
+  });
+
   public readonly invTrend = { labels: lastDays(17), lines: [{ name: 'Inventory', color: C.blue, data: wave(17, 180, 90, 6).map((v, i) => v + i * 6) }] };
 
   /** Latest five days, newest first. */
@@ -107,4 +112,19 @@ export class MovementTrendComponent {
       .slice(-5)
       .reverse();
   });
+
+  public export(): void {
+    const t = this.trend();
+    downloadCsv('container-movement-inventory-trend', 'Container Movement & Inventory Trend', this.data.range().label, [
+      kpiSection(this.kpis()),
+      seriesSection('Movement Trend by Type (per day)', t.labels, [...t.bars, ...t.lines]),
+      sliceSection('Inventory by Status', this.inventory().slices),
+      seriesSection('Inventory Trend (Demo)', this.invTrend.labels, this.invTrend.lines),
+      {
+        title: 'Daily Movement Analysis',
+        head: ['Date', 'In-Gate', 'Out-Gate', 'Internal (Demo)', 'Total Active Moves', 'Daily Target % (Demo)'],
+        rows: this.table().map((r) => [r.date, r.inGate, r.outGate, r.internal, r.inGate + r.outGate + r.internal, r.sla]),
+      },
+    ]);
+  }
 }
