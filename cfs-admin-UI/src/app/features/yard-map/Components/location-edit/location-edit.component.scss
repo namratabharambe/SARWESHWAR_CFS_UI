@@ -1,0 +1,16 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.cursor-crosshair :global(.leaflet-container),
+.cursor-crosshair {
+  cursor: crosshair !important;
+}
+
+:global(.polygon-vertex-handle) {
+  transition: transform 0.15s ease-out;
+  &:hover {
+    transform: scale(1.3);
+  }
+}

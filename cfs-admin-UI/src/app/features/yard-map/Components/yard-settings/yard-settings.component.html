@@ -1,0 +1,388 @@
+<div class="master-outer-card relative w-full rounded-2xl border border-slate-200/90 bg-white p-5 md:p-6 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
+
+  <!-- Toast Notification Feedback -->
+  @if (toastMessage()) {
+    <div class="mb-3 flex items-center justify-between rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-4 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 animate-in fade-in duration-200">
+      <div class="flex items-center gap-2">
+        <span class="material-icons text-base text-emerald-600">check_circle</span>
+        <span>{{ toastMessage() }}</span>
+      </div>
+      <button type="button" (click)="toastMessage.set('')" class="material-icons text-sm hover:opacity-80 cursor-pointer">close</button>
+    </div>
+  }
+
+  <!-- Sub-Navigation Tabs for the Two Settings Options -->
+  <div class="flex items-center gap-2.5 mb-5 pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+    <button
+      type="button"
+      (click)="setSection('auto-assignment')"
+      class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer"
+      [class.border]="true"
+      [class.border-blue-500]="activeSection() === 'auto-assignment'"
+      [class.bg-blue-50]="activeSection() === 'auto-assignment'"
+      [class.text-blue-600]="activeSection() === 'auto-assignment'"
+      [class.dark:bg-blue-950/40]="activeSection() === 'auto-assignment'"
+      [class.dark:text-blue-400]="activeSection() === 'auto-assignment'"
+      [class.text-slate-600]="activeSection() !== 'auto-assignment'"
+      [class.border-transparent]="activeSection() !== 'auto-assignment'"
+      [class.hover:text-slate-900]="activeSection() !== 'auto-assignment'"
+      [class.dark:text-slate-300]="activeSection() !== 'auto-assignment'">
+      <span class="material-icons text-base">alt_route</span>
+      <span>Task Auto-Assignment Settings</span>
+    </button>
+
+    <button
+      type="button"
+      (click)="setSection('cascading-moves')"
+      class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer"
+      [class.border]="true"
+      [class.border-blue-500]="activeSection() === 'cascading-moves'"
+      [class.bg-blue-50]="activeSection() === 'cascading-moves'"
+      [class.text-blue-600]="activeSection() === 'cascading-moves'"
+      [class.dark:bg-blue-950/40]="activeSection() === 'cascading-moves'"
+      [class.dark:text-blue-400]="activeSection() === 'cascading-moves'"
+      [class.text-slate-600]="activeSection() !== 'cascading-moves'"
+      [class.border-transparent]="activeSection() !== 'cascading-moves'"
+      [class.hover:text-slate-900]="activeSection() !== 'cascading-moves'"
+      [class.dark:text-slate-300]="activeSection() !== 'cascading-moves'">
+      <span class="material-icons text-base">layers</span>
+      <span>Cascading Move Settings</span>
+    </button>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- OPTION 1: TASK AUTO-ASSIGNMENT SETTINGS    -->
+  <!-- ========================================== -->
+  @if (activeSection() === 'auto-assignment') {
+    <div class="flex flex-col gap-4 max-w-4xl">
+      <!-- Header with Gear Icon (Matches Image 1) -->
+      <div class="flex items-start gap-3 mb-2">
+        <span class="material-icons text-3xl text-blue-600 mt-0.5">settings</span>
+        <div>
+          <h2 class="text-xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight">
+            Task Auto-Assignment Settings
+          </h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Configure how tasks are automatically assigned to operators based on your yard operations strategy.
+          </p>
+        </div>
+      </div>
+
+      <!-- Settings Card (Matches Image 1) -->
+      <div class="master-inner-card rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-6 md:p-8 shadow-2xs flex flex-col gap-6">
+
+        <!-- 1. Enable Auto Assignment Row -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex flex-col gap-0.5 max-w-lg">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+              Enable Auto Assignment
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Automatically assign new tasks to eligible operators based on the selected strategy.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              (click)="enableAutoAssignment.set(!enableAutoAssignment())"
+              class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+              [class.bg-[#10b981]]="enableAutoAssignment()"
+              [class.bg-slate-300]="!enableAutoAssignment()"
+              [class.dark:bg-slate-600]="!enableAutoAssignment()">
+              <span
+                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"
+                [class.translate-x-5]="enableAutoAssignment()"
+                [class.translate-x-0]="!enableAutoAssignment()"></span>
+            </button>
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ enableAutoAssignment() ? 'Enabled' : 'Disabled' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 dark:border-slate-800"></div>
+
+        <!-- 2. Assignment Strategy Row -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          <div class="md:col-span-5 flex flex-col gap-0.5">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+              Assignment Strategy
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Select the strategy used to determine which operator should receive a new task.
+            </p>
+          </div>
+
+          <div class="md:col-span-7 flex flex-col gap-3.5">
+            @for (opt of strategyOptions; track opt.id) {
+              <label class="flex items-start gap-3 cursor-pointer group">
+                <input
+                  type="radio"
+                  name="assignmentStrategy"
+                  [value]="opt.id"
+                  [checked]="assignmentStrategy() === opt.id"
+                  (change)="assignmentStrategy.set(opt.id)"
+                  class="mt-1 h-4 w-4 border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                <div class="flex flex-col">
+                  <span class="text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-600 transition">
+                    {{ opt.title }}
+                  </span>
+                  <span class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {{ opt.description }}
+                  </span>
+                </div>
+              </label>
+            }
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 dark:border-slate-800"></div>
+
+        <!-- 3. Max Task Per Operator Row -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex flex-col gap-0.5 max-w-lg">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+              Max Task Per Operator
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Maximum number of active tasks that can be assigned to a single operator at a time.
+            </p>
+          </div>
+
+          <div class="w-32">
+            <input
+              type="number"
+              min="1"
+              max="20"
+              [ngModel]="maxTaskPerOperator()"
+              (ngModelChange)="maxTaskPerOperator.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 text-center" />
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 dark:border-slate-800"></div>
+
+        <!-- 4. Reassignment Timeout (minutes) Row -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex flex-col gap-0.5 max-w-lg">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+              Reassignment Timeout (minutes)
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Time to wait before reassigning a task if the assigned operator does not accept or start it.
+            </p>
+          </div>
+
+          <div class="w-32">
+            <input
+              type="number"
+              min="1"
+              max="120"
+              [ngModel]="reassignmentTimeoutMinutes()"
+              (ngModelChange)="reassignmentTimeoutMinutes.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 text-center" />
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 dark:border-slate-800"></div>
+
+        <!-- 5. Consider Operator Equipment Type Row -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex flex-col gap-0.5 max-w-lg">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+              Consider Operator Equipment Type
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Only assign tasks to operators with the required equipment type.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              (click)="considerOperatorEquipmentType.set(!considerOperatorEquipmentType())"
+              class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+              [class.bg-[#10b981]]="considerOperatorEquipmentType()"
+              [class.bg-slate-300]="!considerOperatorEquipmentType()"
+              [class.dark:bg-slate-600]="!considerOperatorEquipmentType()">
+              <span
+                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"
+                [class.translate-x-5]="considerOperatorEquipmentType()"
+                [class.translate-x-0]="!considerOperatorEquipmentType()"></span>
+            </button>
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              {{ considerOperatorEquipmentType() ? 'Enabled' : 'Disabled' }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Buttons Row -->
+        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            (click)="onCancel()"
+            class="btn-cancel rounded-xl border border-slate-200 bg-white px-6 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+            Cancel
+          </button>
+          <button
+            type="button"
+            (click)="saveAutoAssignmentSettings()"
+            class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-7 py-2.5 text-xs font-bold text-white shadow-2xs transition hover:shadow-xs cursor-pointer">
+            Save Settings
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ========================================== -->
+  <!-- OPTION 2: CASCADING MOVE SETTINGS          -->
+  <!-- ========================================== -->
+  @if (activeSection() === 'cascading-moves') {
+    <div class="flex flex-col gap-4 max-w-2xl">
+      <!-- Header with Gear Icon (Matches Image 2) -->
+      <div class="flex items-start gap-3 mb-2">
+        <span class="material-icons text-3xl text-blue-600 mt-0.5">settings</span>
+        <div>
+          <h2 class="text-xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight">
+            Cascading Move Settings
+          </h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Configure cascading move rules and strategies for container relocation.
+          </p>
+        </div>
+      </div>
+
+      <!-- Settings Card (Matches Image 2) -->
+      <div class="master-inner-card rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-6 md:p-8 shadow-2xs flex flex-col gap-6">
+
+        <!-- Top Toggle Row: Enable Cascading Moves -->
+        <div class="flex items-center gap-4">
+          <button
+            type="button"
+            (click)="enableCascadingMoves.set(!enableCascadingMoves())"
+            class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+            [class.bg-[#10b981]]="enableCascadingMoves()"
+            [class.bg-slate-300]="!enableCascadingMoves()"
+            [class.dark:bg-slate-600]="!enableCascadingMoves()">
+            <span
+              class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"
+              [class.translate-x-5]="enableCascadingMoves()"
+              [class.translate-x-0]="!enableCascadingMoves()"></span>
+          </button>
+
+          <div class="flex flex-col">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+              Enable Cascading Moves
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Automatically move containers above the target to access required container.
+            </p>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 dark:border-slate-800"></div>
+
+        <!-- Maximum Containers Above -->
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-bold text-slate-800 dark:text-slate-200">
+            Maximum Containers Above
+          </label>
+          <input
+            type="number"
+            min="1"
+            max="10"
+            [ngModel]="maxContainersAbove()"
+            (ngModelChange)="maxContainersAbove.set($event)"
+            class="w-full max-w-xs rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+          <span class="text-[11px] text-slate-400">
+            Maximum number of containers to move.
+          </span>
+        </div>
+
+        <!-- Rehandle Strategy & Temporary Slot Strategy Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Rehandle Strategy -->
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-bold text-slate-800 dark:text-slate-200">
+              Rehandle Strategy
+            </label>
+            <div class="relative">
+              <select
+                [ngModel]="rehandleStrategy()"
+                (ngModelChange)="rehandleStrategy.set($event)"
+                class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 cursor-pointer">
+                @for (opt of rehandleOptions; track opt) {
+                  <option [value]="opt">{{ opt }}</option>
+                }
+              </select>
+              <span class="material-icons pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+            </div>
+            <span class="text-[11px] text-slate-400">
+              Strategy for relocating containers above the target container.
+            </span>
+          </div>
+
+          <!-- Temporary Slot Strategy -->
+          <div class="flex flex-col gap-1.5">
+            <label class="text-xs font-bold text-slate-800 dark:text-slate-200">
+              Temporary Slot Strategy
+            </label>
+            <div class="relative">
+              <select
+                [ngModel]="temporarySlotStrategy()"
+                (ngModelChange)="temporarySlotStrategy.set($event)"
+                class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 cursor-pointer">
+                @for (opt of temporarySlotOptions; track opt) {
+                  <option [value]="opt">{{ opt }}</option>
+                }
+              </select>
+              <span class="material-icons pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+            </div>
+            <span class="text-[11px] text-slate-400">
+              Preferred location for temporary moves.
+            </span>
+          </div>
+        </div>
+
+        <!-- Escalation Rules -->
+        <div class="flex flex-col gap-1.5">
+          <label class="text-xs font-bold text-slate-800 dark:text-slate-200">
+            Escalation Rules
+          </label>
+          <div class="relative">
+            <select
+              [ngModel]="escalationRules()"
+              (ngModelChange)="escalationRules.set($event)"
+              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 cursor-pointer">
+              @for (opt of escalationOptions; track opt) {
+                <option [value]="opt">{{ opt }}</option>
+              }
+            </select>
+            <span class="material-icons pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+          </div>
+          <span class="text-[11px] text-slate-400">
+            Action to take when cascading move limits are exceeded.
+          </span>
+        </div>
+
+        <!-- Buttons Row -->
+        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            (click)="onCancel()"
+            class="btn-cancel rounded-xl border border-slate-200 bg-white px-6 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+            Cancel
+          </button>
+          <button
+            type="button"
+            (click)="saveCascadingMoveSettings()"
+            class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-7 py-2.5 text-xs font-bold text-white shadow-2xs transition hover:shadow-xs cursor-pointer">
+            Save Settings
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
