@@ -35,7 +35,7 @@ describe('DashboardComponent', () => {
     expect(compiled.querySelector('app-needs-attention')).toBeTruthy();
     expect(compiled.querySelector('app-yard-overview')).toBeTruthy();
     expect(compiled.querySelector('app-recent-gate-activity')).toBeNull();
-    for (const title of ['Gate Summary', 'Task Summary', 'Container Movement Trend', 'Yard Inventory', 'Recent Alerts', 'Yard Overview']) {
+    for (const title of ['Gate Summary', 'Task Summary', 'Container Movement Trend', 'Yard Inventory', 'Recent Alerts', 'Yard Map (Live)']) {
       expect(compiled.textContent).toContain(title);
     }
   });
