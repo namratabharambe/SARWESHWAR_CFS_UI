@@ -14,6 +14,7 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
     name: Build and Deploy Job
+    timeout-minutes: 15
     permissions:
        id-token: write
        contents: read
@@ -36,6 +37,9 @@ jobs:
           cache-dependency-path: cfs-admin-UI/package-lock.json
       - name: Build
         working-directory: cfs-admin-UI
+        env:
+          CI: "true"
+          NG_CLI_ANALYTICS: "false"
         run: npm ci && npm run build
       - name: Deploy
         id: builddeploy
