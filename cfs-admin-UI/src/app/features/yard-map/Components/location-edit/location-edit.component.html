@@ -1,0 +1,463 @@
+<div
+  class="relative w-full rounded-2xl border border-slate-200/90 bg-white p-4 md:p-6 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
+  <!-- Toast Notification Feedback -->
+  @if (toastMessage()) {
+  <div
+    class="mb-3 flex items-center justify-between rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-4 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 animate-in fade-in duration-200">
+    <div class="flex items-center gap-2">
+      <span class="material-icons text-base text-emerald-600">check_circle</span>
+      <span>{{ toastMessage() }}</span>
+    </div>
+    <button type="button" (click)="toastMessage.set('')" class="material-icons text-sm hover:opacity-80">close</button>
+  </div>
+  }
+
+  <!-- Header Title -->
+  <div class="flex items-center justify-between mb-5 shrink-0">
+    <div class="flex items-center gap-3">
+      <button type="button" (click)="onCancel()"
+        class="btn-cancel flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition shadow-2xs cursor-pointer"
+        title="Back to Location Master">
+        <span class="material-icons text-base">arrow_back</span>
+      </button>
+      <h2 class="text-xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight">
+        Location Create / Edit
+      </h2>
+    </div>
+  </div>
+
+  <!-- Main 2-Column Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+    <!-- LEFT COLUMN: Location Details & Adjacency Information (5 cols) -->
+    <div class="lg:col-span-5 flex flex-col gap-5">
+      <!-- Section: Location Details -->
+      <div class="flex flex-col gap-3">
+        <h3 class="text-sm font-black text-slate-900 dark:text-white">
+          Location Details
+        </h3>
+
+        <!-- Location ID -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Location ID <span class="text-rose-500 font-bold">*</span>
+          </label>
+          <div class="col-span-2">
+            <input type="text" list="locationIdSuggestions" [ngModel]="locationId()"
+              (ngModelChange)="onLocationIdChange($event)" placeholder="e.g. A-01-03-01"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+            <datalist id="locationIdSuggestions">
+              @for (loc of availableLocations; track loc.id) {
+              <option [value]="loc.location">{{ loc.location }} (Block {{ loc.block }}, Area: {{ loc.area }}m²)</option>
+              }
+            </datalist>
+          </div>
+        </div>
+
+        <!-- Block -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Block <span class="text-rose-500 font-bold">*</span>
+          </label>
+          <div class="col-span-2 relative">
+            <select [ngModel]="block()" (ngModelChange)="block.set($event)"
+              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100 cursor-pointer">
+              @for (b of blockOptions; track b) {
+              <option [value]="b">{{ b }}</option>
+              }
+            </select>
+            <span
+              class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+          </div>
+        </div>
+
+        <!-- Bay & Row -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Bay <span class="text-rose-500 font-bold">*</span>
+          </label>
+          <div class="col-span-2 flex items-center gap-2">
+            <input type="text" [ngModel]="bay()" (ngModelChange)="bay.set($event)"
+              class="w-20 rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-1">
+              Row <span class="text-rose-500 font-bold">*</span>
+            </span>
+            <input type="text" [ngModel]="row()" (ngModelChange)="row.set($event)"
+              class="flex-1 rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+          </div>
+        </div>
+
+        <!-- Tier -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Tier <span class="text-rose-500 font-bold">*</span>
+          </label>
+          <div class="col-span-2">
+            <input type="text" [ngModel]="tier()" (ngModelChange)="tier.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+          </div>
+        </div>
+
+        <!-- Slot Type -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Slot Type <span class="text-rose-500 font-bold">*</span>
+          </label>
+          <div class="col-span-2 relative">
+            <select [ngModel]="slotType()" (ngModelChange)="slotType.set($event)"
+              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100 cursor-pointer">
+              @for (st of slotTypeOptions; track st) {
+              <option [value]="st">{{ st }}</option>
+              }
+            </select>
+            <span
+              class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+          </div>
+        </div>
+
+        <!-- Capacity -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Capacity <span class="text-rose-500 font-bold">*</span>
+          </label>
+          <div class="col-span-2 relative">
+            <select [ngModel]="capacity()" (ngModelChange)="capacity.set($event)"
+              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100 cursor-pointer">
+              @for (c of capacityOptions; track c) {
+              <option [value]="c">{{ c }}</option>
+              }
+            </select>
+            <span
+              class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+          </div>
+        </div>
+
+        <!-- Reefer Support & Hazard Support Toggles -->
+        <div class="grid grid-cols-3 items-center gap-2 pt-1">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Reefer Support</label>
+          <div class="col-span-2 flex items-center justify-between">
+            <!-- Reefer Toggle Switch -->
+            <button type="button" (click)="reeferSupport.set(!reeferSupport())"
+              class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+              [class.bg-blue-600]="reeferSupport()" [class.bg-slate-300]="!reeferSupport()">
+              <span
+                class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"
+                [class.translate-x-4]="reeferSupport()" [class.translate-x-0]="!reeferSupport()"></span>
+            </button>
+
+            <!-- Hazard Support -->
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-4">Hazard Support</span>
+            <button type="button" (click)="hazardSupport.set(!hazardSupport())"
+              class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+              [class.bg-blue-600]="hazardSupport()" [class.bg-slate-300]="!hazardSupport()">
+              <span
+                class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"
+                [class.translate-x-4]="hazardSupport()" [class.translate-x-0]="!hazardSupport()"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Max Tier -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Max Tier</label>
+          <div class="col-span-2">
+            <input type="number" [ngModel]="maxTier()" (ngModelChange)="maxTier.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+          </div>
+        </div>
+
+        <!-- Lane Restriction -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Lane Restriction</label>
+          <div class="col-span-2 relative">
+            <select [ngModel]="laneRestriction()" (ngModelChange)="laneRestriction.set($event)"
+              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100 cursor-pointer">
+              @for (lr of laneRestrictionOptions; track lr) {
+              <option [value]="lr">{{ lr }}</option>
+              }
+            </select>
+            <span
+              class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+          </div>
+        </div>
+
+        <!-- Size Compatibility -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Size Compatibility</label>
+          <div class="col-span-2 flex items-center gap-4">
+            <label
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+              <input type="checkbox" [checked]="sizeCompatibility().c20" (change)="toggleSize('c20')"
+                class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+              <span>20'</span>
+            </label>
+            <label
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+              <input type="checkbox" [checked]="sizeCompatibility().c40" (change)="toggleSize('c40')"
+                class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+              <span>40'</span>
+            </label>
+            <label
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+              <input type="checkbox" [checked]="sizeCompatibility().c45" (change)="toggleSize('c45')"
+                class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+              <span>45'</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Status -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Status</label>
+          <div class="col-span-2 relative">
+            <select [ngModel]="status()" (ngModelChange)="status.set($event)"
+              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100 cursor-pointer">
+              <option value="Available">🟢 Available</option>
+              <option value="Occupied">🔴 Occupied</option>
+            </select>
+            <span
+              class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section: Adjacency Information -->
+      <div class="flex flex-col gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <h3 class="text-sm font-black text-slate-900 dark:text-white">
+          Adjacency Information
+        </h3>
+
+        <!-- Adjacent North -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent North</label>
+          <div class="col-span-2 relative">
+            <input type="text" [ngModel]="adjacentNorth()" (ngModelChange)="adjacentNorth.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+            <button type="button"
+              class="material-icons absolute right-2 top-1/2 -translate-y-1/2 text-sm text-slate-400 hover:text-blue-600 cursor-pointer">search</button>
+          </div>
+        </div>
+
+        <!-- Adjacent South -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent South</label>
+          <div class="col-span-2 relative">
+            <input type="text" [ngModel]="adjacentSouth()" (ngModelChange)="adjacentSouth.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+            <button type="button"
+              class="material-icons absolute right-2 top-1/2 -translate-y-1/2 text-sm text-slate-400 hover:text-blue-600 cursor-pointer">search</button>
+          </div>
+        </div>
+
+        <!-- Adjacent East -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent East</label>
+          <div class="col-span-2 relative">
+            <input type="text" [ngModel]="adjacentEast()" (ngModelChange)="adjacentEast.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+            <button type="button"
+              class="material-icons absolute right-2 top-1/2 -translate-y-1/2 text-sm text-slate-400 hover:text-blue-600 cursor-pointer">search</button>
+          </div>
+        </div>
+
+        <!-- Adjacent West -->
+        <div class="grid grid-cols-3 items-center gap-2">
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent West</label>
+          <div class="col-span-2 relative">
+            <input type="text" [ngModel]="adjacentWest()" (ngModelChange)="adjacentWest.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+            <button type="button"
+              class="material-icons absolute right-2 top-1/2 -translate-y-1/2 text-sm text-slate-400 hover:text-blue-600 cursor-pointer">search</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Polygon & GPS Tabs, Satellite Mini Map, Vertices Table & GPS Metadata (7 cols) -->
+    <div class="lg:col-span-7 flex flex-col gap-4">
+      <!-- Tabs (Polygon & GPS | Additional Info) -->
+      <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-800 pb-2">
+        <button type="button" (click)="activeTab.set('polygon')"
+          class="relative text-xs font-bold transition-colors cursor-pointer"
+          [class.text-blue-600]="activeTab() === 'polygon'" [class.text-slate-500]="activeTab() !== 'polygon'">
+          <span>Polygon & GPS</span>
+          @if (activeTab() === 'polygon') {
+          <span class="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-blue-600 rounded-full"></span>
+          }
+        </button>
+        <button type="button" (click)="activeTab.set('additional')"
+          class="relative text-xs font-bold transition-colors cursor-pointer"
+          [class.text-blue-600]="activeTab() === 'additional'" [class.text-slate-500]="activeTab() !== 'additional'">
+          <span>Additional Info</span>
+          @if (activeTab() === 'additional') {
+          <span class="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-blue-600 rounded-full"></span>
+          }
+        </button>
+      </div>
+
+      <!-- Tab Content: Polygon & GPS -->
+      @if (activeTab() === 'polygon') {
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <!-- Mini Satellite Leaflet Map (7 cols) -->
+        <div
+          class="md:col-span-7 relative h-[260px] md:h-[280px] w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xs bg-slate-900"
+          [class.cursor-crosshair]="isDrawing()">
+          <!-- Map Container -->
+          <div #locationLeafletMap class="h-full w-full"></div>
+
+          <!-- Top Floating Drawing Active Notification -->
+          @if (isDrawing()) {
+          <div
+            class="absolute top-2.5 left-1/2 -translate-x-1/2 z-[400] flex items-center gap-1.5 rounded-full bg-emerald-600/95 px-3 py-1 text-[11px] font-bold text-white shadow-lg backdrop-blur-xs animate-pulse select-none">
+            <span class="material-icons text-xs">edit_location</span>
+            <span>Click satellite map to place corners ({{ tempDrawPoints().length }} placed)</span>
+          </div>
+          }
+
+          <!-- Top Left Zoom / Recenter Pill Controls -->
+          <div
+            class="yard-zoom-widget absolute left-2.5 top-2.5 z-[400] flex flex-col items-center gap-0.5 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-md backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95">
+            <button type="button" (click)="zoomIn()"
+              class="yard-zoom-btn flex h-6 w-6 items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer"
+              title="Zoom In">
+              <span class="material-icons text-sm font-bold">add</span>
+            </button>
+            <button type="button" (click)="zoomOut()"
+              class="yard-zoom-btn flex h-6 w-6 items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer"
+              title="Zoom Out">
+              <span class="material-icons text-sm font-bold">remove</span>
+            </button>
+            <button type="button" (click)="recenterMap()"
+              class="yard-zoom-btn flex h-6 w-6 items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer border-t border-slate-200/60 dark:border-slate-700/60 pt-0.5"
+              title="Recenter on Location">
+              <span class="material-icons text-sm">my_location</span>
+            </button>
+          </div>
+
+          <!-- Bottom Floating Action: Draw Polygon or Cancel/Done -->
+          <div class="absolute bottom-2.5 right-2.5 z-[400]">
+            @if (!isDrawing()) {
+            <button type="button" (click)="startDrawing()"
+              class="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 transition cursor-pointer">
+              <span class="material-icons text-sm text-blue-600">edit</span>
+              <span>Draw Polygon</span>
+            </button>
+            } @else {
+            <div class="flex items-center gap-1.5">
+              <button type="button" (click)="cancelDrawing()"
+                class="btn-cancel flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-md dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 cursor-pointer">
+                <span class="material-icons text-xs text-rose-500">close</span>
+                <span>Cancel</span>
+              </button>
+              <button type="button" (click)="finishDrawing()"
+                class="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-md hover:bg-emerald-700 cursor-pointer">
+                <span class="material-icons text-xs">check</span>
+                <span>Done ({{ tempDrawPoints().length }})</span>
+              </button>
+            </div>
+            }
+          </div>
+        </div>
+
+        <!-- Vertices (GPS Coordinates) List (5 cols) -->
+        <div class="md:col-span-5 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-black text-slate-900 dark:text-white">
+              Vertices (GPS Coordinates)
+            </h4>
+            <button type="button" (click)="addVertex()"
+              class="flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+              title="Add a vertex point">
+              <span class="material-icons text-xs">add</span>
+              <span>Add Point</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-2 max-h-[190px] overflow-y-auto pr-1">
+            @for (v of vertices(); track v.id) {
+            <div class="flex items-center gap-1.5">
+              <span class="w-4 text-[11px] font-bold text-slate-500 text-center select-none">{{ v.id }}</span>
+              <input type="number" step="0.00001" [ngModel]="v.lat"
+                (ngModelChange)="updateVertexCoord(v.id, $event, v.lng)"
+                class="w-24 rounded-lg border border-slate-200 bg-white py-1 px-2 text-xs font-mono font-medium text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200" />
+              <input type="number" step="0.00001" [ngModel]="v.lng"
+                (ngModelChange)="updateVertexCoord(v.id, v.lat, $event)"
+                class="w-24 rounded-lg border border-slate-200 bg-white py-1 px-2 text-xs font-mono font-medium text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200" />
+              <button type="button" (click)="removeVertex(v.id)"
+                class="text-slate-400 hover:text-rose-600 transition p-1 cursor-pointer" title="Delete Vertex">
+                <span class="material-icons text-sm">delete_outline</span>
+              </button>
+            </div>
+            }
+          </div>
+
+          <!-- Redraw / Start Drawing Button -->
+          <button type="button" (click)="startDrawing()"
+            class="mt-1 flex items-center justify-center gap-1.5 w-full rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 cursor-pointer">
+            <span class="material-icons text-sm text-blue-600">draw</span>
+            <span>Draw / Redraw Polygon on Map</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Section: GPS Metadata -->
+      <div class="flex flex-col gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <h4 class="text-xs font-black text-slate-900 dark:text-white">
+          GPS Metadata
+        </h4>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Center Latitude -->
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Center Latitude</label>
+            <input type="number" [ngModel]="centerLat()" (ngModelChange)="centerLat.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+          </div>
+
+          <!-- Center Longitude -->
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Center Longitude</label>
+            <input type="number" [ngModel]="centerLng()" (ngModelChange)="centerLng.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+          </div>
+
+          <!-- Area (m²) -->
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Area (m²)</label>
+            <input type="number" [ngModel]="area()" (ngModelChange)="area.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+          </div>
+
+          <!-- Elevation (m) -->
+          <div class="flex flex-col gap-1">
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Elevation (m)</label>
+            <input type="number" [ngModel]="elevation()" (ngModelChange)="elevation.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
+          </div>
+        </div>
+      </div>
+      } @else {
+      <!-- Tab Content: Additional Info -->
+      <div
+        class="flex flex-col gap-3 py-6 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
+        <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200">Terminal Operational Notes</h4>
+        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          Location assigned under CFS Primary Marshaling zone. Designed for high-frequency reach stacker and
+          rubber-tired gantry (RTG) operations with standard ISO container clearance.
+        </p>
+      </div>
+      }
+
+      <!-- Bottom Action Buttons: Cancel & Request Approval -->
+      <div class="flex items-center justify-end gap-3 mt-auto pt-6">
+        <button type="button" (click)="onCancel()"
+          class="btn-cancel rounded-xl border border-slate-200 bg-white px-6 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" (click)="onRequestApproval()"
+          class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-6 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer">
+          Request Approval
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

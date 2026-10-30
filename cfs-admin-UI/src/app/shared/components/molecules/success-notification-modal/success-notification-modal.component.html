@@ -1,0 +1,77 @@
+<div
+  class="success-modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+  (click)="onBackdropClick($event)">
+  <div
+    class="success-modal-card relative w-full max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#111a2e] text-center transform transition-all duration-200 animate-in zoom-in-95"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="title()"
+    (mouseenter)="pauseTimer()"
+    (mouseleave)="resumeTimer()"
+    (click)="$event.stopPropagation()">
+
+    <!-- Top Close Button -->
+    <button
+      type="button"
+      (click)="closeModal()"
+      class="absolute right-3.5 top-3.5 flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition cursor-pointer"
+      aria-label="Close"
+      title="Close">
+      <span class="material-icons text-base">close</span>
+    </button>
+
+    <!-- Animated Success Checkmark Ring -->
+    <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-950/50 ring-8 ring-emerald-500/15">
+      <div class="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-emerald-600 to-teal-500 shadow-lg shadow-emerald-500/30 text-white animate-in zoom-in-50 duration-300">
+        <span class="material-icons text-2xl font-bold">check</span>
+      </div>
+    </div>
+
+    <!-- Title -->
+    <h3 class="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+      {{ title() }}
+    </h3>
+
+    <!-- Target Item Tag / Badge (if provided) -->
+    @if (itemName()) {
+      <div class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800/80 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+        <span class="uppercase tracking-wider text-[10px] text-slate-400 dark:text-slate-400 font-bold">{{ itemType() }}:</span>
+        <span class="font-bold text-slate-900 dark:text-white">{{ itemName() }}</span>
+      </div>
+    }
+
+    <!-- Detailed Message -->
+    <p class="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+      {{ displayMessage() }}
+    </p>
+
+    <!-- Action Buttons -->
+    <div class="mt-6 flex items-center justify-center gap-2.5">
+      @if (canUndo()) {
+        <button
+          type="button"
+          (click)="onUndo()"
+          class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-750 transition cursor-pointer">
+          Undo
+        </button>
+      }
+
+      <button
+        type="button"
+        (click)="closeModal()"
+        class="flex-1 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-600/20 hover:shadow-lg transition cursor-pointer">
+        {{ actionText() }}
+      </button>
+    </div>
+
+    <!-- Countdown Progress Bar -->
+    @if (autoDismissSec() > 0) {
+      <div class="absolute bottom-0 left-0 right-0 h-1 overflow-hidden rounded-b-2xl bg-emerald-500/10">
+        <div
+          class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-75"
+          [style.width.%]="progressPercent()"></div>
+      </div>
+    }
+  </div>
+</div>

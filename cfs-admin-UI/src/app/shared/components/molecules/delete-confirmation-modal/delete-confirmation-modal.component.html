@@ -1,0 +1,65 @@
+<div class="delete-modal-backdrop" (click)="onBackdropClick($event)">
+  <div
+    class="delete-modal-card"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="title()"
+    (click)="$event.stopPropagation()">
+    <!-- Modal Header -->
+    <div class="delete-modal-header">
+      <h3 class="delete-modal-header-title">{{ headerTitle() }}</h3>
+      <button
+        type="button"
+        class="delete-modal-close-btn"
+        (click)="onCancel()"
+        aria-label="Close dialog"
+        title="Close">
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Modal Body -->
+    <div class="delete-modal-body">
+      <!-- Yellow Warning Badge with Exclamation Mark -->
+      <div class="warning-badge-wrapper">
+        <div class="warning-badge">
+          <span class="warning-exclamation">!</span>
+        </div>
+      </div>
+
+      <!-- Headline -->
+      <h2 class="delete-modal-headline">{{ title() }}</h2>
+
+      <!-- Message -->
+      <p class="delete-modal-message">
+        {{ displayMessage() }}
+      </p>
+
+      <!-- Action Buttons -->
+      <div class="delete-modal-actions">
+        <button
+          type="button"
+          (click)="onCancel()"
+          [disabled]="isDeleting()"
+          class="btn-cancel">
+          {{ cancelText() }}
+        </button>
+
+        <button
+          type="button"
+          (click)="onConfirm()"
+          [disabled]="isDeleting()"
+          class="btn-delete">
+          @if (isDeleting()) {
+            <span class="btn-spinner"></span>
+            <span>Deleting...</span>
+          } @else {
+            <span>{{ confirmText() }}</span>
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

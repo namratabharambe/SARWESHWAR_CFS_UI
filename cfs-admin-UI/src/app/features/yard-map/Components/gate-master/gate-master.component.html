@@ -1,0 +1,317 @@
+<div
+  class="master-outer-card relative w-full rounded-2xl border border-slate-200/90 bg-white p-5 md:p-6 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]"
+  (click)="closeActionMenu()">
+
+  <!-- Toast Notification Feedback -->
+  @if (toastMessage()) {
+  <div
+    class="mb-4 flex items-center justify-between rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-4 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 animate-in fade-in duration-200">
+    <div class="flex items-center gap-2">
+      <span class="material-icons text-base text-emerald-600">check_circle</span>
+      <span>{{ toastMessage() }}</span>
+    </div>
+    <button type="button" (click)="toastMessage.set('')"
+      class="material-icons text-sm hover:opacity-80 cursor-pointer">close</button>
+  </div>
+  }
+
+  <!-- Header: Title & Add Gate Button (Matches Screenshot Exactly) -->
+  <div class="flex items-center justify-between gap-3 mb-6 shrink-0">
+    <h2 class="text-2xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight">
+      Gate Master
+    </h2>
+
+    <button type="button" (click)="openAddModal()"
+      class="flex items-center gap-1.5 rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
+      <span class="material-icons text-base font-bold">add</span>
+      <span>Add Gate</span>
+    </button>
+  </div>
+
+  <!-- Table Container (Matches Screenshot Layout) -->
+  <div
+    class="master-inner-card rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111a2e] shadow-2xs overflow-visible">
+    <div class="overflow-x-auto min-h-[300px]">
+      <table class="w-full text-left border-collapse">
+        <!-- Table Header -->
+        <thead>
+          <tr
+            class="bg-[#f8fafc] dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-slate-800 text-xs font-bold text-[#071330] dark:text-slate-200">
+            <th scope="col" class="py-4 px-6">Gate ID</th>
+            <th scope="col" class="py-4 px-6">Direction</th>
+            <th scope="col" class="py-4 px-6">Lane</th>
+            <th scope="col" class="py-4 px-6">OCR Devices</th>
+            <th scope="col" class="py-4 px-6">Digital Board</th>
+            <th scope="col" class="py-4 px-6 text-center">Alarm</th>
+            <th scope="col" class="py-4 px-6 text-center">Status</th>
+            <th scope="col" class="py-4 px-6 text-center">Actions</th>
+          </tr>
+        </thead>
+
+        <!-- Table Body -->
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-800 dark:text-slate-200">
+          @for (gate of gates(); track gate.id; let idx = $index) {
+          <tr class="cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+            <!-- Gate ID (Clickable blue text) -->
+            <td class="py-4 px-6">
+              <button type="button" (click)="onGateClick(gate)"
+                class="text-[#0066ff] hover:text-blue-700 hover:underline font-bold text-sm tracking-wide cursor-pointer transition text-left"
+                title="View on Map">
+                {{ gate.gateId }}
+              </button>
+            </td>
+
+            <!-- Direction -->
+            <td class="py-4 px-6">
+              <span class="text-xs font-bold text-slate-800 dark:text-slate-200">
+                {{ gate.direction }}
+              </span>
+            </td>
+
+            <!-- Lane -->
+            <td class="py-4 px-6">
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {{ gate.lane }}
+              </span>
+            </td>
+
+            <!-- OCR Devices -->
+            <td class="py-4 px-6">
+              <span class="text-xs font-medium text-slate-600 dark:text-slate-400">
+                {{ gate.ocrDevices }}
+              </span>
+            </td>
+
+            <!-- Digital Board -->
+            <td class="py-4 px-6">
+              <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                {{ gate.digitalBoard }}
+              </span>
+            </td>
+
+            <!-- Alarm Switch Toggle (Matches Screenshot Green / Gray pill switch) -->
+            <td class="py-4 px-6 text-center">
+              <button type="button" (click)="toggleAlarm(gate, $event)" role="switch" [attr.aria-checked]="gate.alarm"
+                class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+                [class.bg-[#10b981]]="gate.alarm" [class.bg-slate-300]="!gate.alarm"
+                [class.dark:bg-slate-600]="!gate.alarm"
+                [title]="gate.alarm ? 'Click to Disable Alarm' : 'Click to Enable Alarm'">
+                <span
+                  class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"
+                  [class.translate-x-5]="gate.alarm" [class.translate-x-0]="!gate.alarm">
+                </span>
+              </button>
+            </td>
+
+            <!-- Status Badge (Matches Screenshot: Soft Green / Red pill with solid dot) -->
+            <td class="py-4 px-6 text-center">
+              @if (gate.status === 'Active') {
+              <span
+                class="inline-flex items-center gap-1.5 rounded-full bg-[#dcfce7] dark:bg-emerald-950/60 px-3.5 py-1 text-xs font-bold text-[#15803d] dark:text-emerald-300">
+                <span class="h-2 w-2 rounded-full bg-[#16a34a]"></span>
+                <span>Active</span>
+              </span>
+              } @else {
+              <span
+                class="inline-flex items-center gap-1.5 rounded-full bg-[#fee2e2] dark:bg-rose-950/60 px-3.5 py-1 text-xs font-bold text-[#b91c1c] dark:text-rose-300">
+                <span class="h-2 w-2 rounded-full bg-[#dc2626]"></span>
+                <span>Inactive</span>
+              </span>
+              }
+            </td>
+
+            <!-- Actions (Vertical 3-dots Menu) -->
+            <td class="py-4 px-6 text-center relative action-cell">
+              <div class="relative inline-block text-left">
+                <button type="button" (click)="toggleActionMenu(gate.id, $event)"
+                  class="action-menu-trigger inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 cursor-pointer transition"
+                  title="More options">
+                  <span class="material-icons text-xl font-bold">more_vert</span>
+                </button>
+
+                <!-- Action Dropdown Box -->
+                @if (activeActionMenuId() === gate.id) {
+                <div
+                  class="action-dropdown-box absolute right-0 z-50 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 animate-in fade-in zoom-in-95 duration-150"
+                  [class.bottom-full]="idx >= gates().length - 2 && idx >= 1"
+                  [class.mb-1.5]="idx >= gates().length - 2 && idx >= 1"
+                  [class.top-full]="!(idx >= gates().length - 2 && idx >= 1)"
+                  [class.mt-1]="!(idx >= gates().length - 2 && idx >= 1)">
+                  <button type="button" (click)="onGateClick(gate); closeActionMenu()"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
+                    <span class="material-icons text-base text-blue-500">my_location</span>
+                    <span>View on Map</span>
+                  </button>
+
+                  <button type="button" (click)="openEditModal(gate)"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
+                    <span class="material-icons text-base text-amber-500">edit</span>
+                    <span>Edit Gate</span>
+                  </button>
+
+                  <button type="button" (click)="toggleGateStatus(gate)"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
+                    <span class="material-icons text-base text-purple-500">sync</span>
+                    <span>Toggle Status</span>
+                  </button>
+
+                  <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+
+                  <button type="button" (click)="deleteGate(gate)"
+                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer">
+                    <span class="material-icons text-base text-rose-500">delete</span>
+                    <span>Delete Gate</span>
+                  </button>
+                </div>
+                }
+              </div>
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT GATE MODAL -->
+  @if (isModalOpen()) {
+  <div
+    class="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+    <div
+      class="master-modal-card w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-[#111a2e] animate-in zoom-in-95 duration-200">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="material-icons text-blue-600 dark:text-blue-400">account_balance</span>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">
+            {{ modalMode() === 'add' ? 'Add New Gate' : 'Edit Gate ' + formGateId() }}
+          </h3>
+        </div>
+        <button type="button" (click)="closeModal()"
+          class="material-icons text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer">
+          close
+        </button>
+      </div>
+
+      <!-- Form Fields -->
+      <div class="space-y-4">
+        <!-- Gate ID & Direction -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Gate ID <span class="text-rose-500">*</span>
+            </label>
+            <input type="text" [ngModel]="formGateId()" (ngModelChange)="formGateId.set($event)" placeholder="e.g. G05"
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Direction <span class="text-rose-500">*</span>
+            </label>
+            <select [ngModel]="formDirection()" (ngModelChange)="formDirection.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+              <option value="IN">IN</option>
+              <option value="OUT">OUT</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Lane & OCR Devices -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Lane
+            </label>
+            <input type="text" [ngModel]="formLane()" (ngModelChange)="formLane.set($event)" placeholder="e.g. Lane 1"
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+              OCR Devices
+            </label>
+            <input type="text" [ngModel]="formOcrDevices()" (ngModelChange)="formOcrDevices.set($event)"
+              placeholder="e.g. 2 devices"
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+          </div>
+        </div>
+
+        <!-- Digital Board & Status -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Digital Board
+            </label>
+            <input type="text" [ngModel]="formDigitalBoard()" (ngModelChange)="formDigitalBoard.set($event)"
+              placeholder="e.g. DB-05"
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Status
+            </label>
+            <select [ngModel]="formStatus()" (ngModelChange)="formStatus.set($event)"
+              class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Alarm Toggle Field -->
+        <div
+          class="flex items-center justify-between rounded-xl border border-slate-200/80 p-3 dark:border-slate-700/80">
+          <div>
+            <span class="block text-xs font-bold text-slate-800 dark:text-slate-200">Security Alarm Siren</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Trigger siren upon unverified gate pass
+              breach</span>
+          </div>
+          <button type="button" (click)="formAlarm.set(!formAlarm())" role="switch" [attr.aria-checked]="formAlarm()"
+            class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+            [class.bg-[#10b981]]="formAlarm()" [class.bg-slate-300]="!formAlarm()"
+            [class.dark:bg-slate-600]="!formAlarm()">
+            <span
+              class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out"
+              [class.translate-x-5]="formAlarm()" [class.translate-x-0]="!formAlarm()">
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Actions -->
+      <div class="flex items-center justify-end gap-2.5 mt-6 border-t border-slate-100 dark:border-slate-800 pt-3">
+        <button type="button" (click)="closeModal()"
+          class="btn-cancel rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer transition">
+          Cancel
+        </button>
+        <button type="button" (click)="saveGate()"
+          class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-5 py-2 text-xs font-bold text-white shadow-xs cursor-pointer transition">
+          {{ modalMode() === 'add' ? 'Save Gate' : 'Update Gate' }}
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- Delete Gate Confirmation Modal -->
+  @if (gateToDelete()) {
+    <app-delete-confirmation-modal
+      headerTitle="Delete Confirmation"
+      title="Delete Gate?"
+      itemType="gate"
+      [itemName]="gateToDelete()!.gateId"
+      (confirmed)="confirmDeleteGate()"
+      (cancelled)="cancelDeleteGate()" />
+  }
+
+  <!-- Success Notification Modal upon Delete -->
+  @if (deleteSuccessItem()) {
+    <app-success-notification-modal
+      title="Deleted Successfully"
+      [itemName]="deleteSuccessItem()!.name"
+      [itemType]="deleteSuccessItem()!.type"
+      (closed)="deleteSuccessItem.set(null)" />
+  }
+</div>

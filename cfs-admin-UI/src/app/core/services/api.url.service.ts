@@ -5,4 +5,5 @@ import { environment } from 'environment/environment';
 export class ApiUrlService {
   public readonly apiUrl: string = (environment.apiBaseUrl ?? 'https://api.smartyard.prosperinfotech.com/admin/api').replace(/\/+$/, '');
   public readonly gateApiUrl: string = (environment.gateApiBaseUrl ?? 'https://api.smartyard.prosperinfotech.com/gate/api/v1').replace(/\/+$/, '');
+  public readonly yardOpsApiUrl: string = (environment.yardOpsApiBaseUrl ?? 'https://api.smartyard.prosperinfotech.com/yardops/api').replace(/\/+$/, '');
 }

@@ -11,6 +11,12 @@
     "changeOrigin": true,
     "logLevel": "info"
   },
+  "/yardops/api": {
+    "target": "https://api.smartyard.prosperinfotech.com",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "info"
+  },
   "/api/v1": {
     "target": "https://api.smartyard.prosperinfotech.com/gate",
     "secure": false,

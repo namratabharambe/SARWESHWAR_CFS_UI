@@ -1,4 +1,7 @@
 import { Injectable, computed, signal, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, catchError, finalize, of, tap } from 'rxjs';
+import { ApiUrlService } from 'core/services/api.url.service';
 import {
   ParkingSlot,
   YardZoneSummary,
@@ -7,6 +10,7 @@ import {
   YardMapTelemetry,
   ParkingSlotStatus,
   YardZoneType,
+  YardSummaryCardData,
 } from './yard-map.models';
 import { CFS_GPS_SLOTS, CFS_GEO_BOUNDS, CfsGpsSlot, GpsCoordinate } from './yard-map-data';
 import { AuthService } from 'core/auth/auth.service';
@@ -36,10 +40,10 @@ function mapGpsSlotToParkingSlot(g: CfsGpsSlot): ParkingSlot {
 
   let zone: YardZoneType = 'truck-parking';
   if (g.block === 'A') zone = 'stacking-import';
-  else if (g.block === 'B') zone = 'stacking-export';
-  else if (g.block === 'C' || g.block === 'ED') zone = 'empty-depot';
+  else if (g.block === 'B' || g.block === 'BX') zone = 'stacking-export';
+  else if (g.block === 'C' || g.block === 'CX' || g.block === 'ED') zone = 'empty-depot';
   else if (g.block === 'D') zone = 'truck-parking';
-  else if (g.block === 'E') zone = 'stacking-export';
+  else if (g.block === 'E' || g.block === 'EX' || g.block === 'E9') zone = 'stacking-export';
   else if (g.block === 'F') zone = 'truck-parking';
   else if (g.block === 'G') zone = 'truck-parking';
   else if (g.block === 'H') zone = 'reefer-parking';
@@ -89,7 +93,13 @@ function mapGpsSlotToParkingSlot(g: CfsGpsSlot): ParkingSlot {
   providedIn: 'root',
 })
 export class YardMapService {
+  private readonly http = inject(HttpClient);
+  private readonly apiUrlService = inject(ApiUrlService);
   private readonly auth = inject(AuthService, { optional: true });
+
+  // Yard Summary KPI Cards State (purely from API, no dummy data)
+  public readonly yardSummary = signal<YardSummaryCardData | null>(null);
+  public readonly yardSummaryLoading = signal<boolean>(false);
 
   // Filter signals
   public readonly selectedZoneFilter = signal<string>('all');
@@ -314,5 +324,80 @@ export class YardMapService {
     if (current && current.id === slotId) {
       this.selectedSlot.set(this._slots().find((s) => s.id === slotId) || null);
     }
+  }
+
+  /**
+   * Fetches actual Yard Summary KPI Card metrics from the API endpoint:
+   * e.g. https://api.smartyard.prosperinfotech.com/yardops/api/yard/summary
+   */
+  public loadYardSummary(): Observable<YardSummaryCardData | null> {
+    this.yardSummaryLoading.set(true);
+    const baseUrl = this.apiUrlService.yardOpsApiUrl;
+    const endpoint = baseUrl.endsWith('/yard/summary') ? baseUrl : `${baseUrl}/yard/summary`;
+
+    return this.http.get<any>(endpoint).pipe(
+      tap((res) => {
+        const payload =
+          res && typeof res === 'object' && 'data' in res && res.data
+            ? res.data
+            : res && typeof res === 'object' && 'result' in res && res.result
+            ? res.result
+            : res;
+
+        if (payload && typeof payload === 'object') {
+          this.yardSummary.set({
+            totalBlocks: Number(payload.totalBlocks ?? payload.TotalBlocks ?? 0),
+            totalSlots: Number(payload.totalSlots ?? payload.TotalSlots ?? 0),
+            occupied: Number(payload.occupied ?? payload.Occupied ?? 0),
+            available: Number(payload.available ?? payload.Available ?? 0),
+            occupiedPercentage: Number(payload.occupiedPercentage ?? payload.OccupiedPercentage ?? 0),
+            availablePercentage: Number(payload.availablePercentage ?? payload.AvailablePercentage ?? 0),
+            blocks: Array.isArray(payload.blocks)
+              ? payload.blocks
+              : Array.isArray(payload.Blocks)
+              ? payload.Blocks
+              : [],
+          });
+        }
+      }),
+      catchError((err) => {
+        // Fallback: If /yard/summary returned 404, try baseUrl directly
+        if (err?.status === 404 && !baseUrl.endsWith('/yard/summary')) {
+          return this.http.get<any>(baseUrl).pipe(
+            tap((res) => {
+              const payload =
+                res && typeof res === 'object' && 'data' in res && res.data
+                  ? res.data
+                  : res && typeof res === 'object' && 'result' in res && res.result
+                  ? res.result
+                  : res;
+
+              if (payload && typeof payload === 'object') {
+                this.yardSummary.set({
+                  totalBlocks: Number(payload.totalBlocks ?? payload.TotalBlocks ?? 0),
+                  totalSlots: Number(payload.totalSlots ?? payload.TotalSlots ?? 0),
+                  occupied: Number(payload.occupied ?? payload.Occupied ?? 0),
+                  available: Number(payload.available ?? payload.Available ?? 0),
+                  occupiedPercentage: Number(payload.occupiedPercentage ?? payload.OccupiedPercentage ?? 0),
+                  availablePercentage: Number(payload.availablePercentage ?? payload.AvailablePercentage ?? 0),
+                  blocks: Array.isArray(payload.blocks)
+                    ? payload.blocks
+                    : Array.isArray(payload.Blocks)
+                    ? payload.Blocks
+                    : [],
+                });
+              }
+            }),
+            catchError((fallbackErr) => {
+              console.error('Failed to fetch yard summary from API:', fallbackErr);
+              return of(null);
+            }),
+          );
+        }
+        console.error('Failed to fetch yard summary from API:', err);
+        return of(null);
+      }),
+      finalize(() => this.yardSummaryLoading.set(false)),
+    );
   }
 }

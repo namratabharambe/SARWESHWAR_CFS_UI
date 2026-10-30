@@ -72,33 +72,44 @@ const cfsSlots = slots.map((s, idx) => {
   const name = s.name.trim();
   const parts = name.split(/[-\s]+/);
 
-  let block = 'D';
+  let block = parts[0].toUpperCase();
   if (name.startsWith('ED')) block = 'ED';
   else if (name.startsWith('HS')) block = 'HS';
   else if (name.startsWith('14')) block = '14';
-  else if (/^[A-Za-z]/.test(name)) block = name.charAt(0).toUpperCase();
+  else if (name.startsWith('BX')) block = 'BX';
+  else if (name.startsWith('CX')) block = 'CX';
+  else if (name.startsWith('EX')) block = 'EX';
+  else if (name.startsWith('E9')) block = 'E';
 
   const code = name;
-  const bay = parts[parts.length - 1] || `${idx + 1}`;
-  const row = parts[0] || code;
+  let bay = parts[1] || `${idx + 1}`;
+  let row = parts[2] || '';
+  if (parts.length === 3 && name.startsWith('E9')) {
+    block = 'E';
+    bay = '9';
+    row = parts[1];
+  } else if (parts.length < 3) {
+    bay = parts[parts.length - 1] || `${idx + 1}`;
+    row = parts[0] || code;
+  }
 
-  let zoneType = 'Block D (General Yard)';
+  let zoneType = `Block ${block} (General Yard)`;
   let cycle = 'General Staging Cycle';
 
   if (block === 'A') {
     zoneType = 'Block A (Import)';
     cycle = 'Import Clearance Cycle';
-  } else if (block === 'B') {
-    zoneType = 'Block B (Export)';
+  } else if (block === 'B' || block === 'BX') {
+    zoneType = block === 'BX' ? 'Block BX (Export Extension)' : 'Block B (Export)';
     cycle = 'Export Buffer Cycle';
-  } else if (block === 'C') {
-    zoneType = 'Block C (Empty Depot)';
+  } else if (block === 'C' || block === 'CX') {
+    zoneType = block === 'CX' ? 'Block CX (Empty Depot Extension)' : 'Block C (Empty Depot)';
     cycle = 'Empty Storage Cycle';
   } else if (block === 'D') {
     zoneType = 'Block D (General Yard)';
     cycle = 'General Staging Cycle';
-  } else if (block === 'E') {
-    zoneType = 'Block E (Export Staging)';
+  } else if (block === 'E' || block === 'EX' || block === 'E9') {
+    zoneType = block === 'EX' ? 'Block EX (Export Staging Extension)' : 'Block E (Export Staging)';
     cycle = 'Export Buffer Cycle';
   } else if (block === 'F') {
     zoneType = 'Block F (Trailer Parking)';
@@ -129,7 +140,7 @@ const cfsSlots = slots.map((s, idx) => {
 
   const isReefer = block === 'H';
   const isHazardous = block === 'HS';
-  const isEmpty = block === 'C' || block === 'ED';
+  const isEmpty = block === 'C' || block === 'CX' || block === 'ED';
 
   let cargoType = 'Dry';
   if (isReefer) cargoType = 'Reefer';

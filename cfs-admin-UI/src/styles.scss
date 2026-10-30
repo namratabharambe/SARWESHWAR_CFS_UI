@@ -966,25 +966,69 @@ textarea,
   }
 }
 
-/* 3. Unified Secondary & Action Utility Buttons */
+/* ==========================================================================
+   ENTERPRISE DATA TABLE ROW HOVER (Outer & Inner Tables Across All Pages)
+   Consistent interactive row highlighting matching Location Master standard
+   ========================================================================== */
+table tbody tr,
+.table-row,
+.data-table-row {
+  transition: background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s ease !important;
+}
+
+table tbody tr:not(.selected-row):not([class*="bg-blue-50/"]):not([class*="bg-[#525EA7]/"]):hover,
+.table-row:hover,
+.data-table-row:hover {
+  background-color: #f0f7ff !important;
+}
+
+.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-[#525EA7]/"]):hover,
+html.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-[#525EA7]/"]):hover,
+body.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-[#525EA7]/"]):hover,
+.dark .table-row:hover,
+.dark .data-table-row:hover {
+  background-color: #1e293b !important;
+}
+
+table tbody tr[class*="bg-[#525EA7]/"]:hover {
+  background-color: rgba(82, 94, 167, 0.18) !important;
+}
+
+.dark table tbody tr[class*="bg-[#525EA7]/"]:hover,
+html.dark table tbody tr[class*="bg-[#525EA7]/"]:hover {
+  background-color: rgba(82, 94, 167, 0.28) !important;
+}
+
+/* 3. Unified Secondary, Transparent & Action Utility Buttons */
 .btn-modal-cancel,
 .btn-secondary,
 .btn-action-reset,
 .btn-refresh,
-.btn-extra-filters {
-  border-radius: 8px !important;
+.btn-extra-filters,
+.btn-cancel,
+.btn-transparent,
+button.btn-outline,
+button.btn-secondary,
+button.btn-cancel {
+  border-radius: 10px !important;
   font-family: 'Inter', sans-serif !important;
-  font-weight: 500 !important;
-  border: 1px solid #cbd5e1 !important;
+  font-weight: 600 !important;
+  border: 1px solid rgba(203, 213, 225, 0.9) !important;
   background: #ffffff !important;
-  color: #1e293b !important;
+  color: #334155 !important;
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03) !important;
-  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
 
   &:hover:not(:disabled) {
-    background: #f8fafc !important;
-    border-color: #94a3b8 !important;
-    color: #0f172a !important;
+    background: #f0f7ff !important;
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    color: #525EA7 !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 102, 255, 0.14) !important;
+    transform: translateY(-1px) !important;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98) !important;
   }
 
   &:focus-visible {
@@ -996,19 +1040,114 @@ textarea,
 }
 
 .dark .btn-modal-cancel,
+html.dark .btn-modal-cancel,
+body.dark .btn-modal-cancel,
 .dark .btn-secondary,
+html.dark .btn-secondary,
+body.dark .btn-secondary,
 .dark .btn-action-reset,
 .dark .btn-refresh,
-.dark .btn-extra-filters {
+.dark .btn-extra-filters,
+.dark .btn-cancel,
+.dark .btn-transparent,
+.dark button.btn-outline,
+.dark button.btn-secondary,
+.dark button.btn-cancel {
   border: 1px solid rgba(59, 130, 246, 0.25) !important;
-  background: #1e293b !important;
-  color: #e2e8f0 !important;
+  background: #111a2e !important;
+  color: #cbd5e1 !important;
 
   &:hover:not(:disabled) {
-    background: #334155 !important;
-    border-color: rgba(96, 165, 250, 0.5) !important;
-    color: #ffffff !important;
+    background: #1e293b !important;
+    border-color: #3b82f6 !important;
+    color: #93c5fd !important;
+    box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.6) !important;
+    transform: translateY(-1px) !important;
   }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98) !important;
+  }
+}
+
+/* ==========================================================================
+   MASTER PAGES & POPUP CARDS HOVER (Zone and Category Master & Other Masters)
+   Interactive hover states for inner/outer containers & popup dialogs
+   ========================================================================== */
+.zone-outer-box,
+.master-outer-card {
+  transition: border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 10px 28px -4px rgba(0, 102, 255, 0.12), 0 2px 8px -1px rgba(0, 0, 0, 0.04) !important;
+  }
+}
+
+.dark .zone-outer-box:hover,
+html.dark .zone-outer-box:hover,
+body.dark .zone-outer-box:hover,
+.dark .master-outer-card:hover,
+html.dark .master-outer-card:hover,
+body.dark .master-outer-card:hover {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.75), 0 0 16px -2px rgba(59, 130, 246, 0.25) !important;
+}
+
+.zone-inner-box,
+.master-inner-card {
+  transition: border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 8px 24px -4px rgba(0, 102, 255, 0.14), 0 2px 6px -1px rgba(0, 0, 0, 0.04) !important;
+  }
+}
+
+.dark .zone-inner-box:hover,
+html.dark .zone-inner-box:hover,
+body.dark .zone-inner-box:hover,
+.dark .master-inner-card:hover,
+html.dark .master-inner-card:hover,
+body.dark .master-inner-card:hover {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.8), 0 0 14px -2px rgba(59, 130, 246, 0.22) !important;
+}
+
+.zone-modal-box,
+.master-modal-card {
+  transition: border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 24px 50px -8px rgba(0, 102, 255, 0.2), 0 12px 24px -4px rgba(0, 0, 0, 0.08) !important;
+  }
+}
+
+.dark .zone-modal-box:hover,
+html.dark .zone-modal-box:hover,
+body.dark .zone-modal-box:hover,
+.dark .master-modal-card:hover,
+html.dark .master-modal-card:hover,
+body.dark .master-modal-card:hover {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 28px 60px -8px rgba(0, 0, 0, 0.9), 0 0 24px -2px rgba(59, 130, 246, 0.3) !important;
+}
+
+.zone-action-popover {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 12px 28px -4px rgba(0, 102, 255, 0.18), 0 4px 12px -2px rgba(0, 0, 0, 0.06) !important;
+  }
+}
+
+.dark .zone-action-popover:hover,
+html.dark .zone-action-popover:hover,
+body.dark .zone-action-popover:hover {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 14px 32px -4px rgba(0, 0, 0, 0.85), 0 0 16px -2px rgba(59, 130, 246, 0.25) !important;
 }
 
 .dark .btn-edit,
