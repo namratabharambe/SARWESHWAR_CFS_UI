@@ -3,8 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DEMO_SCHEDULES, ScheduledReport } from '../reports-demo.data';
-import { downloadCsv } from '../ui/rp-export';
-import { RpPageComponent } from '../ui/rp-page.component';
+import { downloadCsv } from 'shared/components/rp/rp-export';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 
 /** Screen 7: Scheduled Reports Management. Schedules are demo rows held in memory until a schedule API exists. */
 @Component({

@@ -1,11 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
 import { AddInventoryFormData, ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { AddInventoryModalComponent } from './components/add-inventory-modal/add-inventory-modal.component';
-import { ContainerDetailDrawerComponent } from './components/container-detail-drawer/container-detail-drawer.component';
+import { InventoryDwellService } from './inventory-dwell.service';
+import { InventoryStoreService } from './inventory-store.service';
+import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, locationCode, statusOf, RowStatus } from 'shared/types/inventory/inventory-view';
 import { MoveContainerModalComponent } from './components/move-container-modal/move-container-modal.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
@@ -20,7 +22,6 @@ import { TranslatePipe } from 'shared/pipes';
     FormsModule,
     RouterLink,
     AddInventoryModalComponent,
-    ContainerDetailDrawerComponent,
     MoveContainerModalComponent,
     PaginationComponent,
     DatePickerComponent,
@@ -33,8 +34,92 @@ import { TranslatePipe } from 'shared/pipes';
 })
 export class InventoryComponent {
   public readonly inventoryService = inject(InventoryService);
+  public readonly store = inject(InventoryStoreService);
+  private readonly router = inject(Router);
 
-  public readonly isQuickActionsOpen = signal<boolean>(false);
+  // Row helpers for the Screen 01 columns
+  public readonly statusOf = statusOf;
+  public readonly hasHold = hasHold;
+  public readonly conditionOf = conditionOf;
+  public readonly locationCode = locationCode;
+  public readonly gateIn = (c: ContainerInventoryItem): string => fmtDateTime(c.arrivalDate || c.lastUpdated);
+
+  public readonly searchFocus = signal<boolean>(false);
+  public readonly rowMenu = signal<string>('');
+
+  /** Quick filter bar: options come from the loaded containers so they match the data. */
+  public readonly quickFilters = computed(() => {
+    const list = this.inventoryService.containers();
+    const uniq = (f: (c: ContainerInventoryItem) => string | undefined) => ['All', ...[...new Set(list.map(f).filter((v): v is string => !!v))].sort()];
+    return [
+      { key: 'status' as const, label: 'Status', options: ['All', 'Import', 'Export', 'Gate-Out', 'Outbound', 'Special Hold'] },
+      { key: 'size' as const, label: 'Size', options: ['All', '20', '40', '45'] },
+      { key: 'type' as const, label: 'Type', options: ['All', 'Dry', 'HC', 'Reefer', 'Tank'] },
+      { key: 'line' as const, label: 'Shipping Line', options: uniq((c) => c.line) },
+      { key: 'block' as const, label: 'Yard Block', options: uniq((c) => c.block) },
+      { key: 'hold' as const, label: 'Hold Status', options: ['All', 'Yes', 'No'] },
+    ];
+  });
+
+  /** Quick Search dropdown: up to six matches by container, booking or BOE once two characters are typed. */
+  public readonly suggestions = computed(() => {
+    const q = this.inventoryService.filter().searchQuery.trim().toLowerCase().replace(/\s+/g, '');
+    if (q.length < 2) return [];
+    return this.inventoryService
+      .containers()
+      .filter((c) => [c.containerNo, c.bookingNo, c.blNumber].some((v) => v?.toLowerCase().replace(/\s+/g, '').includes(q)))
+      .slice(0, 6);
+  });
+
+  public statusClass(s: RowStatus): string {
+    const tone: Record<RowStatus, string> = {
+      Import: 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300',
+      Export: 'border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-300',
+      'Gate-Out': 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-900 dark:bg-purple-950/60 dark:text-purple-300',
+      Outbound: 'border border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950/60 dark:text-orange-300',
+      'Special Hold': 'border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300',
+    };
+    return tone[s];
+  }
+
+  /** Lets a click on a suggestion land before the dropdown hides. */
+  public blurSearch(): void {
+    setTimeout(() => this.searchFocus.set(false), 150);
+  }
+
+  public openDetail(c: ContainerInventoryItem): void {
+    void this.router.navigate(['/inventory/container', c.containerNo]);
+  }
+
+  public requestMove(c: ContainerInventoryItem): void {
+    if (this.store.canMove(c)) this.inventoryService.openMoveModal(c);
+  }
+
+  public locate(c: ContainerInventoryItem): void {
+    void this.router.navigate(['/yard-map'], { queryParams: { q: c.containerNo } });
+  }
+
+  /** Donut segment being hovered; every other type fades. */
+  public readonly hoverType = signal<string>('');
+  public readonly hoverCount = computed(() => this.typeMix().segments.find((s) => s.type === this.hoverType())?.count ?? 0);
+
+  /** Inventory by Type: counts per container kind (types the data does not have show 0). */
+  public readonly typeMix = computed(() => {
+    const list = this.inventoryService.containers();
+    const total = list.length;
+    let offset = 0;
+    const segments = Object.entries(KIND_COLORS).map(([type, color]) => {
+      const count = list.filter((c) => kindOf(c) === type).length;
+      const percent = total ? +((count / total) * 100).toFixed(1) : 0;
+      const seg = { type, color, count, percent, offset };
+      offset += percent;
+      return seg;
+    });
+    return { total, segments };
+  });
+
+  /** Dwell Time: real gate-visit data, as of the date picked above (now by default). */
+  public readonly dwellBars = inject(InventoryDwellService).dwell;
   public readonly selectedIds = signal<Set<string>>(new Set());
   public readonly selectedCount = computed<number>(() => this.selectedIds().size);
 
@@ -168,14 +253,6 @@ export class InventoryComponent {
     this.inventoryService.addInventory(data);
   }
 
-  public openDrawer(c: ContainerInventoryItem): void {
-    this.inventoryService.openDrawer(c);
-  }
-
-  public closeDrawer(): void {
-    this.inventoryService.closeDrawer();
-  }
-
   public openMoveModal(c: ContainerInventoryItem, event?: MouseEvent): void {
     event?.stopPropagation();
     this.inventoryService.openMoveModal(c);
@@ -187,11 +264,6 @@ export class InventoryComponent {
 
   public handleMove(evt: { id: string; location: { block: string; row: string; bay: string; tier: string } }): void {
     this.inventoryService.moveContainer(evt.id, evt.location);
-  }
-
-  public handleToggleHold(evt: { id: string; holdType: string }, event?: MouseEvent): void {
-    event?.stopPropagation();
-    this.inventoryService.toggleHold(evt.id, evt.holdType);
   }
 
   public toggleStar(id: string, event: MouseEvent): void {

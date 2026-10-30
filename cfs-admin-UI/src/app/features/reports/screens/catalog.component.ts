@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/c
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { builtCount, CATALOG_DOMAINS } from '../reports-demo.data';
-import { RpPageComponent } from '../ui/rp-page.component';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 
 const TABS = ['All Reports', 'Operations', 'Containers', 'Equipment', 'Commercial', 'Compliance', 'Custom'] as const;
 
@@ -15,6 +15,9 @@ const TABS = ['All Reports', 'Operations', 'Containers', 'Equipment', 'Commercia
   template: `
     <rp-page title="All Reports" [heading]="true">
       <ng-container filters>
+        <button type="button" class="rp-round" [class.on]="searching()" (click)="toggleSearch()" [attr.aria-expanded]="searching()" aria-label="Search reports" title="Search reports">
+          <span class="material-icons-outlined">{{ searching() ? 'close' : 'search' }}</span>
+        </button>
         <a class="rp-btn" routerLink="/reports/scheduled"><span class="material-icons-outlined">schedule_send</span>Scheduled</a>
         <a class="rp-btn primary" routerLink="/reports/builder"><span class="material-icons-outlined">add</span>Report Builder</a>
       </ng-container>
@@ -25,10 +28,9 @@ const TABS = ['All Reports', 'Operations', 'Containers', 'Equipment', 'Commercia
         }
       </div>
 
-      <div class="flex flex-wrap gap-2">
-        <input class="rp-input flex-1" style="min-width: 220px" type="search" placeholder="Search report…" [ngModel]="query()" (ngModelChange)="query.set($event)" aria-label="Search report" />
-        <select class="rp-select" aria-label="Site"><option>All Sites</option></select>
-      </div>
+      @if (searching()) {
+        <input class="rp-input" type="search" placeholder="Search report…" autofocus [ngModel]="query()" (ngModelChange)="query.set($event)" aria-label="Search report" />
+      }
 
       <section class="rp-grid" style="--cols: 4">
         @for (d of domains(); track d.id) {
@@ -51,6 +53,13 @@ export class CatalogComponent {
   public readonly tabs = TABS;
   public readonly tab = signal<(typeof TABS)[number]>('All Reports');
   public readonly query = signal('');
+  public readonly searching = signal(false);
+
+  /** The round search button reveals the search bar; closing it clears the search. */
+  public toggleSearch(): void {
+    this.searching.update((v) => !v);
+    if (!this.searching()) this.query.set('');
+  }
   public readonly count = builtCount;
 
   /** Domains in the active tab; with a search term, only domains whose name or a report name matches. */

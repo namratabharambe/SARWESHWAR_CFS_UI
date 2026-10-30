@@ -14,17 +14,17 @@ import { RouterLink } from '@angular/router';
   styleUrl: './rp-page.component.scss',
   template: `
     <div class="rp-page">
-      @if (heading()) {
-        <div class="flex items-center gap-2">
-          @if (backLink()) {
-            <a class="rp-icon-btn" [routerLink]="backLink()" aria-label="Back to all reports" title="Back to all reports"><span class="material-icons-outlined">arrow_back</span></a>
-          }
-          <h1 class="rp-title">{{ title() }}</h1>
-        </div>
-      } @else {
-        <h2 class="sr-only">{{ title() }}</h2>
-      }
       <div class="rp-head">
+        @if (heading()) {
+          <div class="flex items-center gap-2">
+            @if (backLink()) {
+              <a class="rp-icon-btn" [routerLink]="backLink()" [attr.aria-label]="backLabel()" [title]="backLabel()"><span class="material-icons-outlined">arrow_back</span></a>
+            }
+            <h1 class="rp-title">{{ title() }}</h1>
+          </div>
+        } @else {
+          <h2 class="sr-only">{{ title() }}</h2>
+        }
         <div class="rp-filters">
           <ng-content select="[filters]" />
           @if (exportable()) {
@@ -42,6 +42,7 @@ export class RpPageComponent {
   public readonly title = input.required<string>();
   public readonly heading = input<boolean>(false);
   public readonly backLink = input<string>('');
+  public readonly backLabel = input<string>('Back to all reports');
   public readonly exportable = input<boolean>(false);
   public readonly exported = output<void>();
 }

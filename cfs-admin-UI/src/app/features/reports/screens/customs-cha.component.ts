@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { CHA_ROWS, CLEARANCE_TAT, DOC_SUBMISSION } from '../reports-demo.data';
-import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI, RpKpiData } from '../ui/rp-widgets';
-import { downloadCsv, kpiSection, sliceSection } from '../ui/rp-export';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
+import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-export';
 
 /** Screen 12: Customs / CHA Status Report. No customs API yet, so this screen is demo data. */
 @Component({

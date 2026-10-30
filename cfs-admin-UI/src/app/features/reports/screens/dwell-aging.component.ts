@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { AGING_BUCKETS, C, pillFor, TOP_AGING } from '../reports-demo.data';
-import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI, RpKpiData } from '../ui/rp-widgets';
-import { downloadCsv, kpiSection, sliceSection } from '../ui/rp-export';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
+import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-export';
 
 /** Screen 9: Dwell Time & Aging Analysis. Dwell needs a yard-stay API, so this screen is demo data. */
 @Component({

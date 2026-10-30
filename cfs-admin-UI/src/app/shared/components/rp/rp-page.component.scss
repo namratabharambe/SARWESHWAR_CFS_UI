@@ -539,3 +539,27 @@ textarea.rp-input {
     }
   }
 }
+
+/* Round icon button (search toggle) */
+.rp-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--rp-line);
+  border-radius: 9999px;
+  background: var(--rp-surface);
+  color: var(--rp-text-2);
+  cursor: pointer;
+  transition: background 120ms ease;
+
+  &:hover,
+  &.on {
+    background: var(--rp-soft);
+    color: var(--rp-accent);
+  }
+  .material-icons-outlined {
+    font-size: 18px;
+  }
+}

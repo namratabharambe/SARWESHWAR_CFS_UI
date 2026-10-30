@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { C, GATE_LANES, lastDays, wave } from '../reports-demo.data';
-import { downloadCsv, kpiSection, seriesSection, sliceSection } from '../ui/rp-export';
-import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI, RpKpiData } from '../ui/rp-widgets';
+import { downloadCsv, kpiSection, seriesSection, sliceSection } from 'shared/components/rp/rp-export';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 

@@ -35,7 +35,7 @@ export const DEFAULT_EXCEPTION_ALERTS: ExceptionAlertItem[] = [];
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-/** Smallest date range (in days) for which Avg Dwell Time and the In Yard trend line are shown. */
+/** Smallest date range (in days) for which the In Yard trend line is shown. */
 const MIN_TREND_DAYS = 7;
 
 export type YardCargo = 'Import' | 'Export' | 'Empty';
@@ -166,7 +166,7 @@ export class DashboardService {
   /** Number of days the selected range covers (Last 7 Days = 7, Last 24 Hours = 1). */
   public readonly rangeDays = computed<number>(() => Math.round((this.rangeBounds().end - this.rangeBounds().start) / DAY_MS));
 
-  /** Dwell time and the In Yard trend line are only meaningful over a week or more, so they appear for 7+ day ranges. */
+  /** The In Yard trend line is only meaningful over a week or more, so they appear for 7+ day ranges. */
   public readonly longRange = computed<boolean>(() => this.rangeDays() >= MIN_TREND_DAYS);
 
   /** The selected range, capped at now: the moment the dashboard's "in yard" snapshot is taken. */
@@ -183,17 +183,23 @@ export class DashboardService {
   });
 
   /**
-   * Average dwell of completed cycles (a Gate In and a Gate Out for the same container on a visit) whose Gate Out
-   * falls in the selected range. Hours when the average is under a day, days otherwise; null when none completed.
+   * Avg Dwell Time: containers in the yard at the snapshot, grouped into the Inventory dwell bands (0-3, 4-7, 8-15, 16+ days),
+   * averaged with each band's midpoint weighted by its count. Null when the yard is empty.
    */
-  public readonly avgDwell = computed<{ value: number; unit: 'hrs' | 'days'; count: number } | null>(() => {
-    const { start, end } = this.rangeBounds();
-    const spans = this.stays()
-      .filter((s) => s.inAt !== null && s.outAt !== null && s.outAt >= s.inAt && s.outAt >= start && s.outAt < end)
-      .map((s) => s.outAt! - s.inAt!);
-    if (!spans.length) return null;
-    const hours = spans.reduce((a, b) => a + b, 0) / spans.length / HOUR_MS;
-    return hours < 24 ? { value: round1(hours), unit: 'hrs', count: spans.length } : { value: round1(hours / 24), unit: 'days', count: spans.length };
+  public readonly avgDwell = computed<{ value: number; unit: 'days'; count: number } | null>(() => {
+    const at = this.snapshotAt();
+    // ponytail: 16+ has no upper edge, so it counts as 16 days (understates old stock); use real ages if exactness matters.
+    const mid = [1.5, 5.5, 11.5, 16];
+    const counts = [0, 0, 0, 0];
+    for (const events of this.timelines().values()) {
+      let last: (typeof events)[number] | undefined;
+      for (const e of events) if (e.t <= at) last = e;
+      if (last?.type !== 'IN') continue;
+      const days = Math.floor((at - last.t) / DAY_MS);
+      counts[days <= 3 ? 0 : days <= 7 ? 1 : days <= 15 ? 2 : 3]++;
+    }
+    const n = counts[0] + counts[1] + counts[2] + counts[3];
+    return n ? { value: round1(counts.reduce((sum, c, i) => sum + c * mid[i], 0) / n), unit: 'days', count: n } : null;
   });
 
   /** Gate Summary: average Gate In / Gate Out events per hour (ranges up to a day) or per day, over the elapsed range. */
@@ -215,7 +221,7 @@ export class DashboardService {
     const total = counts?.totalCount ?? this._allGateActivities().length;
     const gateIn = this.trend('IN');
     const gateOut = this.trend('OUT');
-    const dwell = this.longRange() ? this.avgDwell() : null;
+    const dwell = this.avgDwell();
     const alerts = this.activeAlertCount();
     const fmt = (n: number) => n.toLocaleString('en-US');
     return [
@@ -228,11 +234,7 @@ export class DashboardService {
         label: 'Avg Dwell Time',
         value: dwell ? String(dwell.value) : '—',
         unit: dwell ? dwell.unit : '',
-        trendText: dwell
-          ? `${fmt(dwell.count)} completed ${dwell.count === 1 ? 'cycle' : 'cycles'}`
-          : this.longRange()
-            ? 'No completed cycles in range'
-            : 'Select 7 days or more',
+        trendText: dwell ? `${fmt(dwell.count)} in yard` : 'No containers in yard',
         iconType: 'clock',
         colorTheme: 'gray',
         route: '/inventory',

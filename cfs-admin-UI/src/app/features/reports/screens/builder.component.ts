@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BUILDER_COLUMNS, sampleRows } from '../reports-demo.data';
-import { RpPageComponent } from '../ui/rp-page.component';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 
 const STEPS = ['Select Report Type', 'Configure Filters', 'Columns & Grouping', 'Schedule & Delivery'] as const;
 const DAYS = ['M', 'T', 'W', 'Th', 'F', 'Sa', 'Su'];

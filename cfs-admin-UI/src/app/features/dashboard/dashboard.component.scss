@@ -199,6 +199,10 @@
   background: var(--gate-bg);
 }
 
+.gate-out .gate-icon svg {
+  transform: scaleX(-1);
+}
+
 .gate-icon {
   display: flex;
   height: 40px;

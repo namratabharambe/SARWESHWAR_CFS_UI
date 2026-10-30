@@ -1,0 +1,132 @@
+import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { ContainerInventoryItem } from './inventory.interface';
+
+/** Pill shown in the Status column of the Master Terminal View (Screen 01). */
+export type RowStatus = 'Import' | 'Export' | 'Gate-Out' | 'Outbound' | 'Special Hold';
+
+export const hasHold = (c: ContainerInventoryItem): boolean => !!c.holds && !/^(none|no|-|n\/a)$/i.test(c.holds.trim());
+
+export const isGateOut = (c: ContainerInventoryItem): boolean => c.currentLocation === 'Gate Out' || c.lastAction === 'Gated Out';
+
+export function statusOf(c: ContainerInventoryItem): RowStatus {
+  if (isGateOut(c)) return 'Gate-Out';
+  if (c.yardStatus === 'Ready Out') return 'Outbound';
+  if (c.yardStatus === 'Hold') return 'Special Hold';
+  return c.cargoType === 'Export' ? 'Export' : 'Import';
+}
+
+export const sizeOf = (c: ContainerInventoryItem): string => /^\s*(\d+)/.exec(c.sizeType)?.[1] ?? '';
+
+/** "40' HC" -> "HC", "20' Reefer" -> "Reefer"; plain dry boxes with no suffix read as "Dry". */
+export const typeOf = (c: ContainerInventoryItem): string => c.sizeType.replace(/^\s*\d+\s*['’′"]?\s*(ft)?\s*/i, '').trim() || 'Dry';
+
+/** Rainbow palette for the Inventory-by-Type donut, in display order. */
+export const KIND_COLORS: Record<string, string> = {
+  Reefer: '#b91c1c', Dry: '#f97316', 'Open Top': '#facc15', Flatbed: '#15803d', 'Side Dump': '#06b6d4',
+  Curtainside: '#2563eb', Livestock: '#7c3aed', Tanker: '#c026d3', Hopper: '#ec4899',
+};
+const KIND_PATTERNS: [string, RegExp][] = [
+  ['Reefer', /reefer|rf|re/i], ['Open Top', /open\s*top|ot/i], ['Flatbed', /flat\s*(bed|rack)?|fr/i],
+  ['Side Dump', /side\s*dump/i], ['Curtainside', /curtain/i], ['Livestock', /live\s*stock/i], ['Tanker', /tank/i], ['Hopper', /hopper/i],
+];
+/** Container kind from the size/type text; anything not recognised (GP, HC, plain boxes) is Dry. */
+export const kindOf = (c: ContainerInventoryItem): string => KIND_PATTERNS.find(([, re]) => re.test(c.sizeType))?.[0] ?? 'Dry';
+
+export const conditionOf = (c: ContainerInventoryItem): 'Good' | 'Damaged' => (c.hasWarning ? 'Damaged' : 'Good');
+
+/** Yard slot as Block-Row-Bay (A-12-03), falling back to the free-text location. */
+export const locationCode = (c: ContainerInventoryItem): string => [c.block, c.row, c.bay].filter(Boolean).join('-') || c.currentLocation;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function fmtDateTime(raw?: string): string {
+  const d = parseAnyDate(raw);
+  if (!d || isNaN(d.getTime())) return raw ?? '—';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Quick filter bar of Screen 01. 'All' means no filter. */
+export interface QuickFilters {
+  status: string;
+  size: string;
+  type: string;
+  line: string;
+  block: string;
+  hold: string;
+}
+export const NO_QUICK: QuickFilters = { status: 'All', size: 'All', type: 'All', line: 'All', block: 'All', hold: 'All' };
+
+export function matchesQuick(c: ContainerInventoryItem, q: QuickFilters): boolean {
+  return (
+    (q.status === 'All' || statusOf(c) === q.status) &&
+    (q.size === 'All' || sizeOf(c) === q.size) &&
+    (q.type === 'All' || typeOf(c).toLowerCase() === q.type.toLowerCase()) &&
+    (q.line === 'All' || c.line === q.line) &&
+    (q.block === 'All' || c.block === q.block) &&
+    (q.hold === 'All' || hasHold(c) === (q.hold === 'Yes'))
+  );
+}
+
+/** Screen 02 form. Empty string = not set. Truck number is collected but the inventory API has no truck field to match. */
+export interface AdvancedQuery {
+  containerNo: string;
+  size: string;
+  type: string;
+  status: string;
+  line: string;
+  customer: string;
+  boe: string;
+  booking: string;
+  truck: string;
+  gateInFrom: string;
+  gateInTo: string;
+  gateOutFrom: string;
+  gateOutTo: string;
+  dwellMin: string;
+  dwellMax: string;
+  block: string;
+  hazardous: string;
+  reefer: string;
+  hold: string;
+}
+export const EMPTY_ADVANCED: AdvancedQuery = {
+  containerNo: '', size: '', type: '', status: '', line: '', customer: '', boe: '', booking: '', truck: '',
+  gateInFrom: '', gateInTo: '', gateOutFrom: '', gateOutTo: '', dwellMin: '', dwellMax: '', block: '', hazardous: '', reefer: '', hold: '',
+};
+
+const has = (hay: string | undefined, needle: string): boolean => !needle || (hay ?? '').toLowerCase().replace(/\s+/g, '').includes(needle.toLowerCase().replace(/\s+/g, ''));
+const day = (s: string, end: boolean): number | undefined => {
+  const d = parseAnyDate(s);
+  return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), end ? 23 : 0, end ? 59 : 0, end ? 59 : 0, end ? 999 : 0).getTime() : undefined;
+};
+
+export function matchesAdvanced(c: ContainerInventoryItem, a: AdvancedQuery): boolean {
+  const inAt = parseAnyDate(c.arrivalDate || c.lastUpdated)?.getTime();
+  const outAt = isGateOut(c) ? parseAnyDate(c.lastUpdated)?.getTime() : undefined;
+  const within = (t: number | undefined, from: string, to: string): boolean => {
+    const lo = day(from, false);
+    const hi = day(to, true);
+    return (lo === undefined && hi === undefined) || (t !== undefined && (lo === undefined || t >= lo) && (hi === undefined || t <= hi));
+  };
+  const min = a.dwellMin === '' ? undefined : Number(a.dwellMin);
+  const max = a.dwellMax === '' ? undefined : Number(a.dwellMax);
+  return (
+    has(c.containerNo, a.containerNo) &&
+    (!a.size || sizeOf(c) === a.size) &&
+    (!a.type || typeOf(c).toLowerCase() === a.type.toLowerCase()) &&
+    (!a.status || statusOf(c) === a.status) &&
+    (!a.line || c.line === a.line) &&
+    has(c.customerName, a.customer) &&
+    has(c.blNumber, a.boe) &&
+    has(c.bookingNo, a.booking) &&
+    within(inAt, a.gateInFrom, a.gateInTo) &&
+    within(outAt, a.gateOutFrom, a.gateOutTo) &&
+    (min === undefined || c.daysInYard >= min) &&
+    (max === undefined || c.daysInYard <= max) &&
+    (!a.block || c.block === a.block) &&
+    (!a.reefer || (typeOf(c).toLowerCase() === 'reefer') === (a.reefer === 'Yes')) &&
+    (!a.hold || hasHold(c) === (a.hold === 'Yes'))
+  );
+}
+
+export const advancedIsEmpty = (a: AdvancedQuery): boolean => (Object.keys(a) as (keyof AdvancedQuery)[]).every((k) => !a[k]);

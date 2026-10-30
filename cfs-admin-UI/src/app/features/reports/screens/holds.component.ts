@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { HOLD_ROWS, HOLD_TYPES, pillFor } from '../reports-demo.data';
-import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI, RpKpiData } from '../ui/rp-widgets';
-import { downloadCsv, kpiSection, sliceSection } from '../ui/rp-export';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
+import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-export';
 
 /** Screen 13: Hold and Clearance Aging Report. No hold API yet, so this screen is demo data (OCR capture image is a placeholder). */
 @Component({

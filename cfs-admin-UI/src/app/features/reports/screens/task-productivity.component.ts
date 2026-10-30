@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { C, lastDays, OPERATORS, TASK_TYPES, wave } from '../reports-demo.data';
-import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI, RpKpiData } from '../ui/rp-widgets';
-import { downloadCsv, kpiSection, seriesSection, sliceSection } from '../ui/rp-export';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
+import { downloadCsv, kpiSection, seriesSection, sliceSection } from 'shared/components/rp/rp-export';
 
 /** Screen 11: Task Productivity / Rehandle / Cascading Moves. Tasks have no report API yet, so this screen is demo data. */
 @Component({

@@ -12,6 +12,8 @@ import {
 } from 'shared/types/inventory/inventory.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { AuthService } from 'core/auth/auth.service';
+import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
+import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, QuickFilters } from 'shared/types/inventory/inventory-view';
 import { VisitListItemDto, VisitsPagedResponse, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
@@ -24,8 +26,8 @@ import {
   uniqueVisits,
 } from 'shared/utils/date-filter.util';
 
-/** Off while the backend holds test data: the page shows empty / 0 instead. */
-const LIVE_DATA_ENABLED = false;
+/** Off while the backend holds test data: the page shows sample containers (ids start with DEMO-) instead of live ones. */
+const LIVE_DATA_ENABLED = true;
 
 @Injectable({ providedIn: 'root' })
 export class InventoryService {
@@ -99,6 +101,23 @@ export class InventoryService {
     } else {
       this.selectedKpiFilter.set(kpi);
     }
+    this.currentPage.set(1);
+  }
+
+  /** True while the list shows sample containers instead of live ones. */
+  public readonly isDemo = computed<boolean>(() => this.containers().some((c) => c.id.startsWith(DEMO_PREFIX)));
+
+  /** Quick filter bar (Status, Size, Type, Shipping Line, Yard Block, Hold) of the Master Terminal View. */
+  public readonly quick = signal<QuickFilters>({ ...NO_QUICK });
+  /** Result of the Advanced Search screen; null when no advanced search is active. */
+  public readonly advanced = signal<AdvancedQuery | null>(null);
+
+  public setQuick<K extends keyof QuickFilters>(key: K, val: QuickFilters[K]): void {
+    this.quick.update((q) => ({ ...q, [key]: val }));
+    this.currentPage.set(1);
+  }
+  public setAdvanced(a: AdvancedQuery | null): void {
+    this.advanced.set(a);
     this.currentPage.set(1);
   }
 
@@ -208,7 +227,7 @@ export class InventoryService {
    */
   public loadLiveGateData(mode: 'ALL' | 'GATE_IN' | 'GATE_OUT' = this.activeGateMode()): void {
     // ponytail: live loading is off while the API holds test data; set LIVE_DATA_ENABLED to true to bring it back.
-    this.containers.set([]);
+    this.containers.set(LIVE_DATA_ENABLED ? [] : demoContainers());
     this.gateCounts.set(null);
     this.selectedContainer.set(null);
     [this.totalServerCount, this.gateInTotalCount, this.gateOutTotalCount, this.todayGateInCount, this.todayGateOutCount].forEach((c) => c.set(0));
@@ -542,6 +561,10 @@ export class InventoryService {
     if (this.filter().shippingLine && this.filter().shippingLine !== 'All') {
       list = list.filter((c) => c.line === this.filter().shippingLine);
     }
+
+    list = list.filter((c) => matchesQuick(c, this.quick()));
+    const adv = this.advanced();
+    if (adv) list = list.filter((c) => matchesAdvanced(c, adv));
 
     const q = this.filter().searchQuery?.trim().toLowerCase();
 

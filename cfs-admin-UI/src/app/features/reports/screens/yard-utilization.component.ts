@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { BLOCK_UTILIZATION, C, HEATMAP, lastDays, SLOT_COLORS, SlotState, wave, YARD_BLOCKS } from '../reports-demo.data';
-import { RpPageComponent } from '../ui/rp-page.component';
-import { RP_UI, RpKpiData } from '../ui/rp-widgets';
-import { downloadCsv, kpiSection, seriesSection } from '../ui/rp-export';
+import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
+import { downloadCsv, kpiSection, seriesSection } from 'shared/components/rp/rp-export';
 
 /** Screen 8: Yard Utilization & Block Heatmap. No slot-capacity API yet, so the whole screen is demo data. */
 @Component({

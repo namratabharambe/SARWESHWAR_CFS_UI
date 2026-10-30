@@ -9,7 +9,7 @@ import { builtCount, CATALOG_DOMAINS } from '../reports-demo.data';
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: '../ui/rp-page.component.scss',
+  styleUrl: '../../../shared/components/rp/rp-page.component.scss',
   template: `
     <div class="rp-page rp-shell">
       <div class="flex items-center gap-2">

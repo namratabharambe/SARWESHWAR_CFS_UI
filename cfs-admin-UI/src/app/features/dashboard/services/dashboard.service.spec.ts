@@ -72,33 +72,16 @@ describe('DashboardService (real gate data, selected date range)', () => {
     expect(service.inYardAt(base + 7 * HOUR)).toBe(3);
   });
 
-  it('Avg Dwell averages only cycles with both Gate In and Gate Out whose Gate Out is in the range', () => {
-    // A: 4h, D1: 2h, D2: 2h. C leaves after the range, B and the returning A never left.
-    expect(service.avgDwell()).toEqual({ value: 2.7, unit: 'hrs', count: 3 });
+  it('Avg Dwell weights the dwell bands of the containers in the yard (A, B, C all 0-3 days -> 1.5)', () => {
+    expect(service.avgDwell()).toEqual({ value: 1.5, unit: 'days', count: 3 });
+    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '1.5', unit: 'days', trendText: '3 in yard' });
   });
 
-  it('shows the Avg Dwell tile only for date ranges of 7 days or more', () => {
-    const tile = () => service.kpiMetrics().find((k) => k.id === 'avg-dwell')!;
-    // 8 hours: hidden, with a hint
-    expect(service.longRange()).toBe(false);
-    expect(tile()).toMatchObject({ value: '—', unit: '', trendText: 'Select 7 days or more' });
-    // 6 days: still hidden
-    service.range.set({ start: base - 5 * 24 * HOUR, end: base + 24 * HOUR, label: 'Six days' });
-    expect(service.rangeDays()).toBe(6);
-    expect(tile().value).toBe('—');
-    // 7 days: shown. Gate Outs inside the window: A 4h, D1 2h, D2 2h and C 6h (C leaves at 9h) -> 3.5h over 4 cycles
-    service.range.set({ start: base - 6 * 24 * HOUR, end: base + 24 * HOUR, label: 'Last 7 Days' });
-    expect(service.rangeDays()).toBe(7);
-    expect(service.longRange()).toBe(true);
-    expect(tile()).toMatchObject({ value: '3.5', unit: 'hrs', trendText: '4 completed cycles' });
-    // 30 days: shown
-    service.range.set({ start: base - 29 * 24 * HOUR, end: base + 24 * HOUR, label: 'Last 30 Days' });
-    expect(tile().value).toBe('3.5');
-  });
-
-  it('switches Avg Dwell to days once the average passes 24 hours', () => {
-    service.range.set({ start: base, end: base + 12 * HOUR, label: 'Test range' });
-    expect(service.avgDwell()).toMatchObject({ unit: 'hrs' }); // C (6h) joins: still under a day
+  it('Avg Dwell moves into older bands as containers age', () => {
+    vi.setSystemTime(base + 12 * 24 * HOUR);
+    service.range.set({ start: base, end: base + 12 * 24 * HOUR, label: 'Test range' });
+    // A (back at 7h) and B (2h) are ~12 days old -> 8-15 band (11.5); C left at 9h
+    expect(service.avgDwell()).toEqual({ value: 11.5, unit: 'days', count: 2 });
   });
 
   it('Gate Summary averages are events per hour for a day-or-shorter range', () => {
@@ -114,11 +97,9 @@ describe('DashboardService (real gate data, selected date range)', () => {
     expect(a.in).toBeCloseTo(6 / (80 / 24), 1);
   });
 
-  it('shows no dwell when nothing completed in the range', () => {
-    service.range.set({ start: base + 20 * HOUR, end: base + 24 * HOUR, label: 'Quiet range' });
+  it('shows no dwell when nothing is in the yard', () => {
+    service.range.set({ start: base - 48 * HOUR, end: base - 24 * HOUR, label: 'Before any visit' });
     expect(service.avgDwell()).toBeNull();
-    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '—', trendText: 'Select 7 days or more' });
-    service.range.set({ start: base + 10 * 24 * HOUR, end: base + 17 * 24 * HOUR, label: 'Quiet week' });
-    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '—', trendText: 'No completed cycles in range' });
+    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '—', trendText: 'No containers in yard' });
   });
 });
