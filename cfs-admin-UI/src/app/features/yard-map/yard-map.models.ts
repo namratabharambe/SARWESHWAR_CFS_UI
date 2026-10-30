@@ -130,13 +130,24 @@ export interface YardLabelZoomConfig {
 }
 
 export const DEFAULT_YARD_LABEL_CONFIG: YardLabelZoomConfig = {
-  overviewMaxZoom: 20.0,
-  detailedMinZoom: 20.0,
-  minSlotThicknessPx: 20,
-  minSlotLengthPx: 38,
-  detailedSlotThicknessPx: 20,
-  detailedSlotLengthPx: 38,
-  collisionPaddingPx: 3,
-  badgeDimensionHorizontal: [46, 14],
-  badgeDimensionVertical: [14, 46],
+  overviewMaxZoom: 20.4,
+  detailedMinZoom: 20.4,
+  minSlotThicknessPx: 18,
+  minSlotLengthPx: 48,
+  detailedSlotThicknessPx: 18,
+  detailedSlotLengthPx: 48,
+  collisionPaddingPx: 6,
+  badgeDimensionHorizontal: [48, 16],
+  badgeDimensionVertical: [16, 52],
 };
+
+export interface YardSummaryCardData {
+  totalBlocks: number;
+  totalSlots: number;
+  occupied: number;
+  available: number;
+  occupiedPercentage: number;
+  availablePercentage: number;
+  blocks: string[];
+}
+

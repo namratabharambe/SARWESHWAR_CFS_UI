@@ -5,12 +5,14 @@ import {
   ElementRef,
   HostListener,
   OnDestroy,
+  OnInit,
+  ViewEncapsulation,
   computed,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
-import { DecimalPipe, NgClass } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { YardMapService } from './yard-map.service';
 import {
@@ -22,6 +24,21 @@ import {
 import { AuthService } from 'core/auth/auth.service';
 import { AdminRepository } from 'core/data/admin.repository';
 import * as L from 'leaflet';
+
+import { LocationMasterComponent } from './Components/location-master/location-master.component';
+import { LocationMasterRecord } from './Components/location-master/location-master.models';
+import { ZoneCategoryMasterComponent } from './Components/zone-category-master/zone-category-master.component';
+import { YardZoneRecord } from './Components/zone-category-master/zone-category-master.models';
+import { EquipmentMasterComponent } from './Components/equipment-master/equipment-master.component';
+import { EquipmentRecord } from './Components/equipment-master/equipment-master.models';
+import { AssignmentRulesComponent } from './Components/assignment-rules/assignment-rules.component';
+import {
+  YardSettingsComponent,
+  SettingsSection,
+} from './Components/yard-settings/yard-settings.component';
+import { UtilizationHeatmapComponent } from './Components/utilization-heatmap/utilization-heatmap.component';
+import { GateMasterComponent } from './Components/gate-master/gate-master.component';
+import { GateMasterRecord } from './Components/gate-master/gate-master.models';
 
 interface BlockCluster {
   block: string;
@@ -37,12 +54,24 @@ interface BlockCluster {
 @Component({
   selector: 'app-yard-map',
   standalone: true,
-  imports: [NgClass, DecimalPipe, FormsModule],
+  imports: [
+    DecimalPipe,
+    FormsModule,
+    LocationMasterComponent,
+    ZoneCategoryMasterComponent,
+    EquipmentMasterComponent,
+    AssignmentRulesComponent,
+    YardSettingsComponent,
+    UtilizationHeatmapComponent,
+    GateMasterComponent,
+  ],
   templateUrl: './yard-map.component.html',
   styleUrls: ['./yard-map.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
 })
-export class YardMapComponent implements AfterViewInit, OnDestroy {
+export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
+  public readonly hostElement = inject(ElementRef);
   public readonly yardService = inject(YardMapService);
   public readonly auth = inject(AuthService);
   public readonly repository = inject(AdminRepository);
@@ -61,22 +90,126 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   public readonly labelConfig: YardLabelZoomConfig = { ...DEFAULT_YARD_LABEL_CONFIG };
   private lodUpdateTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Map layer state (Default to Pure High-Resolution Satellite with ZERO POI/shop clutter)
+  // Mockup Sub-Navigation Tabs
+  public readonly activeTab = signal<string>('Yard Map Overview');
+  public readonly tabsList = [
+    { id: 'Yard Map Overview', label: 'Yard Map Overview', icon: 'menu_book' },
+    { id: 'Location Master', label: 'Location Master', icon: 'crop_free' },
+    { id: 'Zone & Category', label: 'Zone & Category', icon: 'category' },
+    { id: 'Gate Master', label: 'Gate Master', icon: 'account_balance' },
+    { id: 'Equipment Master', label: 'Equipment Master', icon: 'local_shipping' },
+    { id: 'Assignment Rules', label: 'Assignment Rules', icon: 'tune' },
+    { id: 'Utilization & Heatmap', label: 'Utilization & Heatmap', icon: 'whatshot' },
+    { id: 'Setting', label: 'Setting', icon: 'settings' },
+  ];
+
+  // Mockup Controls Bar (Site, View, Search, Actions)
+  public readonly siteSelection = signal<string>('A-01 – Main CFS');
+  public readonly siteDropdownOpen = signal<boolean>(false);
+  public readonly siteOptions = ['A-01 – Main CFS', 'B-02 – Nhava Sheva Terminal', 'C-01 – Buffer Staging'];
+
+  public readonly viewDropdownOpen = signal<boolean>(false);
+  public readonly viewOptions = [
+    { id: 'google-satellite' as const, label: 'Satellite' },
+    { id: 'google-hybrid' as const, label: 'Hybrid' },
+    { id: 'google-street' as const, label: 'Street' },
+  ];
+
+  public readonly searchQuery = signal<string>('');
+
+  // Filter Popover Dropdown State
+  public readonly filterDropdownOpen = signal<boolean>(false);
+  public readonly activeFilterCount = computed<number>(() => {
+    let count = 0;
+    if (this.filterLocation()) count++;
+    if (this.filterContainerNo()) count++;
+    if (this.filterCycle() && this.filterCycle() !== 'all') count++;
+    if (this.searchQuery().trim()) count++;
+    return count;
+  });
+
+  // Floating Overlays State (Map Layers & Legend)
+  public readonly mapLayersExpanded = signal<boolean>(true);
+  public readonly legendExpanded = signal<boolean>(true);
+  public readonly isMapMaximized = signal<boolean>(false);
+
+  // Layer Visibility Toggles
+  public readonly layerBlocks = signal<boolean>(true);
+  public readonly layerZones = signal<boolean>(true);
+  public readonly layerLocations = signal<boolean>(true);
+  public readonly layerContainers = signal<boolean>(false);
+  public readonly layerEquipment = signal<boolean>(false);
+  public readonly layerGate = signal<boolean>(true);
+  public readonly layerRoutes = signal<boolean>(false);
+  public readonly layerGpsLive = signal<boolean>(true);
+
+  // Map layer state (Default to Pure High-Resolution Satellite)
   public readonly activeBaseLayer = signal<'google-satellite' | 'google-hybrid' | 'esri-satellite' | 'google-street'>('google-satellite');
   public readonly actionToast = signal<string>('');
   public readonly hoveredSlot = signal<ParkingSlot | null>(null);
   public readonly currentZoomLevel = signal<number>(19);
   public readonly liveCoordinates = signal<{ lat: number; lng: number }>({ lat: 18.9031, lng: 73.0466 });
 
-  // Dropdown filter signals requested by user
+  // Dropdown filter signals
   public readonly filterLocation = signal<string>('');
   public readonly filterContainerNo = signal<string>('');
   public readonly filterCycle = signal<string>('all');
   public readonly selectedTier = signal<number>(1);
 
-  // Block Cluster Dropdown State (Center-right of screen, GPS coordinates theme)
+  // Draft filter signals (staged inside the popover until user clicks 'Apply & Close')
+  public readonly draftSearchQuery = signal<string>('');
+  public readonly draftLocation = signal<string>('');
+  public readonly draftContainerNo = signal<string>('');
+  public readonly draftCycle = signal<string>('all');
+
+  // Filter Popover Sub-Dropdown States (Custom selectors replacing native <select>)
+  public readonly filterLocationOpen = signal<boolean>(false);
+  public readonly filterContainerOpen = signal<boolean>(false);
+  public readonly filterCycleOpen = signal<boolean>(false);
+  public readonly locationSearch = signal<string>('');
+  public readonly containerSearch = signal<string>('');
+
+  // Block Cluster Dropdown State
   public readonly blockDropdownOpen = signal<boolean>(false);
   public readonly selectedBlockCluster = signal<BlockCluster | null>(null);
+
+  // Master slots from service
+  public readonly allSlots = this.yardService.slots;
+  public readonly selectedSlot = this.yardService.selectedSlot;
+
+  // Yard Summary KPI metrics bound strictly to API endpoint response (no dummy data)
+  public readonly yardSummary = this.yardService.yardSummary;
+  public readonly yardSummaryLoading = this.yardService.yardSummaryLoading;
+
+  public readonly totalArea = '286,500 m²';
+  public readonly totalBlocks = computed(() => this.yardSummary()?.totalBlocks ?? 0);
+  public readonly totalSlotsCount = computed(() => this.yardSummary()?.totalSlots ?? 0);
+  public readonly occupiedCount = computed(() => this.yardSummary()?.occupied ?? 0);
+  public readonly occupiedPercentage = computed(() => {
+    const pct = this.yardSummary()?.occupiedPercentage;
+    return pct !== undefined && pct !== null ? Number(pct).toFixed(1) : '0.0';
+  });
+  public readonly availableCount = computed(() => this.yardSummary()?.available ?? 0);
+  public readonly availablePercentage = computed(() => {
+    const pct = this.yardSummary()?.availablePercentage;
+    return pct !== undefined && pct !== null ? Number(pct).toFixed(1) : '0.0';
+  });
+  public readonly reservedCount = computed(() => {
+    const slots = this.allSlots();
+    return slots.length ? slots.filter((s) => s.status === 'reserved').length : 0;
+  });
+  public readonly reservedPercentage = computed(() => {
+    const total = this.totalSlotsCount();
+    return total > 0 ? ((this.reservedCount() / total) * 100).toFixed(1) : '0.0';
+  });
+
+  public readonly activeViewLabel = computed(() => {
+    const v = this.activeBaseLayer();
+    if (v === 'google-satellite') return 'Satellite';
+    if (v === 'google-hybrid') return 'Hybrid';
+    if (v === 'google-street') return 'Street';
+    return 'Satellite';
+  });
 
   public toggleBlockDropdown(): void {
     this.blockDropdownOpen.update((v) => !v);
@@ -84,19 +217,21 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
 
   public selectBlockCluster(cluster: BlockCluster): void {
     this.selectedBlockCluster.set(cluster);
+    this.yardService.selectSlot(null);
+    this.filterLocation.set('');
+    this.renderGpsPolygons();
+    this.initBlockBadges();
     this.flyToBlockCluster(cluster);
     this.blockDropdownOpen.set(false);
   }
 
   public resetBlockClusterSelection(): void {
     this.selectedBlockCluster.set(null);
+    this.renderGpsPolygons();
+    this.initBlockBadges();
     this.resetZoom();
     this.blockDropdownOpen.set(false);
   }
-
-  // Master slots from service
-  public readonly allSlots = this.yardService.slots;
-  public readonly selectedSlot = this.yardService.selectedSlot;
 
   // Active Tier Dynamic Information (updates when user clicks Tier 1, 2, 3, or 4)
   public readonly activeTierInfo = computed<{
@@ -167,7 +302,12 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   });
 
   public readonly containerOptions = computed<string[]>(() => {
-    const containers = this.allSlots()
+    let slots = this.allSlots();
+    const loc = this.draftLocation();
+    if (loc) {
+      slots = slots.filter((s) => s.name === loc || s.name.replace(/\s+/g, ' ') === loc.replace(/\s+/g, ' '));
+    }
+    const containers = slots
       .map((s) => s.containerNumber)
       .filter((c): c is string => !!c);
     return Array.from(new Set(containers)).sort();
@@ -187,7 +327,97 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     ];
   });
 
-  // Filtered slots based on active dropdowns
+  public readonly filteredLocationOptions = computed<string[]>(() => {
+    const raw = this.locationSearch().trim();
+    const all = this.locationOptions();
+    if (!raw) return all;
+
+    const query = raw.toUpperCase();
+    const cleanQuery = query.replace(/[\s_,]+/g, '-');
+    const compactQuery = query.replace(/[-\s_,]/g, '');
+
+    return all.filter((loc) => {
+      const u = loc.toUpperCase();
+      const locCompact = u.replace(/[-\s_,]/g, '');
+
+      // 1. Single letter block query (e.g. "B" or "b"):
+      // Match ONLY locations in block B (starts with "B-" or is "B"), NEVER matching "A-1-B-1"
+      if (/^[A-Z]$/.test(query)) {
+        return u.startsWith(query + '-') || u === query;
+      }
+
+      // 2. Exact prefix match with normalized dashes (e.g. "B-25" -> matches "B-25-...")
+      if (u.startsWith(cleanQuery)) {
+        return true;
+      }
+
+      // 3. Compact prefix match (e.g. user typed "B25" or "B25F" -> matches "B-25-F-1")
+      if (locCompact.startsWith(compactQuery)) {
+        return true;
+      }
+
+      // 4. Hierarchical progressive token matching (Block -> Bay -> Row -> Tier)
+      const locTokens = u.split('-');
+      const queryTokens = cleanQuery.split('-').filter(Boolean);
+
+      if (queryTokens.length <= locTokens.length) {
+        let isMatch = true;
+        for (let i = 0; i < queryTokens.length; i++) {
+          const qTok = queryTokens[i];
+          const lTok = locTokens[i];
+          if (i === queryTokens.length - 1) {
+            // Last typed token is allowed to be a prefix or numeric equivalent
+            const numQ = Number(qTok);
+            const numL = Number(lTok);
+            const numericMatch = !isNaN(numQ) && !isNaN(numL) && parseInt(qTok, 10) === parseInt(lTok, 10);
+            if (!lTok.startsWith(qTok) && !numericMatch) {
+              isMatch = false;
+              break;
+            }
+          } else {
+            // Preceding tokens must match fully or match numeric equivalent (e.g. "01" vs "1")
+            const numQ = Number(qTok);
+            const numL = Number(lTok);
+            const numericMatch = !isNaN(numQ) && !isNaN(numL) && parseInt(qTok, 10) === parseInt(lTok, 10);
+            if (lTok !== qTok && !numericMatch) {
+              isMatch = false;
+              break;
+            }
+          }
+        }
+        if (isMatch) return true;
+      }
+
+      return false;
+    });
+  });
+
+  public readonly filteredContainerOptions = computed<string[]>(() => {
+    const query = this.containerSearch().trim().toLowerCase();
+    const all = this.containerOptions();
+    if (!query) return all;
+    return all.filter((cont) => cont.toLowerCase().includes(query));
+  });
+
+  public readonly selectedLocationLabel = computed<string>(() => {
+    const loc = this.draftLocation();
+    return loc ? `Location: ${loc}` : `All Locations (${this.allSlots().length})`;
+  });
+
+  public readonly selectedContainerLabel = computed<string>(() => {
+    const cont = this.draftContainerNo();
+    if (cont) return cont;
+    const count = this.containerOptions().length;
+    return count > 0 ? `All Containers (${count})` : 'No Containers (0)';
+  });
+
+  public readonly selectedCycleLabel = computed<string>(() => {
+    const cycleId = this.draftCycle();
+    const found = this.cycleOptions().find((c) => c.id === cycleId);
+    return found ? found.name : 'All Operations Cycles';
+  });
+
+  // Filtered slots based on active dropdowns & search
   public readonly displayedSlots = computed<ParkingSlot[]>(() => {
     let list = this.allSlots();
 
@@ -196,36 +426,70 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
       list = list.filter((s) => (s.cycle || '').toLowerCase() === cycle.toLowerCase());
     }
 
+    const q = this.searchQuery().trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.code.toLowerCase().includes(q) ||
+          (s.containerNumber && s.containerNumber.toLowerCase().includes(q)) ||
+          (s.block && s.block.toLowerCase().includes(q)) ||
+          (s.zoneLabel && s.zoneLabel.toLowerCase().includes(q)),
+      );
+    }
+
     return list;
   });
 
-  // Compute Block Clusters for clean zoomed-out navigation
+  // Compute Block Clusters for clean zoomed-out navigation (Active blocks strictly from API)
   public readonly blockClusters = computed<BlockCluster[]>(() => {
     const slots = this.allSlots();
-    const blockKeys = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'ED', 'HS', '14'];
+    const apiBlocks = this.yardSummary()?.blocks;
+    const blockKeys = (apiBlocks && Array.isArray(apiBlocks))
+      ? apiBlocks
+      : [];
     const meta: Record<string, { title: string; icon: string; color: string }> = {
-      A: { title: 'Bay A (Blue)', icon: 'apartment', color: '#0072B2' },
-      B: { title: 'Bay B (Orange)', icon: 'directions_boat', color: '#E69F00' },
-      C: { title: 'Bay C (Green)', icon: 'inventory_2', color: '#009E73' },
-      D: { title: 'Bay D (Vermilion)', icon: 'warehouse', color: '#D55E00' },
-      E: { title: 'Bay E (Pink)', icon: 'layers', color: '#CC79A7' },
-      F: { title: 'Bay F (Sky Blue)', icon: 'local_shipping', color: '#56B4E9' },
-      G: { title: 'Bay G (Yellow)', icon: 'grid_view', color: '#F0E442' },
-      H: { title: 'Bay H (Purple)', icon: 'ac_unit', color: '#7851A9' },
-      I: { title: 'Bay I (Grey/Steel)', icon: 'policy', color: '#5a85b0' },
-      ED: { title: 'Empty Depot (ED-1)', icon: 'archive', color: '#009E73' },
-      HS: { title: 'Hazardous Grid (HS)', icon: 'warning', color: '#D55E00' },
-      '14': { title: 'Bay 14 Marshalling', icon: 'commute', color: '#56B4E9' },
+      A: { title: 'Block A', icon: 'apartment', color: '#0072B2' },
+      B: { title: 'Block B', icon: 'directions_boat', color: '#E69F00' },
+      C: { title: 'Block C', icon: 'inventory_2', color: '#009E73' },
+      D: { title: 'Block D', icon: 'warehouse', color: '#D55E00' },
+      E: { title: 'Block E', icon: 'layers', color: '#CC79A7' },
+      F: { title: 'Block F', icon: 'local_shipping', color: '#56B4E9' },
+      G: { title: 'Block G', icon: 'grid_view', color: '#ca8a04' },
+      H: { title: 'Block H', icon: 'ac_unit', color: '#7851A9' },
+      I: { title: 'Block I', icon: 'policy', color: '#5a85b0' },
+    };
+
+    // User-marked block anchor locations from reference Images 1, 2, 3:
+    const userMarkedBlockCoords: Record<string, { lat: number; lng: number }> = {
+      F: { lat: 18.90410, lng: 73.04588 },
+      C: { lat: 18.90374, lng: 73.04668 },
+      I: { lat: 18.90295, lng: 73.04520 },
+      G: { lat: 18.90315, lng: 73.04578 },
+      E: { lat: 18.90265, lng: 73.04608 },
+      D: { lat: 18.90239, lng: 73.04640 },
+      B: { lat: 18.90305, lng: 73.04698 },
+      A: { lat: 18.90270, lng: 73.04742 },
+      H: { lat: 18.90183, lng: 73.04683 },
     };
 
     const clusters: BlockCluster[] = [];
 
     for (const b of blockKeys) {
-      const bSlots = slots.filter((s) => s.block === b);
-      if (bSlots.length === 0) continue;
+      if (!userMarkedBlockCoords[b]) continue;
+      // Include sub-blocks for accurate totals: B includes BX, C includes ED/CX, D includes HS, E includes EX/E9, F includes 14
+      const bSlots = slots.filter((s) => {
+        if (s.block === b) return true;
+        if (b === 'B' && s.block === 'BX') return true;
+        if (b === 'C' && (s.block === 'ED' || s.block === 'CX')) return true;
+        if (b === 'D' && s.block === 'HS') return true;
+        if (b === 'E' && (s.block === 'EX' || s.block === 'E9')) return true;
+        if (b === 'F' && s.block === '14') return true;
+        return false;
+      });
 
-      const avgLat = bSlots.reduce((acc, s) => acc + s.lat, 0) / bSlots.length;
-      const avgLng = bSlots.reduce((acc, s) => acc + s.lng, 0) / bSlots.length;
+      const centerLat = userMarkedBlockCoords[b].lat;
+      const centerLng = userMarkedBlockCoords[b].lng;
       const occupied = bSlots.filter((s) => s.status === 'occupied').length;
 
       clusters.push({
@@ -233,8 +497,8 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
         title: meta[b]?.title || `Block ${b}`,
         icon: meta[b]?.icon || 'pin_drop',
         color: meta[b]?.color || '#38bdf8',
-        centerLat: avgLat,
-        centerLng: avgLng,
+        centerLat,
+        centerLng,
         totalSlots: bSlots.length,
         occupiedSlots: occupied,
       });
@@ -242,6 +506,17 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
 
     return clusters;
   });
+
+  public ngOnInit(): void {
+    this.yardService.loadYardSummary().subscribe({
+      next: () => {
+        if (this.map) {
+          this.initBlockBadges();
+          this.updateZoomLevelOfDetail();
+        }
+      },
+    });
+  }
 
   public ngAfterViewInit(): void {
     this.initializeLeafletMap();
@@ -278,11 +553,34 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     this.markerLayerGroup = L.layerGroup().addTo(this.map);
     this.highlightCircleGroup = L.layerGroup().addTo(this.map);
 
-    // Zoom and pan listeners for clean Dynamic Level of Detail (LOD)
-    this.map.on('zoomend moveend', () => {
+    // Keep block cards visually proportional across zoom levels
+    const updateCardScale = () => {
       const z = this.map?.getZoom() ?? 19;
       this.currentZoomLevel.set(z);
+      const scale = Math.max(0.70, Math.min(1.50, Math.pow(1.15, z - 19)));
+      const container = this.mapContainer()?.nativeElement;
+      if (container) {
+        container.style.setProperty('--block-card-scale', scale.toFixed(2));
+      }
+    };
+
+    updateCardScale();
+    this.initBlockBadges();
+
+    // Zoom and pan listeners for clean Dynamic Level of Detail (LOD) & card scale
+    this.map.on('zoom', updateCardScale);
+    this.map.on('zoomend moveend', () => {
+      updateCardScale();
       this.debouncedUpdateZoomLevelOfDetail();
+    });
+
+    // Clicking map background resets any active block selection
+    this.map.on('click', () => {
+      if (this.selectedBlockCluster()) {
+        this.selectedBlockCluster.set(null);
+        this.renderGpsPolygons();
+        this.initBlockBadges();
+      }
     });
 
     // Mouse movement listener for live GPS coordinate telemetry
@@ -315,6 +613,160 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     const target = event.target as HTMLElement;
     if (!target.closest('.block-cluster-dropdown-container')) {
       this.blockDropdownOpen.set(false);
+    }
+    if (!target.closest('.site-dropdown-container')) {
+      this.siteDropdownOpen.set(false);
+    }
+    if (!target.closest('.view-dropdown-container')) {
+      this.viewDropdownOpen.set(false);
+    }
+    if (!target.closest('.filter-dropdown-container')) {
+      this.filterDropdownOpen.set(false);
+    }
+    if (!target.closest('.filter-location-dropdown')) {
+      this.filterLocationOpen.set(false);
+    }
+    if (!target.closest('.filter-container-dropdown')) {
+      this.filterContainerOpen.set(false);
+    }
+    if (!target.closest('.filter-cycle-dropdown')) {
+      this.filterCycleOpen.set(false);
+    }
+    if (!target.closest('.settings-dropdown-container')) {
+      this.settingsDropdownOpen.set(false);
+    }
+  }
+
+  // Settings sub-navigation state
+  public readonly activeSettingsSection = signal<SettingsSection>('auto-assignment');
+  public readonly settingsDropdownOpen = signal<boolean>(false);
+
+  public toggleSettingsDropdown(event?: Event): void {
+    if (event) event.stopPropagation();
+    this.settingsDropdownOpen.update((v) => !v);
+  }
+
+  public openSettingsOption(section: SettingsSection): void {
+    this.activeSettingsSection.set(section);
+    this.settingsDropdownOpen.set(false);
+    this.selectTab('Settings >');
+  }
+
+  public selectSite(site: string): void {
+    this.siteSelection.set(site);
+    this.siteDropdownOpen.set(false);
+    this.yardService.loadYardSummary().subscribe({
+      next: () => {
+        if (this.map) {
+          this.initBlockBadges();
+          this.updateZoomLevelOfDetail();
+        }
+      },
+    });
+  }
+
+  public selectView(view: 'google-satellite' | 'google-hybrid' | 'google-street'): void {
+    this.setTileLayer(view);
+    this.viewDropdownOpen.set(false);
+  }
+
+  public selectTab(tab: string): void {
+    this.activeTab.set(tab);
+    if (tab === 'Yard Map Overview') {
+      setTimeout(() => {
+        this.map?.invalidateSize();
+      }, 100);
+    }
+  }
+
+  public onSearchInput(term: string): void {
+    this.searchQuery.set(term);
+    const q = term.trim().toLowerCase();
+    if (!q) {
+      this.renderGpsPolygons();
+      return;
+    }
+    const match = this.allSlots().find(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.containerNumber && s.containerNumber.toLowerCase().includes(q)),
+    );
+    if (match) {
+      this.selectAndHighlightSlot(match);
+      this.map?.flyTo([match.lat, match.lng], 20, { duration: 1.2 });
+    } else {
+      this.renderGpsPolygons();
+    }
+  }
+
+  public toggleLayer(
+    layer:
+      | 'blocks'
+      | 'zones'
+      | 'locations'
+      | 'containers'
+      | 'equipment'
+      | 'gate'
+      | 'routes'
+      | 'gpsLive',
+  ): void {
+    switch (layer) {
+      case 'blocks':
+        this.layerBlocks.update((v) => !v);
+        if (this.map && this.blockBadgeLayerGroup) {
+          if (this.layerBlocks()) {
+            if (!this.map.hasLayer(this.blockBadgeLayerGroup)) {
+              this.map.addLayer(this.blockBadgeLayerGroup);
+            }
+          } else {
+            if (this.map.hasLayer(this.blockBadgeLayerGroup)) {
+              this.map.removeLayer(this.blockBadgeLayerGroup);
+            }
+          }
+        }
+        break;
+      case 'zones':
+        this.layerZones.update((v) => !v);
+        this.renderGpsPolygons();
+        break;
+      case 'locations':
+        this.layerLocations.update((v) => !v);
+        this.updateZoomLevelOfDetail();
+        break;
+      case 'containers':
+        this.layerContainers.update((v) => !v);
+        this.updateZoomLevelOfDetail();
+        break;
+      case 'equipment':
+        this.layerEquipment.update((v) => !v);
+        break;
+      case 'gate':
+        this.layerGate.update((v) => !v);
+        break;
+      case 'routes':
+        this.layerRoutes.update((v) => !v);
+        break;
+      case 'gpsLive':
+        this.layerGpsLive.update((v) => !v);
+        break;
+    }
+  }
+
+  public toggleFullscreen(): void {
+    this.isMapMaximized.update((v) => !v);
+    this.triggerToast(this.isMapMaximized() ? 'Map maximized to full view' : 'Restored default map view');
+    setTimeout(() => {
+      this.map?.invalidateSize();
+    }, 120);
+  }
+
+  @HostListener('document:keydown.escape')
+  public handleEscape(): void {
+    if (this.isMapMaximized()) {
+      this.isMapMaximized.set(false);
+      setTimeout(() => {
+        this.map?.invalidateSize();
+      }, 120);
     }
   }
 
@@ -365,10 +817,14 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   private readonly blockBorderColorMap: Record<string, { stroke: string; fill: string }> = {
     A: { stroke: '#0072B2', fill: '#0072B2' }, // Bay A: Blue
     B: { stroke: '#E69F00', fill: '#E69F00' }, // Bay B: Orange
+    BX: { stroke: '#E69F00', fill: '#E69F00' }, // Bay BX: Orange
     C: { stroke: '#009E73', fill: '#009E73' }, // Bay C: Green
+    CX: { stroke: '#009E73', fill: '#009E73' }, // Bay CX: Green
     ED: { stroke: '#009E73', fill: '#009E73' }, // Bay C/ED: Green
     D: { stroke: '#D55E00', fill: '#D55E00' }, // Bay D: Vermilion
     E: { stroke: '#CC79A7', fill: '#CC79A7' }, // Bay E: Pink
+    EX: { stroke: '#CC79A7', fill: '#CC79A7' }, // Bay EX: Pink
+    E9: { stroke: '#CC79A7', fill: '#CC79A7' }, // Bay E9: Pink
     F: { stroke: '#56B4E9', fill: '#56B4E9' }, // Bay F: Sky Blue
     '14': { stroke: '#56B4E9', fill: '#56B4E9' }, // Bay F/14: Sky Blue
     G: { stroke: '#F0E442', fill: '#F0E442' }, // Bay G: Yellow
@@ -385,24 +841,27 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
 
     const currentSelected = this.selectedSlot();
     const currentLoc = this.filterLocation();
+    const activeCluster = this.selectedBlockCluster();
     const slotsToRender = this.displayedSlots();
 
     for (const slot of slotsToRender) {
       if (!slot.polygonPoints || slot.polygonPoints.length === 0) continue;
 
       const latLngs: [number, number][] = slot.polygonPoints.map((p) => [p.lat, p.lng]);
-      const isSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
+      const isSlotSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
+
       const isOccupied = slot.status === 'occupied';
 
       const blockLetter = (slot.block || 'A').toUpperCase();
       const blockColor = this.blockBorderColorMap[blockLetter] || { stroke: '#06b6d4', fill: '#0284c7' };
 
       // High-visibility parking location overlay with clear boundaries
-      const strokeColor = isSelected ? '#facc15' : blockColor.stroke;
-      const fillColor = isSelected ? '#facc15' : blockColor.fill;
-      const fillOpacity = isSelected ? 0.70 : isOccupied ? 0.38 : 0.18;
-      const weight = isSelected ? 3.5 : 2.0;
-      const opacity = isSelected ? 1.0 : 0.95;
+      const showZones = this.layerZones();
+      let strokeColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : blockColor.stroke;
+      let fillColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : blockColor.fill;
+      let fillOpacity = !showZones ? 0 : isSlotSelected ? 0.70 : isOccupied ? 0.38 : 0.18;
+      let weight = !showZones ? 0 : isSlotSelected ? 3.5 : 2.0;
+      let opacity = !showZones ? 0 : isSlotSelected ? 1.0 : 0.95;
 
       const polygon = L.polygon(latLngs, {
         color: strokeColor,
@@ -410,15 +869,28 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
         fillColor,
         fillOpacity,
         weight,
-        className: `cfs-enterprise-slot-polygon ${isSelected ? 'slot-highlight-animated' : ''}`,
+        className: `cfs-enterprise-slot-polygon ${isSlotSelected ? 'slot-highlight-animated' : ''}`,
       });
 
+      const statusPillStyle = isOccupied
+        ? 'background: #eff6ff; color: #0284c7; border: 1px solid #bae6fd;'
+        : 'background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;';
+
       polygon.bindTooltip(
-        `<div class="cfs-compact-tooltip">
-          <div class="cfs-tip-title">📍 ${slot.name} <span class="cfs-tip-pill ${isOccupied ? 'occ' : 'avail'}">${isOccupied ? 'OCCUPIED' : 'AVAILABLE'}</span></div>
-          <div class="cfs-tip-coords">🌐 ${slot.lat.toFixed(6)}° N, ${slot.lng.toFixed(6)}° E</div>
-          <div class="cfs-tip-sub">${slot.zoneLabel}</div>
-          ${slot.containerNumber ? `<div class="cfs-tip-cont">📦 ${slot.containerNumber}</div>` : ''}
+        `<div class="cfs-compact-tooltip" style="display:flex;flex-direction:column;gap:3px;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+          <div class="cfs-tip-title" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;font-family:ui-monospace,monospace;color:#0f172a;">
+            <span style="color:#0f172a;">📍 ${slot.name}</span>
+            <span class="cfs-tip-pill ${isOccupied ? 'occ' : 'avail'}" style="font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:0.05em;${statusPillStyle}">
+              ${isOccupied ? 'OCCUPIED' : 'AVAILABLE'}
+            </span>
+          </div>
+          <div class="cfs-tip-coords" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;margin-top:2px;letter-spacing:0.02em;">
+            🌐 ${slot.lat.toFixed(6)}° N, ${slot.lng.toFixed(6)}° E
+          </div>
+          <div class="cfs-tip-sub" style="font-size:11px;color:#475569;font-weight:600;">
+            ${slot.zoneLabel}
+          </div>
+          ${slot.containerNumber ? `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 ${slot.containerNumber}</div>` : ''}
         </div>`,
         {
           sticky: true,
@@ -543,6 +1015,103 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     }, 40);
   }
 
+  // Recommended Number Colors according to spec chart & ground survey:
+  // - Light Blue Blocks (F, 14): Dark navy / dark charcoal numbers with thin white outline
+  // - Yellow Blocks (G): Black / very dark charcoal numbers with thin white outline
+  // - Steel Gray Blocks (I): White numbers with thin dark outline
+  // - Pink/Magenta Blocks (E): White numbers with thin dark outline
+  // - Orange Blocks (B, D, HS): White numbers with thin dark outline
+  // - Green Blocks (C, ED): White numbers with thin dark outline
+  // - Deep Blue Blocks (A): White numbers with thin dark outline
+  // - Purple Blocks (H): White numbers with thin dark outline
+  public getSlotCoordinateStyle(blockKey: string): { color: string; textShadow: string; stroke: string } {
+    switch (blockKey) {
+      case 'F':
+      case '14':
+        return {
+          color: '#0a192f',
+          textShadow: '-1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff, 0 0 2px #ffffff',
+          stroke: '0.35px #ffffff',
+        };
+      case 'G':
+        return {
+          color: '#111827',
+          textShadow: '-1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff, 0 0 2px #ffffff',
+          stroke: '0.35px #ffffff',
+        };
+      case 'I':
+      case 'E':
+      case 'B':
+      case 'D':
+      case 'HS':
+      case 'C':
+      case 'ED':
+      case 'A':
+      case 'H':
+      default:
+        return {
+          color: '#ffffff',
+          textShadow: '-1px -1px 0 #000000, 1px -1px 0 #000000, -1px 1px 0 #000000, 1px 1px 0 #000000, 0 0 2px #000000',
+          stroke: '0.35px #000000',
+        };
+    }
+  }
+
+  // Initialize static block cards positioned exactly at user-marked locations from Images 1, 2, 3
+  public initBlockBadges(): void {
+    if (!this.blockBadgeLayerGroup) return;
+    this.blockBadgeLayerGroup.clearLayers();
+
+    const activeCluster = this.selectedBlockCluster();
+
+    for (const cluster of this.blockClusters()) {
+      const isCardActive = activeCluster?.block === cluster.block;
+      const pct = cluster.totalSlots > 0 ? Math.round((cluster.occupiedSlots / cluster.totalSlots) * 100) : 0;
+      let statusColor = '#10b981'; // Green: Available (<55%)
+      if (pct >= 85) statusColor = '#ef4444'; // Red: Occupied
+      else if (pct >= 55) statusColor = '#f59e0b'; // Amber: Partially used
+
+      const activeGlowStyle = isCardActive
+        ? `box-shadow: 0 0 24px ${cluster.color}, 0 4px 18px rgba(0,0,0,0.55); border-width: 3px;`
+        : `box-shadow: 0 4px 14px rgba(0,0,0,0.35); border-width: 2px;`;
+
+      // White Theme Block Card matching user reference Images 1, 2, 3, 4:
+      // Perfectly static: zero-size DivIcon with CSS translate(-50%, -50%) scale(var(--block-card-scale, 1))
+      const blockBadgeHtml = `
+        <div class="cfs-mockup-block-badge ${isCardActive ? 'active-block-card' : ''}"
+             style="position:absolute;top:0;left:0;transform:translate(-50%,-50%) scale(var(--block-card-scale, 1));border:2px solid ${cluster.color};${activeGlowStyle}border-radius:10px;padding:5px 12px;text-align:center;cursor:pointer;min-width:76px;white-space:nowrap;user-select:none;">
+          <div class="block-name" style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-weight:900;font-size:13px;line-height:1.2;letter-spacing:0.5px;">
+            Block ${cluster.block}
+          </div>
+          <div class="block-pct" style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:800;margin-top:2px;display:flex;align-items:center;justify-content:center;gap:5px;">
+            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${statusColor};flex-shrink:0;"></span>
+            <span>(${pct}%)</span>
+          </div>
+        </div>
+      `;
+
+      const icon = L.divIcon({
+        className: 'cfs-block-div-icon',
+        html: blockBadgeHtml,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+
+      const marker = L.marker([cluster.centerLat, cluster.centerLng], {
+        icon,
+        interactive: true,
+        bubblingMouseEvents: false,
+      });
+
+      marker.on('click', (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e);
+        this.selectBlockCluster(cluster);
+      });
+
+      this.blockBadgeLayerGroup.addLayer(marker);
+    }
+  }
+
   // Render individual slot label badge maintaining existing exact numbering and orientation
   private renderSlotLabelMarker(slot: ParkingSlot, isSelected: boolean, isVertical?: boolean): void {
     if (!this.markerLayerGroup) return;
@@ -556,11 +1125,45 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     const baseTransform = 'translate(-50%, -50%)';
     const cssTransform = `${baseTransform} rotate(${angle}deg)`;
 
-    const blockKey = (slot.block || 'A').toUpperCase();
+    const blockKey = (slot.block || (slot.code ? slot.code.split('-')[0] : 'A')).toUpperCase();
+    const showContainerNo = this.layerContainers() && !!slot.containerNumber;
+    // Always use full coordinate name (e.g. A-9-E-1 or F-23-E-1)
+    const labelText = (showContainerNo ? slot.containerNumber : slot.name) || slot.name || slot.code || '';
+    const coordStyle = this.getSlotCoordinateStyle(blockKey);
+
+    if (isSelected) {
+      // Selected/filtered slot matching user reference Image 2:
+      // Shows full coordinate (whole number) with prominent yellow badge, black border and zero clipping
+      const labelHtml = `
+        <div class="dark-slot-centroid-badge block-${blockKey} ${orientationClass} selected-beacon"
+             style="position:absolute;top:0;left:0;transform:${cssTransform};white-space:nowrap;user-select:none;z-index:9999;max-width:none;overflow:visible;">
+          <span class="slot-code-text" style="color:#000000;font-weight:900;font-size:11px;line-height:1;letter-spacing:0.2px;display:inline-block;white-space:nowrap;">${labelText}</span>
+        </div>
+      `;
+
+      const icon = L.divIcon({
+        className: 'dark-slot-div-icon',
+        html: labelHtml,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+
+      const marker = L.marker([slot.lat, slot.lng], { icon, zIndexOffset: 3000 });
+      marker.on('click', () => {
+        this.selectAndHighlightSlot(slot);
+      });
+
+      this.markerLayerGroup.addLayer(marker);
+      return;
+    }
+
+    // Normal slot coordinates (never truncate or chop with overflow:hidden):
+    const inlineTextStyle = `color: ${coordStyle.color}; text-shadow: ${coordStyle.textShadow}; -webkit-text-stroke: ${coordStyle.stroke}; font-weight: 900; font-size: 8.5px; line-height: 1; letter-spacing: -0.2px;`;
+
     const labelHtml = `
       <div class="dark-slot-centroid-badge block-${blockKey} ${orientationClass} ${stateClass}"
-           style="position:absolute;top:0;left:0;transform:${cssTransform};white-space:nowrap;">
-        <span class="slot-code-text">${slot.code}</span>
+           style="position:absolute;top:0;left:0;transform:${cssTransform};white-space:nowrap;user-select:none;overflow:visible;">
+        <span class="slot-code-text" style="${inlineTextStyle}white-space:nowrap;display:inline-block;">${labelText}</span>
       </div>
     `;
 
@@ -587,9 +1190,6 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     if (!this.map || !this.markerLayerGroup || !this.highlightCircleGroup) return;
 
     this.markerLayerGroup.clearLayers();
-    if (this.blockBadgeLayerGroup) {
-      this.blockBadgeLayerGroup.clearLayers();
-    }
     this.highlightCircleGroup.clearLayers();
 
     const zoom = this.map.getZoom();
@@ -603,18 +1203,27 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     // Viewport culling: only process slots located within the current viewport
     const visibleSlots = slotsToRender.filter((slot) => paddedBounds.contains([slot.lat, slot.lng]));
 
-    // Threshold: When zoomed out (< 18.5), coordinates are hidden to keep overview clean.
-    // When zoomed in (>= 18.5), ALL visible coordinates show uniformly at the same time.
+    // Threshold: When zoomed out, coordinates are hidden to keep overview clean.
+    // When zoomed in, coordinates show only if the slot is spacious enough (length >= minSlotLengthPx)
+    // so adjacent rows never collide or overlap (matching single clean slot appearance).
     const showCoordinates = zoom >= this.labelConfig.overviewMaxZoom;
 
-    if (showCoordinates) {
+    if (showCoordinates && (this.layerLocations() || this.layerContainers())) {
       for (const slot of visibleSlots) {
         const isSelected =
           currentSelected?.id === slot.id ||
           (currentLoc && slot.name === currentLoc) ||
           (currentCont && slot.containerNumber === currentCont);
-        const isVertical = this.isVerticalSlot(slot);
 
+        // Ensure slot is large enough on screen so coordinates do not collide with neighboring rows
+        if (!isSelected) {
+          const metrics = this.getSlotScreenMetrics(slot);
+          if (metrics.length < this.labelConfig.minSlotLengthPx) {
+            continue;
+          }
+        }
+
+        const isVertical = this.isVerticalSlot(slot);
         this.renderSlotLabelMarker(slot, !!isSelected, isVertical);
       }
     }
@@ -662,66 +1271,158 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   }
 
   public flyToBlockCluster(cluster: BlockCluster): void {
-    const bSlots = this.allSlots().filter((s) => s.block === cluster.block);
+    const bSlots = this.allSlots().filter((s) => {
+      if (s.block === cluster.block) return true;
+      if (cluster.block === 'C' && s.block === 'ED') return true;
+      if (cluster.block === 'D' && s.block === 'HS') return true;
+      if (cluster.block === 'F' && s.block === '14') return true;
+      return false;
+    });
     if (bSlots.length > 0 && this.map) {
       const bounds = L.latLngBounds(bSlots.map((s) => [s.lat, s.lng]));
-      this.map.flyToBounds(bounds, { padding: [40, 40], maxZoom: 20, duration: 1.2 });
-      this.triggerToast(`Viewing ${cluster.title}`);
+      this.map.flyToBounds(bounds, { padding: [45, 45], maxZoom: 20, duration: 1.0 });
+      this.triggerToast(`Viewing Block ${cluster.block}`);
     }
   }
 
-  // When user selects a Parking Location from dropdown
-  public onLocationChange(locName: string): void {
-    this.filterLocation.set(locName);
-    if (!locName) {
-      this.renderGpsPolygons();
-      return;
-    }
+  public toggleFilterDropdown(event?: Event): void {
+    if (event) event.stopPropagation();
+    if (!this.filterDropdownOpen()) {
+      // Sync draft state from active filters
+      this.draftSearchQuery.set(this.searchQuery());
+      this.draftLocation.set(this.filterLocation());
+      this.draftContainerNo.set(this.filterContainerNo());
+      this.draftCycle.set(this.filterCycle());
 
-    const found = this.allSlots().find(
-      (s) => s.name === locName || s.name.replace(/\s+/g, ' ') === locName.replace(/\s+/g, ' '),
-    );
-    if (found) {
-      this.selectAndHighlightSlot(found);
-      this.map?.flyTo([found.lat, found.lng], 20, { duration: 1.2 });
-      this.triggerToast(`Locked onto ${found.name}`);
-    }
-  }
+      this.filterLocationOpen.set(false);
+      this.filterContainerOpen.set(false);
+      this.filterCycleOpen.set(false);
+      this.locationSearch.set('');
+      this.containerSearch.set('');
 
-  // When user selects a Container Number from dropdown
-  public onContainerChange(contNo: string): void {
-    this.filterContainerNo.set(contNo);
-    if (!contNo) {
-      this.renderGpsPolygons();
-      return;
-    }
-
-    const found = this.allSlots().find((s) => s.containerNumber === contNo);
-    if (found) {
-      this.selectAndHighlightSlot(found);
-      this.map?.flyTo([found.lat, found.lng], 20, { duration: 1.2 });
-      this.triggerToast(`Container ${found.containerNumber} located at ${found.name}`);
+      // Close slot detail dialog so both NEVER overlap or collide!
+      this.closeDetailBox();
+      this.filterDropdownOpen.set(true);
+    } else {
+      this.filterDropdownOpen.set(false);
+      this.filterLocationOpen.set(false);
+      this.filterContainerOpen.set(false);
+      this.filterCycleOpen.set(false);
     }
   }
 
-  // When user selects an Operations Cycle from dropdown
-  public onCycleChange(cycle: string): void {
-    this.filterCycle.set(cycle);
+  public toggleFilterLocationDropdown(event?: Event): void {
+    if (event) event.stopPropagation();
+    this.filterLocationOpen.update((v) => !v);
+    this.filterContainerOpen.set(false);
+    this.filterCycleOpen.set(false);
+  }
+
+  public selectFilterLocation(loc: string): void {
+    this.draftLocation.set(loc);
+    this.filterLocationOpen.set(false);
+    this.locationSearch.set('');
+  }
+
+  public toggleFilterContainerDropdown(event?: Event): void {
+    if (event) event.stopPropagation();
+    this.filterContainerOpen.update((v) => !v);
+    this.filterLocationOpen.set(false);
+    this.filterCycleOpen.set(false);
+  }
+
+  public selectFilterContainer(cont: string): void {
+    this.draftContainerNo.set(cont);
+    this.filterContainerOpen.set(false);
+    this.containerSearch.set('');
+  }
+
+  public toggleFilterCycleDropdown(event?: Event): void {
+    if (event) event.stopPropagation();
+    this.filterCycleOpen.update((v) => !v);
+    this.filterLocationOpen.set(false);
+    this.filterContainerOpen.set(false);
+  }
+
+  public selectFilterCycle(cycleId: string): void {
+    this.draftCycle.set(cycleId);
+    this.filterCycleOpen.set(false);
+  }
+
+  // Apply filters ONLY when user clicks 'Apply & Close'
+  public applyFilters(): void {
+    this.searchQuery.set(this.draftSearchQuery());
+    this.filterLocation.set(this.draftLocation());
+    this.filterContainerNo.set(this.draftContainerNo());
+    this.filterCycle.set(this.draftCycle());
+
+    this.filterDropdownOpen.set(false);
+    this.filterLocationOpen.set(false);
+    this.filterContainerOpen.set(false);
+    this.filterCycleOpen.set(false);
+
+    const loc = this.draftLocation();
+    const cont = this.draftContainerNo();
+    const term = this.draftSearchQuery().trim().toLowerCase();
+
+    if (loc) {
+      const found = this.allSlots().find(
+        (s) => s.name === loc || s.name.replace(/\s+/g, ' ') === loc.replace(/\s+/g, ' ')
+      );
+      if (found) {
+        this.selectAndHighlightSlot(found);
+        this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
+        this.triggerToast(`Locked onto ${found.name}`);
+        return;
+      }
+    } else if (cont) {
+      const found = this.allSlots().find((s) => s.containerNumber === cont);
+      if (found) {
+        this.selectAndHighlightSlot(found);
+        this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
+        this.triggerToast(`Container ${found.containerNumber} located at ${found.name}`);
+        return;
+      }
+    } else if (term) {
+      const match = this.allSlots().find(
+        (s) =>
+          s.name.toLowerCase().includes(term) ||
+          (s.containerNumber && s.containerNumber.toLowerCase().includes(term))
+      );
+      if (match) {
+        this.selectAndHighlightSlot(match);
+        this.map?.flyTo([match.lat, match.lng], 20.5, { duration: 1.0 });
+        return;
+      }
+    }
+
     this.renderGpsPolygons();
-
     const filtered = this.displayedSlots();
     if (filtered.length > 0 && this.map) {
       const bounds = L.latLngBounds(filtered.map((s) => [s.lat, s.lng]));
       this.map.flyToBounds(bounds, { padding: [40, 40], maxZoom: 19.5, duration: 1.2 });
-      this.triggerToast(`Filtered: ${cycle === 'all' ? 'All Operations Cycles' : cycle} (${filtered.length} locations)`);
     }
+    this.triggerToast(`Applied filters (${filtered.length} locations)`);
   }
 
   // Clear all filters and return to whole map view
   public resetFilters(): void {
+    this.draftSearchQuery.set('');
+    this.draftLocation.set('');
+    this.draftContainerNo.set('');
+    this.draftCycle.set('all');
+
+    this.filterLocationOpen.set(false);
+    this.filterContainerOpen.set(false);
+    this.filterCycleOpen.set(false);
+    this.locationSearch.set('');
+    this.containerSearch.set('');
+
+    this.searchQuery.set('');
     this.filterLocation.set('');
     this.filterContainerNo.set('');
     this.filterCycle.set('all');
+
     this.yardService.selectSlot(null);
     this.renderGpsPolygons();
 
@@ -734,6 +1435,7 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
   }
 
   public selectAndHighlightSlot(slot: ParkingSlot): void {
+    this.filterDropdownOpen.set(false);
     this.selectedTier.set(slot.tierLevel || 1);
     this.yardService.selectSlot(slot);
     this.renderGpsPolygons();
@@ -793,6 +1495,64 @@ export class YardMapComponent implements AfterViewInit, OnDestroy {
     if (lower.includes('one')) return 'bg-pink-500/20 text-pink-400 border border-pink-400/50';
     if (lower.includes('evergreen')) return 'bg-emerald-500/20 text-emerald-400 border border-emerald-400/50';
     return 'bg-slate-800 text-white border-slate-700';
+  }
+
+  public openLocationOnMap(record: LocationMasterRecord): void {
+    this.selectTab('Yard Map Overview');
+    const match = this.allSlots().find((s) => s.name.toLowerCase().includes(record.block.toLowerCase()));
+    if (match) {
+      this.yardService.selectSlot(match);
+      if (this.map) {
+        this.map.flyTo([match.lat, match.lng], 20, { duration: 1 });
+      }
+    }
+  }
+
+  public openZoneOnMap(zone: YardZoneRecord): void {
+    this.selectTab('Yard Map Overview');
+    const q = zone.zoneName.toLowerCase();
+    let zoneType = 'all';
+    if (q.includes('import')) zoneType = 'stacking-import';
+    else if (q.includes('export')) zoneType = 'stacking-export';
+    else if (q.includes('reefer')) zoneType = 'reefer-parking';
+    else if (q.includes('empty')) zoneType = 'empty-depot';
+    else if (q.includes('inspection')) zoneType = 'inspection-bay';
+    else if (q.includes('hazard')) zoneType = 'truck-parking';
+
+    this.yardService.selectedZoneFilter.set(zoneType);
+    this.renderGpsPolygons();
+
+    const matches = this.displayedSlots();
+    if (matches.length > 0 && this.map) {
+      const bounds = L.latLngBounds(matches.map((s) => [s.lat, s.lng]));
+      this.map.flyToBounds(bounds, { padding: [40, 40], maxZoom: 19.5, duration: 1.2 });
+    }
+    this.triggerToast(`Viewing zone: ${zone.zoneName} (${zone.zoneId})`);
+  }
+
+  public openEquipmentOnMap(equip: EquipmentRecord): void {
+    this.selectTab('Yard Map Overview');
+    this.layerEquipment.set(true);
+    const loc = equip.currentLocation.trim().toLowerCase();
+    const match = this.allSlots().find(
+      (s) => s.name.toLowerCase().includes(loc) || (!!s.block && loc.includes(s.block.toLowerCase())),
+    );
+    if (match) {
+      this.yardService.selectSlot(match);
+      if (this.map) {
+        this.map.flyTo([match.lat, match.lng], 20, { duration: 1 });
+      }
+    }
+    this.triggerToast(`Tracking Equipment: ${equip.equipmentId} (${equip.type} - ${equip.makeModel}) at ${equip.currentLocation}`);
+  }
+
+  public openGateOnMap(gate: GateMasterRecord): void {
+    this.selectTab('Yard Map Overview');
+    this.layerGate.set(true);
+    if (this.map && gate.lat && gate.lng) {
+      this.map.flyTo([gate.lat, gate.lng], 19, { duration: 1.2 });
+    }
+    this.triggerToast(`Navigating to Gate: ${gate.gateId} (${gate.direction} - ${gate.lane}) [Digital Board: ${gate.digitalBoard}]`);
   }
 
   public triggerToast(msg: string): void {

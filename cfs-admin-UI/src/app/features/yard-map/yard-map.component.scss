@@ -1,11 +1,18 @@
-:host {
+:host,
+app-yard-map {
   display: block;
   width: 100%;
-  height: 100%;
   margin: 0;
   position: relative;
-  overflow: hidden;
-  background-color: #020617;
+  background-color: #f8fafc;
+  box-sizing: border-box;
+}
+
+html.dark app-yard-map,
+body.dark app-yard-map,
+.dark app-yard-map,
+.dark:host {
+  background-color: #070c18;
 }
 
 .yard-coordinates-vertical {
@@ -51,13 +58,17 @@
 }
 
 @keyframes slot-pulse-glow {
-  0%, 100% {
+
+  0%,
+  100% {
     filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.8));
   }
+
   50% {
     filter: drop-shadow(0 0 20px rgba(250, 204, 21, 1));
   }
 }
+
 
 /* Pulsing highlight circle marker */
 .animated-pulse-marker {
@@ -69,6 +80,7 @@
     r: 10px;
     opacity: 1;
   }
+
   100% {
     r: 45px;
     opacity: 0;
@@ -83,7 +95,6 @@
   background: transparent !important;
   border: none !important;
   overflow: visible !important;
-  position: relative;
 }
 
 .cfs-block-overview-badge {
@@ -170,8 +181,8 @@
   border: none !important;
   box-shadow: none !important;
   padding: 0 !important;
-  font-size: 8px;
-  line-height: 1;
+  font-size: 11px !important;
+  line-height: 1 !important;
   letter-spacing: -0.1px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -182,25 +193,39 @@
     display: inline-block;
     white-space: nowrap;
     font-weight: 900 !important;
+    font-size: 11px !important;
+    color: #ffffff;
+    text-shadow:
+      -1px -1px 0 #000000,
+      1px -1px 0 #000000,
+      -1px 1px 0 #000000,
+      1px 1px 0 #000000,
+      0 0 2px #000000;
+    -webkit-text-stroke: 0.35px #000000;
   }
 
   /* Vertical & diagonal containers — rotated along container long edge */
   &.vertical-slot-badge {
-    font-size: 8px;
+    font-size: 11px !important;
     letter-spacing: -0.2px;
     padding: 0 !important;
     border-radius: 0 !important;
 
     .slot-code-text {
       white-space: nowrap;
+      font-size: 11px !important;
     }
   }
 
   /* Horizontal containers */
   &.horizontal-slot-badge {
-    font-size: 8px;
+    font-size: 11px !important;
     letter-spacing: -0.1px;
     padding: 0 !important;
+
+    .slot-code-text {
+      font-size: 11px !important;
+    }
   }
 
   &:hover {
@@ -209,15 +234,51 @@
   }
 
   /* ------------------------------------------------------------
-     A–I BAY COORDINATE COLOUR SCHEME:
-     Dark Bays (A, C, ED, D, H, I): White text with black outline
-     Light Bays (B, E, F, 14, G, HS): Black text with white halo
+     RECOMMENDED NUMBER COLORS BY BAY / BLOCK:
+     - Light Blue Blocks (F, 14): Dark navy or dark charcoal numbers (with thin white outline)
+     - Yellow Blocks (G): Black or very dark charcoal numbers (with thin white outline)
+     - Steel Gray Blocks (I): White numbers (with thin dark outline)
+     - Pink/Magenta Blocks (E): White numbers (with thin dark outline)
+     - Orange Blocks (B, D, HS): White numbers (with thin dark outline)
+     - Green Blocks (C, ED): White numbers (with thin dark outline)
+     - Deep Blue Blocks (A): White numbers (with thin dark outline)
+     - Purple Blocks (H): White numbers (with thin dark outline)
      ------------------------------------------------------------ */
-  &.block-A,
-  &.block-C,
-  &.block-ED,
-  &.block-D,
-  &.block-H,
+
+  /* Light Blue Blocks: Bay F (#56B4E9), Bay 14 (#56B4E9) */
+  &.block-F,
+  &.block-14 {
+    color: #0a192f !important;
+
+    .slot-code-text {
+      color: #0a192f !important;
+      text-shadow:
+        -1px -1px 0 #ffffff,
+        1px -1px 0 #ffffff,
+        -1px 1px 0 #ffffff,
+        1px 1px 0 #ffffff,
+        0 0 2px #ffffff !important;
+      -webkit-text-stroke: 0.2px #ffffff;
+    }
+  }
+
+  /* Yellow Blocks: Bay G (#F0E442) */
+  &.block-G {
+    color: #111827 !important;
+
+    .slot-code-text {
+      color: #111827 !important;
+      text-shadow:
+        -1px -1px 0 #ffffff,
+        1px -1px 0 #ffffff,
+        -1px 1px 0 #ffffff,
+        1px 1px 0 #ffffff,
+        0 0 2px #ffffff !important;
+      -webkit-text-stroke: 0.2px #ffffff;
+    }
+  }
+
+  /* Steel Gray Blocks: Bay I (#5a85b0 / #62666A) */
   &.block-I {
     color: #ffffff !important;
 
@@ -225,117 +286,587 @@
       color: #ffffff !important;
       text-shadow:
         -1px -1px 0 #000000,
-         1px -1px 0 #000000,
-        -1px  1px 0 #000000,
-         1px  1px 0 #000000,
-         0 0 2px #000000 !important;
+        1px -1px 0 #000000,
+        -1px 1px 0 #000000,
+        1px 1px 0 #000000,
+        0 0 2px #000000 !important;
+      -webkit-text-stroke: 0.2px #000000;
     }
   }
 
-  &.block-B,
-  &.block-E,
-  &.block-F,
-  &.block-14,
-  &.block-G,
-  &.block-HS {
-    color: #000000 !important;
+  /* Pink / Magenta Blocks: Bay E (#CC79A7) */
+  &.block-E {
+    color: #ffffff !important;
 
     .slot-code-text {
-      color: #000000 !important;
+      color: #ffffff !important;
       text-shadow:
-        -1px -1px 0 #ffffff,
-         1px -1px 0 #ffffff,
-        -1px  1px 0 #ffffff,
-         1px  1px 0 #ffffff,
-         0 0 2px #ffffff !important;
+        -1px -1px 0 #000000,
+        1px -1px 0 #000000,
+        -1px 1px 0 #000000,
+        1px 1px 0 #000000,
+        0 0 2px #000000 !important;
+      -webkit-text-stroke: 0.2px #000000;
     }
   }
 
-  /* Selected slot — prominent yellow beacon */
+  /* Orange Blocks: Bay B (#E69F00), Bay D (#D55E00 Vermilion), Bay HS (#D55E00) */
+  &.block-B,
+  &.block-D,
+  &.block-HS {
+    color: #ffffff !important;
+
+    .slot-code-text {
+      color: #ffffff !important;
+      text-shadow:
+        -1px -1px 0 #000000,
+        1px -1px 0 #000000,
+        -1px 1px 0 #000000,
+        1px 1px 0 #000000,
+        0 0 2px #000000 !important;
+      -webkit-text-stroke: 0.2px #000000;
+    }
+  }
+
+  /* Green Blocks: Bay C (#009E73), Bay ED (#009E73) */
+  &.block-C,
+  &.block-ED {
+    color: #ffffff !important;
+
+    .slot-code-text {
+      color: #ffffff !important;
+      text-shadow:
+        -1px -1px 0 #000000,
+        1px -1px 0 #000000,
+        -1px 1px 0 #000000,
+        1px 1px 0 #000000,
+        0 0 2px #000000 !important;
+      -webkit-text-stroke: 0.2px #000000;
+    }
+  }
+
+  /* Deep Blue Blocks: Bay A (#0072B2) */
+  &.block-A {
+    color: #ffffff !important;
+
+    .slot-code-text {
+      color: #ffffff !important;
+      text-shadow:
+        -1px -1px 0 #000000,
+        1px -1px 0 #000000,
+        -1px 1px 0 #000000,
+        1px 1px 0 #000000,
+        0 0 2px #000000 !important;
+      -webkit-text-stroke: 0.2px #000000;
+    }
+  }
+
+  /* Purple Blocks: Bay H (#7851A9) */
+  &.block-H {
+    color: #ffffff !important;
+
+    .slot-code-text {
+      color: #ffffff !important;
+      text-shadow:
+        -1px -1px 0 #000000,
+        1px -1px 0 #000000,
+        -1px 1px 0 #000000,
+        1px 1px 0 #000000,
+        0 0 2px #000000 !important;
+      -webkit-text-stroke: 0.2px #000000;
+    }
+  }
+
+  /* Selected slot — prominent yellow beacon matching Image 2 */
   &.selected-beacon {
     background: #facc15 !important;
     color: #000000 !important;
-    font-weight: 900;
+    font-weight: 900 !important;
     border: 1.5px solid #000000 !important;
-    border-radius: 3px !important;
-    padding: 1px 4px !important;
-    box-shadow: 0 0 16px rgba(250, 204, 21, 1), 0 2px 8px rgba(0, 0, 0, 0.5) !important;
+    border-radius: 4px !important;
+    padding: 2px 6px !important;
+    box-shadow: 0 0 16px rgba(250, 204, 21, 1), 0 2px 8px rgba(0, 0, 0, 0.6) !important;
+    z-index: 9999 !important;
+    overflow: visible !important;
+    max-width: none !important;
+    width: auto !important;
 
     .slot-code-text {
       color: #000000 !important;
+      font-weight: 900 !important;
+      font-size: 11px !important;
+      line-height: 1 !important;
+      letter-spacing: 0.2px !important;
       text-shadow: none !important;
+      -webkit-text-stroke: none !important;
+      white-space: nowrap !important;
     }
   }
 }
 
-/* Sleek Compact Enterprise Tooltip (Non-intrusive & Elegant) */
+/* Sleek Compact Enterprise Tooltip with Light & Dark Theme Support (Matching Gate Events) */
 .cfs-standard-tooltip,
 .dark-leaflet-tooltip {
-  background: rgba(15, 23, 42, 0.94) !important;
-  border: 1px solid rgba(148, 163, 184, 0.25) !important;
-  border-radius: 8px !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6) !important;
-  color: #f8fafc !important;
-  padding: 6px 10px !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 102, 255, 0.12), 0 4px 10px -2px rgba(0, 0, 0, 0.06) !important;
+  color: #0f172a !important;
+  padding: 8px 12px !important;
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-  backdrop-filter: blur(12px) !important;
+  backdrop-filter: blur(8px) !important;
   pointer-events: none !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+
+  /* Leaflet Tooltip arrow pointer */
+  &.leaflet-tooltip-top:before {
+    border-top-color: #ffffff !important;
+  }
+  &.leaflet-tooltip-bottom:before {
+    border-bottom-color: #ffffff !important;
+  }
+  &.leaflet-tooltip-left:before {
+    border-left-color: #ffffff !important;
+  }
+  &.leaflet-tooltip-right:before {
+    border-right-color: #ffffff !important;
+  }
 
   .cfs-compact-tooltip {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
+    color: #0f172a !important;
   }
 
   .cfs-tip-title {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11px;
-    font-weight: 800;
-    font-family: ui-monospace, monospace;
-    color: #f8fafc;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    font-family: ui-monospace, monospace !important;
+    color: #0f172a !important;
+
+    span {
+      color: #0f172a !important;
+    }
   }
 
   .cfs-tip-pill {
-    font-size: 8.5px;
-    font-weight: 800;
-    padding: 1px 5px;
-    border-radius: 4px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: 9px !important;
+    font-weight: 800 !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.05em !important;
 
     &.occ {
-      background: rgba(14, 165, 233, 0.2);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: #eff6ff !important;
+      color: #0284c7 !important;
+      border: 1px solid #bae6fd !important;
     }
+
     &.avail {
-      background: rgba(16, 185, 129, 0.2);
-      color: #34d399;
-      border: 1px solid rgba(52, 211, 153, 0.4);
+      background: #ecfdf5 !important;
+      color: #059669 !important;
+      border: 1px solid #a7f3d0 !important;
     }
   }
 
   .cfs-tip-coords {
-    font-size: 9.5px;
-    font-family: ui-monospace, monospace;
-    font-weight: 700;
-    color: #38bdf8;
-    margin-top: 2px;
-    letter-spacing: 0.02em;
+    font-size: 10.5px !important;
+    font-family: ui-monospace, monospace !important;
+    font-weight: 700 !important;
+    color: #0284c7 !important;
+    margin-top: 2px !important;
+    letter-spacing: 0.02em !important;
   }
 
   .cfs-tip-sub {
-    font-size: 10px;
-    color: #94a3b8;
+    font-size: 11px !important;
+    color: #475569 !important;
+    font-weight: 600 !important;
   }
 
   .cfs-tip-cont {
-    font-size: 10px;
-    font-family: ui-monospace, monospace;
-    font-weight: 700;
-    color: #38bdf8;
-    margin-top: 1px;
+    font-size: 11px !important;
+    font-family: ui-monospace, monospace !important;
+    font-weight: 700 !important;
+    color: #0284c7 !important;
+    background: #f0f9ff !important;
+    border: 1px solid #bae6fd !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+    margin-top: 2px !important;
+  }
+
+  /* Dark Theme Context */
+  :host-context(.dark) & {
+    background: #111a2e !important;
+    border: 1.5px solid #1e3a8a !important;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.75) !important;
+    color: #ffffff !important;
+
+    &.leaflet-tooltip-top:before {
+      border-top-color: #111a2e !important;
+    }
+    &.leaflet-tooltip-bottom:before {
+      border-bottom-color: #111a2e !important;
+    }
+    &.leaflet-tooltip-left:before {
+      border-left-color: #111a2e !important;
+    }
+    &.leaflet-tooltip-right:before {
+      border-right-color: #111a2e !important;
+    }
+
+    .cfs-compact-tooltip {
+      color: #ffffff !important;
+    }
+
+    .cfs-tip-title {
+      color: #ffffff !important;
+      span {
+        color: #ffffff !important;
+      }
+    }
+
+    .cfs-tip-pill {
+      &.occ {
+        background: rgba(14, 165, 233, 0.25) !important;
+        color: #38bdf8 !important;
+        border: 1px solid rgba(56, 189, 248, 0.5) !important;
+      }
+      &.avail {
+        background: rgba(16, 185, 129, 0.25) !important;
+        color: #34d399 !important;
+        border: 1px solid rgba(52, 211, 153, 0.5) !important;
+      }
+    }
+
+    .cfs-tip-coords {
+      color: #38bdf8 !important;
+    }
+
+    .cfs-tip-sub {
+      color: #94a3b8 !important;
+    }
+
+    .cfs-tip-cont {
+      color: #38bdf8 !important;
+      background: rgba(14, 165, 233, 0.15) !important;
+      border: 1px solid rgba(56, 189, 248, 0.3) !important;
+    }
+  }
+}
+
+/* Mockup Block Badge for Overview Viewport (Light & Dark Theme with Gate Events Hover) */
+.cfs-mockup-block-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff !important;
+  border-radius: 10px !important;
+  padding: 5px 12px !important;
+  user-select: none;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
+  min-width: 76px;
+  pointer-events: auto;
+  transform-origin: center center;
+  transform: translate(-50%, -50%) scale(var(--block-card-scale, 1));
+
+  &:hover {
+    transform: translate(-50%, -50%) scale(calc(var(--block-card-scale, 1) * 1.10)) !important;
+    box-shadow: 0 8px 24px -2px rgba(0, 102, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.2) !important;
+    z-index: 1000 !important;
+  }
+
+  &.active-block-card {
+    border-width: 3px !important;
+    box-shadow: 0 0 24px rgba(0, 114, 178, 0.75), 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  .block-name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 900;
+    font-size: 13px;
+    color: #0f172a !important;
+    line-height: 1.1;
+    letter-spacing: 0.5px;
+  }
+
+  .block-pct {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #475569 !important;
+    line-height: 1.1;
+    margin-top: 2px;
+  }
+
+  :host-context(.dark) & {
+    background: #111a2e !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;
+
+    .block-name {
+      color: #ffffff !important;
+    }
+
+    .block-pct {
+      color: #cbd5e1 !important;
+    }
+
+    &:hover {
+      box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.85), 0 0 16px rgba(59, 130, 246, 0.5) !important;
+      border-color: #3b82f6 !important;
+    }
+  }
+}
+
+/* ==========================================================================
+   GATE EVENTS SIGNATURE HOVER SYSTEM (Light & Dark Theme)
+   Follows .kpi-card & interactive card hover from gate-events.component.scss
+   ========================================================================== */
+
+// 1. KPI Cards (Total Blocks, Total Slots, Occupied, Available)
+.kpi-card {
+  background: linear-gradient(135deg, #f0f7ff 0%, #e2f0fd 100%) !important;
+  border: 1px solid rgba(226, 232, 240, 0.9) !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+
+  &:hover {
+    transform: translateY(-2px) !important;
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 6px 18px -2px rgba(0, 102, 255, 0.12) !important;
+  }
+}
+
+.dark .kpi-card,
+html.dark .kpi-card,
+body.dark .kpi-card {
+  background: linear-gradient(135deg, #111a2e 0%, #0d1527 100%) !important;
+  border: 1.5px solid #1e3a8a !important;
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.5) !important;
+
+  &:hover {
+    transform: translateY(-2px) !important;
+    border-color: #3b82f6 !important;
+    box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.75), 0 0 12px rgba(59, 130, 246, 0.25) !important;
+  }
+}
+
+// 2. Main Map Canvas Card
+.yard-map-main-card {
+  border: 1px solid rgba(226, 232, 240, 0.9) !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 6px 20px -2px rgba(0, 102, 255, 0.1) !important;
+  }
+}
+
+.dark .yard-map-main-card,
+html.dark .yard-map-main-card,
+body.dark .yard-map-main-card {
+  border: 2px solid #1e3a8a !important;
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.45) !important;
+
+  &:hover {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.6) !important;
+  }
+}
+
+// 3. Sub-Navigation Tabs (Row 1)
+.yard-subnav-tab {
+  transition: all 0.2s ease !important;
+
+  &:not(.active-tab):hover {
+    transform: translateY(-1.5px) !important;
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 102, 255, 0.12) !important;
+    color: #525EA7 !important;
+    background: #f0f7ff !important;
+  }
+}
+
+.dark .yard-subnav-tab:not(.active-tab):hover,
+html.dark .yard-subnav-tab:not(.active-tab):hover,
+body.dark .yard-subnav-tab:not(.active-tab):hover {
+  transform: translateY(-1.5px) !important;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.6) !important;
+  color: #93c5fd !important;
+  background: #1e293b !important;
+}
+
+// 4. Control Toolbar Buttons (Site, View, Filter, Layers, Fullscreen)
+.yard-control-btn {
+  transition: all 0.2s ease !important;
+
+  &:hover {
+    transform: translateY(-1.5px) !important;
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 102, 255, 0.12) !important;
+    color: #525EA7 !important;
+    background: #f0f7ff !important;
+  }
+}
+
+.dark .yard-control-btn:hover,
+html.dark .yard-control-btn:hover,
+body.dark .yard-control-btn:hover {
+  transform: translateY(-1.5px) !important;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.6) !important;
+  color: #93c5fd !important;
+  background: #1e293b !important;
+}
+
+// 5. Floating Overlays & Popups (Filter popover, Site/View dropdowns, Layers, Legend, GPS HUD, Slot Drawer)
+.yard-floating-card,
+.yard-popup-card {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 10px 28px -4px rgba(0, 102, 255, 0.16) !important;
+  }
+}
+
+.dark .yard-floating-card,
+html.dark .yard-floating-card,
+body.dark .yard-floating-card,
+.dark .yard-popup-card,
+html.dark .yard-popup-card,
+body.dark .yard-popup-card {
+  border: 1.5px solid #1e3a8a !important;
+
+  &:hover {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.8), 0 0 16px rgba(59, 130, 246, 0.3) !important;
+  }
+}
+
+// 6. Left Zoom & GPS Target Controls Widget (Border hover ONLY, no background or movement)
+.yard-zoom-widget {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+  transform: translateY(-50%) !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 4px 16px -2px rgba(0, 102, 255, 0.15) !important;
+    transform: translateY(-50%) !important;
+  }
+}
+
+.dark .yard-zoom-widget,
+html.dark .yard-zoom-widget,
+body.dark .yard-zoom-widget {
+  border: 1px solid rgba(59, 130, 246, 0.25) !important;
+
+  &:hover {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.6) !important;
+    transform: translateY(-50%) !important;
+  }
+}
+
+.yard-zoom-btn {
+  transition: color 0.15s ease !important;
+  background: transparent !important;
+  transform: none !important;
+
+  &:hover {
+    background: transparent !important;
+    transform: none !important;
+    color: #525EA7 !important;
+  }
+}
+
+.dark .yard-zoom-btn:hover,
+html.dark .yard-zoom-btn:hover,
+body.dark .yard-zoom-btn:hover {
+  background: transparent !important;
+  transform: none !important;
+  color: #60a5fa !important;
+}
+
+// 7. Slot Detail Drawer Cards
+.yard-detail-card {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 4px 14px -2px rgba(0, 102, 255, 0.1) !important;
+  }
+}
+
+.dark .yard-detail-card:hover,
+html.dark .yard-detail-card:hover,
+body.dark .yard-detail-card:hover {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.5) !important;
+}
+
+// 8. Tier Buttons Inside Slot Detail Drawer
+.yard-tier-btn {
+  transition: all 0.18s ease !important;
+
+  &:not(.active-tier):hover {
+    transform: translateX(3px) !important;
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    color: #525EA7 !important;
+    background: #f0f7ff !important;
+    box-shadow: 0 2px 8px -1px rgba(0, 102, 255, 0.08) !important;
+  }
+}
+
+.dark .yard-tier-btn:not(.active-tier):hover,
+html.dark .yard-tier-btn:not(.active-tier):hover,
+body.dark .yard-tier-btn:not(.active-tier):hover {
+  transform: translateX(3px) !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
+  background: #1e293b !important;
+  box-shadow: 0 2px 10px -1px rgba(0, 0, 0, 0.5) !important;
+}
+
+// 9. Dropdown Menu Options (Site, View, and Filter options)
+.yard-dropdown-option {
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+
+  &:hover {
+    background-color: #f0f7ff !important;
+    color: #525EA7 !important;
+  }
+}
+
+.dark .yard-dropdown-option:hover,
+html.dark .yard-dropdown-option:hover,
+body.dark .yard-dropdown-option:hover {
+  background-color: #1e293b !important;
+  color: #93c5fd !important;
+}
+
+/* Custom overlay smooth scrollbar */
+.overlay-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.4);
+    border-radius: 4px;
   }
 }

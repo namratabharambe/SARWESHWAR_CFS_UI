@@ -7,3 +7,5 @@ export * from './pagination/pagination.component';
 
 export * from './image-viewer/image-viewer.component';
 export * from './filter-panel/filter-panel.component';
+export * from './delete-confirmation-modal/delete-confirmation-modal.component';
+export * from './success-notification-modal/success-notification-modal.component';
