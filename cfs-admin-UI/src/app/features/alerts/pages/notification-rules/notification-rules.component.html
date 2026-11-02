@@ -1,0 +1,482 @@
+<div class="w-full space-y-4 pt-1">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 animate-bounce">
+      <span>✓</span>
+      <span>{{ toastMessage() }}</span>
+    </div>
+  }
+
+  <!-- Page Header -->
+  <div>
+    <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+      Notification Rules Configuration
+    </h1>
+
+    <!-- Sub-navigation Tabs -->
+    <div class="flex items-center gap-8 border-b border-slate-200 dark:border-slate-800 mt-4 overflow-x-auto text-xs font-bold text-slate-600 dark:text-slate-400">
+      @for (tab of tabs; track tab) {
+        <button
+          type="button"
+          (click)="activeTab.set(tab)"
+          class="pb-2.5 transition whitespace-nowrap cursor-pointer"
+          [class.text-blue-600]="activeTab() === tab"
+          [class.dark:text-blue-400]="activeTab() === tab"
+          [class.border-b-2]="activeTab() === tab"
+          [class.border-blue-600]="activeTab() === tab"
+        >
+          {{ tab }}
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Main Card: Create / Edit Notification Rule -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-6">
+    <!-- Card Header with Enabled Toggle -->
+    <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+      <h2 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+        Create / Edit Notification Rule
+      </h2>
+
+      <!-- Enabled Toggle -->
+      <label class="inline-flex items-center gap-2.5 cursor-pointer">
+        <input
+          type="checkbox"
+          [checked]="isRuleEnabled()"
+          (change)="isRuleEnabled.set(!isRuleEnabled())"
+          class="sr-only peer"
+        />
+        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500 relative"></div>
+        <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Enabled</span>
+      </label>
+    </div>
+
+    <!-- Rule Name & Description Rows -->
+    <div class="space-y-3.5">
+      <!-- Rule Name -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 items-center">
+        <label class="md:col-span-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+          Rule Name
+        </label>
+        <div class="md:col-span-10">
+          <input
+            type="text"
+            [ngModel]="ruleName()"
+            (ngModelChange)="ruleName.set($event)"
+            placeholder="Enter rule name"
+            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+          />
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 items-center">
+        <label class="md:col-span-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+          Description
+        </label>
+        <div class="md:col-span-10">
+          <input
+            type="text"
+            [ngModel]="description()"
+            (ngModelChange)="description.set($event)"
+            placeholder="Enter description"
+            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Section: Event Trigger -->
+    <div class="space-y-2.5 pt-2">
+      <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+        Event Trigger
+      </h3>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Module -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Module</label>
+          <div class="relative">
+            <select
+              [ngModel]="selectedModule()"
+              (ngModelChange)="selectedModule.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (m of moduleOptions; track m) {
+                <option [value]="m">{{ m }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Event Type -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Event Type</label>
+          <div class="relative">
+            <select
+              [ngModel]="selectedEventType()"
+              (ngModelChange)="selectedEventType.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (e of eventTypeOptions; track e) {
+                <option [value]="e">{{ e }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Severity -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Severity</label>
+          <div class="relative">
+            <select
+              [ngModel]="selectedSeverity()"
+              (ngModelChange)="selectedSeverity.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-red-600 dark:text-red-400 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (s of severityOptions; track s) {
+                <option [value]="s">{{ s }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Condition -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Condition (Optional)</label>
+          <div class="relative">
+            <select
+              [ngModel]="selectedCondition()"
+              (ngModelChange)="selectedCondition.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (c of conditionOptions; track c) {
+                <option [value]="c">{{ c }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section: Notification Channels -->
+    <div class="space-y-2.5 pt-2">
+      <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+        Notification Channels
+      </h3>
+
+      <div class="flex flex-wrap items-center gap-6 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="channelInApp()"
+            (change)="channelInApp.set(!channelInApp())"
+            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+          />
+          <span>In-App</span>
+        </label>
+
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="channelEmail()"
+            (change)="channelEmail.set(!channelEmail())"
+            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+          />
+          <span>Email</span>
+        </label>
+
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="channelSms()"
+            (change)="channelSms.set(!channelSms())"
+            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+          />
+          <span>SMS</span>
+        </label>
+
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="channelWhatsApp()"
+            (change)="channelWhatsApp.set(!channelWhatsApp())"
+            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+          />
+          <span>WhatsApp</span>
+        </label>
+
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="channelTeams()"
+            (change)="channelTeams.set(!channelTeams())"
+            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+          />
+          <span>Teams</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Section: Recipients -->
+    <div class="space-y-2.5 pt-2">
+      <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+        Recipients
+      </h3>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        @for (rec of recipients(); track rec; let i = $index) {
+          <span class="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-3 py-1 rounded-lg text-xs font-semibold border border-slate-200/80 dark:border-slate-700">
+            @if (i === 0) {
+              <svg class="w-3.5 h-3.5 text-slate-500" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" />
+              </svg>
+            }
+            <span>{{ rec }}</span>
+            <button
+              type="button"
+              (click)="removeRecipient(i)"
+              class="text-slate-400 hover:text-red-500 ml-0.5 text-sm leading-none cursor-pointer"
+            >
+              ×
+            </button>
+          </span>
+        }
+
+        <!-- Add Recipient Button -->
+        <button
+          type="button"
+          (click)="addRecipient()"
+          class="inline-flex items-center gap-1 border border-blue-500 text-blue-600 dark:text-blue-400 px-3 py-1 rounded-lg text-xs font-bold hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer transition"
+        >
+          <span>+</span>
+          <span>Add Recipient</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Section: Escalation Matrix -->
+    <div class="space-y-2.5 pt-2">
+      <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+        Escalation Matrix
+      </h3>
+
+      <div class="border border-slate-200 dark:border-slate-750 rounded-xl overflow-hidden">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-extrabold">
+              <th class="py-2.5 px-4 w-20">Level</th>
+              <th class="py-2.5 px-4">Role / Team</th>
+              <th class="py-2.5 px-4">Delay</th>
+              <th class="py-2.5 px-4">Channel</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-800 dark:text-slate-200">
+            @for (row of escalationRows; track row.level) {
+              <tr class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                <td class="py-2.5 px-4 font-bold">{{ row.level }}</td>
+                <td class="py-2.5 px-4">
+                  <div class="flex items-center gap-2">
+                    @switch (row.roleIcon) {
+                      @case ('critical') {
+                        <span class="w-2 h-2 rounded-full bg-red-600 shrink-0"></span>
+                      }
+                      @case ('warning') {
+                        <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+                      }
+                      @case ('team') {
+                        <span class="w-2 h-2 rounded-full bg-orange-500 shrink-0"></span>
+                      }
+                      @case ('admin') {
+                        <span class="w-2 h-2 rounded-full bg-yellow-500 shrink-0"></span>
+                      }
+                    }
+                    <span class="font-semibold">{{ row.role }}</span>
+                  </div>
+                </td>
+                <td class="py-2.5 px-4 text-slate-600 dark:text-slate-400 font-medium">{{ row.delay }}</td>
+                <td class="py-2.5 px-4 text-slate-600 dark:text-slate-400">
+                  <div class="flex items-center gap-1.5">
+                    @if (row.channel.includes('In-App')) {
+                      <svg class="w-3.5 h-3.5 text-slate-500" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
+                      </svg>
+                    } @else {
+                      <svg class="w-3.5 h-3.5 text-slate-500" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" />
+                        <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" />
+                      </svg>
+                    }
+                    <span>{{ row.channel }}</span>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Section: Quiet Hours -->
+    <div class="space-y-3 pt-2">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+          Quiet Hours
+        </h3>
+
+        <!-- Quiet Hours Toggle -->
+        <label class="inline-flex items-center cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="quietHoursEnabled()"
+            (change)="quietHoursEnabled.set(!quietHoursEnabled())"
+            class="sr-only peer"
+          />
+          <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500 relative"></div>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <!-- From Time -->
+        <div class="relative w-32">
+          <input
+            type="text"
+            [ngModel]="quietFromTime()"
+            (ngModelChange)="quietFromTime.set($event)"
+            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 pr-8 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
+            🕒
+          </span>
+        </div>
+
+        <span class="text-slate-500">to</span>
+
+        <!-- To Time -->
+        <div class="relative w-32">
+          <input
+            type="text"
+            [ngModel]="quietToTime()"
+            (ngModelChange)="quietToTime.set($event)"
+            class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 pr-8 text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
+            🕒
+          </span>
+        </div>
+
+        <label class="inline-flex items-center gap-2 ml-4 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="useBusinessHoursOnly()"
+            (change)="useBusinessHoursOnly.set(!useBusinessHoursOnly())"
+            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+          />
+          <span class="text-slate-600 dark:text-slate-400">Use business hours only</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Section: Repeat Reminders -->
+    <div class="space-y-3 pt-2">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+          Repeat Reminders
+        </h3>
+
+        <!-- Repeat Reminders Toggle -->
+        <label class="inline-flex items-center cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="repeatRemindersEnabled()"
+            (change)="repeatRemindersEnabled.set(!repeatRemindersEnabled())"
+            class="sr-only peer"
+          />
+          <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500 relative"></div>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            [checked]="repeatEveryChecked()"
+            (change)="repeatEveryChecked.set(!repeatEveryChecked())"
+            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+          />
+          <span>Repeat every</span>
+        </label>
+
+        <input
+          type="number"
+          [ngModel]="repeatEveryMinutes()"
+          (ngModelChange)="repeatEveryMinutes.set($event)"
+          class="w-20 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-center text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+
+        <span class="text-slate-600 dark:text-slate-400">minutes</span>
+
+        <span class="text-slate-600 dark:text-slate-400 ml-6">up to</span>
+
+        <input
+          type="number"
+          [ngModel]="upToTimes()"
+          (ngModelChange)="upToTimes.set($event)"
+          class="w-24 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-center text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+
+        <span class="text-slate-600 dark:text-slate-400">times</span>
+      </div>
+    </div>
+
+    <!-- Bottom Actions: Cancel, Test Rule, Save Rule -->
+    <div class="pt-6 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+      <button
+        type="button"
+        (click)="backToDashboard()"
+        class="w-full sm:w-auto px-8 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-extrabold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition"
+      >
+        Cancel
+      </button>
+
+      <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+        <button
+          type="button"
+          (click)="testRule()"
+          class="w-full sm:w-auto px-8 py-2.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-extrabold text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer transition"
+        >
+          Test Rule
+        </button>
+
+        <button
+          type="button"
+          (click)="saveRule()"
+          class="w-full sm:w-auto px-12 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 dark:bg-amber-400 dark:hover:bg-amber-500 text-slate-900 font-extrabold text-xs shadow-sm cursor-pointer transition"
+        >
+          Save Rule
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -256,8 +256,9 @@
   min-width: 0;
 }
 
-.app-shell:has(app-yard-map) .page {
-  padding: 6px 12px;
+.app-shell:has(app-yard-map) .page,
+.app-shell:has(app-alert-center-dashboard) .page {
+  padding: 6px 10px;
 }
 
 .sidebar-collapsed {

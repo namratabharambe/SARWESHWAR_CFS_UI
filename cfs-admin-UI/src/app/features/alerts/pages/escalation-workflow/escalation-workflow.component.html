@@ -1,0 +1,395 @@
+<div class="w-full space-y-4 pt-1">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 animate-bounce border border-slate-700">
+      <span>✓</span>
+      <span>{{ toastMessage() }}</span>
+    </div>
+  }
+
+  <!-- Page Header -->
+  <div>
+    <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
+      Escalation Workflow View
+    </h1>
+  </div>
+
+  <!-- Top Alert Summary Banner -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <!-- Left: Alert ID, Severity, Role, and Immediate Directive -->
+      <div class="flex items-start gap-4 flex-1">
+        <!-- Red Alert Icon -->
+        <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="text-blue-600 dark:text-blue-400 font-extrabold text-sm sm:text-base">
+              {{ alertId() }}
+            </span>
+            <!-- Severity Badge -->
+            <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400 font-bold text-xs px-2.5 py-0.5 rounded-full">
+              <span>●</span>
+              <span>{{ severity() }}</span>
+            </span>
+            <span class="font-extrabold text-[#0d1e3a] dark:text-white text-sm sm:text-base">
+              {{ assignedRole() }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+            {{ immediateInstruction() }}
+          </p>
+        </div>
+      </div>
+
+      <!-- Right: Source Device, Site, Detected Time, Current Status -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 lg:gap-8 lg:pl-6 lg:border-l lg:border-slate-100 dark:lg:border-slate-800 text-xs shrink-0">
+        <!-- Source Device -->
+        <div>
+          <div class="text-[11px] font-semibold text-slate-400">Source Device</div>
+          <div class="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
+            {{ sourceDevice() }}
+          </div>
+        </div>
+
+        <!-- Site -->
+        <div>
+          <div class="text-[11px] font-semibold text-slate-400">Site</div>
+          <div class="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
+            {{ site() }}
+          </div>
+        </div>
+
+        <!-- Detected Time -->
+        <div>
+          <div class="text-[11px] font-semibold text-slate-400">Detected Time</div>
+          <div class="font-bold text-slate-800 dark:text-slate-200 mt-0.5 whitespace-nowrap">
+            {{ detectedTime() }}
+          </div>
+        </div>
+
+        <!-- Current Status -->
+        <div>
+          <div class="text-[11px] font-semibold text-slate-400">Current Status</div>
+          <div class="mt-0.5">
+            <span class="inline-flex items-center gap-1.5 bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400 border border-blue-200 dark:border-blue-900 font-bold text-xs px-2.5 py-0.5 rounded-full">
+              <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+              <span>{{ currentStatus() }}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Grid: Left Stepper (Workflow) vs Right (Details & Timeline) -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+    <!-- Left Column: Escalation Workflow (7 cols) -->
+    <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-6">
+      <!-- Header with Overall Progress -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+        <div class="flex items-center gap-3">
+          <!-- Workflow Icon -->
+          <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <circle cx="6" cy="6" r="3" stroke-width="2" />
+              <circle cx="6" cy="18" r="3" stroke-width="2" />
+              <circle cx="18" cy="12" r="3" stroke-width="2" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9v6m3-3h6" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-base font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
+              Escalation Workflow
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              Gate Tamper Critical Alert
+            </p>
+          </div>
+        </div>
+
+        <!-- Overall Progress Bar -->
+        <div class="w-full sm:w-56 space-y-1">
+          <div class="text-[11px] font-bold text-slate-500 text-right">
+            Overall Progress
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div
+              class="h-full bg-emerald-500 rounded-full transition-all duration-500"
+              [style.width.%]="progressPercent()"
+            ></div>
+          </div>
+          <div class="text-[11px] font-bold text-slate-700 dark:text-slate-300 text-right">
+            {{ currentStepIndex() }} of {{ totalSteps() }} Steps ({{ progressPercent() }}%)
+          </div>
+        </div>
+      </div>
+
+      <!-- Vertical Connected Stepper -->
+      <div class="space-y-4">
+        @for (st of steps(); track st.stepNumber; let i = $index; let last = $last) {
+          <div class="relative flex items-start gap-4">
+            <!-- Left Node & Connecting Line Column -->
+            <div class="flex flex-col items-center shrink-0 self-stretch">
+              <!-- Circle Badge -->
+              @if (st.status === 'Completed') {
+                <div class="w-8 h-8 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shadow-sm z-10">
+                  {{ st.stepNumber }}
+                </div>
+              } @else if (st.status === 'In Progress') {
+                <div class="w-8 h-8 rounded-full bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shadow-sm z-10">
+                  {{ st.stepNumber }}
+                </div>
+              } @else {
+                <div class="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-extrabold text-xs flex items-center justify-center z-10">
+                  {{ st.stepNumber }}
+                </div>
+              }
+
+              <!-- Connecting Line & Arrow between steps -->
+              @if (!last) {
+                <div class="w-0.5 flex-1 bg-slate-300 dark:bg-slate-700 my-1 relative flex items-center justify-center min-h-[36px]">
+                  <span class="absolute text-slate-400 dark:text-slate-600 text-xs">▼</span>
+                </div>
+              }
+            </div>
+
+            <!-- Right Content Card -->
+            <div class="flex-1 rounded-2xl p-4 transition shadow-xs border"
+                 [ngClass]="{
+                   'bg-[#f0faf4] dark:bg-emerald-950/20 border-[#d2f4df] dark:border-emerald-800/40': st.status === 'Completed',
+                   'bg-[#f0f6ff] dark:bg-blue-950/20 border-[#d4e4fd] dark:border-blue-800/40': st.status === 'In Progress',
+                   'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800': st.status === 'Pending'
+                 }">
+              <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <!-- Info Section -->
+                <div class="space-y-1 flex-1">
+                  <div class="font-extrabold text-sm text-[#0d1e3a] dark:text-white">
+                    {{ st.role }}
+                  </div>
+                  <p class="text-xs text-slate-600 dark:text-slate-300 font-medium">
+                    {{ st.description }}
+                  </p>
+                  <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                    <span class="inline-flex items-center gap-1">
+                      <span>👤</span>
+                      <span>{{ st.notificationChannels }}</span>
+                    </span>
+                    @if (st.time) {
+                      <span class="inline-flex items-center gap-1">
+                        <span>🕒</span>
+                        <span>{{ st.time }}</span>
+                      </span>
+                    }
+                  </div>
+                </div>
+
+                <!-- Status & Action Right Section -->
+                <div class="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
+                  @if (st.status === 'Completed') {
+                    <div class="inline-flex items-center gap-1 text-emerald-600 font-bold text-xs">
+                      <span>✔</span>
+                      <span>Completed</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600 dark:text-slate-300 font-semibold">
+                      {{ st.completedTime }}
+                    </div>
+                    @if (st.duration) {
+                      <div class="text-[11px] text-slate-500">
+                        {{ st.duration }}
+                      </div>
+                    }
+                  } @else if (st.status === 'In Progress') {
+                    <div class="inline-flex items-center gap-1.5 text-blue-600 font-bold text-xs">
+                      <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                      <span>In Progress</span>
+                    </div>
+                    <div class="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                      {{ st.elapsed }}
+                    </div>
+                    <div class="flex items-center gap-2 pt-1">
+                      @if (st.sla) {
+                        <span class="bg-[#fef08a] text-slate-900 font-extrabold text-[10px] px-2 py-0.5 rounded-md shadow-xs">
+                          {{ st.sla }}
+                        </span>
+                      }
+                      <button
+                        type="button"
+                        (click)="acknowledgeStep(st.stepNumber)"
+                        class="bg-[#0066ee] hover:bg-blue-700 text-white font-extrabold text-xs px-3.5 py-1.5 rounded-xl transition shadow-sm cursor-pointer"
+                      >
+                        Acknowledge
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="inline-flex items-center gap-1.5 text-slate-400 font-semibold text-xs">
+                      <span>○</span>
+                      <span>Pending</span>
+                    </div>
+                    @if (st.dueIn) {
+                      <div class="text-[11px] font-medium text-slate-500">
+                        {{ st.dueIn }}
+                      </div>
+                    }
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Right Column: Workflow Details + Timeline (5 cols) -->
+    <div class="lg:col-span-5 space-y-5">
+      <!-- Card 1: Workflow Details -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+        <!-- Header -->
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-slate-700 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <h2 class="text-base font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
+            Workflow Details
+          </h2>
+        </div>
+
+        <!-- Key-Value Table -->
+        <div class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          <!-- Alert ID -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Alert ID</span>
+            <div class="flex items-center gap-1.5 font-extrabold text-blue-600 dark:text-blue-400">
+              <span>{{ alertId() }}</span>
+              <button
+                type="button"
+                (click)="copyAlertId()"
+                class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                title="Copy Alert ID"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Alert Type -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Alert Type</span>
+            <span class="font-extrabold text-slate-800 dark:text-slate-200">{{ alertType() }}</span>
+          </div>
+
+          <!-- Severity -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Severity</span>
+            <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400 font-bold text-[10px] px-2 py-0.5 rounded-full">
+              <span>●</span>
+              <span>{{ severity() }}</span>
+            </span>
+          </div>
+
+          <!-- Module -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Module</span>
+            <span class="font-extrabold text-slate-800 dark:text-slate-200">{{ module() }}</span>
+          </div>
+
+          <!-- Site -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Site</span>
+            <span class="font-extrabold text-slate-800 dark:text-slate-200">{{ site() }}</span>
+          </div>
+
+          <!-- SLA -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">SLA</span>
+            <span class="font-extrabold text-slate-800 dark:text-slate-200">{{ slaRule() }}</span>
+          </div>
+
+          <!-- Started At -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Started At</span>
+            <span class="font-extrabold text-slate-800 dark:text-slate-200">{{ startedAt() }}</span>
+          </div>
+
+          <!-- Target Completion -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Target Completion</span>
+            <span class="font-extrabold text-slate-800 dark:text-slate-200">{{ targetCompletion() }}</span>
+          </div>
+
+          <!-- Current Delay -->
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <span class="text-slate-500 font-medium">Current Delay</span>
+            <span class="font-extrabold text-emerald-600 dark:text-emerald-400">{{ currentDelay() }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Escalation Activity Timeline -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+        <!-- Header -->
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-slate-700 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <circle cx="12" cy="12" r="9" stroke-width="2" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 7v5l3 3" />
+          </svg>
+          <h2 class="text-base font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
+            Escalation Activity Timeline
+          </h2>
+        </div>
+
+        <!-- Vertical Timeline List -->
+        <div class="space-y-4 pt-1">
+          @for (item of timeline(); track item.title; let last = $last) {
+            <div class="relative flex items-start gap-3">
+              <!-- Left node + connector -->
+              <div class="flex flex-col items-center shrink-0 self-stretch">
+                @switch (item.status) {
+                  @case ('completed') {
+                    <div class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold z-10 shadow-xs">
+                      ✓
+                    </div>
+                  }
+                  @case ('in-progress') {
+                    <div class="w-5 h-5 rounded-full border-2 border-blue-600 bg-white dark:bg-slate-900 flex items-center justify-center z-10">
+                      <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                    </div>
+                  }
+                  @case ('pending') {
+                    <div class="w-5 h-5 rounded-full border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 z-10"></div>
+                  }
+                }
+
+                @if (!last) {
+                  <div class="w-0.5 flex-1 bg-slate-200 dark:bg-slate-800 my-1 min-h-[30px]"></div>
+                }
+              </div>
+
+              <!-- Content and Timestamp -->
+              <div class="flex-1 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 pb-1">
+                <div>
+                  <div class="font-extrabold text-xs text-[#0d1e3a] dark:text-white">
+                    {{ item.title }}
+                  </div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                    {{ item.description }}
+                  </div>
+                </div>
+
+                <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap sm:text-right">
+                  {{ item.timestamp }}
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

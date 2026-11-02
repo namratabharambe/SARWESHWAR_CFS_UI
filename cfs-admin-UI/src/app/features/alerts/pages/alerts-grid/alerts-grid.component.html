@@ -1,0 +1,425 @@
+<div class="w-full space-y-4 pt-1">
+
+  <!-- Header Section with Title, Search and Actions -->
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <!-- Title & Icon -->
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 flex items-center justify-center shrink-0 shadow-sm">
+        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+          Alerts Grid & Filter
+        </h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          View and manage all system alerts
+        </p>
+      </div>
+    </div>
+
+    <!-- Search, Add Filter, Export Buttons -->
+    <div class="flex flex-wrap items-center gap-3">
+      <!-- Search Input -->
+      <div class="relative w-full sm:w-80 md:w-96">
+        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </span>
+        <input
+          type="text"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          placeholder="Search alerts, container no., truck no., device ID, description..."
+          class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm transition"
+        />
+      </div>
+
+      <!-- Add Filter Button -->
+      <button
+        type="button"
+        (click)="resetFilters()"
+        class="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-blue-500 px-4 py-2 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 shadow-sm cursor-pointer transition"
+      >
+        <span>+ Add Filter</span>
+      </button>
+
+      <!-- Export Button -->
+      <button
+        type="button"
+        (click)="exportAlerts()"
+        class="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-500 dark:bg-amber-400 dark:hover:bg-amber-500 text-slate-900 font-extrabold px-4 py-2 rounded-xl text-xs shadow-sm cursor-pointer transition"
+      >
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Export</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Filters Card Container -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm space-y-4">
+    <!-- Filters Row 1 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Severity Filter -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Severity</label>
+        <div class="relative">
+          <select
+            [ngModel]="selectedSeverity()"
+            (ngModelChange)="selectedSeverity.set($event)"
+            class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+          >
+            @for (opt of severityOptions; track opt) {
+              <option [value]="opt">{{ opt }}</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <!-- Alert Type Filter -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Alert Type</label>
+        <div class="relative">
+          <select
+            [ngModel]="selectedAlertType()"
+            (ngModelChange)="selectedAlertType.set($event)"
+            class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+          >
+            @for (opt of alertTypeOptions; track opt) {
+              <option [value]="opt">{{ opt }}</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <!-- Module Filter -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Module</label>
+        <div class="relative">
+          <select
+            [ngModel]="selectedModule()"
+            (ngModelChange)="selectedModule.set($event)"
+            class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+          >
+            @for (opt of moduleOptions; track opt) {
+              <option [value]="opt">{{ opt }}</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <!-- Source Device Filter -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Source Device</label>
+        <div class="relative">
+          <select
+            [ngModel]="selectedSourceDevice()"
+            (ngModelChange)="selectedSourceDevice.set($event)"
+            class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+          >
+            @for (opt of sourceDeviceOptions; track opt) {
+              <option [value]="opt">{{ opt }}</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filters Row 2 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+      <!-- Site Filter -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Site</label>
+        <div class="relative">
+          <select
+            [ngModel]="selectedSite()"
+            (ngModelChange)="selectedSite.set($event)"
+            class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+          >
+            @for (opt of siteOptions; track opt) {
+              <option [value]="opt">{{ opt }}</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <!-- Time Range Filter -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Time Range</label>
+        <div class="relative">
+          <select
+            [ngModel]="selectedTimeRange()"
+            (ngModelChange)="selectedTimeRange.set($event)"
+            class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-9 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+          >
+            @for (opt of timeRangeOptions; track opt) {
+              <option [value]="opt">{{ opt }}</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-500 dark:text-slate-400">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <!-- Status Filter -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Status</label>
+        <div class="relative">
+          <select
+            [ngModel]="selectedStatus()"
+            (ngModelChange)="selectedStatus.set($event)"
+            class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+          >
+            @for (opt of statusOptions; track opt) {
+              <option [value]="opt">{{ opt }}</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <!-- Acknowledged By Filter + Reset Action -->
+      <div class="flex items-center gap-3">
+        <div class="flex-1 min-w-0">
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Acknowledged By</label>
+          <div class="relative">
+            <select
+              [ngModel]="selectedAckBy()"
+              (ngModelChange)="selectedAckBy.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (opt of ackByOptions; track opt) {
+                <option [value]="opt">{{ opt }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Reset Link -->
+        <button
+          type="button"
+          (click)="resetFilters()"
+          class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-800 dark:text-blue-400 hover:underline cursor-pointer shrink-0 pb-2 transition"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Reset</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts Table Container -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <!-- Table Header -->
+        <thead>
+          <tr class="bg-[#edf4ff] dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 text-xs font-extrabold select-none border-b border-slate-200/80 dark:border-slate-700">
+            <th class="py-3 px-3.5 w-10 text-center">
+              <input
+                type="checkbox"
+                [checked]="isAllSelected()"
+                (change)="toggleSelectAll()"
+                class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+              />
+            </th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Alert ID</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">
+              <div class="inline-flex items-center gap-1 cursor-pointer">
+                <span>Time</span>
+                <span class="text-xs leading-none">⌵</span>
+              </div>
+            </th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Severity</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Alert Type</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Module</th>
+            <th class="py-3 px-4 font-extrabold whitespace-nowrap min-w-[200px]">Description</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Source Device</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Site</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Status</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap text-center">Ack By</th>
+          </tr>
+        </thead>
+
+        <!-- Table Body -->
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-xs text-slate-700 dark:text-slate-300 font-medium">
+          @for (alert of paginatedAlerts(); track alert.id) {
+            <tr class="hover:bg-blue-50/40 dark:hover:bg-slate-800/60 transition group">
+              <!-- Checkbox -->
+              <td class="py-3 px-3.5 text-center">
+                <input
+                  type="checkbox"
+                  [checked]="selectedAlertIds().has(alert.id)"
+                  (change)="toggleSelect(alert.id)"
+                  class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
+                />
+              </td>
+
+              <!-- Alert ID -->
+              <td class="py-3 px-3 whitespace-nowrap">
+                <span class="text-[#0052cc] dark:text-sky-400 font-bold hover:underline cursor-pointer">
+                  {{ alert.id }}
+                </span>
+              </td>
+
+              <!-- Time -->
+              <td class="py-3 px-3 whitespace-nowrap text-slate-600 dark:text-slate-400 font-semibold">
+                {{ alert.time }}
+              </td>
+
+              <!-- Severity Badge -->
+              <td class="py-3 px-3 whitespace-nowrap">
+                @switch (alert.severity) {
+                  @case ('Critical') {
+                    <span class="inline-flex items-center gap-1.5 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
+                      <span>Critical</span>
+                    </span>
+                  }
+                  @case ('High') {
+                    <span class="inline-flex items-center gap-1.5 bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400 border border-orange-200/80 dark:border-orange-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
+                      <span>High</span>
+                    </span>
+                  }
+                  @case ('Medium') {
+                    <span class="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/80 dark:border-amber-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                      <span>Medium</span>
+                    </span>
+                  }
+                  @case ('Low') {
+                    <span class="inline-flex items-center gap-1.5 bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400 border border-sky-200/80 dark:border-sky-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                      <span>Low</span>
+                    </span>
+                  }
+                }
+              </td>
+
+              <!-- Alert Type -->
+              <td class="py-3 px-3 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-100">
+                {{ alert.alertType }}
+              </td>
+
+              <!-- Module -->
+              <td class="py-3 px-3 whitespace-nowrap text-slate-600 dark:text-slate-400">
+                {{ alert.module }}
+              </td>
+
+              <!-- Description -->
+              <td class="py-3 px-4 min-w-[200px] text-slate-700 dark:text-slate-300">
+                {{ alert.description }}
+              </td>
+
+              <!-- Source Device -->
+              <td class="py-3 px-3 whitespace-nowrap font-mono text-slate-600 dark:text-slate-400 text-[11.5px]">
+                {{ alert.sourceDevice }}
+              </td>
+
+              <!-- Site -->
+              <td class="py-3 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300 font-semibold">
+                {{ alert.site }}
+              </td>
+
+              <!-- Status Badge -->
+              <td class="py-3 px-3 whitespace-nowrap">
+                @switch (alert.status) {
+                  @case ('Open') {
+                    <span class="inline-flex items-center gap-1.5 bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
+                      <span>Open</span>
+                    </span>
+                  }
+                  @case ('In Progress') {
+                    <span class="inline-flex items-center gap-1.5 bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400 border border-blue-200 dark:border-blue-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                      <span>In Progress</span>
+                    </span>
+                  }
+                  @case ('Acknowledged') {
+                    <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                      <span>Acknowledged</span>
+                    </span>
+                  }
+                  @case ('Resolved') {
+                    <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                      <span>Resolved</span>
+                    </span>
+                  }
+                }
+              </td>
+
+              <!-- Ack By -->
+              <td class="py-3 px-3 whitespace-nowrap text-center font-semibold text-slate-600 dark:text-slate-400">
+                {{ alert.ackBy }}
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="11" class="py-12 text-center text-slate-400 dark:text-slate-500 font-medium">
+                No alerts found matching your criteria. Try adjusting the filters above.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Footer (like gate event page) -->
+    <app-pagination
+      [totalItems]="filteredAlerts().length"
+      [currentPage]="currentPage()"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="pageSizeOptions"
+      itemLabel="alerts"
+      (pageChange)="currentPage.set($event)"
+      (pageSizeChange)="pageSize.set($event); currentPage.set(1)"
+    />
+  </div>
+</div>
