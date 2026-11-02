@@ -25,3 +25,53 @@
   }
 }
 
+// Category Filter Pill Buttons (Matches Main Subnav Tab Hover)
+.equipment-tab-btn {
+  position: relative;
+  transition: all 0.2s ease !important;
+
+  &:hover {
+    z-index: 5;
+  }
+
+  &:not(.active-tab):hover {
+    transform: translateY(-1.5px) !important;
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 102, 255, 0.12) !important;
+    color: #0069bc !important;
+    background: #f0f7ff !important;
+
+    .badge-count {
+      background: rgba(0, 105, 188, 0.12) !important;
+      color: #0069bc !important;
+    }
+  }
+
+  &.active-tab:hover {
+    background-color: #07559a !important;
+    border-color: #07559a !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 105, 188, 0.3) !important;
+  }
+}
+
+:host-context(.dark) .equipment-tab-btn,
+.dark .equipment-tab-btn {
+  &:not(.active-tab):hover {
+    transform: translateY(-1.5px) !important;
+    border-color: #3b82f6 !important;
+    box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.6) !important;
+    color: #93c5fd !important;
+    background: #1e293b !important;
+
+    .badge-count {
+      background: rgba(147, 197, 253, 0.2) !important;
+      color: #93c5fd !important;
+    }
+  }
+
+  &.active-tab:hover {
+    background-color: #07559a !important;
+    border-color: #07559a !important;
+  }
+}
+

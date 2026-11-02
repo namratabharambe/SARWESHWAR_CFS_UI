@@ -7,3 +7,157 @@
   background: transparent !important;
   border: none !important;
 }
+
+// Master Outer Card & Inner Table Card Border Hover (Matching all other Master pages)
+.master-outer-card {
+  transition: border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 10px 28px -4px rgba(0, 102, 255, 0.12), 0 2px 8px -1px rgba(0, 0, 0, 0.04) !important;
+  }
+}
+
+:host-context(.dark) .master-outer-card:hover,
+.dark .master-outer-card:hover {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.75), 0 0 16px -2px rgba(59, 130, 246, 0.25) !important;
+}
+
+.master-inner-card {
+  transition: border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.95) !important;
+    box-shadow: 0 8px 24px -4px rgba(0, 102, 255, 0.14), 0 2px 6px -1px rgba(0, 0, 0, 0.04) !important;
+  }
+}
+
+:host-context(.dark) .master-inner-card:hover,
+.dark .master-inner-card:hover {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.7), 0 0 14px -2px rgba(59, 130, 246, 0.2) !important;
+}
+
+// Sub-Navigation Tabs (Utilization Heatmap | Capacity Setup)
+.utilization-subtab-btn {
+  transition: all 0.2s ease !important;
+
+  &:not(.active-tab):hover {
+    transform: translateY(-1.5px) !important;
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 102, 255, 0.12) !important;
+    color: #0069bc !important;
+    background: #f0f7ff !important;
+  }
+
+  &.active-tab:hover {
+    background-color: #07559a !important;
+    border-color: #07559a !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 105, 188, 0.3) !important;
+  }
+}
+
+:host-context(.dark) .utilization-subtab-btn,
+.dark .utilization-subtab-btn {
+  &:not(.active-tab):hover {
+    transform: translateY(-1.5px) !important;
+    border-color: #3b82f6 !important;
+    box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.6) !important;
+    color: #93c5fd !important;
+    background: #1e293b !important;
+  }
+
+  &.active-tab:hover {
+    background-color: #07559a !important;
+    border-color: #07559a !important;
+  }
+}
+
+// Sidebar Cards Hover (Image 1: Utilization Legend & Yard Capacity Summary)
+.heatmap-legend-card,
+.heatmap-summary-card {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+
+  &:hover {
+    border-color: rgba(147, 197, 253, 0.85) !important;
+    box-shadow: 0 6px 20px -2px rgba(0, 102, 255, 0.1) !important;
+    transform: translateY(-1.5px);
+  }
+}
+
+:host-context(.dark) .heatmap-legend-card,
+:host-context(.dark) .heatmap-summary-card {
+  &:hover {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.65) !important;
+  }
+}
+
+// Legend Items Hover (Rows inside Utilization Legend)
+.legend-item {
+  transition: all 0.15s ease !important;
+
+  &:hover {
+    background-color: #f0f7ff !important;
+    color: #0069bc !important;
+
+    span.rounded-xs {
+      transform: scale(1.15);
+      box-shadow: 0 0 8px rgba(0, 102, 255, 0.3);
+    }
+  }
+}
+
+:host-context(.dark) .legend-item {
+  &:hover {
+    background-color: rgba(30, 41, 59, 0.75) !important;
+    color: #93c5fd !important;
+  }
+}
+
+// Summary Items Hover (Rows inside Yard Capacity Summary)
+.summary-item {
+  transition: all 0.15s ease !important;
+
+  &:hover {
+    background-color: #f0f7ff !important;
+    color: #0069bc !important;
+  }
+}
+
+:host-context(.dark) .summary-item {
+  &:hover {
+    background-color: rgba(30, 41, 59, 0.75) !important;
+    color: #93c5fd !important;
+  }
+}
+
+// Capacity Setup Table Row Hover (Image 2)
+.capacity-table {
+  width: 100%;
+
+  tbody {
+    tr,
+    tr.capacity-row {
+      cursor: pointer !important;
+      transition: background-color 0.15s ease-in-out !important;
+
+      &:hover,
+      &:hover > td {
+        background-color: #eaf4fe !important;
+      }
+    }
+  }
+}
+
+:host-context(.dark) .capacity-table {
+  tbody {
+    tr:hover,
+    tr:hover > td,
+    tr.capacity-row:hover,
+    tr.capacity-row:hover > td {
+      background-color: rgba(30, 41, 59, 0.85) !important;
+    }
+  }
+}

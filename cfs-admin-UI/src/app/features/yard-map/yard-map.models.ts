@@ -16,6 +16,20 @@ export interface GpsPoint {
   lng: number;
 }
 
+export interface ParkingSpotDto {
+  id: string;
+  name: string;
+  bay?: string;
+  stackNumber?: number;
+  row?: string;
+  sourceRowNumber?: number;
+  maxTier?: number;
+  activeContainers?: number;
+  centerLongitude: number;
+  centerLatitude: number;
+  [key: string]: any;
+}
+
 export interface ParkingSlot {
   id: string;
   code: string;
@@ -23,6 +37,8 @@ export interface ParkingSlot {
   block?: string;
   row?: string;
   bay?: string;
+  stack?: string | number;
+  stackNumber?: number;
   zone: YardZoneType;
   zoneLabel: string;
   status: ParkingSlotStatus;

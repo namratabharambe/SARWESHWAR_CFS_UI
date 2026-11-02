@@ -478,7 +478,11 @@ td,
 .topbar {
   position: sticky !important;
   top: 0 !important;
-  z-index: 40 !important;
+  z-index: 1050 !important;
+}
+
+.popover-dropdown {
+  z-index: 1060 !important;
 }
 
 /* Universal Modal & Dialog Elevation & Body Scroll Lock */
@@ -976,27 +980,30 @@ table tbody tr,
   transition: background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s ease !important;
 }
 
-table tbody tr:not(.selected-row):not([class*="bg-blue-50/"]):not([class*="bg-[#525EA7]/"]):hover,
+table tbody tr:not(.selected-row):not([class*="bg-blue-50/"]):not([class*="bg-brand/"]):not([class*="bg-[#0069bc]/"]):hover,
 .table-row:hover,
 .data-table-row:hover {
   background-color: #f0f7ff !important;
 }
 
-.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-[#525EA7]/"]):hover,
-html.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-[#525EA7]/"]):hover,
-body.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-[#525EA7]/"]):hover,
+.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-brand/"]):not([class*="bg-[#0069bc]/"]):hover,
+html.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-brand/"]):not([class*="bg-[#0069bc]/"]):hover,
+body.dark table tbody tr:not(.selected-row):not([class*="bg-blue-950/"]):not([class*="bg-brand/"]):not([class*="bg-[#0069bc]/"]):hover,
 .dark .table-row:hover,
 .dark .data-table-row:hover {
   background-color: #1e293b !important;
 }
 
-table tbody tr[class*="bg-[#525EA7]/"]:hover {
-  background-color: rgba(82, 94, 167, 0.18) !important;
+table tbody tr[class*="bg-brand/"]:hover,
+table tbody tr[class*="bg-[#0069bc]/"]:hover {
+  background-color: rgba(0, 105, 188, 0.18) !important;
 }
 
-.dark table tbody tr[class*="bg-[#525EA7]/"]:hover,
-html.dark table tbody tr[class*="bg-[#525EA7]/"]:hover {
-  background-color: rgba(82, 94, 167, 0.28) !important;
+.dark table tbody tr[class*="bg-brand/"]:hover,
+.dark table tbody tr[class*="bg-[#0069bc]/"]:hover,
+html.dark table tbody tr[class*="bg-brand/"]:hover,
+html.dark table tbody tr[class*="bg-[#0069bc]/"]:hover {
+  background-color: rgba(0, 105, 188, 0.28) !important;
 }
 
 /* 3. Unified Secondary, Transparent & Action Utility Buttons */
@@ -1022,7 +1029,7 @@ button.btn-cancel {
   &:hover:not(:disabled) {
     background: #f0f7ff !important;
     border-color: rgba(147, 197, 253, 0.95) !important;
-    color: #525EA7 !important;
+    color: #0069bc !important;
     box-shadow: 0 4px 12px -2px rgba(0, 102, 255, 0.14) !important;
     transform: translateY(-1px) !important;
   }
@@ -2096,3 +2103,22 @@ header p.text-sm {
 .cfs-link { color: var(--cfs-primary); font-size: 12px; font-weight: 700; &:hover { text-decoration: underline; } }
 .cfs-track { background: var(--cfs-track); }
 .cfs-scroll { scrollbar-width: thin; overflow-y: scroll; scrollbar-color: var(--cfs-text-2) var(--cfs-track); }
+
+// Yard Utilization Capacity Table Row Hover
+.capacity-table tbody tr,
+tr.capacity-row {
+  cursor: pointer !important;
+  transition: background-color 0.15s ease-in-out !important;
+
+  &:hover,
+  &:hover > td {
+    background-color: #eaf4fe !important;
+  }
+}
+
+.dark .capacity-table tbody tr:hover,
+.dark .capacity-table tbody tr:hover > td,
+.dark tr.capacity-row:hover,
+.dark tr.capacity-row:hover > td {
+  background-color: #1e293b !important;
+}

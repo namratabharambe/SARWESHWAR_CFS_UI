@@ -34,7 +34,7 @@
       <button
         type="button"
         (click)="openAddModal()"
-        class="flex items-center gap-1.5 rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
+        class="flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-dark px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
         <span class="material-icons text-base">add</span>
         <span>Add Rule</span>
       </button>
@@ -61,8 +61,8 @@
               <tr
                 (click)="selectRule(rule.id)"
                 class="cursor-pointer transition-colors select-none"
-                [class.bg-[#525EA7]/10]="selectedRuleId() === rule.id"
-                [class.dark:bg-[#525EA7]/20]="selectedRuleId() === rule.id"
+                [class.bg-brand/10]="selectedRuleId() === rule.id"
+                [class.dark:bg-brand/20]="selectedRuleId() === rule.id"
                 [class.hover:bg-slate-50/80]="selectedRuleId() !== rule.id"
                 [class.dark:hover:bg-slate-800/40]="selectedRuleId() !== rule.id">
                 
@@ -382,7 +382,7 @@
           <button
             type="button"
             (click)="saveNewRule()"
-            class="rounded-xl bg-[#525EA7] hover:bg-[#434d8a] px-6 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer">
+            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer">
             Add Rule
           </button>
         </div>

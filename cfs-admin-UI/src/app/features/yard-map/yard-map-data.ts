@@ -3737,7 +3737,7 @@ export const RAW_CFS_GEOFENCES: { name: string; coords: number[][] }[] = [
     ]
   },
   {
-    "name": "EX-1-B-1",
+    "name": "EX-3-B-1",
     "coords": [
       [
         18.902431528460333,
@@ -4687,7 +4687,7 @@ export const RAW_CFS_GEOFENCES: { name: string; coords: number[][] }[] = [
     ]
   },
   {
-    "name": "EX-2-A-1",
+    "name": "EX-3-A-1",
     "coords": [
       [
         18.902427906631754,
@@ -5587,7 +5587,7 @@ export const RAW_CFS_GEOFENCES: { name: string; coords: number[][] }[] = [
     ]
   },
   {
-    "name": "E-33-A-1",
+    "name": "E-31-A-1",
     "coords": [
       [
         18.902682135599477,
@@ -13662,7 +13662,7 @@ export const RAW_CFS_GEOFENCES: { name: string; coords: number[][] }[] = [
     ]
   },
   {
-    "name": "F-13-A-1",
+    "name": "F-13-F-1",
     "coords": [
       [
         18.903814127346983,
@@ -33815,11 +33815,11 @@ export const CFS_GPS_SLOTS: CfsGpsSlot[] = [
   },
   {
     "id": "slot-149",
-    "name": "EX-1-B-1",
-    "code": "EX-1-B-1",
+    "name": "EX-3-B-1",
+    "code": "EX-3-B-1",
     "block": "EX",
     "row": "B",
-    "bay": "1",
+    "bay": "3",
     "orientationAngle": -3.7,
     "zoneType": "Block EX (Export Staging Extension)",
     "cycle": "Export Buffer Cycle",
@@ -35259,11 +35259,11 @@ export const CFS_GPS_SLOTS: CfsGpsSlot[] = [
   },
   {
     "id": "slot-187",
-    "name": "EX-2-A-1",
-    "code": "EX-2-A-1",
+    "name": "EX-3-A-1",
+    "code": "EX-3-A-1",
     "block": "EX",
     "row": "A",
-    "bay": "2",
+    "bay": "3",
     "orientationAngle": -4.6,
     "zoneType": "Block EX (Export Staging Extension)",
     "cycle": "Export Buffer Cycle",
@@ -36627,11 +36627,11 @@ export const CFS_GPS_SLOTS: CfsGpsSlot[] = [
   },
   {
     "id": "slot-223",
-    "name": "E-33-A-1",
-    "code": "E-33-A-1",
+    "name": "E-31-A-1",
+    "code": "E-31-A-1",
     "block": "E",
     "row": "A",
-    "bay": "33",
+    "bay": "31",
     "orientationAngle": -5.7,
     "zoneType": "Block E (Export Staging)",
     "cycle": "Export Buffer Cycle",
@@ -48901,10 +48901,10 @@ export const CFS_GPS_SLOTS: CfsGpsSlot[] = [
   },
   {
     "id": "slot-546",
-    "name": "F-13-A-1",
-    "code": "F-13-A-1",
+    "name": "F-13-F-1",
+    "code": "F-13-F-1",
     "block": "F",
-    "row": "A",
+    "row": "F",
     "bay": "13",
     "orientationAngle": -3,
     "zoneType": "Block F (Trailer Parking)",
