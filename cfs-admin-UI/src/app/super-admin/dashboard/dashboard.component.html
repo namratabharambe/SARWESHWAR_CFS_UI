@@ -7,6 +7,8 @@
   </div>
 </div>
 
+@if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+
 <section class="kpis" aria-label="Key metrics">
   @for (k of kpis(); track k.id) {
     <app-sa-stat-card
@@ -16,17 +18,17 @@
 </section>
 
 <section class="charts">
-  <app-sa-chart-card title="Tenant Growth" [options]="chartRanges" [(range)]="tenantRange">
+  <app-sa-chart-card title="Tenant Growth" [options]="years" [(range)]="tenantYear">
     <app-sa-bar-chart [data]="tenantData()" label="Tenant growth by month" />
   </app-sa-chart-card>
 
-  <app-sa-chart-card title="Active Users" [options]="chartRanges" [(range)]="userRange">
-    <p class="big">{{ userTotal }} <small>+12%</small></p>
+  <app-sa-chart-card title="Active Users" [options]="years" [(range)]="userYear">
+    <p class="big">{{ userTotal() }} <small>{{ userChange() }}</small></p>
     <app-sa-line-chart [data]="userData()" label="Active users by month" />
   </app-sa-chart-card>
 
   <app-sa-chart-card title="Sites by Status">
-    <app-sa-donut-chart [slices]="sites" />
+    <app-sa-donut-chart [slices]="sites()" />
   </app-sa-chart-card>
 </section>
 
@@ -37,7 +39,7 @@
       <a routerLink="/super-admin/activity">View All</a>
     </header>
     <ul class="activity">
-      @for (a of activity; track a.title) {
+      @for (a of activity(); track $index) {
         <li>
           <span class="ic"><span class="material-icons-outlined">{{ a.icon }}</span></span>
           <div><strong>{{ a.title }}</strong><span>{{ a.detail }}</span></div>

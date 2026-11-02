@@ -1,8 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { apiError } from '../shared/api-error';
 import { ToastService } from '../shared/toast.service';
-import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { StatusDialogComponent } from '../shared/status-dialog.component';
 import { DateRangeService } from '../shared/date-range.service';
 import { DrawerComponent } from '../shared/drawer.component';
 import { PageHeaderComponent } from '../shared/page-header.component';
@@ -24,7 +25,7 @@ const BADGE_TONE: Record<TenantStatus, 'success' | 'warning' | 'error' | 'neutra
 
 @Component({
   selector: 'app-sa-tenants',
-  imports: [DatePipe, PageHeaderComponent, StatCardComponent, StatusBadgeComponent, TenantFormComponent, TenantDrawerComponent, TenantLogoComponent, DrawerComponent, ConfirmDialogComponent],
+  imports: [DatePipe, PageHeaderComponent, StatCardComponent, StatusBadgeComponent, TenantFormComponent, TenantDrawerComponent, TenantLogoComponent, DrawerComponent, StatusDialogComponent],
   templateUrl: './tenants.component.html',
   styleUrls: ['../shared/filter-bar.scss', './tenants.component.scss'],
 })
@@ -137,16 +138,14 @@ export class TenantsComponent {
     this.form.set(null);
   }
 
-  /** Live: the API stores the name only, so the other fields are not kept. */
   private saveLive(tenant: Tenant | null, draft: TenantDraft): void {
-    const call = tenant ? this.store.rename(tenant.id, draft.name) : this.store.create(draft.name);
-    call.subscribe({
+    this.store.save(tenant?.id ?? null, draft).subscribe({
       next: () => {
-        this.toast.show(`${draft.name} was saved. Domain, plan, contact and logo are not stored by the backend yet.`);
+        this.toast.show(`${draft.name} was saved.`);
         this.form.set(null);
         this.page.set(1);
       },
-      error: (e) => this.toast.show(e?.error?.message || e?.error?.detail || 'The tenant could not be saved.', 'error'),
+      error: (e) => this.toast.show(apiError(e, 'The tenant could not be saved.'), 'error'),
     });
   }
 
@@ -159,21 +158,17 @@ export class TenantsComponent {
     return letters + String(n).padStart(3, '0');
   }
 
-  /** Active -> Suspended; anything else -> Active. Never deletes. */
-  confirmToggle(): void {
-    const t = this.confirm();
-    if (!t) return;
+  changeStatus(t: Tenant, value: string): void {
+    const next = value as TenantStatus;
+    this.confirm.set(null);
     if (this.store.live) {
-      this.store.setActive(t.id, t.status !== 'Active').subscribe({
-        next: () => this.toast.show(`${t.name} is now ${t.status === 'Active' ? 'inactive' : 'active'}.`),
-        error: () => this.toast.show('The status could not be changed.', 'error'),
+      this.store.setStatus(t.id, next).subscribe({
+        next: () => this.toast.show(`${t.name} is now ${next.toLowerCase()}.`),
+        error: (e) => this.toast.show(apiError(e, 'The status could not be changed.'), 'error'),
       });
-      this.confirm.set(null);
       return;
     }
-    const next: TenantStatus = t.status === 'Active' ? 'Suspended' : 'Active';
     this.tenants.update((l) => l.map((x) => (x.id === t.id ? { ...x, status: next } : x)));
-    this.confirm.set(null);
   }
 
   @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {

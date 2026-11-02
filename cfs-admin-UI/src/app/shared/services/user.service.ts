@@ -9,6 +9,9 @@ import {
   UpdateUserRequest,
   AssignClientRoleRequest,
   AssignSiteRoleRequest,
+  InviteUserRequest,
+  UserActivityItem,
+  UserListItem,
 } from 'shared/types/user/user.interface';
 
 @Injectable({ providedIn: 'root' })
@@ -31,6 +34,39 @@ export class UserService extends BaseApiService<User[], User, CreateUserRequest 
     }
     const options = params.keys().length > 0 ? { params } : undefined;
     return this.get(options).pipe(catchError(() => of([])));
+  }
+
+  /** Paged list with role, client and assigned sites. */
+  public listDetails(pageSize = 500): Observable<{ items: UserListItem[]; total: number }> {
+    return this.http.get<{ items: UserListItem[]; total: number }>(this.endpointUrl, { params: { page: 1, pageSize } });
+  }
+
+  public invite(body: InviteUserRequest): Observable<unknown> {
+    return this.http.post(`${this.endpointUrl}/invite`, body);
+  }
+
+  public updateDetails(id: string, body: { firstName: string; lastName: string; email?: string; mobileNumber?: string | null }): Observable<unknown> {
+    return this.http.put(`${this.endpointUrl}/${id}`, body);
+  }
+
+  public resendInvitation(id: string): Observable<unknown> {
+    return this.http.post(`${this.endpointUrl}/${id}/resend-invitation`, {});
+  }
+
+  public resetPassword(id: string): Observable<unknown> {
+    return this.http.post(`${this.endpointUrl}/${id}/reset-password`, {});
+  }
+
+  public unlock(id: string): Observable<unknown> {
+    return this.http.post(`${this.endpointUrl}/${id}/unlock`, {});
+  }
+
+  public bulkStatus(userIds: string[], status: string): Observable<unknown> {
+    return this.http.post(`${this.endpointUrl}/bulk-status`, { userIds, status });
+  }
+
+  public activity(id: string): Observable<UserActivityItem[]> {
+    return this.http.get<UserActivityItem[]>(`${this.endpointUrl}/${id}/activity`);
   }
 
   public getUserById(id: string): Observable<User> {

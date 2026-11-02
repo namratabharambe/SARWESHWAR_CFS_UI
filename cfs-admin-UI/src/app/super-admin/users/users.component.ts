@@ -1,12 +1,12 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { forkJoin } from 'rxjs';
-import { AuthService } from 'core/auth/auth.service';
 import { RoleService } from 'shared/services/role.service';
 import { SiteService } from 'shared/services/site.service';
 import { UserService } from 'shared/services/user.service';
 import { Site as ApiSite } from 'shared/types/site/site.interface';
-import { User as ApiUser } from 'shared/types/user/user.interface';
-import { TenantStore, isActive } from '../tenants/tenant-store.service';
+import { UserListItem as ApiUser } from 'shared/types/user/user.interface';
+import { apiError } from '../shared/api-error';
+import { TenantStore } from '../tenants/tenant-store.service';
 import { AvatarComponent } from '../shared/avatar.component';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { DrawerComponent } from '../shared/drawer.component';
@@ -20,7 +20,7 @@ import { USER_TONE, UserAction, UserDetailDrawerComponent } from './user-detail-
 import { ResetPasswordDialogComponent } from './reset-password-dialog.component';
 import { UserFormComponent } from './user-form.component';
 import { ALL_SITES, PAGE_SIZES, ROLES, ROLE_SCOPE, STATUSES, TENANT_NAMES, TENANT_SITES, USERS } from './users.data';
-import { DrawerTab, User, UserDraft, UserRole, UserStatus } from './users.models';
+import { DrawerTab, User, UserDraft, UserEvent, UserRole, UserStatus } from './users.models';
 
 interface Pending {
   kind: 'unlock' | 'activate' | 'deactivate' | 'bulk-activate' | 'bulk-deactivate';
@@ -42,13 +42,13 @@ export class UsersComponent {
   private readonly api = inject(UserService);
   private readonly roleApi = inject(RoleService);
   private readonly siteApi = inject(SiteService);
-  private readonly cfsAuth = inject(AuthService);
   private readonly tenantStore = inject(TenantStore);
   readonly live = this.tenantStore.live;
   private readonly demo = signal<User[]>(USERS);
   private readonly fromApi = signal<ApiUser[]>([]);
   private readonly apiSites = signal<ApiSite[]>([]);
   private readonly apiRoles = signal<string[]>([]);
+  private readonly activity = signal<Map<string, UserEvent[]>>(new Map());
   readonly loading = signal(false);
   readonly error = signal('');
 
@@ -71,16 +71,15 @@ export class UsersComponent {
   readonly users = computed<User[]>(() => {
     if (!this.live) return this.demo();
     const tenants = new Map(this.tenantStore.tenants().map((t) => [t.id, t.name]));
-    const sites = new Map(this.apiSites().map((s) => [s.id, s.name]));
-    return this.fromApi().map((a) => {
-      const ids = a.siteRoles?.map((r) => r.siteId) ?? a.siteIds ?? (a.siteId ? [a.siteId] : []);
+        return this.fromApi().map((a) => {
       const tenant = a.clientName ?? tenants.get(a.clientId ?? '') ?? 'Platform';
+      const ids = a.assignedSites ?? [];
       return {
-        id: a.id ?? a.userId ?? '', name: `${a.firstName ?? ''} ${a.lastName ?? ''}`.trim() || (a.userName ?? ''),
-        email: a.email ?? a.userName ?? '', phone: a.mobileNumber ?? a.phoneNumber ?? '',
-        role: (a.role ?? a.roles?.[0] ?? a.siteRoles?.[0]?.role ?? '') as UserRole, tenant,
-        sites: tenant === 'Platform' && !ids.length ? ['All Sites'] : ids.map((id) => sites.get(id) ?? id),
-        status: isActive(a) ? 'Active' : 'Inactive', lastLogin: null, createdOn: '', twoFactor: false, events: [],
+        id: a.id, name: a.fullName || `${a.firstName} ${a.lastName}`.trim() || a.userName, email: a.email ?? a.userName, phone: a.mobileNumber ?? '',
+        role: (a.roleName || ids[0]?.role || (a.isSystemAdmin ? 'SystemAdmin' : '')) as UserRole, tenant,
+        sites: !ids.length && (a.isSystemAdmin || tenant === 'Platform') ? ['All Sites'] : ids.map((x) => x.siteName),
+        status: (a.status || (a.isActive ? 'Active' : 'Inactive')) as UserStatus, lastLogin: a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleString() : null,
+        createdOn: (a.createdAt ?? '').slice(0, 10), twoFactor: !!a.twoFactorEnabled, events: this.activity().get(a.id) ?? [],
       } satisfies User;
     });
   });
@@ -94,9 +93,9 @@ export class UsersComponent {
     if (!this.live) return;
     this.loading.set(true);
     this.error.set('');
-    forkJoin({ users: this.api.listUsers(), sites: this.siteApi.listSites(), roles: this.roleApi.listRoles() }).subscribe({
+    forkJoin({ users: this.api.listDetails(), sites: this.siteApi.listSites(), roles: this.roleApi.listRoles() }).subscribe({
       next: ({ users, sites, roles }) => {
-        this.fromApi.set(users ?? []);
+        this.fromApi.set(users.items ?? []);
         this.apiSites.set(sites ?? []);
         this.apiRoles.set((roles ?? []).map((r) => r.name));
         this.loading.set(false);
@@ -198,6 +197,12 @@ export class UsersComponent {
     this.menu.set(null);
     this.tab.set(tab);
     this.detailId.set(u.id);
+    if (this.live) {
+      this.api.activity(u.id).subscribe({
+        next: (l) => this.activity.update((m) => new Map(m).set(u.id, (l ?? []).map((e) => ({ when: new Date(e.time).toLocaleString(), text: e.title || e.description })))),
+        error: () => undefined,
+      });
+    }
   }
   openMenu(e: MouseEvent, user: User): void {
     e.stopPropagation();
@@ -212,7 +217,12 @@ export class UsersComponent {
     if (kind === 'edit') return this.form.set({ user });
     if (kind === 'reset') return this.resetFor.set(user);
     if (kind === 'resend') {
-      if (this.live) return this.toast.show('Resending invitations is not available in the backend yet.', 'info');
+      if (this.live) {
+        return void this.api.resendInvitation(user.id).subscribe({
+          next: () => this.toast.show(`Invitation resent to ${user.email}. It is valid for 48 hours.`),
+          error: (e) => this.toast.show(apiError(e, 'The invitation could not be resent.'), 'error'),
+        });
+      }
       this.log(user.id, 'Invitation resend simulated');
       return this.toast.show(`Resend simulated for ${user.name}. No email was sent in this prototype.`, 'info');
     }
@@ -227,7 +237,10 @@ export class UsersComponent {
     if (p.kind === 'bulk-activate' || p.kind === 'bulk-deactivate') return this.applyBulk(p.kind === 'bulk-activate');
     const user = p.user!;
     if (this.live) {
-      return this.setActiveLive([user.id], p.kind !== 'deactivate', `${user.name} was ${p.kind === 'deactivate' ? 'deactivated' : p.kind === 'unlock' ? 'unlocked' : 'activated'}.`);
+      const done = `${user.name} was ${p.kind === 'deactivate' ? 'deactivated' : p.kind === 'unlock' ? 'unlocked' : 'activated'}.`;
+      return p.kind === 'unlock'
+        ? this.runLive(this.api.unlock(user.id), done, 'The account could not be unlocked.')
+        : this.setActiveLive([user.id], p.kind !== 'deactivate', done);
     }
     switch (p.kind) {
       case 'unlock': this.setStatus1(user.id, 'Active', 'Account unlocked'); return this.toast.show(`${user.name}'s account was unlocked.`);
@@ -241,13 +254,7 @@ export class UsersComponent {
     this.resetFor.set(null);
     if (!u) return;
     if (this.live) {
-      this.cfsAuth.forgotPassword(u.email).subscribe({
-        next: () => this.toast.show(`A password reset link was requested for ${u.email}.`),
-        error: (e) =>
-          e?.status === 200 || e?.status === 204
-            ? this.toast.show(`A password reset link was requested for ${u.email}.`)
-            : this.toast.show('The reset request failed. Please try again.', 'error'),
-      });
+      this.runLive(this.api.resetPassword(u.id), `A password reset was requested for ${u.email}.`, 'The reset request failed.');
       return;
     }
     this.log(u.id, 'Password reset requested (simulated)');
@@ -288,29 +295,32 @@ export class UsersComponent {
 
   // ---- save (invite / edit) ----
   private setActiveLive(ids: string[], active: boolean, message: string): void {
-    forkJoin(ids.map((id) => this.api.setActive(id, active))).subscribe({
+    this.runLive(this.api.bulkStatus(ids, active ? 'Active' : 'Inactive'), message, 'The status could not be changed.');
+  }
+  private runLive(call: import('rxjs').Observable<unknown>, message: string, failure: string): void {
+    call.subscribe({
       next: () => { this.toast.show(message); this.load(); },
-      error: () => { this.toast.show('The status could not be changed.', 'error'); this.load(); },
+      error: (e) => { this.toast.show(apiError(e, failure), 'error'); this.load(); },
     });
   }
 
-  /** Live: edit changes name and phone; invite creates the account with the temporary password given in the form. */
+  /** Live: edit changes name and phone; a new user is invited by email (the invitation is valid for 48 hours). */
   private saveLive(editing: User | null, d: UserDraft): void {
-    const [first, ...rest] = d.name.trim().split(/\s+/);
-    const person = { FirstName: first, LastName: rest.join(' '), Email: editing?.email ?? d.email, MobileNumber: d.phone || null };
+    const [first, ...rest] = d.name.trim().split(/s+/);
+    const last = rest.join(' ');
     const clientId = this.tenantStore.tenants().find((t) => t.name === d.tenant)?.id;
-    const siteId = this.apiSites().find((s) => s.name === d.site && s.clientId === clientId)?.id;
+    const siteId = this.apiSites().find((x) => x.name === d.site && x.clientId === clientId)?.id;
     const call = editing
-      ? this.api.updateUser(editing.id, person)
-      : this.api.createUser({ ...person, UserName: d.email, Password: d.password, ClientId: clientId, SiteId: siteId, Role: d.role });
+      ? this.api.updateDetails(editing.id, { firstName: first, lastName: last, email: editing.email, mobileNumber: d.phone || null })
+      : this.api.invite({ userName: d.email, firstName: first, lastName: last, email: d.email, mobileNumber: d.phone || null, clientId, role: d.role, siteIds: siteId ? [siteId] : [] });
     call.subscribe({
       next: () => {
-        this.toast.show(editing ? `${d.name.trim()} was updated.` : `${d.name.trim()} was created.`);
+        this.toast.show(editing ? `${d.name.trim()} was updated.` : `Invitation sent to ${d.email}.`);
         this.form.set(null);
         this.load();
         this.tenantStore.refresh();
       },
-      error: (e) => this.toast.show(e?.error?.message || e?.error?.detail || 'The user could not be saved.', 'error'),
+      error: (e) => this.toast.show(apiError(e, 'The user could not be saved.'), 'error'),
     });
   }
 

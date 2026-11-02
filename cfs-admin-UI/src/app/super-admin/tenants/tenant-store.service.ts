@@ -1,27 +1,26 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, forkJoin, tap } from 'rxjs';
+import { Observable, of, switchMap, tap } from 'rxjs';
 import { ClientService } from 'shared/services/client.service';
-import { SiteService } from 'shared/services/site.service';
-import { UserService } from 'shared/services/user.service';
-import { Client } from 'shared/types/client/client.interface';
+import { ClientDetail, ClientFields } from 'shared/types/client/client.interface';
 import { SuperAdminAuthService } from '../auth/super-admin-auth.service';
 import { TENANTS } from './tenants.data';
-import { Tenant } from './tenants.models';
+import { Tenant, TenantDraft, TenantPlan, TenantStatus } from './tenants.models';
 
 const HUES: Tenant['hue'][] = ['blue', 'teal', 'amber', 'purple', 'red', 'green'];
 export const isActive = (x: { isActive?: boolean; active?: boolean; status?: string }): boolean =>
   x.isActive ?? x.active ?? x.status === 'Active';
 
+const day = (v?: string | null) => (v ? v.slice(0, 10) : '');
+const iso = (v: string) => (v ? `${v}T00:00:00Z` : null);
+
 /**
- * The tenants shared by every Super Admin page. A tenant is a Client in the portal API: with a real SystemAdmin sign-in
- * they are loaded from and saved to /clients; the demo account keeps sample data. The API stores only name and active
- * state, so domain, plan, contact and logo stay empty on live tenants until the backend supports them.
+ * The tenants shared by every Super Admin page. A tenant is a Client in the Admin API: with a real SystemAdmin sign-in
+ * they are loaded from and saved to /clients (details, plan, contact, subscription, status, logo); the demo account
+ * keeps sample data.
  */
 @Injectable({ providedIn: 'root' })
 export class TenantStore {
   private readonly clients = inject(ClientService);
-  private readonly sites = inject(SiteService);
-  private readonly users = inject(UserService);
   private readonly auth = inject(SuperAdminAuthService);
 
   readonly tenants = signal<Tenant[]>(TENANTS);
@@ -38,16 +37,9 @@ export class TenantStore {
     if (!this.live) return;
     this.loading.set(true);
     this.error.set('');
-    forkJoin({
-      clients: this.clients.listClients(),
-      sites: this.sites.listSites(),
-      users: this.users.listUsers(),
-    }).subscribe({
-      next: ({ clients, sites, users }) => {
-        const count = (list: { clientId?: string }[], id: string) => list.filter((x) => x.clientId === id).length;
-        this.tenants.set(
-          (clients ?? []).map((c, i) => this.toTenant(c, i, count(sites, c.id), count(users, c.id))),
-        );
+    this.clients.listDetails().subscribe({
+      next: (page) => {
+        this.tenants.set((page.items ?? []).map((c, i) => this.toTenant(c, i)));
         this.loading.set(false);
       },
       error: () => {
@@ -57,21 +49,39 @@ export class TenantStore {
     });
   }
 
-  create(name: string): Observable<unknown> {
-    return this.clients.createClient({ Name: name }).pipe(tap(() => this.refresh()));
+  /** Create (no id) or update a tenant, then upload a newly chosen logo. */
+  save(id: string | null, d: TenantDraft): Observable<unknown> {
+    const body: ClientFields = {
+      name: d.name, code: d.code || undefined, domain: d.domain, contactName: d.contactName, contactEmail: d.contactEmail,
+      contactPhone: d.contactPhone, planId: d.plan || undefined, subscriptionStart: iso(d.subscriptionStart), subscriptionEnd: iso(d.subscriptionEnd),
+    };
+    const saved$: Observable<string> = id
+      ? this.clients.updateDetailed(id, body).pipe(switchMap(() => of(id)))
+      : this.clients.createDetailed(body).pipe(switchMap((c) => of(c.id)));
+    return saved$.pipe(
+      switchMap((cid) => (d.logo?.startsWith('data:') ? this.logo(cid, d.logo) : of(null))),
+      tap(() => this.refresh()),
+    );
   }
-  rename(id: string, name: string): Observable<unknown> {
-    return this.clients.updateClient(id, { Name: name }).pipe(tap(() => this.refresh()));
-  }
-  setActive(id: string, active: boolean): Observable<unknown> {
-    return this.clients.setActive(id, active).pipe(tap(() => this.refresh()));
+  setStatus(id: string, status: TenantStatus): Observable<unknown> {
+    return this.clients.setStatus(id, status).pipe(tap(() => this.refresh()));
   }
 
-  private toTenant(c: Client, i: number, sites: number, users: number): Tenant {
+  private logo(id: string, dataUrl: string): Observable<unknown> {
+    return new Observable((sub) => {
+      fetch(dataUrl).then((r) => r.blob()).then((b) => {
+        this.clients.uploadLogo(id, b, `logo.${b.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png'}`).subscribe(sub);
+      }, (e) => sub.error(e));
+    });
+  }
+
+  private toTenant(c: ClientDetail, i: number): Tenant {
     return {
-      id: c.id, name: c.name ?? c.clientName ?? '', code: c.code ?? '', domain: '', plan: '', sites, users,
-      status: isActive(c) ? 'Active' : 'Inactive', subscriptionStart: '', subscriptionEnd: '',
-      contactName: '', contactEmail: c.email ?? '', contactPhone: '', icon: 'business', hue: HUES[i % HUES.length],
+      id: c.id, name: c.name ?? '', code: c.code ?? '', domain: c.domain ?? '', plan: (c.planId ?? '') as TenantPlan | '',
+      sites: c.siteCount ?? 0, users: c.userCount ?? 0, status: (c.status || (isActive(c) ? 'Active' : 'Inactive')) as TenantStatus,
+      subscriptionStart: day(c.subscriptionStart), subscriptionEnd: day(c.subscriptionEnd),
+      contactName: c.contactName ?? '', contactEmail: c.contactEmail ?? '', contactPhone: c.contactPhone ?? '',
+      icon: 'business', hue: HUES[i % HUES.length],
     };
   }
 }

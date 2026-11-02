@@ -77,3 +77,46 @@ export interface User {
   active?: boolean;
   isActive?: boolean;
 }
+
+/** One item of the paged GET /users response. */
+export interface UserListItem {
+  id: string;
+  userName: string;
+  fullName: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  mobileNumber?: string;
+  designation?: string;
+  status: string;
+  isActive: boolean;
+  isSystemAdmin: boolean;
+  clientId?: string;
+  clientName?: string;
+  roleName?: string;
+  assignedSites: { siteId: string; siteName: string; role: string }[];
+  lastLoginAt?: string | null;
+  twoFactorEnabled: boolean;
+  createdAt: string;
+}
+
+/** Body for POST /users/invite. */
+export interface InviteUserRequest {
+  userName: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  mobileNumber?: string | null;
+  designation?: string | null;
+  clientId?: string;
+  role?: string;
+  siteIds?: string[];
+}
+
+export interface UserActivityItem {
+  id: number;
+  type: string;
+  title: string;
+  description: string;
+  time: string;
+}

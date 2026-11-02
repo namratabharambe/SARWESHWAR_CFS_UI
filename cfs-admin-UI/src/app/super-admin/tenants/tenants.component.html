@@ -104,13 +104,7 @@
     <button type="button" role="menuitem" (click)="openDetail(m.tenant)"><span class="material-icons-outlined">visibility</span>View Details</button>
     <button type="button" role="menuitem" (click)="openForm('edit', m.tenant)"><span class="material-icons-outlined">edit</span>Edit Tenant</button>
     <button type="button" role="menuitem" (click)="manageSites()"><span class="material-icons-outlined">location_on</span>Manage Sites</button>
-    <button type="button" role="menuitem" [class.danger]="m.tenant.status === 'Active'" (click)="askToggle(m.tenant)">
-      @if (m.tenant.status === 'Active') {
-        <span class="material-icons-outlined">block</span>Suspend Tenant
-      } @else {
-        <span class="material-icons-outlined">check_circle</span>Activate Tenant
-      }
-    </button>
+    <button type="button" role="menuitem" (click)="askToggle(m.tenant)"><span class="material-icons-outlined">toggle_on</span>Manage Status</button>
   </div>
 }
 
@@ -125,12 +119,5 @@
 }
 
 @if (confirm(); as c) {
-  <app-sa-confirm
-    [title]="c.status === 'Active' ? 'Suspend Tenant' : 'Activate Tenant'"
-    [message]="c.status === 'Active'
-      ? 'Suspend ' + c.name + '? Its users will lose access until the tenant is activated again.'
-      : 'Activate ' + c.name + '? Its users will regain access.'"
-    [confirmLabel]="c.status === 'Active' ? 'Suspend' : 'Activate'"
-    [danger]="c.status === 'Active'"
-    (confirmed)="confirmToggle()" (cancelled)="confirm.set(null)" />
+  <app-sa-status-dialog [name]="c.name" [current]="c.status" [options]="statuses" (saved)="changeStatus(c, $event)" (cancelled)="confirm.set(null)" />
 }

@@ -108,13 +108,6 @@ export class SiteFormComponent implements OnInit {
   ngOnInit(): void {
     const s = this.site();
     if (s) this.form.patchValue(s);
-    if (this.tenantStore.live) {
-      // The API stores tenant, name and code only: show and require just those.
-      const stored = ['tenant', 'name', 'code'];
-      this.fields = this.fields.filter((f) => stored.includes(f.key));
-      for (const [k, c] of Object.entries(this.form.controls)) if (!stored.includes(k)) c.clearValidators();
-      this.form.updateValueAndValidity();
-    }
   }
 
   invalid(key: string): boolean {

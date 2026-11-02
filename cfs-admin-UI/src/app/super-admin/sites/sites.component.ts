@@ -1,10 +1,11 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { SiteService } from 'shared/services/site.service';
-import { Site as ApiSite } from 'shared/types/site/site.interface';
+import { SiteDetail as ApiSite, SiteFields } from 'shared/types/site/site.interface';
+import { apiError } from '../shared/api-error';
 import { ToastService } from '../shared/toast.service';
-import { TenantStore, isActive } from '../tenants/tenant-store.service';
-import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
+import { TenantStore } from '../tenants/tenant-store.service';
+import { StatusDialogComponent } from '../shared/status-dialog.component';
 import { DateRangeService } from '../shared/date-range.service';
 import { DrawerComponent } from '../shared/drawer.component';
 import { ModalComponent } from '../shared/modal.component';
@@ -22,7 +23,7 @@ import { DrawerTab, Region, Site, SiteDraft, SiteLocation, SiteStatus, SiteUser 
   selector: 'app-sa-sites',
   imports: [
     PageHeaderComponent, StatCardComponent, StatusBadgeComponent, PagerComponent, SiteDetailDrawerComponent,
-    SiteFormComponent, ConfirmDialogComponent, ModalComponent, DrawerComponent, TenantLogoComponent,
+    SiteFormComponent, StatusDialogComponent, ModalComponent, DrawerComponent, TenantLogoComponent,
   ],
   templateUrl: './sites.component.html',
   styleUrls: ['../shared/filter-bar.scss', './sites.component.scss'],
@@ -37,21 +38,23 @@ export class SitesComponent {
     if (!this.live) return;
     this.loading.set(true);
     this.error.set('');
-    this.api.listSites().subscribe({
-      next: (l) => { this.fromApi.set(l ?? []); this.loading.set(false); },
+    this.api.listDetails().subscribe({
+      next: (p) => { this.fromApi.set(p.items ?? []); this.loading.set(false); },
       error: () => { this.loading.set(false); this.error.set('Sites could not be loaded. Check your connection and try again.'); },
     });
   }
 
-  /** The API stores client, name, code and active state only; every other field is left empty. */
   private toSite(a: ApiSite, tenant: string, i: number): Site {
-    const city = a.city ?? '';
+    const city = a.city ?? '', state = a.state ?? '';
     return {
-      id: a.id, tenant, name: a.name ?? a.siteName ?? '', code: a.code ?? a.siteCode ?? '', type: '', address: '', city, state: '',
-      location: city, region: '' as Region, country: '', status: isActive(a) ? 'Active' : 'Inactive', contactEmail: '', contactPhone: '',
-      timeZone: '', operatingHours: '', metrics: { areas: 0, yardBlocks: 0, gates: 0, equipment: 0 },
-      config: { dateFormat: '', defaultCapacity: 0, gateOperation: false, notifications: false }, locations: [], users: [],
-      icon: 'warehouse', hue: (['blue', 'teal', 'amber', 'purple', 'red', 'green'] as const)[i % 6],
+      id: a.id, tenant, name: a.name ?? '', code: a.code ?? '', type: a.type ?? '', address: a.address ?? '', city, state,
+      location: [city, state].filter(Boolean).join(', '), region: (a.region ?? '') as Region, country: a.country ?? '',
+      status: (a.status || (a.isActive ? 'Active' : 'Inactive')) as SiteStatus, contactEmail: a.contactEmail ?? '', contactPhone: a.contactPhone ?? '',
+      timeZone: a.timeZone ?? '', operatingHours: a.operatingHours ?? '',
+      metrics: a.drawerCounts ?? { areas: 0, yardBlocks: 0, gates: 0, equipment: 0 },
+      config: { dateFormat: a.dateFormat ?? '', defaultCapacity: a.defaultContainerCapacity ?? 0, gateOperation: !!a.gateOperationEnabled, notifications: !!a.notificationsEnabled },
+      locations: (a.locations ?? []).map((l) => ({ ...l, status: l.status === 'Active' ? 'Active' : 'Inactive' })),
+      users: [], icon: 'warehouse', hue: (['blue', 'teal', 'amber', 'purple', 'red', 'green'] as const)[i % 6],
     };
   }
 
@@ -184,34 +187,32 @@ export class SitesComponent {
   private saveLive(site: Site | null, d: SiteDraft): void {
     const clientId = this.tenantStore.tenants().find((t) => t.name === d.tenant)?.id;
     if (!clientId) return this.toast.show('Choose a tenant for this site.', 'error');
-    const body = { ClientId: clientId, Name: d.name, Code: d.code };
-    (site ? this.api.updateSite(site.id, body) : this.api.createSite(body)).subscribe({
+    const body: SiteFields = {
+      clientId, name: d.name, code: d.code, type: d.type, address: d.address, city: d.city, state: d.state, region: d.region,
+      country: d.country, contactEmail: d.contactEmail, contactPhone: d.contactPhone, status: d.status, timeZone: d.timeZone, operatingHours: d.operatingHours,
+    };
+    (site ? this.api.updateDetailed(site.id, body) : this.api.createDetailed(body)).subscribe({
       next: () => {
-        this.toast.show(`${d.name} was saved. Only name, code and tenant are stored by the backend yet.`);
+        this.toast.show(`${d.name} was saved.`);
         this.form.set(null);
         this.load();
         this.tenantStore.refresh();
       },
-      error: (e) => this.toast.show(e?.error?.message || e?.error?.detail || 'The site could not be saved.', 'error'),
+      error: (e) => this.toast.show(apiError(e, 'The site could not be saved.'), 'error'),
     });
   }
 
-  /** Activate happens immediately; deactivate asks first. Never deletes. */
-  toggleStatus(site: Site): void {
+  askStatus(site: Site): void {
     this.menu.set(null);
-    if (site.status === 'Inactive') this.setSiteStatus(site.id, 'Active');
-    else this.confirm.set(site);
+    this.confirm.set(site);
   }
-  confirmDeactivate(): void {
-    const s = this.confirm();
-    if (s) this.setSiteStatus(s.id, 'Inactive');
+  setSiteStatus(id: string, value: string): void {
+    const status = value as SiteStatus;
     this.confirm.set(null);
-  }
-  private setSiteStatus(id: string, status: SiteStatus): void {
     if (this.live) {
-      this.api.setActive(id, status === 'Active').subscribe({
+      this.api.setStatus(id, status).subscribe({
         next: () => this.load(),
-        error: () => this.toast.show('The status could not be changed.', 'error'),
+        error: (e) => this.toast.show(apiError(e, 'The status could not be changed.'), 'error'),
       });
       return;
     }
@@ -219,7 +220,12 @@ export class SitesComponent {
   }
 
   addLocation(loc: Omit<SiteLocation, 'id'>): void {
-    if (this.live) return this.toast.show('Locations are not stored by the backend yet.', 'info');
+    if (this.live) {
+      return void this.api.addLocation(this.detailId()!, loc).subscribe({
+        next: () => { this.toast.show(`${loc.name} was added.`); this.load(); },
+        error: (e) => this.toast.show(apiError(e, 'The location could not be added.'), 'error'),
+      });
+    }
     this.patchDetail((s) => ({ ...s, locations: [...s.locations, { ...loc, id: `${s.id}-l${Date.now()}` }] }));
   }
   assignUser(u: SiteUser): void {

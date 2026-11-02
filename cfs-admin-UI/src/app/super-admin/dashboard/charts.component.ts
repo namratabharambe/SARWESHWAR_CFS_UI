@@ -130,7 +130,7 @@ export class DonutChartComponent {
     const C = 2 * Math.PI * 44;
     let acc = 0;
     return this.slices().map((s) => {
-      const len = (s.count / this.total()) * C;
+      const len = (s.count / (this.total() || 1)) * C;
       const arc = { ...s, dash: `${len} ${C - len}`, offset: -acc };
       acc += len;
       return arc;

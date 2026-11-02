@@ -65,7 +65,7 @@ const TONE: Record<TenantStatus, 'success' | 'warning' | 'error' | 'neutral'> = 
         <button type="button" class="btn" (click)="edit.emit()"><span class="material-icons">edit</span>Edit Tenant</button>
         <button type="button" class="btn" (click)="manageSites.emit()"><span class="material-icons">location_on</span>Manage Sites</button>
         <button type="button" class="btn" [class.btn--danger]="tenant().status === 'Active'" (click)="toggle.emit()">
-          @if (tenant().status === 'Active') { <span class="material-icons">block</span>Suspend } @else { <span class="material-icons">check_circle</span>Activate }
+          <span class="material-icons">toggle_on</span>Manage Status
         </button>
       </footer>
     </section>

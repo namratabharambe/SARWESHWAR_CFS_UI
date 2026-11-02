@@ -143,7 +143,7 @@ export class TenantFormComponent implements OnInit {
   readonly form = this.fb.group({
     name: ['', Validators.required],
     code: ['', (c: AbstractControl) => this.uniqueCode(c)],
-    domain: ['', Validators.pattern(/^$|^[a-z0-9-]+(\.[a-z0-9-]+)+$/i)],
+    domain: ['', Validators.pattern(/^$|^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+\/?$/i)],
     contactName: [''],
     contactEmail: ['', [Validators.required, Validators.email]],
     contactPhone: ['', Validators.pattern(/^$|^[+\d][\d\s-]{6,}$/)],
@@ -209,9 +209,19 @@ export class TenantFormComponent implements OnInit {
   submit(): void {
     const { subscriptionStart: s, subscriptionEnd: e } = this.form.controls;
     if (s.value && e.value && e.value < s.value) e.setErrors({ ...e.errors, range: true });
-    if (this.form.invalid) return this.form.markAllAsTouched();
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      // The first problem can be off-screen in the scrolled dialog, so bring it into view.
+      setTimeout(() => {
+        const bad = document.querySelector<HTMLElement>('#tenant-form [aria-invalid="true"]');
+        bad?.scrollIntoView({ block: 'center' });
+        bad?.focus();
+      });
+      return;
+    }
     const v = this.form.getRawValue();
-    this.saved.emit({ ...v, logo: this.logo(), code: v.code.trim().toUpperCase(), plan: v.plan as TenantDraft['plan'], sites: Number(v.sites) });
+    const domain = v.domain.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    this.saved.emit({ ...v, domain, logo: this.logo(), code: v.code.trim().toUpperCase(), plan: v.plan as TenantDraft['plan'], sites: Number(v.sites) });
   }
 
   private uniqueCode(c: AbstractControl): ValidationErrors | null {

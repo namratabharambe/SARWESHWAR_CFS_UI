@@ -1,7 +1,6 @@
 import { Tone } from '../shared/stat-card.component';
 
 export type DateRange = 'Last 7 Days' | 'Last 30 Days' | 'Last 90 Days';
-export type ChartRange = 'Last 12 Months' | 'Last 6 Months';
 
 export interface Kpi {
   id: string;

@@ -53,3 +53,4 @@
   .kpis { grid-template-columns: 1fr; }
   .activity time { display: none; }
 }
+.err { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--sa-error); border-radius: 8px; color: var(--sa-error); background: #fdf0ef; font-size: 13px; }

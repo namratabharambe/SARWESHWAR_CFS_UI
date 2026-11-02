@@ -1,13 +1,16 @@
 import { Component, HostListener, computed, inject, output, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { AuthService } from 'core/auth/auth.service';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { SuperAdminAuthService } from '../auth/super-admin-auth.service';
 import { DateRangeService } from '../shared/date-range.service';
 import { ProfileService } from '../shared/profile.service';
+import { TenantStore } from '../tenants/tenant-store.service';
+import { DashboardApi, ago } from '../dashboard/dashboard-api.service';
 import { ProfileDialogComponent } from './profile-dialog.component';
 
 interface Notice {
+  id?: string;
   title: string;
   time: string;
   unread: boolean;
@@ -16,7 +19,7 @@ interface Notice {
 /** Top bar styled like the CFS admin portal: light bar, bordered action buttons, context pill, blue avatar. */
 @Component({
   selector: 'app-sa-topbar',
-  imports: [RouterLink, DateRangePresetPickerComponent, ProfileDialogComponent],
+  imports: [DateRangePresetPickerComponent, ProfileDialogComponent],
   template: `
     <header class="tb">
       <button type="button" class="tb__menu" (click)="menu.emit()" aria-label="Open menu">
@@ -46,10 +49,12 @@ interface Notice {
                   <button type="button" (click)="markAllRead()">Mark all read</button>
                 }
               </div>
-              @for (n of notices(); track n.title) {
-                <div class="notice" [class.is-unread]="n.unread">
+              @for (n of notices(); track $index) {
+                <div class="notice" [class.is-unread]="n.unread" (click)="read(n)">
                   <span>{{ n.title }}</span><small>{{ n.time }}</small>
                 </div>
+              } @empty {
+                <div class="notice"><span>No notifications.</span></div>
               }
             </div>
           }
@@ -64,9 +69,6 @@ interface Notice {
               <button type="button" role="menuitem" (click)="openProfile()">
                 <span class="material-icons-outlined">account_circle</span>My Profile
               </button>
-              <a role="menuitem" routerLink="/super-admin/settings" (click)="panel.set(null)">
-                <span class="material-icons-outlined">settings</span>Settings
-              </a>
               <a role="menuitem" href="#" (click)="signOut($event)">
                 <span class="material-icons-outlined">logout</span>Sign out
               </a>
@@ -123,11 +125,21 @@ interface Notice {
 export class TopbarComponent {
   readonly menu = output<void>();
   readonly panel = signal<'notif' | 'profile' | null>(null);
-  readonly notices = signal<Notice[]>([
+  private readonly live = inject(TenantStore).live;
+  private readonly dashApi = inject(DashboardApi);
+  readonly notices = signal<Notice[]>(this.live ? [] : [
     { title: 'New tenant registered: ABC Logistics Ltd.', time: '10 mins ago', unread: true },
     { title: 'API key generated for ABC Logistics', time: '2 hours ago', unread: true },
     { title: 'Weekly platform report is ready', time: 'Yesterday', unread: true },
   ]);
+
+  constructor() {
+    if (!this.live) return;
+    this.dashApi.notifications().subscribe({
+      next: (r) => this.notices.set((r.items ?? []).map((n) => ({ id: n.id, title: n.title + (n.message ? `: ${n.message}` : ''), time: ago(n.createdAt), unread: !n.isRead }))),
+      error: () => undefined,
+    });
+  }
   readonly unread = () => this.notices().filter((n) => n.unread).length;
 
   readonly auth = inject(SuperAdminAuthService);
@@ -153,7 +165,13 @@ export class TopbarComponent {
     this.router.navigateByUrl('/login');
   }
   markAllRead(): void {
+    if (this.live) this.dashApi.markAllRead().subscribe({ error: () => undefined });
     this.notices.update((l) => l.map((n) => ({ ...n, unread: false })));
+  }
+  read(n: Notice): void {
+    if (!n.unread) return;
+    if (this.live && n.id) this.dashApi.markRead(n.id).subscribe({ error: () => undefined });
+    this.notices.update((l) => l.map((x) => (x === n ? { ...x, unread: false } : x)));
   }
   @HostListener('document:click') closeOnOutside(): void {
     this.panel.set(null);

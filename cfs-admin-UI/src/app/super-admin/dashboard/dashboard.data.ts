@@ -1,9 +1,8 @@
-import { ActivityItem, ChartRange, DateRange, Kpi, MonthPoint, SiteStatusSlice } from './dashboard.models';
+import { ActivityItem, DateRange, Kpi, MonthPoint, SiteStatusSlice } from './dashboard.models';
 
 // Illustrative mock data only.
 
 export const DATE_RANGES: DateRange[] = ['Last 7 Days', 'Last 30 Days', 'Last 90 Days'];
-export const CHART_RANGES: ChartRange[] = ['Last 12 Months', 'Last 6 Months'];
 
 const TREND: Record<DateRange, { tenants: string; sites: string; users: string }> = {
   'Last 7 Days': { tenants: '+0 this week', sites: '+1 this week', users: '+3%' },
