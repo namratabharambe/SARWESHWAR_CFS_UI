@@ -54,14 +54,6 @@
         <span class="nav-label-text">{{ 'NAV.ALERTS' | translate }}</span>
       </a>
 
-      <!-- Admin - Direct Nav Link -->
-      @if (auth.hasAdminAccess()) {
-      <a routerLink="/admin" routerLinkActive="active" [class.active]="isAdminRoute()" class="nav-item"
-        (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">settings</span>
-        <span class="nav-label-text">{{ 'NAV.ADMIN' | translate }}</span>
-      </a>
-      }
     </nav>
 
     <!-- Sidebar Collapse Button -->
@@ -341,6 +333,14 @@
           }
         </div>
 
+        <!-- Admin settings (moved here from the sidebar) -->
+        @if (auth.hasAdminAccess()) {
+        <a routerLink="/admin" class="action-btn" [class.active]="isAdminRoute()" [title]="'NAV.ADMIN' | translate" [attr.aria-label]="'NAV.ADMIN' | translate"
+          [attr.aria-current]="isAdminRoute() ? 'page' : null">
+          <span class="material-icons-outlined text-xl text-slate-600 dark:text-slate-300">settings</span>
+        </a>
+        }
+
         <!-- Subtle Divider -->
         <div class="topbar-divider hidden sm:block"></div>
 
@@ -418,3 +418,6 @@
     </footer>
   </main>
 </div>
+
+<!-- Task action notifications (created / cancelled / assigned / failed ...) -->
+<app-task-toasts />

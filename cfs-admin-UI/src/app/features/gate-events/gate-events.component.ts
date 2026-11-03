@@ -355,6 +355,7 @@ export class GateEventsComponent implements OnInit {
   public readonly queueTab = signal<QueueTab>('all');
   public readonly departureTab = signal<DepartureTab>('all');
   public readonly openRowMenu = signal<string | null>(null);
+  public readonly menuPos = signal({ top: 0, left: 0 });
 
   /** Visits on the server for the current filters while paging server-side; null when every row is loaded. */
   private readonly serverTotal = signal<number | null>(null);
@@ -1323,7 +1324,7 @@ export class GateEventsComponent implements OnInit {
     return [
       { id: 'all' as QueueTab, label: 'All', count: rows.length, demo: false },
       { id: 'queued' as QueueTab, label: 'Queued', count: 0, demo: true },
-      { id: 'processing' as QueueTab, label: 'Processing', count: 0, demo: true },
+      { id: 'processing' as QueueTab, label: 'Processing', count: count('Processed'), demo: false },
       { id: 'review' as QueueTab, label: 'OCR Review', count: count('OCR Review'), demo: false },
       { id: 'exceptions' as QueueTab, label: 'Exceptions', count: count('Exception'), demo: false },
     ];
@@ -1435,7 +1436,18 @@ export class GateEventsComponent implements OnInit {
 
   public toggleRowMenu(id: string, e: Event): void {
     e.stopPropagation();
+    // Fixed position so the table's overflow never clips the menu; opens upward near the bottom of the screen.
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const want = { top: r.bottom + 130 > window.innerHeight ? r.top - 4 - 88 : r.bottom + 4, left: Math.max(8, r.right - 192) };
+    this.menuPos.set(want);
     this.openRowMenu.update((cur) => (cur === id ? null : id));
+    // A transformed ancestor makes `fixed` relative to itself: measure where the menu really landed and correct the difference.
+    requestAnimationFrame(() => {
+      const m = document.querySelector('[data-row-menu] [role="menu"]')?.getBoundingClientRect();
+      if (m && (Math.abs(m.left - want.left) > 1 || Math.abs(m.top - want.top) > 1)) {
+        this.menuPos.set({ top: want.top - (m.top - want.top), left: want.left - (m.left - want.left) });
+      }
+    });
   }
 
   public openReview(e?: GateEventItem): void {
@@ -1483,7 +1495,8 @@ export class GateEventsComponent implements OnInit {
     const rangeEnd = parseAnyDate(this.rangeTo())?.setHours(23, 59, 59, 999);
 
     const filtered = list.filter((item) => {
-      if (tab === 'queued' || tab === 'processing') return false; // no queue state from the API yet
+      if (tab === 'queued') return false; // no queue state from the API yet
+      if (tab === 'processing' && queueStatus(item) !== 'Processed') return false;
       if (depTab === 'ready' || depTab === 'progress') return false; // no departure requests from the API yet
       if (tab === 'review' && queueStatus(item) !== 'OCR Review') return false;
       if (depTab === 'review' && queueStatus(item) !== 'OCR Review') return false;
@@ -1770,13 +1783,19 @@ export class GateEventsComponent implements OnInit {
     return this.selectedIds().has(id);
   }
 
+  /** All tab row click: opens the same page as Inbound > Arrival Details (IN) or Outbound > Departure Validation (OUT). */
   public openDetails(event: GateEventItem): void {
-    this.selectedEventForDetails.set(event);
+    const path = event.direction === 'OUT' ? '/gate-events/out/validation' : '/gate-events/in/details';
+    this.router?.navigate([path, this.visitIdOf(event)], { state: { fromAll: true } });
   }
 
   public closeDetails(): void {
-    // On a detail page, Back returns to the section's list (Truck Queue / Departure Requests).
+    // On a detail page, Back returns to the list it was opened from (All, or the section's Truck Queue / Departure Requests).
     if (this.isDetailRoute) {
+      if (history.state?.fromAll) {
+        this.router?.navigate(['/gate-events']);
+        return;
+      }
       this.router?.navigate(['/gate-events', this.gateMode() === 'out' ? 'out' : 'in']);
       return;
     }

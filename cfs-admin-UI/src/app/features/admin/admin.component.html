@@ -1,6 +1,6 @@
 <div class="admin-management-page flex flex-col gap-5">
   <!-- Page Header -->
-  <app-page-header title="Admin Management" subtitle="Manage sites, users, roles and access permissions" />
+  <app-page-header [back]="true" backFallback="/dashboard" title="Admin Management" subtitle="Manage sites, users, roles and access permissions" />
 
   <!-- Management Cards: 3 Options in One Clean Row on Desktop -->
   <section class="grid grid-cols-1 gap-5 md:grid-cols-3" aria-label="Admin Modules">

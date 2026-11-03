@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { BackButtonComponent } from 'shared/components/atoms/back-button/back-button.component';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from 'core/auth/auth.service';
 import { AdminRepository } from 'core/data/admin.repository';
@@ -16,6 +17,7 @@ import { TranslatePipe } from 'shared/pipes';
   selector: 'app-sites',
   standalone: true,
   imports: [
+    BackButtonComponent,
     ReactiveFormsModule,
     RouterLink,
     StatusBadgeComponent,

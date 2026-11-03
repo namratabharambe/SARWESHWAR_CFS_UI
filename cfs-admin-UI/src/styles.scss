@@ -2122,3 +2122,81 @@ tr.capacity-row {
 .dark tr.capacity-row:hover > td {
   background-color: #1e293b !important;
 }
+
+// ---------------------------------------------------------------------------
+// Task screens: same canvas / card / motion language as the main Dashboard.
+// Pages opt in with the `task-page` class on their root element.
+// ---------------------------------------------------------------------------
+.task-page {
+  --db-canvas: #f4fafd;
+  --db-surface: #ffffff;
+  --db-line: #e0eaf2;
+  --db-text: #041d3c;
+  --db-text-2: #3d5670;
+  --db-muted: #5a758d;
+  --db-accent: #0069bc;
+  --db-shadow: 0 2px 10px -6px rgba(4, 29, 60, 0.18);
+  --db-shadow-hover: 0 10px 26px -10px rgba(4, 29, 60, 0.25);
+
+  position: relative;
+  min-width: 0;
+  padding: 20px 22px 24px;
+  border-radius: 1.25rem;
+  background: var(--db-canvas);
+  color: var(--db-text);
+  animation: taskPageOpen 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+
+  // every card-like surface on a task screen
+  .panel,
+  .card,
+  .t-card {
+    background: var(--db-surface) !important;
+    border: 1px solid var(--db-line) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--db-shadow) !important;
+    transition: box-shadow 180ms ease !important;
+
+    &:hover {
+      box-shadow: var(--db-shadow-hover) !important;
+    }
+  }
+
+  // staggered entrance for the direct children of the page
+  > * {
+    animation: taskRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  @for $i from 1 through 8 {
+    > *:nth-child(#{$i}) {
+      animation-delay: #{0.04s * $i};
+    }
+  }
+}
+
+.dark .task-page {
+  --db-canvas: #0d1424;
+  --db-surface: #162038;
+  --db-line: #2b3a5c;
+  --db-text: #eef2ff;
+  --db-text-2: #b3c0dc;
+  --db-muted: #8494b6;
+  --db-accent: #4da3ff;
+  --db-shadow: 0 8px 26px -10px rgba(0, 0, 0, 0.6);
+  --db-shadow-hover: 0 16px 36px -12px rgba(0, 0, 0, 0.75);
+}
+
+@keyframes taskPageOpen {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes taskRise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-page,
+  .task-page > * {
+    animation: none !important;
+  }
+}

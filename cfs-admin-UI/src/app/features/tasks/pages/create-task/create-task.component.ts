@@ -1,0 +1,577 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { TaskNotifier, ToastKind } from '../../task-notifier';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { Subject, debounceTime, distinctUntilChanged, switchMap, tap } from 'rxjs';
+import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
+import { ContainerSearch, Found } from '../../container-search';
+import { BASE, slotDetail } from '../optimize/optimize.component';
+import { PageHeaderComponent } from '../../dialogs/task-header';
+import {
+  CONTAINERS, NEW_ENTRY, OPERATORS, PRIORITIES, SLOTS, SettingsStore, TaskStore, TPriority, TStatus, TType, TYPES,
+} from '../../task-store';
+
+const DOT: Record<string, string> = { High: 'bg-red-500', Medium: 'bg-orange-400', Low: 'bg-sky-400' };
+
+/** One step of the auto-built work plan for the selected container. */
+interface PlanStep {
+  id: string; // reserved task id
+  title: string;
+  note: string;
+  priority: TPriority;
+  main: boolean;
+}
+
+@Component({
+  selector: 'app-create-task',
+  standalone: true,
+  imports: [PageHeaderComponent, FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      :host { display: block; }
+      .lbl { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #1e293b; }
+      .ctl { width: 100%; height: 40px; border: 1px solid #cbd5e1; border-radius: 8px; background-color: #fff; padding: 0 12px; font-size: 14px; color: #0f172a; }
+      .ctl:disabled, .ctl[readonly] { background-color: #f1f5f9; cursor: default; }
+      textarea.ctl { height: 80px; padding-top: 8px; resize: none; }
+      .panel { border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; padding: 18px; }
+      .sec { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 16px; font-weight: 800; color: #0f2851; }
+      .num { display: inline-flex; height: 24px; width: 24px; align-items: center; justify-content: center; border-radius: 999px; background: #0069bc; font-size: 12px; font-weight: 800; color: #fff; }
+      .tag { border-radius: 6px; background: #e2e8f0; padding: 3px 10px; font-size: 12px; font-weight: 600; color: #334155; }
+      .kv { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13px; border-bottom: 1px dashed #e2e8f0; }
+      .kv span:first-child { color: #64748b; }
+      .kv b { text-align: right; }
+      :host-context(.dark) .lbl, :host-context(.dark) .ctl, :host-context(.dark) .sec { color: #e2e8f0; }
+      :host-context(.dark) .ctl { background-color: #111a2e; border-color: #334155; }
+      :host-context(.dark) .ctl:disabled, :host-context(.dark) .ctl[readonly] { background-color: #1e293b; }
+      :host-context(.dark) .panel { background: #0b1324; border-color: #1e293b; }
+      :host-context(.dark) .tag { background: #1e293b; color: #cbd5e1; }
+      :host-context(.dark) .kv { border-color: #1e293b; }
+    `,
+  ],
+  template: `
+    <div class="task-page flex flex-col gap-3">
+      <app-page-header title="Create Task Screen" />
+
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <!-- Left -->
+        <section class="panel !p-0">
+          <div class="flex border-b border-slate-200 text-center text-sm font-bold dark:border-slate-800">
+            @for (t of tabs; track t) {
+              <button class="flex-1 py-3" [class]="tab() === t ? 'border-b-2 border-blue-700 text-slate-900 dark:text-white' : 'text-slate-500'" (click)="tab.set(t)">{{ t }}</button>
+            }
+          </div>
+
+          @if (tab() === 'Create Task') {
+            <div class="space-y-3 p-4">
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="lbl">Task ID <span class="font-normal text-slate-500">(auto)</span></label>
+                  <input class="ctl font-semibold" [value]="nextId()" readonly aria-label="Task ID" /></div>
+                <div><label class="lbl">Created <span class="font-normal text-slate-500">(auto)</span></label>
+                  <input class="ctl" value="Captured when the task is created" readonly aria-label="Created" /></div>
+                <div><label class="lbl">Task Type</label>
+                  <select class="ctl" [(ngModel)]="type">@for (o of types; track o) {<option>{{ o }}</option>}</select></div>
+                <div><label class="lbl">Priority</label>
+                  <div class="relative">
+                    <span class="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full" [class]="dot[priority]"></span>
+                    <select class="ctl !pl-8" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select>
+                  </div></div>
+                <div><label class="lbl">Status</label>
+                  @if (blockers().length) {
+                    <input class="ctl" value="Waiting (after dig-out moves)" readonly aria-label="Status" />
+                  } @else {
+                    <select class="ctl" [(ngModel)]="status">@for (o of statuses; track o) {<option>{{ o }}</option>}</select>
+                  }</div>
+                <div><label class="lbl">Due Date &amp; Time</label>
+                  <input class="ctl" type="datetime-local" [(ngModel)]="due" [min]="nowLocal()" aria-label="Due date and time" /></div>
+                <div><label class="lbl">Equipment</label>
+                  <select class="ctl" [ngModel]="equipment" (ngModelChange)="onEquipment($event)">@for (o of equipmentList(); track o.id) {<option [value]="o.id">{{ o.id }} · {{ o.type }}</option>}<option value="__new__">＋ Create new equipment…</option></select></div>
+                <div><label class="lbl">Operator</label>
+                  <select class="ctl" [ngModel]="operator" (ngModelChange)="onOperator($event)"><option>Unassigned</option>@for (o of operatorList; track o) {<option>{{ o }}</option>}<option value="__new__">＋ Create new operator…</option></select></div>
+              </div>
+
+              <div>
+                <label class="lbl">Source Container</label>
+                <div class="flex">
+                  <div class="relative flex-1">
+                    <span class="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
+                    <input class="ctl !rounded-r-none !pl-10 !pr-9 uppercase" [ngModel]="query" (ngModelChange)="onType($event)" (focus)="open.set(true)" (blur)="closeSuggestions()"
+                      (keyup.enter)="lookup()" (keydown.escape)="open.set(false)" placeholder="Type container no. e.g. GESU1234567" autocomplete="off" role="combobox" [attr.aria-expanded]="open()" />
+                    <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
+
+                    @if (open() && query.trim()) {
+                      <ul class="absolute left-0 right-0 top-11 z-30 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" role="listbox">
+                        @if (searching()) {<li class="px-3 py-2 text-xs text-slate-500">Searching gate events…</li>}
+                        @for (h of hits(); track h.no) {
+                          <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="select(h)" (keydown.enter)="select(h)">
+                            <span><b>{{ h.no }}</b><span class="ml-2 text-xs text-slate-500">{{ h.sizeType }}{{ h.hint ? ' · ' + h.hint : '' }}</span></span>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate ? 'Gate event' : 'Yard' }}</span>
+                          </li>
+                        } @empty {
+                          @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">No containers match "{{ query.trim() }}" in gate events or the yard.</li>}
+                        }
+                      </ul>
+                    }
+                  </div>
+                  <button class="h-10 rounded-r-lg bg-blue-600 px-4 text-white" (click)="lookup()" aria-label="Lookup container"><span class="material-icons text-lg">search</span></button>
+                </div>
+                @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
+              </div>
+
+              @if (c(); as cn) {
+                <div class="flex items-center justify-between rounded-xl bg-slate-100 p-4 dark:bg-slate-800/60">
+                  <div>
+                    <div class="text-xl font-black text-slate-900 dark:text-white">{{ cn.no }}</div>
+                    <div class="text-base text-slate-700 dark:text-slate-300">{{ cn.sizeType }}</div>
+                    <div class="text-base text-slate-700 dark:text-slate-300">{{ cn.location }}</div>
+                    @if (cn.gate; as g) {
+                      <div class="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        Gate event: {{ g.status }}{{ g.truck ? ' · Truck ' + g.truck : '' }}{{ g.driver ? ' · ' + g.driver : '' }}{{ g.at ? ' · ' + g.at : '' }}
+                      </div>
+                    }
+                  </div>
+                  <div class="h-20 w-36 rounded-lg bg-gradient-to-br from-blue-500 to-blue-800 shadow-inner"
+                    style="background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.12) 0 3px, transparent 3px 14px), linear-gradient(135deg,#2563eb,#1e3a8a)"></div>
+                </div>
+
+                @if (cn.hold) {
+                  <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+                    <b>Hold Detected</b> — Container is on HOLD ({{ cn.hold }}). Cannot be moved without approval.
+                    <a routerLink="/tasks/manual" [queryParams]="{ container: cn.no }" class="ml-1 font-bold underline">Request Approval</a>
+                  </div>
+                }
+
+                <div>
+                  <div class="lbl">Source (current location from Yard Map)</div>
+                  <div class="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
+                    <span class="flex items-center gap-2 text-sm"><span class="material-icons text-lg text-blue-600">place</span><b>{{ cn.location }}</b> ({{ cn.detail }})</span>
+                    <a routerLink="/yard-map" class="text-sm font-medium text-blue-700 hover:underline">View on Yard Map</a>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="lbl">Suggested Destination (AI)</div>
+                  <div class="flex items-center justify-between rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-2.5 dark:bg-emerald-950/30">
+                    <span class="flex items-center gap-2 text-sm font-bold"><span class="material-icons text-lg text-emerald-600">auto_fix_high</span>{{ dest() }}</span>
+                    <span class="flex items-center gap-3">
+                      <span class="rounded-full bg-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-900">AI Score: {{ score() }}%</span>
+                      <button class="text-sm font-medium text-blue-700 hover:underline" (click)="scoring.set(true)">View Scoring</button>
+                      <button class="text-sm font-medium text-blue-700 hover:underline" (click)="showAlts.set(!showAlts())">View Alternatives</button>
+                    </span>
+                  </div>
+                  @if (showAlts()) {
+                    <ul class="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-700 dark:border-slate-700">
+                      @for (a of alts(); track a.slot) {
+                        <li class="flex items-center justify-between px-3 py-2">
+                          <span><b>{{ a.slot }}</b> <span class="ml-2 text-slate-500">Score {{ a.score }}%</span></span>
+                          <button class="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" (click)="pick(a.slot, a.score, a.tags)">Use</button>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+
+                <div>
+                  <div class="lbl">Rule-Based Recommendation</div>
+                  <div class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
+                    <span class="material-icons text-xl text-blue-600">check_circle</span>
+                    <b class="text-sm">{{ dest() }}</b>
+                    @for (t of tags(); track t) {<span class="tag">{{ t }}</span>}
+                    <span class="material-icons-outlined ml-auto cursor-help text-lg text-blue-600" title="Tags show which yard rules this slot satisfies (Rehandle Strategy Settings).">info</span>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div><label class="lbl">Source</label><input class="ctl font-semibold" [value]="cn.location" readonly aria-label="Source" /></div>
+                  <div><label class="lbl">Destination <span class="font-normal text-slate-500">({{ overriding ? 'override' : 'AI / rules' }})</span></label>
+                    <input class="ctl font-semibold" [value]="finalDest()" readonly aria-label="Destination" /></div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="space-y-2 p-4">
+              @if (c(); as cn) {
+                <p class="text-sm text-slate-600 dark:text-slate-300">Candidate slots for <b>{{ cn.no }}</b>, ranked by rule score.</p>
+                @for (a of ranked(); track a.slot) {
+                  <div class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
+                    <b class="w-20 text-sm">{{ a.slot }}</b>
+                    @for (t of a.tags; track t) {<span class="tag">{{ t }}</span>}
+                    <span class="ml-auto text-sm font-bold">{{ a.score }}%</span>
+                    <button class="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600" (click)="pick(a.slot, a.score, a.tags); tab.set('Create Task')">Use</button>
+                  </div>
+                }
+              } @else {
+                <p class="py-8 text-center text-sm text-slate-500">Look up a source container on the Create Task tab to see rule-based suggestions.</p>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- Right: override (hide / show), task summary, work plan, actions -->
+        <div class="flex h-fit flex-col gap-4">
+        <!-- Card 1: Override Destination -->
+        <section class="panel">
+          <div class="flex items-center justify-between gap-3">
+            <label class="flex items-center gap-2 text-base font-medium text-slate-800 dark:text-slate-100">
+              <input type="checkbox" class="h-5 w-5" [(ngModel)]="overriding" (ngModelChange)="onOverride()" /> Override Destination
+            </label>
+            <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+              [attr.aria-expanded]="overrideOpen" (click)="overrideOpen = !overrideOpen">
+              {{ overrideOpen ? 'Hide' : 'Show' }}<span class="material-icons text-lg">{{ overrideOpen ? 'expand_less' : 'expand_more' }}</span>
+            </button>
+          </div>
+          @if (overrideOpen) {
+            <div class="relative mt-3">
+              <input class="ctl !pr-9" [disabled]="!overriding" [(ngModel)]="overrideSlot" placeholder="Search location..." list="slots" />
+              <datalist id="slots">@for (s of slots; track s) {<option [value]="s"></option>}</datalist>
+              <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
+            </div>
+            <label class="lbl mt-4">Reason for Override [Required]</label>
+            <textarea class="ctl" [disabled]="!overriding" [(ngModel)]="reason" maxlength="200" placeholder="Max 200 characters"></textarea>
+            @if (overriding) {<div class="text-right text-xs text-slate-500">{{ reason.length }}/200</div>}
+          }
+        </section>
+
+        <!-- Card 2: Task Summary -->
+        <section class="panel">
+          <h3 class="mb-2 text-base font-extrabold text-[#0f2851] dark:text-white">Task Summary</h3>
+          <div class="kv"><span>Task ID</span><b>{{ nextId() }}</b></div>
+          <div class="kv"><span>Type</span><b>{{ type }}</b></div>
+          <div class="kv"><span>Priority</span><b>{{ priority }}</b></div>
+          <div class="kv"><span>Status</span><b>{{ blockers().length ? 'Waiting' : status }}</b></div>
+          <div class="kv"><span>Container No.</span><b>{{ c()?.no ?? '—' }}</b></div>
+          <div class="kv"><span>Source</span><b>{{ c()?.location ?? '—' }}</b></div>
+          <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
+          <div class="kv"><span>Equipment</span><b>{{ equipment }}</b></div>
+          <div class="kv"><span>Operator</span><b>{{ operator }}</b></div>
+          <div class="kv"><span>Due Time</span><b>{{ dueLabel() }}</b></div>
+          <div class="kv"><span>Created</span><b class="font-normal text-slate-500">auto on create</b></div>
+
+        </section>
+
+        <!-- Card 3: Dependency Tree -->
+        <section class="panel">
+          <h3 class="mb-2 text-base font-extrabold text-[#0f2851] dark:text-white">Dependency Tree <span class="text-xs font-normal text-slate-500">(built automatically)</span></h3>
+          @if (!c()) {
+            <p class="text-sm text-slate-500">Select a container to see what has to happen before it can move.</p>
+          } @else if (c()!.hold) {
+            <p class="text-sm font-semibold text-red-600">Blocked: container is on HOLD ({{ c()!.hold }}). Approval is required first.</p>
+          } @else {
+            <ol>
+              @for (s of plan(); track s.id; let last = $last; let i = $index) {
+                <li class="flex gap-2.5">
+                  <div class="flex flex-col items-center">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" [class]="s.main ? 'bg-emerald-600' : 'bg-blue-600'">{{ i + 1 }}</span>
+                    @if (!last) {<span class="my-0.5 w-0.5 flex-1 bg-slate-300"></span>}
+                  </div>
+                  <div class="mb-2.5 flex-1 text-sm"><b>{{ s.id }}</b> · {{ s.title }}<span class="block text-xs text-slate-500">{{ s.note }}</span></div>
+                </li>
+              }
+            </ol>
+            @if (!blockers().length) {<p class="text-xs text-slate-500">Nothing blocks this container: a single direct move.</p>}
+          }
+        </section>
+
+        <!-- Actions -->
+        @if (formError()) {<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{{ formError() }}</p>}
+        <div class="grid grid-cols-2 gap-4">
+            <button class="h-11 rounded-lg border border-slate-300 text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="cancel()">Cancel</button>
+            <button class="h-11 rounded-lg bg-amber-400 text-base font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!c()" (click)="create()">Validate + Create</button>
+        </div>
+        </div>
+      </div>
+    </div>
+
+      @if (scoring()) {
+        <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" (click)="scoring.set(false)">
+          <div class="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#0b1324]" (click)="$event.stopPropagation()" role="dialog" aria-label="Optimization Recommendation Panel">
+            <div class="mb-3 flex items-center justify-between">
+              <h2 class="text-lg font-extrabold text-[#0f2851] dark:text-white">Optimization Recommendation Panel</h2>
+              <button class="material-icons rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" (click)="scoring.set(false)" aria-label="Close">close</button>
+            </div>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">Best Destination Slot <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">AI Recommended</span></div>
+              <button class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60" [disabled]="rerunning()" (click)="rerunScoring()">
+                <span class="material-icons text-lg" [class.animate-spin]="rerunning()">refresh</span> Re-run Optimization
+              </button>
+            </div>
+            <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
+              <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                <div class="text-sm text-slate-600 dark:text-slate-400">Location</div>
+                <div class="text-3xl font-black text-slate-900 dark:text-white">{{ dest() }}</div>
+                <div class="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                  <span class="material-icons flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-2xl text-amber-500">emoji_events</span>
+                  <div><div class="text-sm text-slate-700 dark:text-slate-300">Suitability Score</div>
+                    <div class="text-3xl font-black" [class]="score() >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ score() }}% <span class="text-xl">{{ score() >= 90 ? 'Excellent' : score() >= 75 ? 'Good' : 'Fair' }}</span></div></div>
+                </div>
+                <div class="mt-3 text-sm text-slate-800 dark:text-slate-200">{{ slotInfo() }}</div>
+                <div class="mt-2 flex flex-wrap gap-2">@for (t of tags(); track t) {<span class="tag">{{ t }}</span>}</div>
+              </section>
+              <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                <h3 class="mb-1 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Scoring Breakdown</h3>
+                @for (f of factors(); track f.label) {
+                  <div class="flex items-center gap-3 border-b border-slate-100 py-2.5 last:border-0 dark:border-slate-800">
+                    <span class="material-icons-outlined flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-lg text-emerald-700">{{ f.icon }}</span>
+                    <span class="w-44 shrink-0 text-sm font-medium text-slate-800 dark:text-slate-200">{{ f.label }}</span>
+                    <span class="w-9 text-xs text-slate-600 dark:text-slate-400">{{ f.weight }}%</span>
+                    <span class="h-2 flex-1 rounded-full bg-slate-200 dark:bg-slate-700"><span class="block h-full rounded-full" [style.width.%]="f.score" [class]="f.score >= 80 ? 'bg-emerald-600' : 'bg-amber-400'"></span></span>
+                    <b class="w-8 text-right text-sm text-slate-900 dark:text-white">{{ f.score }}</b>
+                    <span class="hidden w-44 shrink-0 rounded-md bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300 md:inline-block">{{ f.note }}</span>
+                  </div>
+                }
+              </section>
+            </div>
+          </div>
+        </div>
+      }
+  `,
+})
+export class CreateTaskComponent {
+  private readonly notifier = inject(TaskNotifier);
+  private readonly store = inject(TaskStore);
+  private readonly settings = inject(SettingsStore);
+  private readonly router = inject(Router);
+  private readonly search = inject(ContainerSearch);
+
+  readonly types = TYPES;
+  readonly priorities = PRIORITIES;
+  readonly slots = SLOTS;
+  readonly dot = DOT;
+  readonly statuses: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold'];
+  private readonly registered = inject(EquipmentStore);
+  readonly equipmentList = this.registered.registered; // everything registered in Admin > Equipment
+  readonly operatorList = OPERATORS;
+
+  // form fields (all the task-list columns)
+  type: TType = 'Rehandle';
+  priority: TPriority = 'Medium';
+  status: TStatus = 'Unassigned';
+  equipment = this.registered.registered().find((m) => m.type === 'RTG')?.id ?? this.registered.registered()[0]?.id ?? '';
+  operator = 'Unassigned';
+  /** datetime-local value; defaults to 2 hours from now. */
+  due = this.local(Date.now() + 2 * 3_600_000);
+  query = 'GESU1234567'; // pre-filled as in Fig 3.1
+  overriding = false;
+  /** The override fields are hidden until Show is clicked (ticking the checkbox also shows them). */
+  overrideOpen = false;
+  overrideSlot = '';
+  reason = '';
+
+  readonly tabs = ['Create Task', 'Rule-Based Suggestion'];
+  readonly tab = signal('Create Task');
+  readonly showAlts = signal(false);
+  readonly nextId = computed(() => this.store.nextId());
+  readonly open = signal(false);
+  readonly searching = signal(false);
+  readonly hits = signal<Found[]>([]);
+  private readonly typed = new Subject<string>();
+  readonly c = signal<Found | undefined>(CONTAINERS[0]);
+  /** Optimization Recommendation Panel popup (Screen 05) for the AI destination. */
+  readonly scoring = signal(false);
+  readonly rerunning = signal(false);
+  private readonly rerunTick = signal(0);
+  readonly slotInfo = computed(() => slotDetail(this.dest()));
+  /** Factor weights from Rehandle Strategy Settings; scores shifted so their weighted total equals the slot's AI score (dummy engine). */
+  readonly factors = computed(() => {
+    this.rerunTick();
+    const w = this.settings.settings().weights;
+    const base = BASE.map((f, i) => ({ ...f, weight: w[i] ?? f.weight }));
+    const sum = base.reduce((a, f) => a + f.weight, 0) || 1;
+    const delta = this.score() - Math.round(base.reduce((a, f) => a + f.weight * f.score, 0) / sum);
+    return base.map((f) => ({ ...f, score: Math.max(0, Math.min(100, f.score + delta)) }));
+  });
+  rerunScoring(): void {
+    this.rerunning.set(true);
+    setTimeout(() => {
+      this.rerunTick.update((n) => n + 1);
+      this.rerunning.set(false);
+      this.notifier.show(`Optimization completed (Score: ${this.score()}%)`, 'success');
+    }, 900);
+  }
+  readonly error = signal('');
+  readonly formError = signal('');
+  /** Chosen AI/rule slot (starts as the AI suggestion). */
+  private readonly chosen = signal<{ slot: string; score: number; tags: string[] } | undefined>(undefined);
+
+  readonly dest = computed(() => this.chosen()?.slot ?? this.c()?.suggested.slot ?? '');
+  readonly score = computed(() => this.chosen()?.score ?? this.c()?.suggested.score ?? 0);
+  readonly tags = computed(() => this.chosen()?.tags ?? this.c()?.suggested.tags ?? []);
+  readonly alts = computed(() => this.c()?.alternatives ?? []);
+  readonly ranked = computed(() => (this.c() ? [this.c()!.suggested, ...this.c()!.alternatives] : []));
+  /** Destination that will be saved: the override when ticked, else the AI / rule pick. */
+  finalDest(): string {
+    return this.overriding && this.overrideSlot ? this.overrideSlot : this.dest();
+  }
+
+  /** Containers stacked above the selected one: they must be moved out of the way first. */
+  readonly blockers = computed(() =>
+    (this.c()?.above ?? []).map((no) => CONTAINERS.find((x) => x.no === no)).filter((x): x is NonNullable<typeof x> => !!x),
+  );
+
+  /** The dependency chain this task needs, built as soon as a container is selected. */
+  plan(): PlanStep[] {
+    const cn = this.c();
+    if (!cn) return [];
+    const bl = this.blockers();
+    const ids = this.store.nextIds(1 + bl.length); // [this task, ...dig-out tasks]
+    const temp = this.settings.settings().tempArea;
+    const steps: PlanStep[] = bl.map((b, i) => ({
+      id: ids[1 + i], title: `Move ${b.no} → ${temp}`, note: `Dig-out ${i + 1} of ${bl.length} · from ${b.location}`, priority: i === 0 ? 'High' : 'Medium', main: false,
+    }));
+    steps.push({ id: ids[0], title: `Move ${cn.no} → ${this.finalDest() || '…'}`, note: bl.length ? 'Unlocks after the dig-out moves complete' : `From ${cn.location}`, priority: this.priority, main: true });
+    return steps;
+  }
+
+  constructor() {
+    // Typeahead: gate events (API) matched by container number, plus yard containers; debounced while typing.
+    this.typed
+      .pipe(
+        debounceTime(250),
+        distinctUntilChanged(),
+        tap(() => this.searching.set(true)),
+        switchMap((q) => this.search.search(q)),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe((hits) => {
+        this.hits.set(hits);
+        this.searching.set(false);
+      });
+    this.hits.set(this.search.local(''));
+  }
+
+  nowLocal(): string {
+    return this.local(Date.now());
+  }
+  dueLabel(): string {
+    const ms = new Date(this.due).getTime();
+    return Number.isNaN(ms) ? '—' : new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  private local(ms: number): string {
+    const d = new Date(ms);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  onType(v: string): void {
+    this.query = v.toUpperCase();
+    this.open.set(true);
+    this.hits.set(this.search.local(this.query)); // instant yard matches while the gate-event search runs
+    this.typed.next(this.query.trim());
+  }
+  closeSuggestions(): void {
+    setTimeout(() => this.open.set(false), 120);
+  }
+
+  onEquipment(v: string): void {
+    if (v === NEW_ENTRY) return void this.router.navigate(['/admin/equipment'], { queryParams: { add: 1 } }); // register it in Admin > Equipment
+    this.equipment = v;
+  }
+  /** Picking an operator moves Unassigned -> Assigned (and clearing it moves Assigned -> Unassigned). */
+  onOperator(v: string): void {
+    if (v === NEW_ENTRY) return void this.router.navigate(['/roles']); // create the operator in Roles
+    this.operator = v;
+    if (v !== 'Unassigned' && this.status === 'Unassigned') this.status = 'Assigned';
+    if (v === 'Unassigned' && this.status === 'Assigned') this.status = 'Unassigned';
+  }
+
+  select(h: Found): void {
+    if (h.sizeType.includes('Reefer')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
+    this.query = h.no;
+    this.open.set(false);
+    this.chosen.set(undefined);
+    this.showAlts.set(false);
+    this.error.set('');
+    this.formError.set('');
+    this.c.set(h);
+  }
+
+  /** Enter / search button: exact match from the suggestions, else ask gate events for that exact number. */
+  lookup(): void {
+    const q = this.query.trim().toUpperCase();
+    const exact = this.hits().find((x) => x.no === q);
+    if (exact) return this.select(exact);
+    this.searching.set(true);
+    this.search.search(q).subscribe((list) => {
+      this.searching.set(false);
+      const found = list.find((x) => x.no === q);
+      if (found) return this.select(found);
+      this.c.set(undefined);
+      this.error.set(`Container ${q || ''} was not found in gate events or the yard.`);
+    });
+  }
+  pick(slot: string, score: number, tags: string[]): void {
+    this.chosen.set({ slot, score, tags });
+    this.showAlts.set(false);
+  }
+  toggleOverride(): void {
+    this.overriding = !this.overriding;
+    this.onOverride();
+  }
+  onOverride(): void {
+    if (this.overriding) this.overrideOpen = true;
+    if (!this.overriding) {
+      this.overrideSlot = '';
+      this.reason = '';
+    }
+    this.formError.set('');
+  }
+  cancel(): void {
+    this.router.navigate(['/tasks/list']);
+  }
+
+  /** Show a validation problem inline and as a notification. */
+  private fail(msg: string): void {
+    this.formError.set(msg);
+    this.notifier.show(msg, 'error');
+  }
+
+  create(): void {
+    const cn = this.c();
+    if (!cn) return;
+    if (cn.hold) return void this.fail(`Container is on HOLD (${cn.hold}). Use Request Approval.`);
+    let destination = this.dest();
+    if (this.overriding) {
+      const slot = this.overrideSlot.trim().toUpperCase();
+      if (!SLOTS.includes(slot)) return void this.fail('Select a valid override location.');
+      if (!this.reason.trim()) return void this.fail('A reason for the override is required.');
+      destination = slot;
+    }
+    const dueMs = new Date(this.due).getTime();
+    if (Number.isNaN(dueMs)) return void this.fail('Enter a due date and time.');
+    if (dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
+    const bl = this.blockers();
+    if (!bl.length && (this.status === 'Assigned' || this.status === 'In Progress') && this.operator === 'Unassigned') {
+      return void this.fail(`Select an operator for a task that is ${this.status}.`);
+    }
+    this.formError.set('');
+
+    const now = Date.now(); // created date and time are captured automatically
+    const ids = this.store.nextIds(1 + bl.length); // [this task, ...dig-out tasks]
+    const group = bl.length ? `CASC-${now}` : undefined;
+    const temp = this.settings.settings().tempArea;
+
+    // Dig-out tasks first (each waits for the previous one), then this task waits for the last of them.
+    bl.forEach((b, i) =>
+      this.store.add(
+        {
+          type: 'Cascading', priority: i === 0 ? 'High' : 'Medium', status: i === 0 ? 'Unassigned' : 'Waiting', container: b.no, source: b.location, dest: temp,
+          equipment: this.equipment, operator: 'Unassigned', due: dueMs - (bl.length - i) * 30 * 60_000, sla: 'On Track', created: now, site: 'Main Yard',
+          parent: group, dependsOn: i ? [ids[i]] : undefined,
+        },
+        ids[1 + i],
+      ),
+    );
+    const t = this.store.add(
+      {
+        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : this.status, container: cn.no, source: cn.location, dest: destination,
+        equipment: this.equipment, operator: this.operator, due: dueMs, sla: 'On Track', created: now, site: 'Main Yard',
+        parent: group, dependsOn: bl.length ? [ids[bl.length]] : undefined,
+      },
+      ids[0],
+    );
+    const when = new Date(now).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+    this.notifier.show(`Task created: ${t.id} · ${when}${bl.length ? ` (+${bl.length} dig-out task${bl.length > 1 ? 's' : ''})` : ''}`);
+    setTimeout(() => this.router.navigate(['/tasks', t.id]), 900);
+  }
+}

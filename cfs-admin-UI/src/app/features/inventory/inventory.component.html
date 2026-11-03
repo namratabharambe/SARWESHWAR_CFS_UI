@@ -8,39 +8,9 @@
     </div>
   }
 
-  <!-- Page Header & Action Controls -->
-  <header class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-    <div>
-      <h1 class="text-[28px] md:text-3xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">
-        {{ 'INVENTORY.TITLE' | translate }}
-        @if (inventoryService.isDemo()) {
-          <span class="ml-2 align-middle rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-700" title="Live loading is off: showing sample containers">Sample data</span>
-        }
-      </h1>
-      <p class="mt-0.5 text-xs md:text-sm font-medium text-slate-500 dark:text-slate-400">
-        {{ 'INVENTORY.SUBTITLE' | translate }}
-      </p>
-    </div>
-
-    <!-- Right Header Actions: Quick Actions Popover + Add Container Button -->
-    <div class="flex items-center gap-2.5">
-
-      <a routerLink="/inventory/search"
-        class="flex items-center gap-1.5 rounded-xl bg-brand-accent px-3.5 py-2 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer">
-        <span class="material-icons-outlined text-base">manage_search</span>
-        <span>Advanced Search</span>
-      </a>
-
-      <!-- + Add Container Button (Primary) -->
-      <button
-        type="button"
-        (click)="openAddModal()"
-        class="flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
-        <span class="material-icons text-sm">add</span>
-        <span>{{ 'INVENTORY.ADD_CONTAINER' | translate }}</span>
-      </button>
-    </div>
-  </header>
+  @if (inventoryService.isDemo()) {
+    <span class="w-fit rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-700" title="Live loading is off: showing sample containers">Sample data</span>
+  }
 
   <!-- Analytics Row: Inventory by Type (LEFT) + Dwell Time (RIGHT) -->
   <section class="grid grid-cols-1 gap-4 lg:grid-cols-2">

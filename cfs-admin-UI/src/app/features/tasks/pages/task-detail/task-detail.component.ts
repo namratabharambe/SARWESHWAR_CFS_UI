@@ -1,0 +1,308 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { TaskNotifier, ToastKind } from '../../task-notifier';
+import { BackLinkComponent } from '../../dialogs/task-header';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CancelDialogComponent, HoldDialogComponent, OptimizeDialogComponent } from '../../dialogs/task-dialogs';
+import { CONTAINERS, NEW_ENTRY, OPERATORS, orderChain, PRIORITIES, Task, TaskStore, TPriority } from '../../task-store';
+
+type StepState = 'done' | 'active' | 'pending';
+
+/** "B-04-01" -> "Block B, Row 4, Tier 1" */
+const slotDetail = (slot: string) => {
+  const [b, r, t] = slot.split('-');
+  return /^[A-Z]$/.test(b) && r && t ? `Block ${b}, Row ${+r}, Tier ${+t}` : slot;
+};
+const EQUIP_NAME = (e: string) =>
+  e.startsWith('TY') ? `Yard Truck ${e}` : e.startsWith('RTG') ? `RTG ${e}` : e.startsWith('RS') ? `Reach Stacker ${e}` : e.startsWith('EH') ? `Empty Handler ${e}` : e;
+const date = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '');
+const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+@Component({
+  selector: 'app-task-detail',
+  standalone: true,
+  imports: [BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      :host { display: block; }
+      .panel { border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; padding: 16px 18px; }
+      :host-context(.dark) .panel { background: #0b1324; border-color: #1e293b; }
+      .h { margin-bottom: 10px; font-size: 18px; font-weight: 800; color: #0f2851; }
+      :host-context(.dark) .h { color: #fff; }
+      .row { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; }
+      .row > :first-child { color: #475569; }
+      .chip { display: inline-block; border-radius: 999px; padding: 2px 12px; font-size: 13px; font-weight: 600; }
+      .ctl { height: 32px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 8px; font-size: 13px; background-color: #fff; color: #0f172a; }
+      :host-context(.dark) .ctl { background-color: #111a2e; border-color: #334155; color: #e2e8f0; }
+    `,
+  ],
+  template: `
+    <div class="task-page flex flex-col gap-3">
+      <div><app-back-link /></div>
+
+      @if (t(); as t) {
+        <div class="panel !p-5">
+          <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Task {{ t.id }}</h1>
+              <span class="chip bg-sky-100 text-sky-800">{{ t.status }}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              @if (editing()) {
+                <button class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600 dark:text-slate-200" (click)="editing.set(false)">Discard</button>
+                <button class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" (click)="saveEdit(t)">Save</button>
+              } @else {
+                <button class="flex items-center gap-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600 dark:text-slate-200" (click)="startEdit(t)"><span class="material-icons text-base">edit</span> Edit</button>
+              }
+              <button class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="dlg.set('optimize')">Optimize Again</button>
+              <button class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
+                [disabled]="t.status === 'Completed'" (click)="dlg.set('cancel')">Cancel</button>
+            </div>
+          </header>
+
+          <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <!-- Basic information -->
+            <section class="panel lg:row-span-2">
+              <h2 class="h">Basic Information</h2>
+              <div class="row"><span>Task Type</span><b class="font-normal">{{ t.type }} Move</b></div>
+              <div class="row"><span>Priority</span>
+                @if (editing()) {
+                  <select class="ctl w-32" [(ngModel)]="editPriority">@for (p of priorities; track p) {<option>{{ p }}</option>}</select>
+                } @else {
+                  <span class="chip w-fit border" [class]="pCls[t.priority]">{{ t.priority }}</span>
+                }</div>
+              <div class="row"><span>Status</span><span class="chip w-fit bg-sky-100 text-sky-800">{{ t.status }}</span></div>
+              <div class="row"><span>Container No.</span><span>{{ t.container }} ({{ cInfo() }})</span></div>
+              <div class="row"><span>Location Slot</span><span>{{ t.source }} ({{ detail(t.source) }})</span></div>
+              <div class="row"><span>Destination</span><span>{{ t.dest }} ({{ detail(t.dest) }})</span></div>
+              <div class="row"><span>Assigned Equipment</span><span>{{ equip(t.equipment) }}</span></div>
+              <div class="row"><span>Assigned Operator</span>
+                @if (editing()) {
+                  <select class="ctl w-44" [ngModel]="editOperator" (ngModelChange)="onEditOperator($event)"><option>Unassigned</option>@for (o of operators; track o) {<option>{{ o }}</option>}<option value="__new__">＋ Create new operator…</option></select>
+                } @else {<span>{{ t.operator }}</span>}</div>
+              <div class="row"><span>ETA</span><span>{{ fullDate(t.due) }}{{ t.status === 'In Progress' ? ' (25 mins)' : '' }}</span></div>
+              <div class="row"><span>SLA</span>
+                <span class="chip flex w-fit items-center gap-1" [class]="t.sla === 'Overdue' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'">
+                  <span class="material-icons text-base">schedule</span>{{ t.sla === 'Overdue' ? 'Overdue' : 'On Time' }}</span></div>
+              <div class="row"><span>Created</span><span>{{ fullDate(t.created) }} by John Doe</span></div>
+              <div class="row"><span>Last Updated</span><span>{{ fullDate(t.created + 135 * 60000) }}</span></div>
+            </section>
+
+            <!-- Steps -->
+            <section class="panel">
+              <h2 class="h">Task Steps</h2>
+              <ol class="space-y-2">
+                @for (s of steps(); track s.n) {
+                  <li class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-base font-bold"
+                      [class]="s.state === 'done' ? 'border-emerald-300 bg-emerald-100 text-emerald-800' : s.state === 'active' ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-500'">{{ s.n }}</span>
+                    <div class="flex flex-1 items-center justify-between rounded-lg border px-3 py-2.5 text-sm"
+                      [class]="s.state === 'done' ? 'border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30' : s.state === 'active' ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700'">
+                      <span>{{ s.label }}</span>
+                      <span class="flex items-center gap-1.5 text-xs">
+                        @if (s.state === 'done') {<span class="material-icons text-base text-emerald-600">check_circle</span>Completed {{ s.at }}}
+                        @else if (s.state === 'active') {<span class="h-3 w-3 rounded-full bg-blue-600"></span><span>In Progress<br />0/14.2k Steps</span>}
+                        @else {<span class="h-3 w-3 rounded-full border border-slate-400"></span>Pending}
+                      </span>
+                    </div>
+                  </li>
+                }
+              </ol>
+            </section>
+
+            <!-- Dependencies -->
+            <section class="panel">
+              <h2 class="h">Dependencies</h2>
+              @if (chain().length) {
+                <ol>
+                  @for (s of chain(); track s.t.id; let i = $index; let last = $last) {
+                    <li class="flex gap-2.5">
+                      <div class="flex flex-col items-center">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                          [class]="s.t.status === 'Completed' || s.unlocked ? 'bg-blue-600 text-white' : 'bg-slate-300 text-slate-700'">{{ i + 1 }}</span>
+                        @if (!last) {<span class="my-0.5 w-0.5 flex-1 bg-slate-300"></span>}
+                      </div>
+                      <div class="mb-2.5 flex-1 rounded-lg border px-3 py-2 text-sm" [class]="s.t.id === id ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700'">
+                        <div class="flex items-center justify-between gap-2">
+                          @if (s.t.id === id) {<b>{{ s.t.id }} <span class="text-xs font-semibold text-blue-700">(this task)</span></b>}
+                          @else {<a [routerLink]="['/tasks', s.t.id]" class="font-bold text-blue-700 hover:underline">{{ s.t.id }}</a>}
+                          <span class="chip !py-0 text-xs" [class]="s.t.status === 'Completed' ? 'bg-emerald-100 text-emerald-800' : s.t.status === 'Waiting' ? 'bg-slate-200 text-slate-600' : 'bg-sky-100 text-sky-800'">{{ s.t.status === 'Waiting' ? 'Pending' : s.t.status }}</span>
+                        </div>
+                        <div class="text-slate-700 dark:text-slate-300">Move {{ s.t.container }} → {{ s.t.dest }}</div>
+                        @if (!s.unlocked && s.t.status !== 'Completed') {
+                          <div class="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>Unlocks after step {{ s.blockedBy }} completes</div>
+                        } @else if (s.unlocked) {
+                          <button class="mt-1 rounded-md bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-emerald-700" (click)="completeStep(s.t.id)">Mark Complete</button>
+                        }
+                      </div>
+                    </li>
+                  }
+                </ol>
+              } @else {
+                <div class="py-8 text-center text-slate-500"><span class="material-icons-outlined text-4xl">link</span><p class="mt-1 text-sm">No blocking dependencies</p></div>
+              }
+            </section>
+
+            <!-- Validations -->
+            <section class="panel">
+              <h2 class="h">Validations</h2>
+              <ul>
+                @for (v of validations(); track v.label) {
+                  <li class="flex items-center gap-2 border-b border-slate-200 py-2 text-sm last:border-0 dark:border-slate-700">
+                    <span class="material-icons text-lg" [class]="v.pass ? 'text-emerald-600' : 'text-red-600'">{{ v.pass ? 'check' : 'close' }}</span>
+                    <span class="flex-1">{{ v.label }}</span>
+                    <span class="chip flex items-center gap-1 !py-0.5" [class]="v.pass ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'">
+                      <span class="material-icons text-sm">{{ v.pass ? 'check_circle' : 'cancel' }}</span>{{ v.pass ? 'Pass' : 'Fail' }}</span>
+                  </li>
+                }
+              </ul>
+            </section>
+
+            <!-- Notes -->
+            <section class="panel">
+              <h2 class="h">Notes</h2>
+              <textarea class="h-28 w-full resize-none rounded-lg border border-slate-300 p-2 text-sm dark:border-slate-700 dark:bg-[#111a2e] dark:text-white"
+                maxlength="500" placeholder="Add a note..." [(ngModel)]="notes" (blur)="saveNotes(t)"></textarea>
+              <div class="text-right text-sm text-slate-500">{{ notes.length }}/500</div>
+            </section>
+          </div>
+        </div>
+
+        @if (dlg() === 'cancel') {
+          <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm" (click)="dlg.set('')">
+            <div (click)="$event.stopPropagation()" class="w-full max-w-md"><app-cancel-dialog (confirmed)="cancel(t)" (closed)="dlg.set('')" /></div>
+          </div>
+        }
+        @if (dlg() === 'optimize') {
+          <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm" (click)="dlg.set('')">
+            <div (click)="$event.stopPropagation()" class="w-full max-w-md"><app-optimize-dialog (confirmed)="optimize(t)" (closed)="dlg.set('')" /></div>
+          </div>
+        }
+        @if (holdOpen() && hold(); as h) {
+          <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm" (click)="holdOpen.set(false)">
+            <div (click)="$event.stopPropagation()" class="w-full max-w-md"><app-hold-dialog [container]="t.container" [hold]="h" (details)="holdOpen.set(false)" (approval)="requestApproval(t)" (closed)="holdOpen.set(false)" /></div>
+          </div>
+        }
+      } @else {
+        <div class="panel py-12 text-center">
+          <p class="text-slate-600 dark:text-slate-300">Task <b>{{ id }}</b> was not found.</p>
+          <a routerLink="/tasks/list" class="mt-2 inline-block font-semibold text-blue-700 hover:underline">Back to Task List</a>
+        </div>
+      }
+    </div>
+  `,
+})
+export class TaskDetailComponent {
+  private readonly notifier = inject(TaskNotifier);
+  private readonly store = inject(TaskStore);
+  private readonly router = inject(Router);
+  readonly dlg = signal<'' | 'cancel' | 'optimize'>('');
+  readonly holdOpen = signal(false);
+  readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+
+  readonly priorities = PRIORITIES;
+  readonly operators = OPERATORS;
+  readonly pCls: Record<string, string> = { High: 'border-red-400 bg-red-50 text-red-700', Medium: 'border-amber-400 bg-amber-50 text-amber-700', Low: 'border-sky-400 bg-sky-50 text-sky-700' };
+  readonly detail = slotDetail;
+  readonly equip = EQUIP_NAME;
+  readonly fullDate = date;
+
+  readonly t = computed(() => this.store.tasks().find((x) => x.id === this.id));
+  readonly editing = signal(false);
+  readonly hold = computed(() => CONTAINERS.find((x) => x.no === this.t()?.container)?.hold);
+  /** Linked tasks of this task's group (built automatically when a task needs dig-out moves), in execution order. */
+  readonly chain = computed(() => {
+    const t = this.t();
+    if (!t?.parent) return [];
+    const tasks = orderChain(this.store.tasks().filter((x) => x.parent === t.parent));
+    return tasks.map((x) => {
+      const blocker = (x.dependsOn ?? []).map((id) => tasks.find((y) => y.id === id)).find((y) => y && y.status !== 'Completed');
+      return { t: x, unlocked: !blocker && x.status !== 'Completed' && x.status !== 'Failed', blockedBy: blocker ? tasks.indexOf(blocker) + 1 : 0 };
+    });
+  });
+  completeStep(id: string): void {
+    this.store.complete(id);
+    this.say(`${id} completed`);
+  }
+  readonly blockers = computed(() =>
+    (this.t()?.dependsOn ?? []).map((id) => this.store.tasks().find((x) => x.id === id)).filter((x): x is Task => !!x && x.status !== 'Completed'),
+  );
+  editPriority: TPriority = 'Medium';
+  editOperator = 'Unassigned';
+  notes = this.t()?.notes ?? '';
+
+  readonly cInfo = computed(() => {
+    const c = CONTAINERS.find((x) => x.no === this.t()?.container);
+    return c ? `${c.sizeType}, ${this.t()!.type}` : this.t()!.type;
+  });
+
+  /** Step states follow the task status (Fig 4.1: pick-up done, move in progress, drop pending). */
+  readonly steps = computed(() => {
+    const t = this.t()!;
+    const st: StepState[] =
+      t.status === 'Completed' ? ['done', 'done', 'done']
+      : t.status === 'In Progress' ? ['done', 'active', 'pending']
+      : t.status === 'Failed' || t.status === 'Cancelled' ? ['pending', 'pending', 'pending']
+      : t.status === 'On Hold' ? ['done', 'pending', 'pending']
+      : ['pending', 'pending', 'pending'];
+    const at = (m: number) => time(t.created + m * 60000);
+    return [
+      { n: 1, label: `Pick up container at ${t.source}`, state: st[0], at: at(150) },
+      { n: 2, label: `Move to destination ${t.dest}`, state: st[1], at: at(175) },
+      { n: 3, label: 'Drop and confirm', state: st[2], at: at(200) },
+    ];
+  });
+
+  /** 5 automated pre-move validations; "No active holds" fails when the container is on hold. */
+  readonly validations = computed(() => {
+    const hold = CONTAINERS.find((x) => x.no === this.t()?.container)?.hold;
+    return [
+      { label: 'Container available at source', pass: true },
+      { label: 'Destination slot available', pass: true },
+      { label: 'No active holds', pass: !hold },
+      { label: 'Equipment type valid', pass: true },
+      { label: 'Weight category allowed', pass: true },
+    ];
+  });
+
+  onEditOperator(v: string): void {
+    if (v === NEW_ENTRY) return void this.router.navigate(['/roles']); // create the operator in Roles
+    this.editOperator = v;
+  }
+  startEdit(t: Task): void {
+    this.editPriority = t.priority;
+    this.editOperator = t.operator;
+    this.editing.set(true);
+  }
+  saveEdit(t: Task): void {
+    this.store.update([t.id], { priority: this.editPriority });
+    if (this.editOperator !== t.operator) this.store.assign([t.id], this.editOperator);
+    this.editing.set(false);
+    this.say('Task updated');
+  }
+  saveNotes(t: Task): void {
+    if (this.notes !== (t.notes ?? '')) {
+      this.store.update([t.id], { notes: this.notes });
+      this.say('Note saved');
+    }
+  }
+  cancel(t: Task): void {
+    this.dlg.set('');
+    this.store.remove([t.id]);
+    this.notifier.show(`${t.id} cancelled and removed from the list`, 'warning');
+    this.router.navigate(['/tasks/list']);
+  }
+  /** Optimize Again confirmed: a held container is blocked (Screen 11 Hold Blocked Warning), otherwise open the panel. */
+  optimize(t: Task): void {
+    this.dlg.set('');
+    if (this.hold()) return void this.holdOpen.set(true);
+    this.router.navigate(['/tasks', t.id, 'optimize']);
+  }
+  requestApproval(t: Task): void {
+    this.router.navigate(['/tasks/manual'], { queryParams: { container: t.container } });
+  }
+  private say(m: string, kind: ToastKind = 'success'): void {
+    this.notifier.show(m, kind);
+  }
+}

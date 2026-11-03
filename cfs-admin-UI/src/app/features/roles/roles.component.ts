@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { BackButtonComponent } from 'shared/components/atoms/back-button/back-button.component';
 import { CommonModule } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminRepository } from 'core/data/admin.repository';
@@ -14,6 +15,7 @@ import { TranslatePipe } from 'shared/pipes';
   selector: 'app-roles',
   standalone: true,
   imports: [
+    BackButtonComponent,
     CommonModule,
     ReactiveFormsModule,
     RouterLink,

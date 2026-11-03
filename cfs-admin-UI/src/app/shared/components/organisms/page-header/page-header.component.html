@@ -18,6 +18,9 @@
       </nav>
     }
     <div class="flex flex-wrap items-center gap-2.5">
+      @if (back()) {
+        <app-back-button [fallback]="backFallback()" />
+      }
       @if (tag()) {
         <span
           class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider"

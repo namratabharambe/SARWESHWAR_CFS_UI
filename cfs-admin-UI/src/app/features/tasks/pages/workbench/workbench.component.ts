@@ -1,0 +1,202 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { PageHeaderComponent, TaskActionsComponent } from '../../dialogs/task-header';
+import { TaskStore } from '../../task-store';
+import { TaskListComponent } from '../task-list/task-list.component';
+
+interface Slice {
+  label: string;
+  value: number;
+  color: string;
+}
+
+@Component({
+  selector: 'app-task-workbench',
+  standalone: true,
+  imports: [PageHeaderComponent, TaskActionsComponent, TaskListComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      :host { display: block; }
+
+      /* KPI tiles: same tinted tile as the main Dashboard */
+      .kpi-tile { display: flex; flex-direction: column; gap: 4px; height: 100%; min-width: 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--tile-line); background: var(--tile-bg); text-align: left; cursor: pointer; transition: box-shadow 0.15s ease, transform 0.15s ease; }
+      .kpi-tile:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -10px rgba(4, 29, 60, 0.25); }
+      .kpi-icon { display: inline-flex; flex-shrink: 0; color: var(--tile-fg); }
+      .kpi-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .kpi-value { font-size: 24px; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; color: #041d3c; }
+      .kpi-label { font-size: 12px; font-weight: 600; color: #5a758d; }
+      .kpi-trend { font-size: 11px; font-weight: 700; color: #5a758d; }
+      .kpi-trend.is-up { color: #138a55; }
+      .kpi-trend.is-down { color: #d23c3c; }
+      .tone-blue { --tile-bg: #e8f2fd; --tile-line: #cfe3fa; --tile-fg: #0069bc; }
+      .tone-blue .kpi-label { color: #0069bc; }
+      .tone-sky { --tile-bg: #e5f3fc; --tile-line: #c5e3f7; --tile-fg: #0a8fd8; }
+      .tone-green { --tile-bg: #e7f7ef; --tile-line: #c6ecd9; --tile-fg: #16aa69; }
+      .tone-red { --tile-bg: #fdecec; --tile-line: #f8cfcf; --tile-fg: #e5484d; }
+      :host-context(.dark) .kpi-tile { background: color-mix(in srgb, var(--tile-fg) 14%, #111a2e); border-color: color-mix(in srgb, var(--tile-fg) 30%, #111a2e); }
+      :host-context(.dark) .kpi-value { color: #fff; }
+      :host-context(.dark) .kpi-label, :host-context(.dark) .kpi-trend { color: #b3c0dc; }
+      :host-context(.dark) .kpi-trend.is-up { color: #34d399; }
+      :host-context(.dark) .kpi-trend.is-down { color: #fb7185; }
+
+      /* Donut cards */
+      .seg { transition: stroke-width 0.15s ease, opacity 0.15s ease; cursor: pointer; }
+      .dim .seg:not(.on) { opacity: 0.35; }
+      .legend-row { display: flex; align-items: center; gap: 6px; border-radius: 6px; padding: 3px 6px; font-size: 12px; cursor: pointer; transition: background-color 0.15s; }
+      .legend-row:hover, .legend-row.on { background: var(--db-accent-soft, #e5f0fc); }
+      :host-context(.dark) .legend-row:hover, :host-context(.dark) .legend-row.on { background: rgba(1, 113, 253, 0.2); }
+    `,
+  ],
+  template: `
+    <div class="task-page flex flex-col gap-4">
+      <app-page-header title="Task Workbench Dashboard" [back]="false"><app-task-actions /></app-page-header>
+
+      <!-- Row 1: KPI tiles -->
+      <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Key metrics">
+        @for (k of kpis(); track k.label) {
+          <button type="button" class="kpi-tile" [class]="'tone-' + k.tone" (click)="filter({ status: k.status })">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span class="kpi-icon" aria-hidden="true">
+                @switch (k.icon) {
+                  @case ('box') {<svg viewBox="0 0 24 24"><path d="M2 9h14v11H2z" /><path d="m2 9 4-4h14l-4 4" /><path d="m16 9 4-4v11l-4 4" /><path d="M6 9v11" /><path d="M10 9v11" /></svg>}
+                  @case ('clock') {<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>}
+                  @case ('check') {<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></svg>}
+                  @default {<svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>}
+                }
+              </span>
+              <span class="kpi-value">{{ k.value.toLocaleString() }}</span>
+            </div>
+            <span class="kpi-label truncate">{{ k.label }}</span>
+            <span class="kpi-trend truncate" [class.is-up]="k.up" [class.is-down]="!k.up">{{ k.up ? '▲' : '▼' }} {{ k.trend }}</span>
+          </button>
+        }
+      </section>
+
+      <!-- Row 2: donuts -->
+      <section class="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
+        @for (d of donuts(); track d.title) {
+          <div class="t-card flex flex-col rounded-2xl p-5">
+            <div class="mb-3 flex items-center gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800/80">
+              <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+                <span class="material-icons-outlined text-lg">{{ d.icon }}</span>
+              </div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">{{ d.title }}</h3>
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ d.subtitle }}</span>
+              </div>
+            </div>
+
+            <div class="flex flex-1 items-center justify-between gap-5" [class.dim]="!!hover()">
+              <div class="relative flex h-36 w-36 shrink-0 items-center justify-center">
+                <svg class="h-full w-full -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="40" stroke-width="12" class="fill-transparent stroke-slate-100 dark:stroke-slate-800" />
+                  @for (a of d.arcs; track a.label) {
+                    <circle cx="50" cy="50" r="40" fill="none" class="seg" [class.on]="hover() === a.label" [attr.stroke]="a.color"
+                      [attr.stroke-width]="hover() === a.label ? 15 : 12" [attr.stroke-dasharray]="a.dash" [attr.stroke-dashoffset]="a.offset"
+                      (mouseenter)="hover.set(a.label)" (mouseleave)="hover.set('')" (click)="drill(d, a.label)"><title>{{ a.label }}: {{ a.value }}</title></circle>
+                  }
+                </svg>
+                <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span class="text-3xl font-black tracking-tight text-slate-900 dark:text-white">{{ d.center }}</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ d.sub }}</span>
+                </div>
+              </div>
+              <ul class="min-w-0 flex-1">
+                @for (s of d.data; track s.label) {
+                  <li class="legend-row" [class.on]="hover() === s.label" (mouseenter)="hover.set(s.label)" (mouseleave)="hover.set('')" (click)="drill(d, s.label)">
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-full" [style.background]="s.color"></span>
+                    <span class="flex-1 truncate text-slate-600 dark:text-slate-300">{{ s.label }}</span>
+                    <span class="font-bold text-slate-900 dark:text-white">{{ s.value.toLocaleString() }}</span>
+                    <span class="w-9 text-right text-slate-400">{{ pct(d, s.value) }}%</span>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        }
+      </section>
+
+      <!-- Row 3: task list -->
+      <app-task-list [embedded]="true" />
+    </div>
+  `,
+})
+export class TaskWorkbenchComponent {
+  private readonly router = inject(Router);
+  private readonly store = inject(TaskStore);
+  readonly hover = signal('');
+
+  private readonly all = computed(() => this.store.tasks());
+  private count = (pred: (t: ReturnType<TaskStore['tasks']>[number]) => boolean) => this.all().filter(pred).length;
+  private share = (n: number) => `${this.all().length ? Math.round((n / this.all().length) * 100) : 0}% of total`;
+
+  /** Top cards: counted from the same tasks the list shows. */
+  readonly kpis = computed(() => {
+    const total = this.all().length;
+    const inProg = this.count((t) => t.status === 'In Progress');
+    const done = this.count((t) => t.status === 'Completed');
+    const failed = this.count((t) => t.status === 'Failed');
+    return [
+      { label: 'Total Tasks', value: total, trend: 'All tasks', up: true, icon: 'box', tone: 'blue', status: 'All' },
+      { label: 'In Progress', value: inProg, trend: this.share(inProg), up: true, icon: 'clock', tone: 'sky', status: 'In Progress' },
+      { label: 'Completed', value: done, trend: this.share(done), up: true, icon: 'check', tone: 'green', status: 'Completed' },
+      { label: 'Failed', value: failed, trend: this.share(failed), up: false, icon: 'warn', tone: 'red', status: 'Failed' },
+    ];
+  });
+
+  /** Donuts: by task type, by priority and SLA, all derived from the list data. */
+  readonly donuts = computed(() => {
+    const total = this.all().length;
+    const by = (key: 'type' | 'priority', labels: [string, string][]): Slice[] =>
+      labels.map(([label, color]) => ({ label, color, value: this.count((t) => t[key] === label) }));
+    const onTime = this.count((t) => t.sla !== 'Overdue');
+    const overdue = this.count((t) => t.sla === 'Overdue');
+    const raw = [
+      {
+        title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',
+        data: by('type', [['Pickup', '#1d6fe0'], ['Drop', '#f5b800'], ['Rehandle', '#f08a24'], ['Cascading', '#e5733a'], ['Empty', '#3b6fb6']]),
+      },
+      {
+        title: 'By Priority', param: 'priority', center: String(total), sub: 'Tasks', icon: 'flag', subtitle: 'Share of tasks by urgency',
+        data: by('priority', [['High', '#e23b3b'], ['Medium', '#f5b800'], ['Low', '#1d6fe0']]),
+      },
+      {
+        title: 'SLA Compliance', param: 'sla', center: `${total ? Math.round((onTime / total) * 100) : 0}%`, sub: 'Within SLA', icon: 'timer', subtitle: 'On-time delivery against SLA',
+        data: [
+          { label: 'On Time', value: onTime, color: '#16a34a' },
+          { label: 'At Risk', value: 0, color: '#f5b800' },
+          { label: 'Overdue', value: overdue, color: '#e23b3b' },
+        ],
+      },
+    ];
+    return raw.map((d) => ({ ...d, arcs: this.arcs(d.data, 40) }));
+  });
+
+  pct(d: { data: Slice[] }, v: number): number {
+    const sum = d.data.reduce((s, x) => s + x.value, 0);
+    return sum ? Math.round((v / sum) * 100) : 0;
+  }
+
+  /** Donut arcs via stroke-dasharray on a circle of radius r (empty slices are skipped). */
+  private arcs(data: Slice[], r: number) {
+    const sum = data.reduce((s, x) => s + x.value, 0);
+    const C = 2 * Math.PI * r;
+    let acc = 0;
+    return data.filter((x) => x.value > 0 && sum > 0).map((x) => {
+      const len = (x.value / sum) * C;
+      const draw = Math.max(len - (data.filter((y) => y.value > 0).length > 1 ? 1.2 : 0), 0);
+      const arc = { ...x, dash: `${draw} ${C - draw}`, offset: -acc };
+      acc += len;
+      return arc;
+    });
+  }
+
+  /** Filter the embedded list below by updating the page's query params. */
+  filter(params: Record<string, string>): void {
+    this.router.navigate([], { queryParams: params['status'] === 'All' ? {} : params });
+  }
+  drill(d: { param: string }, label: string): void {
+    this.filter({ [d.param]: label });
+  }
+}

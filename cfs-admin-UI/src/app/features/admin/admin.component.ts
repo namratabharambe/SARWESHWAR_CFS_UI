@@ -24,6 +24,14 @@ interface AdminModuleCard {
 export class AdminComponent {
   public readonly adminCards: AdminModuleCard[] = [
     {
+      id: 'equipment',
+      title: 'Equipment',
+      description: 'Register yard equipment such as reach stackers, RTGs and forklifts for use in tasks.',
+      route: '/admin/equipment',
+      icon: 'precision_manufacturing',
+      accentColor: 'purple',
+    },
+    {
       id: 'sites',
       title: 'Sites',
       description: 'Manage container freight station sites, regional hubs and client assignments.',

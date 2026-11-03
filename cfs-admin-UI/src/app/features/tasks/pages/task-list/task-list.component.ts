@@ -1,0 +1,576 @@
+import { ChangeDetectionStrategy, Component, HostListener, computed, DestroyRef, inject, input, signal } from '@angular/core';
+import { TaskNotifier, ToastKind } from '../../task-notifier';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
+import { ContainerSearch, Found } from '../../container-search';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
+import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
+import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
+import { TaskBoardComponent } from '../board/board.component';
+import { PageHeaderComponent, TaskActionsComponent, ViewToggleComponent } from '../../dialogs/task-header';
+import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
+import { OPERATORS, PRIORITIES, SITES, STATUSES, Task, TaskStore, TYPES } from '../../task-store';
+
+interface Filters {
+  type: string;
+  priority: string;
+  status: string;
+  operator: string;
+  source: string;
+  equipment: string;
+  container: string;
+  location: string;
+  from: string; // yyyy-mm-dd
+  to: string;
+  site: string;
+  sla: string;
+  q: string; // live toolbar search
+}
+const EMPTY: Filters = { type: 'All', priority: 'All', status: 'All', operator: 'All', source: 'All', equipment: 'All', container: '', location: 'All', from: '', to: '', site: 'All', sla: 'All', q: '' };
+const BLOCKS = ['A', 'B', 'C', 'E'];
+
+const PRIORITY_CLS: Record<string, string> = { High: 'bg-red-400 text-white', Medium: 'bg-amber-400 text-white', Low: 'bg-sky-400 text-white' };
+const STATUS_CLS: Record<string, string> = {
+  'In Progress': 'bg-sky-400 text-white', Assigned: 'bg-emerald-500 text-white', Waiting: 'bg-orange-400 text-white', 'On Hold': 'bg-yellow-300 text-slate-800',
+  Completed: 'bg-slate-400 text-white', Failed: 'bg-red-400 text-white', Unassigned: 'bg-slate-200 text-slate-700', Cancelled: 'bg-slate-300 text-slate-600',
+};
+const SLA_CLS: Record<string, string> = { 'On Track': 'bg-emerald-200 text-emerald-800', 'In Time': 'bg-emerald-200 text-emerald-800', Overdue: 'bg-red-400 text-white' };
+
+const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '');
+
+@Component({
+  selector: 'app-task-list',
+  standalone: true,
+  imports: [FormsModule, RouterLink, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, ViewToggleComponent, TaskBoardComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      :host {
+        display: block;
+      }
+      .lbl {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #334155;
+      }
+      .ctl {
+        width: 100%;
+        height: 36px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background-color: #fff;
+        padding: 0 10px;
+        font-size: 13px;
+        color: #0f172a;
+      }
+      :host-context(.dark) .ctl,
+      :host-context(.dark) .lbl {
+        background-color: #111a2e;
+        border-color: #334155;
+        color: #e2e8f0;
+      }
+      .btn {
+        height: 36px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #fff;
+        padding: 0 14px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #0f172a;
+        cursor: pointer;
+      }
+      :host-context(.dark) .btn {
+        background: #111a2e;
+        border-color: #334155;
+        color: #e2e8f0;
+      }
+      .chip {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 1px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .menu {
+        position: absolute;
+        right: 0;
+        top: 40px;
+        z-index: 30;
+        min-width: 190px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #fff;
+        padding: 4px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+      }
+      :host-context(.dark) .menu {
+        background: #111a2e;
+        border-color: #1e293b;
+      }
+      .menu button {
+        display: block;
+        width: 100%;
+        border-radius: 6px;
+        padding: 7px 10px;
+        text-align: left;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .menu button:hover:not(:disabled) {
+        background: #f1f5f9;
+      }
+      :host-context(.dark) .menu button:hover:not(:disabled) {
+        background: #1e293b;
+      }
+      .menu button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      th {
+        white-space: nowrap;
+      }
+    `,
+  ],
+  template: `
+    <div class="flex flex-col gap-3" [class.task-page]="!embedded()" (click)="menu.set('')">
+
+      <!-- Header -->
+      @if (embedded()) {
+        <header class="flex min-h-11 items-center justify-between gap-2">
+          <h2 class="text-xl font-extrabold tracking-tight text-[#0f2851] dark:text-white">Task List</h2>
+          <app-view-toggle [(mode)]="view" />
+        </header>
+      } @else {
+        <app-page-header title="Task List Grid with Filters">
+          <app-view-toggle [(mode)]="view" />
+          <app-task-actions />
+        </app-page-header>
+      }
+
+      <section class="t-card overflow-visible rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111a2e]">
+        <!-- Toolbar: search left; Filters / Clear / Export right (same as Gate Events) -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+          <div class="relative flex min-w-[260px] max-w-lg flex-1 items-center">
+            <span class="material-icons-outlined pointer-events-none absolute left-3 text-base text-slate-400">search</span>
+            <input type="text" [ngModel]="applied().q" (ngModelChange)="onSearch($event)" placeholder="Search by task, container, operator..."
+              class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+            @if (applied().q) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="onSearch('')" aria-label="Clear search">✕</button>}
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5" (click)="$event.stopPropagation()">
+            <button type="button" (click)="filtersOpen.set(!showFilters())" [attr.aria-expanded]="showFilters()"
+              class="flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all"
+              [class]="showFilters() || activeFilterCount() > 0 ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
+              <span>Filters</span>
+              @if (activeFilterCount() > 0) {<span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>}
+              <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showFilters()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
+            </button>
+            @if (activeFilterCount() > 0 || applied().q) {
+              <button type="button" (click)="reset()" title="Clear all filters" aria-label="Clear all filters"
+                class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                <span>Clear</span>
+              </button>
+            }
+            <div class="relative">
+              <button type="button" (click)="toggleMenu('export')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'export'"
+                class="flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95">
+                <span class="material-icons-outlined text-base">file_download</span><span>Export</span>
+                <svg class="h-3 w-3 transition-transform" [class.rotate-180]="menu() === 'export'" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
+              </button>
+              @if (menu() === 'export') {
+                <div role="menu" class="absolute right-0 z-50 mt-1.5 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
+                  <button type="button" role="menuitem" (click)="exportCsv()" class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">Export CSV</button>
+                  <button type="button" role="menuitem" (click)="exportPdf()" class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">Export PDF</button>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible filter panel (existing task filter fields) -->
+        @if (showFilters()) {
+          <div class="border-b border-slate-100 bg-slate-50/60 px-4 py-4 dark:border-slate-800 dark:bg-[#0f172a]">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              @for (f of selects(); track f.key) {
+                <div>
+                  <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ f.label }}</label>
+                  <app-dropdown [options]="f.options" [value]="draft[f.key]" (valueChange)="setDraft(f.key, $event)" [fullWidth]="true" size="sm" />
+                </div>
+              }
+              <div>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Container No.</label>
+                <div class="relative">
+                  <input type="text" placeholder="Search container (gate events / yard)..." autocomplete="off" [ngModel]="draft.container"
+                    (ngModelChange)="onContainerType($event)" (focus)="cOpen.set(true)" (blur)="closeSuggestions()" (keydown.enter)="cOpen.set(false); search()"
+                    class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+                  @if (cOpen() && draft.container.trim() && cHits().length) {
+                    <ul class="absolute left-0 right-0 top-10 z-40 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" role="listbox">
+                      @for (h of cHits(); track h.no) {
+                        <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="pickContainer(h.no)">
+                          <span><b>{{ h.no }}</b><span class="ml-1.5 text-slate-500">{{ h.sizeType }}</span></span>
+                          <span class="rounded-full px-1.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate ? 'Gate event' : 'Yard' }}</span>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+              </div>
+              <div>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Due Time</label>
+                <app-date-range-picker [from]="draft.from" [to]="draft.to" (fromChange)="setDraft('from', $event)" (toChange)="setDraft('to', $event)" />
+              </div>
+            </div>
+            <div class="mt-4 flex justify-end gap-2">
+              <button type="button" (click)="reset()" class="h-9 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50">Reset</button>
+              <button type="button" (click)="search()" class="h-9 cursor-pointer rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark">Apply</button>
+            </div>
+          </div>
+        }
+
+        @if (view() === 'list') {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[13px] text-slate-800 dark:text-slate-200">
+            <thead class="bg-slate-100 text-[13px] font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
+              <tr>
+                <th class="w-10 px-3 py-3"><input type="checkbox" [checked]="allOnPageSelected()" (change)="toggleAll($any($event.target).checked)" aria-label="Select all" /></th>
+                <th class="px-2 py-3">Task ID</th><th class="px-2 py-3">Type</th><th class="px-2 py-3">Priority</th><th class="px-2 py-3">Status</th>
+                <th class="px-2 py-3">Container No.</th><th class="px-2 py-3">Source</th><th class="px-2 py-3">Destination</th><th class="px-2 py-3">Equipment</th>
+                <th class="px-2 py-3">Operator</th><th class="px-2 py-3">Due Time</th><th class="px-2 py-3">SLA</th><th class="px-2 py-3">Created</th><th class="relative px-2 py-3 text-center" (click)="$event.stopPropagation()">
+                  <span class="inline-flex items-center gap-1">Actions
+                    <button type="button" class="relative rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleMenu('bulk')" title="Bulk actions" aria-label="Bulk actions" aria-haspopup="menu">
+                      <span class="material-icons text-lg">more_vert</span>
+                      @if (selected().size) {<span class="absolute -right-1 -top-1 rounded-full bg-brand px-1 text-[9px] font-bold leading-4 text-white">{{ selected().size }}</span>}
+                    </button>
+                  </span>
+                  @if (menu() === 'bulk') {
+                    <div class="menu font-normal">
+                      <div class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Bulk actions{{ selected().size ? ' (' + selected().size + ' selected)' : '' }}</div>
+                      <button [disabled]="!selected().size" (click)="openAssign(selectedIds())">Assign to operator…</button>
+                      <button [disabled]="!selected().size" (click)="bulkPriority('High')">Set priority: High</button>
+                      <button [disabled]="!selected().size" (click)="bulkPriority('Medium')">Set priority: Medium</button>
+                      <button [disabled]="!selected().size" (click)="bulkPriority('Low')">Set priority: Low</button>
+                      <button [disabled]="!selected().size" (click)="cancelTasks(selectedIds())">Cancel tasks</button>
+                      @if (!selected().size) {<div class="px-2.5 py-1 text-[11px] text-slate-500">Tick rows first to enable these.</div>}
+                    </div>
+                  }
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of rows(); track t.id) {
+                <tr class="cursor-pointer border-t border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40" (click)="viewTask(t)">
+                  <td class="px-3 py-2.5" (click)="$event.stopPropagation()"><input type="checkbox" [checked]="selected().has(t.id)" (change)="toggle(t.id)" [attr.aria-label]="'Select ' + t.id" /></td>
+                  <td class="px-2 py-2.5"><a [routerLink]="['/tasks', t.id]" (click)="$event.stopPropagation()" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a></td>
+                  <td class="px-2 py-2.5">{{ t.type }}</td>
+                  <td class="px-2 py-2.5"><span class="chip" [class]="pCls[t.priority]">{{ t.priority }}</span></td>
+                  <td class="px-2 py-2.5"><span class="chip" [class]="stCls[t.status]">{{ t.status }}</span></td>
+                  <td class="px-2 py-2.5">{{ t.container }}</td>
+                  <td class="px-2 py-2.5">{{ t.source }}</td>
+                  <td class="px-2 py-2.5">{{ t.dest }}</td>
+                  <td class="px-2 py-2.5">{{ t.equipment }}</td>
+                  <td class="px-2 py-2.5">{{ t.operator }}</td>
+                  <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.due) }}</td>
+                  <td class="px-2 py-2.5"><span class="chip" [class]="slaCls[t.sla]">{{ t.sla }}</span></td>
+                  <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.created) }}</td>
+                  <td class="relative px-2 py-2.5 text-center" (click)="$event.stopPropagation()">
+                    <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleMenu('row-' + t.id)" aria-label="Row actions"><span class="material-icons text-lg">more_vert</span></button>
+                    @if (menu() === 'row-' + t.id) {
+                      <div class="menu">
+                        <button (click)="viewTask(t)">View details</button>
+                        <button (click)="openAssign([t.id])">{{ t.operator === 'Unassigned' ? 'Assign' : 'Reassign' }}</button>
+                        <button [disabled]="t.status === 'Completed'" (click)="cancelTasks([t.id])">Cancel task</button>
+                      </div>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="14" class="py-12 text-center text-slate-500">No tasks match the current filters.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-[13px] dark:border-slate-800">
+          <span class="text-slate-700 dark:text-slate-300">Showing {{ rangeStart() }} - {{ rangeEnd() }} of {{ filtered().length.toLocaleString() }} tasks</span>
+          <div class="flex items-center gap-1.5">
+            <button class="btn !h-8 !px-2" [disabled]="page() === 1" (click)="go(page() - 1)" aria-label="Previous page">‹</button>
+            @for (p of pages(); track $index) {
+              @if (p === 0) {
+                <span class="px-1 text-slate-500">…</span>
+              } @else {
+                <button class="btn !h-8 !px-3" [class]="p === page() ? '!border-blue-600 !bg-blue-600 !text-white' : ''" (click)="go(p)">{{ p }}</button>
+              }
+            }
+            <button class="btn !h-8 !px-2" [disabled]="page() === pageCount()" (click)="go(page() + 1)" aria-label="Next page">›</button>
+            <select class="ctl !h-8 !w-auto" [ngModel]="pageSize()" (ngModelChange)="setSize($event)" aria-label="Page size">
+              @for (n of sizes; track n) {<option [ngValue]="n">{{ n }} / page</option>}
+            </select>
+          </div>
+        </div>
+        } @else {
+          <div class="p-4"><app-task-board [tasks]="filtered()" /></div>
+        }
+      </section>
+
+      <!-- Screen 11 dialogs -->
+      @if (assignIds().length) {
+        <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm" (click)="assignIds.set([])">
+          <div (click)="$event.stopPropagation()" class="w-full max-w-md">
+            <app-assign-dialog [count]="assignIds().length > 1 ? assignIds().length : 0" [initial]="assignIds().length === 1 ? opOf(assignIds()[0]) : ''" (confirmed)="confirmAssign($event)" (closed)="assignIds.set([])" />
+          </div>
+        </div>
+      }
+      @if (cancelIds().length) {
+        <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm" (click)="cancelIds.set([])">
+          <div (click)="$event.stopPropagation()" class="w-full max-w-md">
+            <app-cancel-dialog [count]="cancelIds().length" (confirmed)="confirmCancel()" (closed)="cancelIds.set([])" />
+          </div>
+        </div>
+      }
+    </div>
+  `,
+})
+export class TaskListComponent {
+  private readonly notifier = inject(TaskNotifier);
+  private readonly store = inject(TaskStore);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly containers = inject(ContainerSearch);
+
+  readonly types = TYPES;
+  readonly priorities = PRIORITIES;
+  readonly statuses = STATUSES;
+  readonly operators = OPERATORS;
+  readonly sites = SITES;
+  readonly blocks = BLOCKS;
+  readonly sizes = [8, 16, 24, 40];
+  /** Dropdown filter fields (existing task filters), rendered in the Gate-Events-style panel. */
+  private readonly registered = inject(EquipmentStore);
+  private readonly equipmentIds = computed(() => [...new Set([...this.registered.registered().map((m) => m.id), ...this.store.tasks().map((t) => t.equipment)])].sort());
+  readonly selects = computed<{ key: keyof Filters; label: string; options: { value: string; label: string }[] }[]>(() => [
+    { key: 'type', label: 'Task Type', options: this.opts(TYPES) },
+    { key: 'priority', label: 'Priority', options: this.opts(PRIORITIES) },
+    { key: 'status', label: 'Status', options: this.opts(STATUSES) },
+    { key: 'operator', label: 'Assigned Operator', options: this.opts(['Unassigned', ...OPERATORS]) },
+    { key: 'source', label: 'Source', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
+    { key: 'equipment', label: 'Equipment', options: this.opts(this.equipmentIds()) },
+    { key: 'location', label: 'Location', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
+    { key: 'site', label: 'Site', options: this.opts(SITES) },
+    { key: 'sla', label: 'SLA', options: this.opts(['On Time', 'At Risk', 'Overdue']) },
+  ]);
+  readonly pCls = PRIORITY_CLS;
+  readonly stCls = STATUS_CLS;
+  readonly slaCls = SLA_CLS;
+  readonly fmt = fmt;
+
+  readonly embedded = input(false);
+  readonly view = signal<'list' | 'board'>(this.route.snapshot.data['view'] ?? 'list');
+  readonly filtersOpen = signal(false);
+  readonly showFilters = computed(() => this.filtersOpen()); // never auto-expands; only the Filters button opens it
+  draft: Filters = { ...EMPTY };
+  readonly applied = signal<Filters>({ ...EMPTY });
+  readonly page = signal(1);
+  readonly pageSize = signal(8);
+  readonly selected = signal<Set<string>>(new Set());
+  readonly menu = signal('');
+  readonly assignIds = signal<string[]>([]);
+  readonly cancelIds = signal<string[]>([]);
+
+  readonly filtered = computed(() => {
+    const f = this.applied();
+    const c = f.container.trim().toLowerCase();
+    const q = f.q.trim().toLowerCase();
+    const from = f.from ? new Date(f.from).getTime() : 0;
+    const to = f.to ? new Date(f.to).getTime() + 86_400_000 : Infinity;
+    return this.store.tasks().filter(
+      (t) =>
+        (f.type === 'All' || t.type === f.type) &&
+        (f.priority === 'All' || t.priority === f.priority) &&
+        (f.status === 'All' || t.status === f.status) &&
+        (f.operator === 'All' || t.operator === f.operator) &&
+        (f.source === 'All' || t.source.startsWith(f.source)) &&
+        (f.equipment === 'All' || t.equipment === f.equipment) &&
+        (!c || t.container.toLowerCase().includes(c)) &&
+        (!q || t.container.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || t.operator.toLowerCase().includes(q)) &&
+        (f.location === 'All' || t.source.startsWith(f.location) || t.dest.startsWith(f.location)) &&
+        t.due >= from && t.due < to &&
+        (f.site === 'All' || t.site === f.site) &&
+        (f.sla === 'All' || (f.sla === 'Overdue' ? t.sla === 'Overdue' : f.sla === 'On Time' ? t.sla !== 'Overdue' : false)),
+    );
+  });
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize())));
+  readonly rows = computed(() => this.filtered().slice((this.page() - 1) * this.pageSize(), this.page() * this.pageSize()));
+  readonly rangeStart = computed(() => (this.filtered().length ? (this.page() - 1) * this.pageSize() + 1 : 0));
+  readonly rangeEnd = computed(() => Math.min(this.page() * this.pageSize(), this.filtered().length));
+  readonly allOnPageSelected = computed(() => this.rows().length > 0 && this.rows().every((t) => this.selected().has(t.id)));
+  readonly selectedIds = computed(() => [...this.selected()]);
+  /** 1 2 3 4 5 … last, sliding around the current page. */
+  readonly pages = computed(() => {
+    const n = this.pageCount(), p = this.page();
+    if (n <= 7) return Array.from({ length: n }, (_, i) => i + 1);
+    const start = Math.min(Math.max(p - 2, 1), n - 5);
+    return [...Array.from({ length: 5 }, (_, i) => start + i), 0, n];
+  });
+
+  constructor() {
+    this.cTyped
+      .pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => this.containers.search(q)), takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((hits) => this.cHits.set(hits));
+    // Drill-down links from the workbench: ?status=&type=&priority=&sla=&q=
+    this.route.queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((q) => {
+      const f = { ...EMPTY };
+      if (q.get('status') && q.get('status') !== 'All') f.status = q.get('status')!;
+      if (q.get('type')) f.type = q.get('type')!;
+      if (q.get('priority')) f.priority = q.get('priority')!;
+      if (q.get('sla')) f.sla = q.get('sla')!;
+      if (q.get('q')) f.q = q.get('q')!;
+      this.draft = f;
+      this.applied.set({ ...f });
+      this.page.set(1);
+    });
+  }
+
+  @HostListener('document:keydown.escape') onEsc(): void {
+    this.menu.set('');
+    this.assignIds.set([]);
+  }
+
+  private opts(list: string[]): { value: string; label: string }[] {
+    return [{ value: 'All', label: 'All' }, ...list.map((v) => ({ value: v, label: v }))];
+  }
+  readonly cOpen = signal(false);
+  readonly cHits = signal<Found[]>([]);
+  private readonly cTyped = new Subject<string>();
+  onContainerType(v: string): void {
+    this.setDraft('container', v);
+    this.cOpen.set(true);
+    this.cHits.set(this.containers.local(v));
+    this.cTyped.next(v);
+  }
+  pickContainer(no: string): void {
+    this.setDraft('container', no);
+    this.cOpen.set(false);
+  }
+  closeSuggestions(): void {
+    setTimeout(() => this.cOpen.set(false), 120);
+  }
+  setDraft(key: keyof Filters, value: string): void {
+    this.draft = { ...this.draft, [key]: value };
+  }
+  onSearch(q: string): void {
+    this.applied.update((f) => ({ ...f, q }));
+    this.page.set(1);
+  }
+  /** Number of panel filters applied (search box not counted). */
+  readonly activeFilterCount = computed(() => {
+    const f = this.applied();
+    return (
+      (['type', 'priority', 'status', 'operator', 'source', 'equipment', 'location', 'site', 'sla'] as const).filter((k) => f[k] !== 'All').length +
+      (f.container.trim() ? 1 : 0) +
+      (f.from || f.to ? 1 : 0)
+    );
+  });
+
+  toggleMenu(name: string): void {
+    this.menu.set(this.menu() === name ? '' : name);
+  }
+  search(): void {
+    this.applied.set({ ...this.draft });
+    this.page.set(1);
+    this.selected.set(new Set());
+  }
+  reset(): void {
+    this.draft = { ...EMPTY };
+    this.search();
+  }
+  go(p: number): void {
+    this.page.set(Math.min(Math.max(p, 1), this.pageCount()));
+  }
+  setSize(n: number): void {
+    this.pageSize.set(n);
+    this.page.set(1);
+  }
+  toggle(id: string): void {
+    const s = new Set(this.selected());
+    s.has(id) ? s.delete(id) : s.add(id);
+    this.selected.set(s);
+  }
+  toggleAll(checked: boolean): void {
+    const s = new Set(this.selected());
+    this.rows().forEach((t) => (checked ? s.add(t.id) : s.delete(t.id)));
+    this.selected.set(s);
+  }
+
+  openAssign(ids: string[]): void {
+    this.menu.set('');
+    this.assignIds.set(ids);
+  }
+  opOf(id: string): string {
+    return this.store.tasks().find((t) => t.id === id)?.operator ?? '';
+  }
+  confirmAssign(operator: string): void {
+    const ids = this.assignIds();
+    this.store.assign(ids, operator);
+    this.assignIds.set([]);
+    this.selected.set(new Set());
+    this.say(`${ids.length > 1 ? ids.length + ' tasks have' : 'Task has'} been assigned to ${operator}`);
+  }
+  bulkPriority(p: Task['priority']): void {
+    this.store.update(this.selectedIds(), { priority: p });
+    this.say(`${this.selected().size} task(s) set to ${p} priority`);
+    this.selected.set(new Set());
+  }
+  cancelTasks(ids: string[]): void {
+    this.menu.set('');
+    this.cancelIds.set(ids);
+  }
+  confirmCancel(): void {
+    const ids = this.cancelIds();
+    this.store.remove(ids);
+    this.cancelIds.set([]);
+    this.selected.set(new Set());
+    this.say(`${ids.length} task(s) cancelled and removed from the list`, 'warning');
+  }
+  viewTask(t: Task): void {
+    this.router.navigate(['/tasks', t.id]);
+  }
+
+  private csvRows(): string[][] {
+    return [
+      ['Task ID', 'Type', 'Priority', 'Status', 'Container No.', 'Source', 'Destination', 'Equipment', 'Operator', 'Due Time', 'SLA', 'Created', 'Site'],
+      ...this.filtered().map((t) => [t.id, t.type, t.priority, t.status, t.container, t.source, t.dest, t.equipment, t.operator, fmt(t.due), t.sla, fmt(t.created), t.site]),
+    ];
+  }
+  exportCsv(): void {
+    const csv = this.csvRows().map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'tasks.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    this.say(`Exported ${this.filtered().length} tasks (CSV)`, 'info');
+  }
+  exportPdf(): void {
+    const w = window.open('', '_blank');
+    if (!w) return;
+    const [head, ...body] = this.csvRows();
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    w.document.write(
+      `<title>Tasks</title><style>body{font:11px sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:3px 5px;text-align:left}</style><h3>Task List</h3><table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`,
+    );
+    w.document.close();
+    w.print();
+  }
+
+  private say(msg: string, kind: ToastKind = 'success'): void {
+    this.notifier.show(msg, kind);
+  }
+}

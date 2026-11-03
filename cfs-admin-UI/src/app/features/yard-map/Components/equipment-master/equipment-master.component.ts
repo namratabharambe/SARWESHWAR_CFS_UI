@@ -3,10 +3,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
+  input,
   output,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { EquipmentStore } from './equipment.store';
 import {
   EquipmentRecord,
   EquipmentStatus,
@@ -44,8 +47,12 @@ type FilterTabKey =
 export class EquipmentMasterComponent {
   public readonly viewOnMap = output<EquipmentRecord>();
 
+  /** Admin > Equipment: a plain register, so the map-related columns and View on Map are hidden. */
+  public readonly adminMode = input(false);
+
+
   // Full equipment master list
-  public readonly equipmentList = signal<EquipmentRecord[]>([...EXACT_EQUIPMENT_MASTER_DATA]);
+  public readonly equipmentList = inject(EquipmentStore).equipmentList;
 
   // Delete Confirmation & Success State
   public readonly equipmentToDelete = signal<EquipmentRecord | null>(null);
