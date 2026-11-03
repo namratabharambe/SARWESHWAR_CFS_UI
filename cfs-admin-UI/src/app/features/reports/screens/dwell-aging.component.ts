@@ -1,12 +1,17 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
-import { AGING_BUCKETS, C, pillFor, TOP_AGING } from '../reports-demo.data';
+import { C, pillFor, TOP_AGING } from '../reports-demo.data';
+import { InventoryDwellService } from '../../inventory/inventory-dwell.service';
+import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
 import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-export';
 
-/** Screen 9: Dwell Time & Aging Analysis. Dwell needs a yard-stay API, so this screen is demo data. */
+/**
+ * Screen 9: Dwell Time & Aging Analysis. The aging buckets and the dwell KPIs are real (gate visits, the shared dwell
+ * tiers); the hold donut and the top-aging table still need hold and yard-block data and stay demo.
+ */
 @Component({
   selector: 'app-report-dwell-aging',
   standalone: true,
@@ -20,12 +25,12 @@ import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-e
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
 
-      <rp-kpis [items]="kpis" />
+      <rp-kpis [items]="kpis()" />
 
       <section class="rp-grid" style="--cols: 3">
         <div class="rp-card rp-span-2">
-          <div class="rp-card-head"><h3 class="rp-card-title">Container Aging Buckets</h3><span class="rp-demo">Demo</span></div>
-          <rp-chart [labels]="buckets.labels" [bars]="[{ name: 'Containers', color: '#1d78d8', data: buckets.data, colors: buckets.colors }]" [showLegend]="false" label="Container aging buckets" />
+          <div class="rp-card-head"><h3 class="rp-card-title">Container Aging Buckets</h3></div>
+          <rp-chart [labels]="buckets().labels" [bars]="[{ name: 'Containers', color: '#1d78d8', data: buckets().data, colors: buckets().colors }]" [showLegend]="false" label="Container aging buckets" />
         </div>
         <div class="rp-card">
           <div class="rp-card-head"><h3 class="rp-card-title">Alert Dwell Time</h3><span class="rp-demo">Demo</span></div>
@@ -51,7 +56,14 @@ import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-e
 })
 export class DwellAgingComponent {
   public readonly data = inject(ReportsDataService);
-  public readonly buckets = AGING_BUCKETS;
+  private readonly dwell = inject(InventoryDwellService);
+  private readonly yard = computed(() => this.dwell.yardAt(Date.now()));
+  /** Containers in the yard now per shared dwell tier. */
+  public readonly buckets = computed(() => ({
+    labels: DWELL_BUCKETS.map((b) => `${b.label} Days`),
+    data: DWELL_BUCKETS.map((b) => this.yard().filter((c) => c.days >= b.min && c.days <= b.max).length),
+    colors: DWELL_BUCKETS.map((b) => b.color),
+  }));
   public readonly top = TOP_AGING;
   public readonly pill = pillFor;
   public readonly holdTypes = [
@@ -60,17 +72,23 @@ export class DwellAgingComponent {
     { label: 'Carrier', value: 20, color: C.red },
   ];
 
-  public readonly kpis: RpKpiData[] = [
-    { label: 'Avg Dwell Time', value: '2.4', unit: 'days', icon: 'schedule', tone: 'sky', delta: '↓ 12%', demo: true },
-    { label: 'Aging Containers >15', value: '286', icon: 'event_busy', tone: 'red', delta: '↑ 12%', deltaTone: 'bad', demo: true },
-    { label: 'Aging Containers >30', value: '124', icon: 'hourglass_top', tone: 'orange', delta: '↑ 8%', deltaTone: 'bad', demo: true },
-    { label: 'Alert/Hold Containers', value: '48', icon: 'warning_amber', tone: 'amber', delta: '↑ 6%', deltaTone: 'bad', demo: true },
-  ];
+  public readonly kpis = computed<RpKpiData[]>(() => {
+    const ready = this.dwell.ready();
+    const list = this.yard();
+    const avg = list.length ? Math.round((list.reduce((s, c) => s + c.days, 0) / list.length) * 10) / 10 : 0;
+    const over = (min: number) => (ready ? String(list.filter((c) => c.days >= min).length) : '—');
+    return [
+      { label: 'Avg Dwell Time', value: ready ? String(avg) : '—', unit: 'days', icon: 'schedule', tone: 'sky' },
+      { label: 'Aging Containers 15+ Days', value: over(15), icon: 'event_busy', tone: 'red' },
+      { label: 'Aging Containers > 30 Days', value: over(31), icon: 'hourglass_top', tone: 'orange' },
+      { label: 'Alert/Hold Containers', value: '48', icon: 'warning_amber', tone: 'amber', delta: '↑ 6%', deltaTone: 'bad', demo: true },
+    ];
+  });
 
   public export(): void {
     downloadCsv('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', this.data.range().label, [
-      kpiSection(this.kpis),
-      { title: 'Container Aging Buckets (Demo)', head: ['Aging Bucket', 'Containers'], rows: this.buckets.labels.map((l, i) => [l, this.buckets.data[i]]) },
+      kpiSection(this.kpis()),
+      { title: 'Container Aging Buckets', head: ['Aging Bucket', 'Containers'], rows: this.buckets().labels.map((l, i) => [l, this.buckets().data[i]]) },
       sliceSection('Alert Dwell Time by Hold Type (Demo)', this.holdTypes),
       { title: 'Top Aging Containers (Demo)', head: ['Container ID', 'Age (Days)', 'Yard Block', 'Status', 'Customer'], rows: this.top.map((c) => [c.id, c.age, c.block, c.status, c.customer]) },
     ]);

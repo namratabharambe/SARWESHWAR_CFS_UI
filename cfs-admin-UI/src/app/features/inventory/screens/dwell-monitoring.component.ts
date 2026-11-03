@@ -4,20 +4,24 @@ import { downloadCsv, kpiSection } from 'shared/components/rp/rp-export';
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
 import { InventoryService } from 'shared/services/inventory.service';
+import { InventoryDwellService } from '../inventory-dwell.service';
+import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { EMPTY_ADVANCED, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
 
-/** Heat tiers, light to severe (dark green to red). */
-const TIERS = [
-  { label: '0-3', min: 0, max: 3, color: '#0b7a47' },
-  { label: '4-7', min: 4, max: 7, color: '#5fbf7f' },
-  { label: '8-14', min: 8, max: 14, color: '#f5b324' },
-  { label: '15-30', min: 15, max: 30, color: '#f07a2a' },
-  { label: '> 30', min: 31, max: Infinity, color: '#d93025' },
-] as const;
+const DAY_MS = 86_400_000;
+const TIER_ICONS = ['schedule', 'warning_amber', 'hourglass_top', 'event_busy', 'crisis_alert'] as const;
+const TIER_TONES = ['green', 'green', 'amber', 'orange', 'red'] as const;
+
+/** The shared dwell tiers (also used by the Inventory Dwell Time card). */
+const TIERS = DWELL_BUCKETS;
 
 const n = (v: number): string => v.toLocaleString('en-US');
 
-/** Screen 07: Dwell Monitoring & Aging Analysis. Counts, heatmap and the aging list are computed from the container list; the deltas are demo. */
+/**
+ * Screen 07: Dwell Monitoring & Aging Analysis. Counts, aging list and heatmap come from the gate visits (the same dwell
+ * data as the Inventory Dwell Time card); the change arrows compare with the yard a week ago. Block, location and status
+ * are looked up in the container list when the container is there, otherwise shown as unassigned.
+ */
 @Component({
   selector: 'app-dwell-monitoring',
   standalone: true,
@@ -29,10 +33,10 @@ const n = (v: number): string => v.toLocaleString('en-US');
 
       <section class="rp-grid" style="--cols: 3">
         <div class="rp-card rp-span-2">
-          <div class="rp-card-head"><h3 class="rp-card-title">Dwell Time Heatmap (Containers Count)</h3>@if (inventory.isDemo()) {<span class="rp-demo">Sample data</span>}</div>
-          <div class="grid gap-1" style="grid-template-columns: 56px repeat(5, minmax(0, 1fr))">
+          <div class="rp-card-head"><h3 class="rp-card-title">Dwell Time Heatmap (Containers Count)</h3><span class="rp-demo" title="Counts are real; the yard block is not recorded by the gate yet">Block: Demo</span></div>
+          <div class="grid gap-1" style="grid-template-columns: 84px repeat(5, minmax(0, 1fr))">
             @for (row of heatmap(); track row.block) {
-              <span class="self-center text-xs font-bold">{{ row.block }} Block</span>
+              <span class="self-center text-xs font-bold">{{ row.block }}{{ row.block === 'Unassigned' ? '' : ' Block' }}</span>
               @for (cell of row.cells; track $index) {
                 <span class="flex h-11 items-center justify-center rounded-md text-xs font-black text-white" [style.background]="cell.color" [style.opacity]="cell.opacity" [title]="cell.count + ' containers'">{{ cell.count }}</span>
               }
@@ -45,13 +49,13 @@ const n = (v: number): string => v.toLocaleString('en-US');
         <div class="rp-card">
           <div class="rp-card-head"><h3 class="rp-card-title">Top Aging Containers (> 14 Days)</h3><button type="button" class="text-xs font-bold" style="color: var(--rp-accent)" (click)="viewAll()">View All</button></div>
           <table class="rp-table">
-            <thead><tr><th>Container No.</th><th class="num">Dwell</th><th>Yard Location</th><th>Status</th></tr></thead>
+            <thead><tr><th>Container No.</th><th class="num">Dwell</th><th>Yard Location <span class="rp-demo">Demo</span></th><th>Status</th></tr></thead>
             <tbody>
-              @for (c of aging(); track c.id) {
+              @for (c of aging(); track c.containerNo) {
                 <tr>
                   <td><a [routerLink]="['/inventory/container', c.containerNo]">{{ c.containerNo }}</a></td>
-                  <td class="num">{{ c.daysInYard }}</td><td>{{ slot(c) }}</td>
-                  <td><span [class]="'rp-pill ' + (c.holds ? 'red' : 'green')">{{ c.holds || status(c) }}</span></td>
+                  <td class="num">{{ c.days }}</td><td>{{ c.location }}</td>
+                  <td><span [class]="'rp-pill ' + (c.hold ? 'red' : 'green')">{{ c.status }}</span></td>
                 </tr>
               } @empty {
                 <tr><td colspan="4" class="ctr">No containers older than 14 days.</td></tr>
@@ -68,30 +72,60 @@ export class DwellMonitoringComponent {
   private readonly router = inject(Router);
 
   public readonly tiers = TIERS;
-  public readonly slot = locationCode;
-  public readonly status = statusOf;
+  private readonly dwell = inject(InventoryDwellService);
 
-  private readonly yard = computed(() => this.inventory.containers().filter((c) => c.currentLocation !== 'Gate Out' && c.lastAction !== 'Gated Out'));
-  private readonly tally = (min: number, max: number): number => this.yard().filter((c) => c.daysInYard >= min && c.daysInYard <= max).length;
+  /** Containers in the yard now and a week ago, each with whole days since Gate In. */
+  private readonly yard = computed(() => this.dwell.yardAt(Date.now()));
+  private readonly yardBefore = computed(() => this.dwell.yardAt(Date.now() - 7 * DAY_MS));
+  private readonly tally = (list: { days: number }[], min: number, max: number): number => list.filter((c) => c.days >= min && c.days <= max).length;
 
-  public readonly kpis = computed<RpKpiData[]>(() => [
-    { label: 'Total Containers', value: n(this.yard().length), icon: 'inventory_2', tone: 'blue', delta: '↑ 12%', demo: true },
-    { label: '0-3 Days', value: n(this.tally(0, 3)), icon: 'schedule', tone: 'green', delta: '↓ 5%', deltaTone: 'flat', demo: true },
-    { label: '4-7 Days', value: n(this.tally(4, 7)), icon: 'warning_amber', tone: 'amber', delta: '0%', deltaTone: 'flat', demo: true },
-    { label: '8-14 Days', value: n(this.tally(8, 14)), icon: 'hourglass_top', tone: 'orange', delta: '↑ 8%', deltaTone: 'bad', demo: true },
-    { label: '> 14 Days', value: n(this.tally(15, Infinity)), icon: 'crisis_alert', tone: 'red', delta: '↑ 25%', deltaTone: 'bad', demo: true },
-  ]);
+  /** Block, location and status of a container, when the container list has it. */
+  private readonly known = computed(() => new Map(this.inventory.containers().map((c) => [c.containerNo.replace(/\s+/g, '').toUpperCase(), c])));
 
-  /** Blocks A-E (whatever blocks exist, first five) by dwell tier; cell shade follows the count. */
+  /** "↑ 12%" against a week ago; nothing to compare when the yard was empty then. */
+  private delta(now: number, before: number): string {
+    if (!before) return now ? 'New' : '0%';
+    const p = Math.round(((now - before) / before) * 100);
+    return `${p > 0 ? '↑' : p < 0 ? '↓' : ''} ${Math.abs(p)}%`.trim();
+  }
+
+  public readonly kpis = computed<RpKpiData[]>(() => {
+    const ready = this.dwell.ready();
+    const v = (x: number) => (ready ? n(x) : '—');
+    const total = this.dwell.totalAt(Date.now());
+    return [
+      { label: 'Total Containers', value: v(total), icon: 'inventory_2', tone: 'blue', delta: ready ? this.delta(total, this.dwell.totalAt(Date.now() - 7 * DAY_MS)) : '', deltaTone: 'flat' },
+      ...TIERS.map((t, i) => {
+        const now = this.tally(this.yard(), t.min, t.max);
+        const before = this.tally(this.yardBefore(), t.min, t.max);
+        return {
+          label: `${t.label} Days`, value: v(now), icon: TIER_ICONS[i], tone: TIER_TONES[i], delta: ready ? this.delta(now, before) : '',
+          deltaTone: i < 2 ? 'flat' : now > before ? 'bad' : 'good',
+        } satisfies RpKpiData;
+      }),
+    ];
+  });
+
+  /** Yard blocks (up to eight; containers not in the container list are "Unassigned") by dwell tier; cell shade follows the count. */
   public readonly heatmap = computed(() => {
-    const list = this.yard();
-    const blocks = [...new Set(list.map((c) => c.block).filter((b): b is string => !!b))].sort().slice(0, 5);
-    const counts = blocks.map((b) => TIERS.map((t) => list.filter((c) => c.block === b && c.daysInYard >= t.min && c.daysInYard <= t.max).length));
+    const known = this.known();
+    const list = this.yard().map((c) => ({ days: c.days, block: known.get(c.containerNo)?.block || 'Unassigned' }));
+    const blocks = [...new Set(list.map((c) => c.block))].sort().slice(0, 8);
+    const counts = blocks.map((b) => TIERS.map((t) => list.filter((c) => c.block === b && c.days >= t.min && c.days <= t.max).length));
     const top = Math.max(1, ...counts.flat());
     return blocks.map((block, i) => ({ block, cells: TIERS.map((t, k) => ({ count: counts[i][k], color: t.color, opacity: 0.35 + 0.65 * (counts[i][k] / top) })) }));
   });
 
-  public readonly aging = computed(() => [...this.yard()].filter((c) => c.daysInYard > 14).sort((a, b) => b.daysInYard - a.daysInYard).slice(0, 5));
+  public readonly aging = computed(() =>
+    [...this.yard()]
+      .filter((c) => c.days > 14)
+      .sort((a, b) => b.days - a.days)
+      .slice(0, 5)
+      .map((c) => {
+        const k = this.known().get(c.containerNo);
+        return { containerNo: c.containerNo, days: c.days, location: k ? locationCode(k) : '—', hold: k?.holds ?? '', status: k ? k.holds || statusOf(k) : 'In Yard' };
+      }),
+  );
 
   public viewAll(): void {
     this.inventory.setAdvanced({ ...EMPTY_ADVANCED, dwellMin: '15' });
@@ -102,7 +136,7 @@ export class DwellMonitoringComponent {
     downloadCsv('dwell-monitoring', 'Dwell Monitoring & Aging Analysis', 'Current yard', [
       kpiSection(this.kpis()),
       { title: 'Dwell Time Heatmap (containers per block and tier)', head: ['Block', ...TIERS.map((t) => `${t.label} Days`)], rows: this.heatmap().map((r) => [r.block, ...r.cells.map((c) => c.count)]) },
-      { title: 'Top Aging Containers (> 14 Days)', head: ['Container No.', 'Dwell Days', 'Yard Location', 'Status'], rows: this.aging().map((c) => [c.containerNo, c.daysInYard, locationCode(c), c.holds || statusOf(c)]) },
+      { title: 'Top Aging Containers (> 14 Days)', head: ['Container No.', 'Dwell Days', 'Yard Location', 'Status'], rows: this.aging().map((c) => [c.containerNo, c.days, c.location, c.status]) },
     ]);
   }
 }

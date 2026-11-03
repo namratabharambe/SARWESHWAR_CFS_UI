@@ -114,6 +114,10 @@ export interface MoveStep {
   location: string;
   operator: string;
   details: [string, string][];
+  /** Tracker state: true once the stage has happened (shown green), false while it is still to come (gray). */
+  done?: boolean;
+  /** The gate does not record this stage yet, so what is shown for it is a placeholder. */
+  demo?: boolean;
 }
 
 /** Gate In to Gate Out, with an inline hold and release when the container carries one (Screen 04). */

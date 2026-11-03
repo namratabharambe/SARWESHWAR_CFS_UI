@@ -6,6 +6,9 @@ import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryService } from 'shared/services/inventory.service';
 import { VisitsPagedResponse } from 'shared/types/gate-event/gate-event.interface';
 import { parseAnyDate, uniqueVisits } from 'shared/utils/date-filter.util';
+import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
+import { fmtDateTime } from 'shared/types/inventory/inventory-view';
+import { MoveStep } from './inventory-detail.data';
 
 const DAY_MS = 86_400_000;
 const IN_EVENT = /IN|ENTER/;
@@ -13,13 +16,7 @@ const OUT_EVENT = /OUT|EXIT/;
 const evType = (e: any): string => String(e?.eventType ?? e?.EventType ?? '').toUpperCase();
 const evTime = (e: any): number | null => parseAnyDate(e?.capturedAt ?? e?.CapturedAt)?.getTime() ?? null;
 
-/** Dwell buckets (whole days), light to severe. */
-export const DWELL_BUCKETS = [
-  { label: '0-3', min: 0, max: 3, color: '#15803d' },
-  { label: '4-7', min: 4, max: 7, color: '#facc15' },
-  { label: '8-15', min: 8, max: 15, color: '#f97316' },
-  { label: '16+', min: 16, max: Infinity, color: '#b91c1c' },
-] as const;
+export { DWELL_BUCKETS };
 
 /**
  * Dwell time for the Inventory page, from the same gate visits as the Gate Events page: a container is in the yard when
@@ -34,6 +31,8 @@ export class InventoryDwellService {
   private readonly inventory = inject(InventoryService);
 
   private readonly visits = signal<any[]>([]);
+  /** False until the gate visits have loaded (or failed), so a page can show a placeholder instead of zeros. */
+  public readonly ready = signal(false);
 
   constructor() {
     effect(() => this.load(this.auth.selectedSiteId() || undefined, this.auth.selectedClientId() || undefined));
@@ -53,7 +52,102 @@ export class InventoryDwellService {
           return forkJoin(rest).pipe(map((pages) => first.concat(...pages.map((p) => p?.items ?? []))));
         }),
       )
-      .subscribe({ next: (items) => this.visits.set(uniqueVisits(items)), error: () => this.visits.set([]) });
+      .subscribe({
+        next: (items) => { this.visits.set(uniqueVisits(items)); this.ready.set(true); },
+        error: () => { this.visits.set([]); this.ready.set(true); },
+      });
+  }
+
+  /** Container numbers on a visit, tidied; placeholders are dropped. */
+  private numbersOf(v: any): string[] {
+    const raw = v.containers ?? v.Containers;
+    const nos: unknown[] = Array.isArray(raw) && raw.length ? raw.map((c: any) => c.containerNumber ?? c.ContainerNumber ?? v.containerNumber ?? v.ContainerNumber) : [v.containerNumber ?? v.ContainerNumber];
+    return nos
+      .map((n) => String(n ?? '').replace(/\s+/g, '').toUpperCase())
+      .filter((no) => no && no !== '-' && no !== 'MSCU0000000' && !no.includes('PENDING') && !no.includes('UNKNOWN'));
+  }
+
+  /** Ids of the gate visits that include this container, for loading their photos on demand. */
+  public visitIdsOf(containerNo: string): string[] {
+    const target = containerNo.replace(/\s+/g, '').toUpperCase();
+    return this.visits().filter((v) => this.numbersOf(v).includes(target)).map((v) => String(v.visitId ?? v.VisitId ?? '')).filter(Boolean);
+  }
+
+  /**
+   * Order-tracker view of one container (latest visit): Gate In, In Yard, Block Location, Movement, Gate Out. A stage is
+   * done (green) once it has happened, otherwise it waits (gray). Gate In and Gate Out are the gate's real events, In Yard
+   * follows from them; the gate records no yard block or yard move, so those two wait unless `slot` (a real block
+   * location) is given, and are tagged Demo.
+   */
+  public historyOf(containerNo: string, slot = ''): MoveStep[] {
+    const target = containerNo.replace(/\s+/g, '').toUpperCase();
+    const rows: { t: number; out: boolean; conf: number | null; device?: string; truck?: string; driver?: string; iso?: string; size?: string }[] = [];
+    for (const v of this.visits()) {
+      if (!this.numbersOf(v).includes(target)) continue;
+      let events: any[] = v.events ?? v.Events ?? [];
+      if (!events.length) {
+        events = [
+          { eventType: 'GATE_IN', capturedAt: v.arrivedAt ?? v.ArrivedAt },
+          { eventType: 'GATE_OUT', capturedAt: v.departedAt ?? v.DepartedAt },
+        ].filter((e) => e.capturedAt);
+      }
+      for (const e of events) {
+        const t = evTime(e);
+        if (t === null) continue;
+        const rawConf = e.detectedContainerConfidence ?? e.DetectedContainerConfidence ?? v.containerConfidence;
+        rows.push({
+          t,
+          out: OUT_EVENT.test(evType(e)) && !IN_EVENT.test(evType(e)),
+          conf: typeof rawConf === 'number' ? Math.round(rawConf <= 1 ? rawConf * 100 : rawConf) : null,
+          device: e.deviceId ?? e.DeviceId,
+          truck: e.detectedTruckNumber ?? e.DetectedTruckNumber ?? v.truckNumber ?? v.TruckNumber,
+          driver: v.driverName ?? v.DriverName,
+          iso: e.detectedContainerIsoCode,
+          size: e.detectedContainerSize,
+        });
+      }
+    }
+    rows.sort((x, y) => x.t - y.t);
+    // The current stay: the last Gate In, and the first Gate Out after it.
+    const inn = [...rows].reverse().find((r) => !r.out);
+    const out = inn ? rows.find((r) => r.out && r.t >= inn.t) : rows.filter((r) => r.out).pop();
+    const when = (r?: { t: number }) => (r ? fmtDateTime(new Date(r.t).toISOString()) : 'Pending');
+    const days = inn ? Math.floor(((out?.t ?? Date.now()) - inn.t) / DAY_MS) : 0;
+    const who = (r: NonNullable<typeof inn>): [string, string][] => {
+      const d: [string, string][] = [['Truck', r.truck || '—'], ['Driver', r.driver || '—']];
+      if (r.iso) d.push(['ISO Code', String(r.iso)]);
+      if (r.size) d.push(['Size', String(r.size)]);
+      return d;
+    };
+    const ocr = (r?: { conf: number | null }) => (r?.conf == null ? undefined : `OCR ${r.conf}%`);
+    const step = (seq: number, s: Omit<MoveStep, 'seq'>): MoveStep => ({ seq: String(seq), ...s });
+    return [
+      step(1, {
+        title: 'Gate In', at: when(inn), done: !!inn, tone: inn ? 'green' : 'gray', badge: ocr(inn),
+        line1: inn ? `Terminal Gate${inn.truck ? ' · Truck ' + inn.truck : ''}` : 'Awaiting arrival', line2: inn?.device ? `Gate device ${inn.device}` : 'Gate system',
+        location: 'Terminal Gate', operator: inn?.conf == null ? 'OCR Gate System' : `OCR Gate System (${inn.conf}%)`, details: inn ? who(inn) : [['Truck', '—']],
+      }),
+      step(2, {
+        title: 'In Yard', at: when(inn), done: !!inn, tone: inn ? 'green' : 'gray',
+        line1: inn ? (out ? `Stayed ${days} day${days === 1 ? '' : 's'} in the yard` : `In the yard for ${days} day${days === 1 ? '' : 's'}`) : 'Not in the yard yet', line2: 'From the gate events',
+        location: 'Yard', operator: 'Gate system', details: [['Dwell Days', inn ? String(days) : '—']],
+      }),
+      step(3, {
+        title: 'Block Location', at: slot ? when(inn) : 'Pending', done: !!slot, demo: !slot, tone: slot ? 'green' : 'gray',
+        line1: slot ? `Block ${slot}` : 'No yard block recorded yet', line2: slot ? 'Slot assigned' : 'Waiting for yard placement data',
+        location: slot ? `Block ${slot}` : 'Yard', operator: 'Yard system', details: [['Slot', slot || '—']],
+      }),
+      step(4, {
+        title: 'Movement', at: 'Pending', done: false, demo: true, tone: 'gray',
+        line1: 'No yard moves recorded yet', line2: 'Shown green once a move is done',
+        location: 'Yard', operator: 'Yard system', details: [['Moves', '—']],
+      }),
+      step(5, {
+        title: 'Gate Out', at: when(out), done: !!out, tone: out ? 'green' : 'gray', badge: ocr(out),
+        line1: out ? `Exit Gate${out.truck ? ' · Truck ' + out.truck : ''}` : 'Awaiting dispatch', line2: out?.device ? `Gate device ${out.device}` : 'Gate system',
+        location: 'Exit Gate', operator: out?.conf == null ? 'OCR Gate System' : `OCR Gate System (${out.conf}%)`, details: out ? who(out) : [['Truck', '—']],
+      }),
+    ];
   }
 
   /** Per container: its gate events in time order. */
@@ -69,11 +163,7 @@ export class InventoryDwellService {
       const events: any[] = v.events ?? v.Events ?? [];
       const inAt = evTime(events.find((e) => IN_EVENT.test(evType(e)))) ?? (events.length ? null : parseAnyDate(v.arrivedAt ?? v.ArrivedAt)?.getTime() ?? null);
       const outAt = evTime(events.find((e) => OUT_EVENT.test(evType(e)))) ?? (events.length ? null : parseAnyDate(v.departedAt ?? v.DepartedAt)?.getTime() ?? null);
-      const raw = v.containers ?? v.Containers;
-      const nos: unknown[] = Array.isArray(raw) && raw.length ? raw.map((c: any) => c.containerNumber ?? c.ContainerNumber ?? v.containerNumber ?? v.ContainerNumber) : [v.containerNumber ?? v.ContainerNumber];
-      for (const n of nos) {
-        const no = String(n ?? '').replace(/\s+/g, '').toUpperCase();
-        if (!no || no === '-' || no === 'MSCU0000000' || no.includes('PENDING') || no.includes('UNKNOWN')) continue;
+      for (const no of this.numbersOf(v)) {
         add(no, inAt, 'IN');
         add(no, outAt, 'OUT');
       }
@@ -88,16 +178,28 @@ export class InventoryDwellService {
     return d ? Math.min(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime(), Date.now()) : Date.now();
   });
 
+  /** Containers in the yard at `at` (latest gate event up to then is a Gate In) with whole days since that Gate In. */
+  public yardAt(at: number): { containerNo: string; days: number }[] {
+    const rows: { containerNo: string; days: number }[] = [];
+    for (const [containerNo, events] of this.timelines()) {
+      let last: (typeof events)[number] | undefined;
+      for (const e of events) if (e.t <= at) last = e;
+      if (last?.type === 'IN') rows.push({ containerNo, days: Math.floor((at - last.t) / DAY_MS) });
+    }
+    return rows;
+  }
+
+  /** In-yard total at `at`, by the Dashboard's In Yard KPI logic. */
+  public totalAt(at: number): number {
+    return this.dashboard.inYardAt(at);
+  }
+
   /** In-yard total (Dashboard In Yard KPI logic) and the containers per dwell bucket. */
   public readonly dwell = computed(() => {
     const at = this.at();
-    const total = this.dashboard.inYardAt(at);
+    const total = this.totalAt(at);
     const counts: number[] = DWELL_BUCKETS.map(() => 0);
-    for (const events of this.timelines().values()) {
-      let last: (typeof events)[number] | undefined;
-      for (const e of events) if (e.t <= at) last = e;
-      if (last?.type !== 'IN') continue;
-      const days = Math.floor((at - last.t) / DAY_MS);
+    for (const { days } of this.yardAt(at)) {
       const i = DWELL_BUCKETS.findIndex((b) => days >= b.min && days <= b.max);
       if (i >= 0) counts[i]++;
     }

@@ -72,16 +72,16 @@ describe('DashboardService (real gate data, selected date range)', () => {
     expect(service.inYardAt(base + 7 * HOUR)).toBe(3);
   });
 
-  it('Avg Dwell weights the dwell bands of the containers in the yard (A, B, C all 0-3 days -> 1.5)', () => {
-    expect(service.avgDwell()).toEqual({ value: 1.5, unit: 'days', count: 3 });
-    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '1.5', unit: 'days', trendText: '3 in yard' });
+  it('Avg Dwell is the mean days in the yard of the containers in the yard (A, B, C a few hours old -> 0.2)', () => {
+    expect(service.avgDwell()).toEqual({ value: 0.2, unit: 'days', count: 3 });
+    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '0.2', unit: 'days', trendText: '3 in yard' });
   });
 
-  it('Avg Dwell moves into older bands as containers age', () => {
+  it('Avg Dwell grows as containers age', () => {
     vi.setSystemTime(base + 12 * 24 * HOUR);
     service.range.set({ start: base, end: base + 12 * 24 * HOUR, label: 'Test range' });
-    // A (back at 7h) and B (2h) are ~12 days old -> 8-15 band (11.5); C left at 9h
-    expect(service.avgDwell()).toEqual({ value: 11.5, unit: 'days', count: 2 });
+    // A (back at 7h) and B (2h) are ~12 days old (mean 11.8); C left at 9h
+    expect(service.avgDwell()).toEqual({ value: 11.8, unit: 'days', count: 2 });
   });
 
   it('Gate Summary averages are events per hour for a day-or-shorter range', () => {

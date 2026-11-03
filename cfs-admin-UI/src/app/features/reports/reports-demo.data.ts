@@ -183,7 +183,6 @@ export const BLOCK_UTILIZATION = [
 ];
 
 // ---- Dwell & aging (screen 9) ----
-export const AGING_BUCKETS = { labels: ['0-3 Days', '4-7 Days', '8-14 Days', '15-30 Days', '31-45 Days', '45+ Days'], data: [450, 300, 200, 120, 50, 20], colors: [C.navy, C.green, C.green, C.red, C.red, C.red] };
 export const TOP_AGING = [
   { id: 'MSCU1234567', age: 42, block: 'A5', status: 'On Hold', customer: 'ABC Logistics' },
   { id: 'TRHU9876543', age: 38, block: 'B12', status: 'In Transit', customer: 'Global Port' },

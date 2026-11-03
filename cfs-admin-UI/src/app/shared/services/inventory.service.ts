@@ -462,6 +462,8 @@ export class InventoryService {
             }
 
             const isOut = dir === 'OUT';
+            const conditionText = String(cItem.condition ?? cItem.Condition ?? '').trim();
+            const damaged = cItem.damageFlag === true || cItem.DamageFlag === true || /damag/i.test(conditionText);
 
             result.push({
               id: `${v.visitId || v.VisitId || index}-${dir.toLowerCase()}-${cIdx}`,
@@ -481,6 +483,12 @@ export class InventoryService {
               lastUpdated: formattedDate,
               daysInYard,
               holds: '-',
+              sealNo: cItem.sealNo || cItem.SealNo || undefined,
+              isoCode: cItem.isoCode || cItem.IsoCode || primaryEvent?.detectedContainerIsoCode || primaryEvent?.DetectedContainerIsoCode || undefined,
+              tareWeight: cItem.tareWeight || cItem.TareWeight || undefined,
+              gateLocation: cItem.location || cItem.Location || undefined,
+              hasWarning: damaged,
+              warningText: damaged ? conditionText || 'Damage reported at the gate' : undefined,
               customerName: v.driverName || v.DriverName || undefined,
               bookingNo: undefined,
             });
@@ -521,6 +529,7 @@ export class InventoryService {
             lastUpdated: formattedDate,
             daysInYard,
             holds: '-',
+            isoCode: primaryEvent?.detectedContainerIsoCode || primaryEvent?.DetectedContainerIsoCode || undefined,
             customerName: v.driverName || v.DriverName || undefined,
             bookingNo: undefined,
           });

@@ -1,23 +1,57 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { forkJoin } from 'rxjs';
+import { GateEventService } from 'shared/services/gate-event.service';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MoveContainerModalComponent } from '../components/move-container-modal/move-container-modal.component';
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { InventoryService } from 'shared/services/inventory.service';
 import { conditionOf, fmtDateTime, isGateOut, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
-import { ALERT_ROWS, AUDIT_ROWS, CUSTOMS_ROWS, DOC_TYPES, Hold, movementOf, PHOTO_ANGLES, PHOTO_TABS, profileOf } from '../inventory-detail.data';
+import { ALERT_ROWS, AUDIT_ROWS, CUSTOMS_ROWS, DOC_TYPES, Hold, profileOf } from '../inventory-detail.data';
+import { InventoryDwellService } from '../inventory-dwell.service';
 import { InventoryStoreService } from '../inventory-store.service';
+import { ContainerCardComponent, printElement } from '../components/container-card/container-card.component';
 import { InventoryDialogsComponent } from '../dialogs/inventory-dialogs.component';
 
-const TABS = ['Overview', 'Movement History', 'Documents', 'Customs / CHA', 'Holds', 'Photos', 'Alerts', 'Audit Trail'] as const;
+const TABS = ['Overview', 'Container Card', 'Movement History', 'Documents', 'Customs / CHA', 'Holds', 'Photos', 'Alerts', 'Audit Trail'] as const;
 type Tab = (typeof TABS)[number];
 const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '#e04848', amber: '#f0a000', gray: '#9aa5b5' };
+
+interface ContainerPhoto { url: string; label: string; at: string; group: string }
+
+const norm = (s: unknown): string => String(s ?? '').replace(/\s+/g, '').toUpperCase();
+
+/** The images a gate visit holds for one container: per event (Gate In / Gate Out), per container and visit-wide. */
+function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
+  const no = norm(containerNo);
+  const visitId = v.visitId ?? v.VisitId;
+  const out: ContainerPhoto[] = [];
+  const add = (img: any, group: string) => {
+    const imgNo = norm(img.containerNumber ?? img.ContainerNumber);
+    if (imgNo && imgNo !== no) return;
+    let url = img.imageUrl ?? img.ImageUrl ?? img.s3Url ?? img.S3Url ?? img.image ?? img.Image ?? img.url ?? img.Url ?? '';
+    const id = img.id ?? img.Id;
+    if (!url && id && visitId) url = `${GateEventService.getResolvedGateBaseUrl()}/gate/visits/${encodeURIComponent(visitId)}/images/${encodeURIComponent(id)}`;
+    if (!url) return;
+    const at = img.capturedAt ?? img.CapturedAt ?? img.createdAt ?? '';
+    out.push({ url, label: String(img.imageType ?? img.ImageType ?? 'Camera'), at: at ? fmtDateTime(at) : '', group });
+  };
+  for (const e of v.events ?? v.Events ?? []) {
+    const type = String(e.eventType ?? e.EventType ?? '').toUpperCase();
+    for (const img of e.images ?? e.Images ?? []) add(img, /OUT|EXIT/.test(type) && !/IN|ENTER/.test(type) ? 'Gate Out' : 'Gate In');
+  }
+  for (const c of v.containers ?? v.Containers ?? []) {
+    if (norm(c.containerNumber ?? c.ContainerNumber) === no) for (const img of c.images ?? c.Images ?? []) add(img, 'Gate');
+  }
+  for (const img of v.images ?? v.Images ?? []) add(img, 'Gate');
+  return out;
+}
 
 /** Screens 03-06 and 09: Container 360 view with Overview, Movement History, Holds, Documents and Photos tabs. */
 @Component({
   selector: 'app-container-detail',
   standalone: true,
-  imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent],
+  imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent, ContainerCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (c(); as c) {
@@ -45,7 +79,7 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
         <section class="rp-card">
           <dl class="grid grid-cols-2 gap-4 md:grid-cols-6">
             @for (k of summary(); track k[0]) {
-              <div><dt class="text-[11px] font-semibold" style="color: var(--rp-muted)">{{ k[0] }}</dt><dd class="font-bold">{{ k[1] }}</dd></div>
+              <div><dt class="text-[11px] font-semibold" style="color: var(--rp-muted)">{{ k[0] }}@if (demoLabels.has(k[0])) {<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span>}</dt><dd class="font-bold">{{ k[1] }}</dd></div>
             }
           </dl>
         </section>
@@ -62,7 +96,7 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
               <div class="rp-card">
                 <h3 class="rp-card-title mb-2">Container Information</h3>
                 <dl class="grid gap-1.5" style="grid-template-columns: auto 1fr">
-                  @for (r of info(); track r[0]) {<dt style="color: var(--rp-muted)">{{ r[0] }}</dt><dd class="font-bold">{{ r[1] }}</dd>}
+                  @for (r of info(); track r[0]) {<dt style="color: var(--rp-muted)">{{ r[0] }}@if (demoLabels.has(r[0])) {<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span>}</dt><dd class="font-bold">{{ r[1] }}</dd>}
                 </dl>
               </div>
               <div class="rp-card">
@@ -71,11 +105,11 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
                   <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-white px-2 py-1 text-xs font-black text-slate-900 shadow">{{ slot() }}</span>
                 </div>
                 <dl class="mt-3 grid gap-1.5" style="grid-template-columns: auto 1fr">
-                  <dt style="color: var(--rp-muted)">Yard Block</dt><dd class="font-bold">{{ slot() }}</dd>
-                  <dt style="color: var(--rp-muted)">Lane / Row</dt><dd class="font-bold">{{ profile().lane || '—' }}</dd>
-                  <dt style="color: var(--rp-muted)">Zone</dt><dd class="font-bold">{{ profile().zone }}</dd>
-                  <dt style="color: var(--rp-muted)">Temperature</dt><dd class="font-bold">{{ profile().temperature }}</dd>
-                  <dt style="color: var(--rp-muted)">Power Connected</dt><dd class="font-bold">{{ profile().power }}</dd>
+                  <dt style="color: var(--rp-muted)">Yard Block<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ slot() }}</dd>
+                  <dt style="color: var(--rp-muted)">Lane / Row<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().lane || '—' }}</dd>
+                  <dt style="color: var(--rp-muted)">Zone<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().zone }}</dd>
+                  <dt style="color: var(--rp-muted)">Temperature<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().temperature }}</dd>
+                  <dt style="color: var(--rp-muted)">Power Connected<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().power }}</dd>
                 </dl>
               </div>
               <div class="rp-card">
@@ -84,8 +118,8 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
                   <dt style="color: var(--rp-muted)">Status</dt><dd><span [class]="'rp-pill ' + (gateOut() ? 'gray' : 'green')">{{ gateOut() ? 'Gate Out' : 'In Yard' }}</span></dd>
                   <dt style="color: var(--rp-muted)">Condition</dt><dd><span [class]="'rp-pill ' + (condition() === 'Good' ? 'green' : 'red')">{{ condition() }}</span></dd>
                   <dt style="color: var(--rp-muted)">Hold Status</dt><dd><span [class]="'rp-pill ' + (activeHolds().length ? 'red' : 'green')">{{ activeHolds().length ? activeHolds().length + ' Active' : 'No Hold' }}</span></dd>
-                  <dt style="color: var(--rp-muted)">Hazardous</dt><dd class="font-bold">No</dd>
-                  <dt style="color: var(--rp-muted)">Reefer</dt><dd class="font-bold">{{ profile().power === 'Yes' ? 'Yes' : 'No' }}</dd>
+                  <dt style="color: var(--rp-muted)">Hazardous<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">No</dd>
+                  <dt style="color: var(--rp-muted)">Reefer<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().power === 'Yes' ? 'Yes' : 'No' }}</dd>
                   <dt style="color: var(--rp-muted)">Last Move</dt><dd class="font-bold">{{ c.lastUpdated }}</dd>
                 </dl>
                 <h4 class="mt-4 text-xs font-extrabold">Quick Links</h4>
@@ -97,10 +131,20 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
             </section>
           }
 
+          @case ('Container Card') {
+            <section class="rp-card">
+              <div class="rp-card-head">
+                <h3 class="rp-card-title">Container Card</h3>
+                <button type="button" class="rp-btn accent" (click)="printCard(cardHost)"><span class="material-icons-outlined">print</span>Print Card</button>
+              </div>
+              <div #cardHost><app-container-card [c]="c" /></div>
+            </section>
+          }
+
           @case ('Movement History') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Movement History <span class="rp-demo">Demo</span></h3>
+                <h3 class="rp-card-title">Movement History</h3>
                 <div class="flex items-center gap-2">
                   @if (!detailed()) {
                     <div class="rp-tabs" style="border: 0">
@@ -112,6 +156,9 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
                 </div>
               </div>
 
+              @if (!steps()[0].done && !steps()[4].done) {
+                <p class="py-6 text-center text-xs" style="color: var(--rp-muted)">{{ dwell.ready() ? 'No gate events were found for this container.' : 'Loading gate events…' }}</p>
+              }
               @if (detailed()) {
                 <div class="flex flex-col gap-3">
                   @for (s of steps(); track s.seq + s.title) {
@@ -130,13 +177,13 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
                 </div>
               } @else if (moveView() === 'timeline') {
                 <ol class="flex flex-col">
-                  @for (s of steps(); track s.seq + s.title; let last = $last) {
+                  @for (s of steps(); track s.seq + s.title; let last = $last; let i = $index) {
                     <li class="relative flex gap-3 pb-4">
-                      @if (!last) {<span class="absolute left-[11px] top-6 h-full w-px" style="background: var(--rp-line)"></span>}
+                      @if (!last) {<span class="absolute left-[11px] top-6 h-full w-0.5" [style.background]="s.done && steps()[i + 1].done ? tone['green'] : 'var(--rp-line)'"></span>}
                       <span class="z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-black text-white" [style.background]="tone[s.tone]">{{ s.seq }}</span>
                       <div class="min-w-0 flex-1">
                         <div class="text-[11px]" style="color: var(--rp-muted)">{{ s.at }}</div>
-                        <div class="flex flex-wrap items-center justify-between gap-2"><b>{{ s.title }}</b>@if (s.badge) {<span class="rp-pill" [class.red]="s.tone === 'red'" [class.green]="s.tone !== 'red'">{{ s.badge }}</span>}</div>
+                        <div class="flex flex-wrap items-center justify-between gap-2"><b [style.color]="s.done ? '' : 'var(--rp-muted)'">{{ s.title }}@if (s.demo) {<span class="rp-demo ml-1" title="The gate does not record this yet">Demo</span>}</b>@if (s.badge) {<span class="rp-pill" [class.red]="s.tone === 'red'" [class.green]="s.tone !== 'red'">{{ s.badge }}</span>}</div>
                         <div>{{ s.line1 }}</div>
                         <div style="color: var(--rp-muted)">{{ s.line2 }}</div>
                       </div>
@@ -161,7 +208,7 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
           @case ('Documents') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Container Documents</h3>
+                <h3 class="rp-card-title">Container Documents <span class="rp-demo" title="Documents are not stored by the backend yet">Demo</span></h3>
                 <div class="flex items-center gap-2">
                   <select class="rp-select" aria-label="Document type" [ngModel]="uploadType()" (ngModelChange)="uploadType.set($event)">@for (t of docTypes; track t) {<option>{{ t }}</option>}</select>
                   <label class="rp-btn primary cursor-pointer"><span class="material-icons-outlined">upload</span>Upload Document<input type="file" class="sr-only" accept=".pdf,image/*" (change)="upload($event)" /></label>
@@ -230,25 +277,33 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
           @case ('Photos') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Photos & Condition Inspection <span class="rp-demo">Demo</span></h3>
-                <label class="rp-btn primary cursor-pointer"><span class="material-icons-outlined">add_a_photo</span>Add Photos<input type="file" class="sr-only" accept="image/*" multiple (change)="store.say('Photos selected (not stored in demo).')" /></label>
+                <h3 class="rp-card-title">Photos & Condition Inspection</h3>
+                <span class="rp-pill" [class.red]="condition() !== 'Good'" [class.green]="condition() === 'Good'" title="As reported at the gate">Condition: {{ condition() }}</span>
               </div>
-              <div class="rp-tabs mb-3">
-                @for (p of photoTabs; track p.id) {<button type="button" [class.on]="photoTab() === p.id" (click)="photoTab.set(p.id)">{{ p.label }} ({{ p.count }})</button>}
-              </div>
-              <div class="grid gap-3 md:grid-cols-[2fr_1fr]">
-                <div class="flex h-64 items-end rounded-xl p-3 text-xs font-bold text-white" style="background: linear-gradient(135deg, #0f2851, #1d78d8)">
-                  <span class="rounded bg-black/50 px-2 py-1">{{ gateInTime() }} · {{ photoLabel() }}</span>
+              @if (photosState() === 'loading') {
+                <p class="py-8 text-center text-xs" style="color: var(--rp-muted)">Loading photos…</p>
+              } @else if (!photos().length) {
+                <p class="py-8 text-center text-xs" style="color: var(--rp-muted)">No photos are available for this container.</p>
+              } @else {
+                <div class="rp-tabs mb-3">
+                  @for (g of photoGroups(); track g.name) {<button type="button" [class.on]="photoGroup() === g.name" (click)="photoGroup.set(g.name); photoIdx.set(0)">{{ g.name }} ({{ g.count }})</button>}
                 </div>
-                <div class="grid grid-cols-2 gap-2">
-                  @for (a of angles; track a) {
-                    <button type="button" class="relative flex h-[76px] items-end rounded-lg p-1.5 text-left text-[10px] font-bold text-white" [style.background]="a.startsWith('Damage') ? 'linear-gradient(135deg,#5b1f1f,#e04848)' : 'linear-gradient(135deg,#17305c,#3a78c4)'">
-                      {{ a }}
-                      @if (a.startsWith('Damage')) {<span class="absolute right-1 top-1 rounded bg-red-600 px-1 text-[9px]">!</span>}
-                    </button>
+                <div class="grid gap-3 md:grid-cols-[2fr_1fr]">
+                  @if (photo(); as p) {
+                    <div class="relative flex h-64 items-end overflow-hidden rounded-xl bg-slate-900">
+                      <img [src]="p.url" [alt]="p.label" class="absolute inset-0 h-full w-full object-contain" />
+                      <span class="relative m-3 rounded bg-black/60 px-2 py-1 text-xs font-bold text-white">{{ p.at }}{{ p.at ? ' · ' : '' }}{{ p.label }}</span>
+                    </div>
                   }
+                  <div class="grid grid-cols-2 content-start gap-2">
+                    @for (p of shownPhotos(); track p.url; let i = $index) {
+                      <button type="button" class="relative h-[76px] overflow-hidden rounded-lg border" [style.border-color]="photoIdx() === i ? 'var(--rp-accent)' : 'var(--rp-line)'" [attr.aria-label]="p.label" (click)="photoIdx.set(i)">
+                        <img [src]="p.url" [alt]="p.label" class="h-full w-full object-cover" loading="lazy" />
+                      </button>
+                    }
+                  </div>
                 </div>
-              </div>
+              }
             </section>
           }
 
@@ -290,8 +345,12 @@ export class ContainerDetailComponent {
   public readonly tabs = TABS;
   public readonly tone = TONE;
   public readonly docTypes = DOC_TYPES;
-  public readonly photoTabs = PHOTO_TABS;
-  public readonly angles = PHOTO_ANGLES;
+
+  /** Prints only the card shown in the Container Card tab. */
+  public printCard(host: HTMLElement): void {
+    const card = host.querySelector<HTMLElement>('.cc');
+    if (card) printElement(card, this.no());
+  }
   public readonly alerts = ALERT_ROWS;
   public readonly audit = AUDIT_ROWS;
 
@@ -300,7 +359,6 @@ export class ContainerDetailComponent {
   public readonly moveView = signal<'timeline' | 'grid'>('timeline');
   public readonly detailed = signal(false);
   public readonly uploadType = signal<string>(DOC_TYPES[0]);
-  public readonly photoTab = signal<string>('gate-in');
 
   public readonly no = signal<string>(this.route.snapshot.paramMap.get('no') ?? '');
   /** Re-reads the inventory signal so holds/moves made elsewhere show up here. */
@@ -317,10 +375,49 @@ export class ContainerDetailComponent {
   public readonly holds = computed<Hold[]>(() => this.store.holdsFor(this.c()!));
   public readonly activeHolds = computed(() => this.holds().filter((h) => h.status === 'Active'));
   public readonly docs = computed(() => this.store.docsFor(this.c()!));
-  public readonly steps = computed(() => movementOf(this.c()!, this.holds()));
+  public readonly dwell = inject(InventoryDwellService);
+  /** Real gate events of this container (Gate In / Gate Out). */
+  public readonly steps = computed(() => this.dwell.historyOf(this.c()!.containerNo, this.hasSlot() ? this.slot() : ''));
+  /** A real yard slot is known (the gate-built list leaves block, row and bay as "-"). */
+  private readonly hasSlot = computed(() => !!this.c()!.block && this.c()!.block !== '-');
   public readonly customs = computed<[string, string][]>(() => [CUSTOMS_ROWS[0], ['CHA', this.c()!.customerName ?? '—'], ...CUSTOMS_ROWS.slice(2)]);
   public readonly gateInTime = computed(() => fmtDateTime(this.c()!.arrivalDate));
-  public readonly photoLabel = computed(() => (this.photoTabs.find((p) => p.id === this.photoTab())?.label ?? '') + ' - Front View');
+
+  // ---- Photos: the gate's own images for this container's visits, loaded when the tab is opened ----
+  private readonly gateApi = inject(GateEventService);
+  public readonly photos = signal<ContainerPhoto[]>([]);
+  public readonly photosState = signal<'idle' | 'loading' | 'done'>('idle');
+  public readonly photoGroup = signal('All');
+  public readonly photoIdx = signal(0);
+  public readonly photoGroups = computed(() => {
+    const all = this.photos();
+    return ['All', ...new Set(all.map((p) => p.group))].map((name) => ({ name, count: name === 'All' ? all.length : all.filter((p) => p.group === name).length }));
+  });
+  public readonly shownPhotos = computed(() => (this.photoGroup() === 'All' ? this.photos() : this.photos().filter((p) => p.group === this.photoGroup())));
+  public readonly photo = computed(() => this.shownPhotos()[this.photoIdx()] ?? this.shownPhotos()[0]);
+
+  constructor() {
+    effect(() => {
+      if (this.tab() === 'Photos' && this.photosState() === 'idle' && this.c()) this.loadPhotos(this.c()!.containerNo);
+    });
+  }
+
+  private loadPhotos(containerNo: string): void {
+    const ids = this.dwell.visitIdsOf(containerNo);
+    if (!ids.length) return;
+    this.photosState.set('loading');
+    forkJoin(ids.map((id) => this.gateApi.getVisitById(id))).subscribe({
+      next: (visits) => {
+        const seen = new Set<string>();
+        this.photos.set(visits.flatMap((v) => (v ? photosOfVisit(v, containerNo) : [])).filter((p) => !seen.has(p.url) && !!seen.add(p.url)));
+        this.photosState.set('done');
+      },
+      error: () => this.photosState.set('done'),
+    });
+  }
+
+  /** Fields the gate data does not carry: shown from sample values and tagged Demo. */
+  public readonly demoLabels = new Set(['Max Gross', 'Payload', 'Manufacture Date']);
 
   public readonly summary = computed<[string, string][]>(() => {
     const c = this.c()!;
@@ -330,7 +427,8 @@ export class ContainerDetailComponent {
     const c = this.c()!;
     const p = this.profile();
     return [
-      ['Container No.', c.containerNo], ['Size / Type', c.sizeType], ['ISO Code', p.iso], ['Tare Weight', `${p.tare.toLocaleString('en-US')} kg`],
+      ['Container No.', c.containerNo], ['Size / Type', c.sizeType], ['ISO Code', c.isoCode ?? '—'], ['Seal No.', c.sealNo ?? '—'],
+      ['Tare Weight', c.tareWeight ? (/^[\d.]+$/.test(c.tareWeight) ? `${Number(c.tareWeight).toLocaleString('en-US')} kg` : c.tareWeight) : '—'], ['Gate Location', c.gateLocation ?? '—'],
       ['Max Gross', `${p.maxGross.toLocaleString('en-US')} kg`], ['Payload', `${p.payload.toLocaleString('en-US')} kg`], ['Manufacture Date', p.manufactured],
     ];
   });

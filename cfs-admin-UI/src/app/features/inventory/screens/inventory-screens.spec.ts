@@ -63,7 +63,7 @@ describe('inventory screens (sample data)', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('GESU1234567');
     const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role=tab]'));
-    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Overview', 'Movement History', 'Documents', 'Customs / CHA', 'Holds (2)', 'Photos', 'Alerts', 'Audit Trail']);
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Overview', 'Container Card', 'Movement History', 'Documents', 'Customs / CHA', 'Holds (2)', 'Photos', 'Alerts', 'Audit Trail']);
     for (const t of tabs) {
       t.click();
       fixture.detectChanges();

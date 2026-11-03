@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
 import { fmtDateTime, locationCode } from 'shared/types/inventory/inventory-view';
+import { ContainerCardComponent, printElement } from '../components/container-card/container-card.component';
 import { DOC_TYPES, HOLD_TYPES } from '../inventory-detail.data';
 import { InventoryStoreService } from '../inventory-store.service';
 
@@ -12,36 +13,11 @@ const BLUE = `${BTN} bg-brand text-white hover:bg-brand-dark`;
 const RED = `${BTN} bg-red-600 text-white hover:bg-red-700`;
 const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 
-/** Seeded pseudo QR so the card looks right in the demo. ponytail: not scannable; swap for a QR library when printing is real. */
-function qrCells(text: string): boolean[][] {
-  const n = 21;
-  let h = 2166136261;
-  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  const finder = (r: number, c: number) => {
-    const inBox = (r0: number, c0: number) => r >= r0 && r < r0 + 7 && c >= c0 && c < c0 + 7;
-    for (const [r0, c0] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
-      if (inBox(r0, c0)) {
-        const dr = r - r0, dc = c - c0;
-        return dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4);
-      }
-    }
-    return null;
-  };
-  return Array.from({ length: n }, (_, r) =>
-    Array.from({ length: n }, (_, c) => {
-      const f = finder(r, c);
-      if (f !== null) return f;
-      h = Math.imul(h ^ (r * 31 + c), 2654435761) >>> 0;
-      return (h & 8) === 8;
-    }),
-  );
-}
-
 /** The transactional dialogs of Screens 10-12. Hosted once per page; driven by InventoryStoreService.dialog. */
 @Component({
   selector: 'app-inventory-dialogs',
   standalone: true,
-  imports: [FormsModule, ModalComponent],
+  imports: [FormsModule, ModalComponent, ContainerCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.toast()) {
@@ -103,25 +79,9 @@ function qrCells(text: string): boolean[][] {
         </app-modal>
       }
       @case ('printCard') {
-        <app-modal title="Print Container Card" size="sm" (closed)="store.close()">
+        <app-modal title="Print Container Card" size="xl" (closed)="store.close()">
           @if (container(); as c) {
-            <div class="flex items-center gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-              <div class="flex flex-col gap-1 text-xs">
-                <span class="text-sm font-black text-brand-navy dark:text-white">Prosper <span class="text-amber-500">SmartYard</span></span>
-                <span class="text-base font-black tracking-wide">{{ c.containerNo }}</span>
-                <span>{{ c.sizeType }} · {{ c.cargoType ?? 'Import' }}</span>
-                <span>Gate-in {{ gateIn() }}</span>
-                <span>Location · Yard <b>{{ slot() }}</b></span>
-              </div>
-              <svg viewBox="0 0 21 21" class="h-24 w-24 shrink-0" shape-rendering="crispEdges" role="img" aria-label="QR code (demo)">
-                @for (row of qr(); track $index; let r = $index) {
-                  @for (on of row; track $index; let col = $index) {
-                    @if (on) {<rect [attr.x]="col" [attr.y]="r" width="1" height="1" fill="currentColor" />}
-                  }
-                }
-              </svg>
-            </div>
-            <p class="mt-1 text-[10px] text-slate-400">QR is a placeholder (demo).</p>
+            <div #cardHost><app-container-card [c]="c" /></div>
             <div class="mt-3 flex justify-end gap-2"><button type="button" [class]="ghost" (click)="store.close()">Cancel</button><button type="button" [class]="yellow" (click)="print()">Print</button></div>
           }
         </app-modal>
@@ -170,7 +130,7 @@ export class InventoryDialogsComponent {
   public readonly holdKind = computed(() => this.hold()?.type ?? '');
   public readonly gateIn = computed(() => fmtDateTime(this.container()?.arrivalDate));
   public readonly slot = computed(() => (this.container() ? locationCode(this.container()!) : ''));
-  public readonly qr = computed(() => qrCells(this.container()?.containerNo ?? ''));
+  private readonly cardHost = viewChild<ElementRef<HTMLElement>>('cardHost');
 
   public createHold(): void {
     const c = this.container();
@@ -194,8 +154,10 @@ export class InventoryDialogsComponent {
     this.store.close();
   }
 
+  /** Prints just the card, not the page behind the dialog. */
   public print(): void {
-    window.print();
+    const card = this.cardHost()?.nativeElement.querySelector<HTMLElement>('.cc');
+    if (card) printElement(card, this.container()?.containerNo ?? 'Container card');
     this.store.close();
   }
 

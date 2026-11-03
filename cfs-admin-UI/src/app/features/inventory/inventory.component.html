@@ -109,7 +109,7 @@
         @for (b of dwellBars().bars; track b.label) {
           <div>
             <div class="mb-1 flex items-baseline justify-between text-xs">
-              <span class="font-bold text-slate-700 dark:text-slate-200">{{ b.label }} days</span>
+              <span class="font-bold text-slate-700 dark:text-slate-200">{{ b.label }} Days</span>
               <span class="font-mono"><b class="text-[#0f2851] dark:text-white">{{ b.count | number }}</b> <span class="text-slate-400">· {{ b.percent }}%</span></span>
             </div>
             <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -164,26 +164,31 @@
           </ul>
         }
       </div>
-        <app-filter-panel [fields]="filterFields()" [sortOptions]="sortOptions" [values]="filterValues()"
-          [sort]="inventoryService.sortBy()" defaultSort="date-desc" (apply)="onFilterApply($event)" />
       </div>
 
       <!-- Right Corner: Date Selector + Export Button -->
       <div class="filter-controls-right flex flex-wrap items-center gap-2.5 shrink-0">
-        <!-- Date Selector (Calendar Option) -->
-        <div class="filter-item relative z-20 flex items-center">
-          <app-date-picker
-            [value]="inventoryService.dateFilter()"
-            (valueChange)="onDateFilterChange($event)"
-            placeholder="Select Date"
-            [showClear]="true" />
-          @if (inventoryService.dateFilter()) {
-          <button type="button" class="ml-1 text-xs text-slate-400 hover:text-rose-500 cursor-pointer font-bold px-1"
-            (click)="onDateFilterChange('')" title="Clear date filter">
-            ✕
-          </button>
+        <button type="button" (click)="toggleFilters()" [attr.aria-expanded]="showFilters()"
+          class="flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all cursor-pointer"
+          [class.border-brand]="showFilters() || activeFilterCount() > 0"
+          [class.bg-brand/10]="showFilters() || activeFilterCount() > 0"
+          [class.text-brand]="showFilters() || activeFilterCount() > 0"
+          [class.border-slate-200]="!showFilters() && activeFilterCount() === 0"
+          [class.text-slate-600]="!showFilters() && activeFilterCount() === 0">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
+          <span>Filters</span>
+          @if (activeFilterCount() > 0) {
+          <span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>
           }
-        </div>
+          <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showFilters()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
+        </button>
+        @if (activeFilterCount() > 0) {
+        <button type="button" (click)="clearFilters()" title="Clear all filters" aria-label="Clear all filters"
+          class="flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          <span>Clear</span>
+        </button>
+        }
 
         <!-- Export Button (Single smart button with checkbox count) -->
         <button type="button"
@@ -200,22 +205,52 @@
       </div>
     </div>
 
-    <!-- Quick Filter Bar (Screen 01) -->
-    <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-[#111a2e]">
-      @for (f of quickFilters(); track f.key) {
-        <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">{{ f.label }}:
-          <select class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            [ngModel]="inventoryService.quick()[f.key]" (ngModelChange)="inventoryService.setQuick(f.key, $event)">
-            @for (o of f.options; track o) {<option [value]="o">{{ o }}</option>}
-          </select>
-        </label>
-      }
-      @if (inventoryService.advanced()) {
-        <button type="button" class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-[11px] font-bold text-brand" (click)="inventoryService.setAdvanced(null)" title="Clear advanced search">Advanced search active ✕</button>
-      }
+    <!-- Collapsible filter panel (same layout as Gate Events) -->
+    @if (showFilters()) {
+    <div class="border-b border-slate-100 bg-slate-50/60 px-4 py-4 dark:border-slate-800 dark:bg-[#0f172a]">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Sort by</label>
+          <app-dropdown [options]="sortOptions" [value]="draftSort()" (valueChange)="draftSort.set($event)" [fullWidth]="true" size="sm" />
+        </div>
+        @for (f of filterFields(); track f.key) {
+        <div>
+          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ f.label }}</label>
+          @switch (f.type) {
+            @case ('date') {
+            <app-date-picker [value]="draft()[f.key] || ''" (valueChange)="setDraft(f.key, $event)" placeholder="Select date" />
+            }
+            @case ('daterange') {
+            <app-date-range-picker [from]="draft()['rangeFrom'] || ''" [to]="draft()['rangeTo'] || ''"
+              (fromChange)="setDraft('rangeFrom', $event)" (toChange)="setDraft('rangeTo', $event)" />
+            }
+            @case ('select') {
+            <app-dropdown [options]="f.options || []" [value]="draft()[f.key] || 'All'" (valueChange)="setDraft(f.key, $event)"
+              [fullWidth]="true" size="sm" />
+            }
+            @default {
+            <input type="text" [placeholder]="f.placeholder || ''" [ngModel]="draft()[f.key] || ''"
+              (ngModelChange)="setDraft(f.key, $event)" (keydown.enter)="applyDraft()"
+              class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+            }
+          }
+        </div>
+        }
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button type="button" (click)="clearFilters()"
+          class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Reset</button>
+        <button type="button" (click)="applyDraft()"
+          class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">Apply</button>
+      </div>
     </div>
+    }
+    @if (inventoryService.advanced()) {
+    <div class="flex items-center gap-2 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-[#111a2e]">
+      <button type="button" class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-[11px] font-bold text-brand" (click)="inventoryService.setAdvanced(null)" title="Clear advanced search">Advanced search active ✕</button>
+    </div>
+    }
 
-    <!-- Data Table Container -->
     <div class="table-responsive-wrapper overflow-x-auto">
       <table class="inventory-table w-full text-left text-xs text-slate-700 dark:text-slate-300">
         <thead
@@ -231,7 +266,7 @@
             <th class="px-4 py-3.5 whitespace-nowrap">Status</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Shipping Line</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Customer / CHA</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Yard Location</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">Yard Location<span class="ml-1 align-middle rounded-full border border-dashed border-amber-600 bg-amber-50 px-1.5 py-0 text-[8px] font-extrabold uppercase tracking-wider text-amber-700 dark:border-amber-300 dark:bg-amber-950/40 dark:text-amber-300" title="Sample value: the gate data has no such field yet">Demo</span></th>
             <th class="px-4 py-3.5 whitespace-nowrap">Gate In</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Dwell (Days)</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Hold</th>
@@ -297,11 +332,11 @@
                 </td>
 
                 <td class="relative whitespace-nowrap px-4 py-3 text-right" (click)="$event.stopPropagation()">
-                  <button type="button" class="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Row actions" [attr.aria-expanded]="rowMenu() === c.id" (click)="rowMenu.set(rowMenu() === c.id ? '' : c.id)">
+                  <button type="button" class="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Row actions" [attr.aria-expanded]="rowMenu() === c.id" (click)="toggleRowMenu($event, c.id)">
                     <span class="material-icons text-base">more_vert</span>
                   </button>
                   @if (rowMenu() === c.id) {
-                    <ul class="absolute right-4 top-full z-30 w-48 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" (click)="rowMenu.set('')">
+                    <ul class="fixed z-[60] w-48 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" [style.top.px]="rowMenuPos().top" [style.bottom.px]="rowMenuPos().bottom" [style.right.px]="rowMenuPos().right" (click)="rowMenu.set('')">
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="openDetail(c)">View Details</button></li>
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="requestMove(c)">Move Container</button></li>
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'createHold', c })">Create Hold</button></li>

@@ -182,24 +182,19 @@ export class DashboardService {
     return { importCount: n('Import'), exportCount: n('Export'), emptyCount: n('Empty'), total: rows.length };
   });
 
-  /**
-   * Avg Dwell Time: containers in the yard at the snapshot, grouped into the Inventory dwell bands (0-3, 4-7, 8-15, 16+ days),
-   * averaged with each band's midpoint weighted by its count. Null when the yard is empty.
-   */
+  /** Avg Dwell Time: the mean days in the yard of the containers in the yard at the snapshot. Null when the yard is empty. */
   public readonly avgDwell = computed<{ value: number; unit: 'days'; count: number } | null>(() => {
     const at = this.snapshotAt();
-    // ponytail: 16+ has no upper edge, so it counts as 16 days (understates old stock); use real ages if exactness matters.
-    const mid = [1.5, 5.5, 11.5, 16];
-    const counts = [0, 0, 0, 0];
+    let sum = 0;
+    let n = 0;
     for (const events of this.timelines().values()) {
       let last: (typeof events)[number] | undefined;
       for (const e of events) if (e.t <= at) last = e;
       if (last?.type !== 'IN') continue;
-      const days = Math.floor((at - last.t) / DAY_MS);
-      counts[days <= 3 ? 0 : days <= 7 ? 1 : days <= 15 ? 2 : 3]++;
+      sum += (at - last.t) / DAY_MS;
+      n++;
     }
-    const n = counts[0] + counts[1] + counts[2] + counts[3];
-    return n ? { value: round1(counts.reduce((sum, c, i) => sum + c * mid[i], 0) / n), unit: 'days', count: n } : null;
+    return n ? { value: round1(sum / n), unit: 'days', count: n } : null;
   });
 
   /** Gate Summary: average Gate In / Gate Out events per hour (ranges up to a day) or per day, over the elapsed range. */

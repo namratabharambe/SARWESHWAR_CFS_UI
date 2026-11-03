@@ -27,6 +27,10 @@ export interface ContainerInventoryItem {
   cargoDescription?: string;
   grossWeightKg?: number;
   sealNo?: string;
+  /** ISO type code, tare weight and free-text location as reported by the gate. */
+  isoCode?: string;
+  tareWeight?: string;
+  gateLocation?: string;
   arrivalDate?: string;
   cargoType?: 'Export' | 'Import' | 'Empty';
 }

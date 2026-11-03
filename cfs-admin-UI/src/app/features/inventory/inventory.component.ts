@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
@@ -11,7 +11,9 @@ import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, locationCode, s
 import { MoveContainerModalComponent } from './components/move-container-modal/move-container-modal.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
-import { FilterApplyEvent, FilterField, FilterPanelComponent, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
+import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
+import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
+import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { TranslatePipe } from 'shared/pipes';
 
 @Component({
@@ -25,7 +27,8 @@ import { TranslatePipe } from 'shared/pipes';
     MoveContainerModalComponent,
     PaginationComponent,
     DatePickerComponent,
-    FilterPanelComponent,
+    DateRangePickerComponent,
+    DropdownComponent,
     TranslatePipe,
   ],
   templateUrl: './inventory.component.html',
@@ -46,6 +49,31 @@ export class InventoryComponent {
 
   public readonly searchFocus = signal<boolean>(false);
   public readonly rowMenu = signal<string>('');
+  /** Screen position of the open row menu. It is fixed to the screen so the table's scroll area cannot clip it. */
+  public readonly rowMenuPos = signal<{ top?: number; bottom?: number; right: number }>({ right: 0 });
+
+  constructor() {
+    // Close the open row menu on an outside click, any scroll or a resize, since it no longer moves with its row.
+    const close = () => this.rowMenu() && this.rowMenu.set('');
+    document.addEventListener('scroll', close, true);
+    document.addEventListener('click', close);
+    window.addEventListener('resize', close);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('scroll', close, true);
+      document.removeEventListener('click', close);
+      window.removeEventListener('resize', close);
+    });
+  }
+
+  /** Opens the menu under the 3-dots button, or above it when there is not enough room below (last rows). */
+  public toggleRowMenu(e: MouseEvent, id: string): void {
+    if (this.rowMenu() === id) return this.rowMenu.set('');
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const right = window.innerWidth - r.right;
+    const room = window.innerHeight - r.bottom;
+    this.rowMenuPos.set(room < 240 ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right });
+    this.rowMenu.set(id);
+  }
 
   /** Quick filter bar: options come from the loaded containers so they match the data. */
   public readonly quickFilters = computed(() => {
@@ -56,7 +84,7 @@ export class InventoryComponent {
       { key: 'size' as const, label: 'Size', options: ['All', '20', '40', '45'] },
       { key: 'type' as const, label: 'Type', options: ['All', 'Dry', 'HC', 'Reefer', 'Tank'] },
       { key: 'line' as const, label: 'Shipping Line', options: uniq((c) => c.line) },
-      { key: 'block' as const, label: 'Yard Block', options: uniq((c) => c.block) },
+      { key: 'block' as const, label: 'Yard Block (Demo)', options: uniq((c) => c.block) },
       { key: 'hold' as const, label: 'Hold Status', options: ['All', 'Yes', 'No'] },
     ];
   });
@@ -180,43 +208,80 @@ export class InventoryComponent {
     { label: 'Location', value: 'location' },
   ];
 
-  public readonly filterFields = computed<FilterField[]>(() => {
-    const sizes = [...new Set(this.inventoryService.containers().map((c) => c.sizeType).filter(Boolean))].sort();
-    return [
-      { key: 'date', label: 'Date', type: 'date' },
-      { key: 'range', label: 'Date range (from – to)', type: 'daterange' },
-      { key: 'containerNo', label: 'Container No', type: 'text', placeholder: 'e.g. MSCU1234567' },
-      { key: 'size', label: 'Size', type: 'select', options: [{ label: 'All sizes', value: 'All' }, ...sizes.map((x) => ({ label: x, value: x }))] },
-      {
-        key: 'location',
-        label: 'Location',
-        type: 'select',
-        options: [
-          { label: 'All locations', value: 'All' },
-          { label: 'In Yard', value: 'In Yard' },
-          { label: 'Gate Out', value: 'Gate Out' },
-        ],
-      },
-    ];
-  });
+  /** Panel fields, in the order the old quick-filter bar showed them, then container no, location and dates. */
+  public readonly filterFields = computed<FilterField[]>(() => [
+    ...this.quickFilters().map((f) => ({ key: 'q_' + f.key, label: f.label, type: 'select' as const, options: f.options.map((o) => ({ label: o, value: o })) })),
+    { key: 'containerNo', label: 'Container No', type: 'text', placeholder: 'e.g. MSCU1234567' },
+    {
+      key: 'location',
+      label: 'Location',
+      type: 'select',
+      options: [
+        { label: 'All locations', value: 'All' },
+        { label: 'In Yard', value: 'In Yard' },
+        { label: 'Gate Out', value: 'Gate Out' },
+      ],
+    },
+    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'range', label: 'Date range', type: 'daterange' },
+  ]);
 
   public readonly filterValues = computed<FilterValues>(() => {
     const s = this.inventoryService;
+    const q = s.quick();
     return {
+      q_status: q.status, q_size: q.size, q_type: q.type, q_line: q.line, q_block: q.block, q_hold: q.hold,
+      containerNo: s.containerFilter(),
+      location: s.locationFilter(),
       date: s.dateFilter(),
       rangeFrom: s.rangeFrom(),
       rangeTo: s.rangeTo(),
-      containerNo: s.containerFilter(),
-      size: s.sizeFilter(),
-      location: s.locationFilter(),
     };
   });
+
+  // Inline filter panel (toggled by the Filters button); edits are drafted and only applied on Apply.
+  public readonly showFilters = signal<boolean>(false);
+  public readonly draft = signal<FilterValues>({});
+  public readonly draftSort = signal<string>('date-desc');
+  public readonly activeFilterCount = computed<number>(() => Object.values(this.filterValues()).filter((v) => v && v !== 'All').length);
+
+  public toggleFilters(): void {
+    if (!this.showFilters()) {
+      this.draft.set({ ...this.filterValues() });
+      this.draftSort.set(this.inventoryService.sortBy());
+    }
+    this.showFilters.update((v) => !v);
+  }
+
+  public setDraft(key: string, value: string): void {
+    this.draft.update((d) => {
+      const next = { ...d, [key]: value ?? '' };
+      // A single date and a date range can't both apply: picking one clears the other.
+      if (value && key === 'date') next['rangeFrom'] = next['rangeTo'] = '';
+      if (value && (key === 'rangeFrom' || key === 'rangeTo')) next['date'] = '';
+      return next;
+    });
+  }
+
+  public applyDraft(): void {
+    const values = Object.fromEntries(Object.entries(this.draft()).filter(([, v]) => v && v !== 'All').map(([k, v]) => [k, v.trim()]));
+    this.onFilterApply({ values, sort: this.draftSort() });
+    this.showFilters.set(false);
+  }
+
+  public clearFilters(): void {
+    this.draft.set({});
+    this.draftSort.set('date-desc');
+    this.onFilterApply({ values: {}, sort: 'date-desc' });
+    this.showFilters.set(false);
+  }
 
   public onFilterApply(e: FilterApplyEvent): void {
     const s = this.inventoryService;
     const v = e.values;
     s.containerFilter.set(v['containerNo'] ?? '');
-    s.sizeFilter.set(v['size'] ?? '');
+    s.sizeFilter.set('');
+    for (const k of ['status', 'size', 'type', 'line', 'block', 'hold'] as const) s.setQuick(k, v['q_' + k] || 'All');
     s.locationFilter.set(v['location'] ?? '');
     s.sortBy.set(e.sort || 'date-desc');
     if (!v['date'] && (v['rangeFrom'] || v['rangeTo'])) {
@@ -226,11 +291,6 @@ export class InventoryComponent {
       s.rangeTo.set('');
       s.setDateFilter(v['date'] ?? '');
     }
-    this.selectedIds.set(new Set());
-  }
-
-  public onDateFilterChange(val: string): void {
-    this.inventoryService.setDateFilter(val);
     this.selectedIds.set(new Set());
   }
 
