@@ -1,0 +1,498 @@
+<div class="w-full space-y-4 pt-1">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 animate-bounce border border-slate-700">
+      <span>✓</span>
+      <span>{{ toastMessage() }}</span>
+    </div>
+  }
+
+  <!-- Header with Title and Dropdowns -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
+        Device Health Alerts
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+        Monitor health status of all field devices
+      </p>
+    </div>
+
+    <!-- Top Right Filters: All Sites + Last 24 Hours -->
+    <div class="flex items-center gap-3">
+      <!-- Site Dropdown -->
+      <div class="relative min-w-[130px]">
+        <select
+          [ngModel]="selectedSite()"
+          (ngModelChange)="selectedSite.set($event)"
+          class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-1.5 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm cursor-pointer transition"
+        >
+          @for (s of siteOptions; track s) {
+            <option [value]="s">{{ s }}</option>
+          }
+        </select>
+        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
+          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </span>
+      </div>
+
+      <!-- Time Range Dropdown -->
+      <div class="relative min-w-[140px]">
+        <select
+          [ngModel]="selectedTimeRange()"
+          (ngModelChange)="selectedTimeRange.set($event)"
+          class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-1.5 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm cursor-pointer transition"
+        >
+          @for (t of timeRangeOptions; track t) {
+            <option [value]="t">{{ t }}</option>
+          }
+        </select>
+        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
+          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top 5 Metric KPI Cards Row -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+    <!-- Card 1: Critical -->
+    <div class="bg-gradient-to-br from-rose-50/90 to-rose-100/40 dark:from-rose-950/30 dark:to-rose-900/10 border border-rose-200/80 dark:border-rose-900/50 rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 shadow-xs">
+      <div class="w-10 h-10 rounded-full bg-rose-600 text-white flex items-center justify-center text-sm font-bold shrink-0 shadow-xs">
+        ▲
+      </div>
+      <div>
+        <div class="text-2xl sm:text-3xl font-black text-[#0d1e3a] dark:text-white leading-none">
+          {{ kpis().critical }}
+        </div>
+        <div class="text-xs font-bold text-rose-600 dark:text-rose-400 mt-1">
+          Critical
+        </div>
+        <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
+          {{ kpis().criticalTrend }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 2: High -->
+    <div class="bg-gradient-to-br from-orange-50/90 to-orange-100/40 dark:from-orange-950/30 dark:to-orange-900/10 border border-orange-200/80 dark:border-orange-900/50 rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 shadow-xs">
+      <div class="w-10 h-10 rounded-full bg-orange-500 text-white flex items-center justify-center text-base font-black shrink-0 shadow-xs">
+        ?
+      </div>
+      <div>
+        <div class="text-2xl sm:text-3xl font-black text-[#0d1e3a] dark:text-white leading-none">
+          {{ kpis().high }}
+        </div>
+        <div class="text-xs font-bold text-orange-600 dark:text-orange-400 mt-1">
+          High
+        </div>
+        <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
+          {{ kpis().highTrend }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 3: Medium -->
+    <div class="bg-gradient-to-br from-amber-50/90 to-amber-100/40 dark:from-amber-950/30 dark:to-amber-900/10 border border-amber-200/80 dark:border-amber-900/50 rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 shadow-xs">
+      <div class="w-10 h-10 rounded-full bg-amber-400 text-white flex items-center justify-center text-sm font-bold shrink-0 shadow-xs">
+        ▲
+      </div>
+      <div>
+        <div class="text-2xl sm:text-3xl font-black text-[#0d1e3a] dark:text-white leading-none">
+          {{ kpis().medium }}
+        </div>
+        <div class="text-xs font-bold text-amber-700 dark:text-amber-400 mt-1">
+          Medium
+        </div>
+        <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+          {{ kpis().mediumTrend }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 4: Low -->
+    <div class="bg-gradient-to-br from-sky-50/90 to-sky-100/40 dark:from-sky-950/30 dark:to-sky-900/10 border border-sky-200/80 dark:border-sky-900/50 rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 shadow-xs">
+      <div class="w-10 h-10 rounded-full bg-sky-500 text-white flex items-center justify-center text-base font-bold shrink-0 shadow-xs">
+        i
+      </div>
+      <div>
+        <div class="text-2xl sm:text-3xl font-black text-[#0d1e3a] dark:text-white leading-none">
+          {{ kpis().low }}
+        </div>
+        <div class="text-xs font-bold text-sky-700 dark:text-sky-400 mt-1">
+          Low
+        </div>
+        <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+          {{ kpis().lowTrend }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 5: Total Devices -->
+    <div class="bg-gradient-to-br from-slate-100/90 to-slate-200/40 dark:from-slate-800/60 dark:to-slate-800/20 border border-slate-200/80 dark:border-slate-700 rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 shadow-xs col-span-2 sm:col-span-1">
+      <div class="w-10 h-10 rounded-full bg-slate-700 dark:bg-slate-600 text-white flex items-center justify-center text-sm font-bold shrink-0 shadow-xs">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <circle cx="12" cy="12" r="9" stroke-width="2" />
+          <circle cx="12" cy="12" r="3" fill="currentColor" />
+        </svg>
+      </div>
+      <div>
+        <div class="text-2xl sm:text-3xl font-black text-[#0d1e3a] dark:text-white leading-none">
+          {{ kpis().total }}
+        </div>
+        <div class="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1">
+          Total Devices
+        </div>
+        <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+          {{ kpis().totalTrend }}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search & Filter Card -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+      <!-- Search Input -->
+      <div class="relative flex-1">
+        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </span>
+        <input
+          type="text"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          placeholder="Search devices, device ID, site, or issue (e.g., camera offline)..."
+          class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs transition"
+        />
+      </div>
+
+      <!-- Filters Group -->
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Device Type -->
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">Device Type</label>
+          <div class="relative min-w-[140px]">
+            <select
+              [ngModel]="selectedDeviceType()"
+              (ngModelChange)="selectedDeviceType.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 pr-7 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (opt of deviceTypeOptions; track opt) {
+                <option [value]="opt">{{ opt }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">
+              <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Status -->
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">Status</label>
+          <div class="relative min-w-[130px]">
+            <select
+              [ngModel]="selectedStatus()"
+              (ngModelChange)="selectedStatus.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 pr-7 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (opt of statusOptions; track opt) {
+                <option [value]="opt">{{ opt }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">
+              <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Severity -->
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">Severity</label>
+          <div class="relative min-w-[130px]">
+            <select
+              [ngModel]="selectedSeverity()"
+              (ngModelChange)="selectedSeverity.set($event)"
+              class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 pr-7 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+            >
+              @for (opt of severityOptions; track opt) {
+                <option [value]="opt">{{ opt }}</option>
+              }
+            </select>
+            <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">
+              <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </div>
+        </div>
+
+        <!-- Reset Button -->
+        <div class="pt-3">
+          <button
+            type="button"
+            (click)="resetFilters()"
+            class="text-xs font-bold text-blue-600 hover:underline px-2 cursor-pointer transition"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Device Table Card -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <!-- Table Header -->
+        <thead>
+          <tr class="bg-[#f1f6fd] dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-extrabold select-none border-b border-slate-200/80 dark:border-slate-700">
+            <th class="py-3 px-4 whitespace-nowrap">Time</th>
+            <th class="py-3 px-4 whitespace-nowrap">Device Type</th>
+            <th class="py-3 px-4 whitespace-nowrap">Device / ID</th>
+            <th class="py-3 px-4 whitespace-nowrap min-w-[240px]">Issue / Details</th>
+            <th class="py-3 px-4 whitespace-nowrap">Severity</th>
+            <th class="py-3 px-4 whitespace-nowrap">Site</th>
+            <th class="py-3 px-4 whitespace-nowrap">Status</th>
+            <th class="py-3 px-4 whitespace-nowrap text-center">Actions</th>
+          </tr>
+        </thead>
+
+        <!-- Table Body -->
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-medium">
+          @for (item of filteredItems(); track item.id) {
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition group">
+              <!-- Time -->
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                <div class="font-extrabold text-slate-800 dark:text-slate-100">
+                  {{ item.time }}
+                </div>
+                <div class="text-[11px] text-slate-400 font-semibold mt-0.5">
+                  {{ item.date }}
+                </div>
+              </td>
+
+              <!-- Device Type with Icon -->
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                <div class="flex items-center gap-2">
+                  <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    @switch (item.deviceType) {
+                      @case ('Camera') {
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                      }
+                      @case ('Edge Box') {
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <rect x="2" y="4" width="20" height="4" rx="1" stroke-width="2" />
+                          <rect x="2" y="10" width="20" height="4" rx="1" stroke-width="2" />
+                          <rect x="2" y="16" width="20" height="4" rx="1" stroke-width="2" />
+                        </svg>
+                      }
+                      @case ('GPS') {
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                      }
+                      @case ('Tablet') {
+                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <rect x="4" y="2" width="16" height="20" rx="2" stroke-width="2" />
+                          <line x1="12" y1="18" x2="12.01" y2="18" stroke-width="2" />
+                        </svg>
+                      }
+                    }
+                  </div>
+                  <span class="font-extrabold text-[#0d1e3a] dark:text-white">
+                    {{ item.deviceType }}
+                  </span>
+                </div>
+              </td>
+
+              <!-- Device / ID -->
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                <div class="font-extrabold text-[#0d1e3a] dark:text-white">
+                  {{ item.deviceId }}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                  {{ item.deviceSubLocation }}
+                </div>
+              </td>
+
+              <!-- Issue / Details -->
+              <td class="py-3.5 px-4 min-w-[240px]">
+                <div class="font-extrabold text-[#0d1e3a] dark:text-white">
+                  {{ item.issue }}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-normal mt-0.5">
+                  {{ item.details }}
+                </div>
+              </td>
+
+              <!-- Severity Badge -->
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                @switch (item.severity) {
+                  @case ('Critical') {
+                    <span class="inline-flex items-center gap-1.5 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span>▲</span>
+                      <span>Critical</span>
+                    </span>
+                  }
+                  @case ('High') {
+                    <span class="inline-flex items-center gap-1.5 bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400 border border-orange-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span>!</span>
+                      <span>High</span>
+                    </span>
+                  }
+                  @case ('Medium') {
+                    <span class="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span>▲</span>
+                      <span>Medium</span>
+                    </span>
+                  }
+                  @case ('Low') {
+                    <span class="inline-flex items-center gap-1.5 bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400 border border-sky-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
+                      <span>i</span>
+                      <span>Low</span>
+                    </span>
+                  }
+                }
+              </td>
+
+              <!-- Site -->
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                <div class="font-bold text-slate-800 dark:text-slate-200">
+                  {{ item.site }}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                  {{ item.siteSubLocation }}
+                </div>
+              </td>
+
+              <!-- Status -->
+              <td class="py-3.5 px-4 whitespace-nowrap">
+                @switch (item.status) {
+                  @case ('Offline') {
+                    <div class="inline-flex items-center gap-1.5 font-bold text-rose-600">
+                      <span class="w-2 h-2 rounded-full bg-rose-600"></span>
+                      <span>Offline</span>
+                    </div>
+                  }
+                  @case ('Disconnected') {
+                    <div class="inline-flex items-center gap-1.5 font-bold text-amber-500 text-slate-900 dark:text-white">
+                      <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                      <span>Disconnected</span>
+                    </div>
+                  }
+                  @case ('Degraded') {
+                    <div class="inline-flex items-center gap-1.5 font-bold text-amber-500 text-slate-900 dark:text-white">
+                      <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                      <span>Degraded</span>
+                    </div>
+                  }
+                  @case ('Online') {
+                    <div class="inline-flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
+                      <span class="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400"></span>
+                      <span>Online</span>
+                    </div>
+                  }
+                }
+              </td>
+
+              <!-- Actions (Investigate Button) -->
+              <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                <button
+                  type="button"
+                  (click)="investigate(item)"
+                  class="px-4 py-1.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-bold text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 transition shadow-xs cursor-pointer"
+                >
+                  Investigate
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="py-12 text-center text-slate-400 font-medium">
+                No device health alerts match your filter criteria.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Footer -->
+    <div class="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-semibold text-slate-600 dark:text-slate-400">
+      <!-- Item Count Indicator -->
+      <div>
+        Showing 1 – {{ filteredItems().length }} of 148 device health alerts
+      </div>
+
+      <!-- Stepper and Page Size -->
+      <div class="flex items-center gap-4">
+        <!-- Stepper -->
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition"
+          >
+            ‹
+          </button>
+          <button type="button" class="w-7 h-7 rounded-lg bg-blue-600 text-white font-bold flex items-center justify-center shadow-sm">
+            1
+          </button>
+          <button type="button" class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+            2
+          </button>
+          <button type="button" class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+            3
+          </button>
+          <button type="button" class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+            4
+          </button>
+          <button type="button" class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+            5
+          </button>
+          <span class="px-1 text-slate-400">...</span>
+          <button type="button" class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+            19
+          </button>
+          <button
+            type="button"
+            class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition"
+          >
+            ›
+          </button>
+        </div>
+
+        <!-- Page Size Selector -->
+        <div class="relative">
+          <select
+            [ngModel]="pageSize()"
+            (ngModelChange)="pageSize.set($event)"
+            class="appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1 pr-7 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer hover:border-slate-300 focus:outline-none"
+          >
+            @for (s of pageSizeOptions; track s) {
+              <option [value]="s">{{ s }} / page</option>
+            }
+          </select>
+          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">
+            ⌵
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

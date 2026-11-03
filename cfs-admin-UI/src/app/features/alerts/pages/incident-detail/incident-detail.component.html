@@ -1,0 +1,381 @@
+<div class="w-full space-y-4 pt-1">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 animate-bounce">
+      <span>✓</span>
+      <span>{{ toastMessage() }}</span>
+    </div>
+  }
+
+  <!-- Header with Back Button and Actions -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <!-- Back Button + Page Title -->
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        (click)="backToDashboard()"
+        class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xl font-bold p-1 cursor-pointer transition"
+      >
+        ‹
+      </button>
+      <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+        Incident Detail Page
+      </h1>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex items-center gap-3">
+      <!-- Assign Button -->
+      <button
+        type="button"
+        (click)="assignIncident()"
+        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-blue-500 bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 shadow-sm cursor-pointer transition"
+      >
+        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" />
+        </svg>
+        <span>Assign</span>
+      </button>
+
+      <!-- Acknowledge Button -->
+      <button
+        type="button"
+        (click)="acknowledgeIncident()"
+        class="px-4 py-2 rounded-xl border border-blue-500 bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 font-bold text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 shadow-sm cursor-pointer transition"
+      >
+        Acknowledge
+      </button>
+
+      <!-- Resolve Button -->
+      <button
+        type="button"
+        (click)="resolveIncident()"
+        class="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 dark:bg-amber-400 dark:hover:bg-amber-500 text-slate-900 font-extrabold text-xs shadow-sm cursor-pointer transition"
+      >
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
+        </svg>
+        <span>Resolve</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Incident Card -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-6">
+    <!-- Card Header: Incident Code, Badges, Title, Subtitle -->
+    <div>
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+          {{ incident().id }}
+        </h2>
+
+        <!-- Severity Badge -->
+        <span class="inline-flex items-center gap-1.5 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 font-bold text-xs px-2.5 py-0.5 rounded-full">
+          <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
+          <span>{{ incident().severity }}</span>
+        </span>
+
+        <!-- Status Badge -->
+        <span class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold text-xs px-2.5 py-0.5 rounded-full">
+          <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+          <span>{{ incident().status }}</span>
+        </span>
+      </div>
+
+      <div class="mt-1.5">
+        <h3 class="text-base font-extrabold text-slate-900 dark:text-white">
+          {{ incident().title }}
+        </h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          {{ incident().subtitle }}
+        </p>
+      </div>
+    </div>
+
+    <!-- 3-Column Content Grid: Metadata | Media Player | Related Info -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Column 1: Left Metadata List (lg:col-span-3) -->
+      <div class="lg:col-span-3 space-y-4">
+        <!-- Time Detected -->
+        <div class="flex items-start gap-3">
+          <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0 text-sm">
+            🕒
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Time Detected</div>
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+              {{ incident().timeDetected }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Site -->
+        <div class="flex items-start gap-3">
+          <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0 text-sm">
+            📍
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Site</div>
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+              {{ incident().site }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Location -->
+        <div class="flex items-start gap-3">
+          <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0 text-sm">
+            🏛
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Location</div>
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+              {{ incident().location }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Source Device -->
+        <div class="flex items-start gap-3">
+          <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0 text-sm">
+            🚗
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Source Device</div>
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+              {{ incident().sourceDevice }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Reported By -->
+        <div class="flex items-start gap-3">
+          <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0 text-sm">
+            🪪
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Reported By</div>
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+              {{ incident().reportedBy }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Column 2: Media / CCTV Surveillance Viewer (lg:col-span-5) -->
+      <div class="lg:col-span-5 space-y-3">
+        <!-- Main Video Viewport -->
+        <div class="relative aspect-[16/10] bg-slate-800 rounded-2xl overflow-hidden border border-slate-700/60 shadow-inner group">
+          <!-- Surveillance Scene Simulation -->
+          <div class="absolute inset-0 bg-gradient-to-b from-sky-900/40 via-slate-800 to-slate-950 flex flex-col items-center justify-center">
+            <!-- Road, Barrier & Terminal Gate Simulation Graphics -->
+            <svg class="w-full h-full object-cover" viewBox="0 0 400 250" preserveAspectRatio="none">
+              <!-- Sky and distant trees -->
+              <rect x="0" y="0" width="400" height="110" fill="#718096" />
+              <path d="M0,80 Q50,50 100,75 T200,60 T300,70 T400,65 L400,110 L0,110 Z" fill="#2d3748" />
+              <path d="M0,90 Q40,75 80,88 T180,80 T280,85 T400,82 L400,110 L0,110 Z" fill="#1a202c" />
+
+              <!-- Concrete lane and asphalt -->
+              <polygon points="120,110 280,110 380,250 20,250" fill="#4a5568" />
+              <line x1="200" y1="110" x2="200" y2="250" stroke="#f6e05e" stroke-dasharray="10 8" stroke-width="3" />
+
+              <!-- Yellow-black curbstones on sides -->
+              <polygon points="100,110 120,110 20,250 0,250" fill="#ecc94b" />
+              <polygon points="280,110 300,110 400,250 380,250" fill="#ecc94b" />
+
+              <!-- Gate Barrier Booth (Yellow Kiosk) -->
+              <rect x="135" y="115" width="22" height="60" rx="3" fill="#d69e2e" />
+              <rect x="138" y="120" width="16" height="15" fill="#2b6cb0" />
+
+              <!-- Barrier Arm (Striped Red and White) -->
+              <line x1="150" y1="135" x2="280" y2="135" stroke="#e53e3e" stroke-width="5" />
+              <line x1="165" y1="135" x2="185" y2="135" stroke="#ffffff" stroke-width="5" />
+              <line x1="205" y1="135" x2="225" y2="135" stroke="#ffffff" stroke-width="5" />
+              <line x1="245" y1="135" x2="265" y2="135" stroke="#ffffff" stroke-width="5" />
+
+              <!-- White & Blue Container Truck entering through Gate -->
+              <rect x="180" y="90" width="70" height="90" rx="4" fill="#ffffff" />
+              <!-- Truck Windshield -->
+              <rect x="185" y="95" width="60" height="30" rx="2" fill="#2b6cb0" />
+              <!-- Truck Grille & Bumper -->
+              <rect x="188" y="140" width="54" height="24" fill="#cbd5e0" />
+              <!-- Truck Headlights -->
+              <rect x="183" y="150" width="10" height="8" rx="1" fill="#ecc94b" />
+              <rect x="237" y="150" width="10" height="8" rx="1" fill="#ecc94b" />
+              <!-- Blue Shipping Container Behind Cab -->
+              <rect x="185" y="55" width="60" height="40" fill="#3182ce" />
+            </svg>
+          </div>
+
+          <!-- Timestamp Overlay -->
+          <div class="absolute top-3 left-3 bg-black/75 text-white font-mono text-[11px] px-2.5 py-1 rounded-md tracking-wider">
+            {{ mediaList[selectedMediaIndex()].timestamp }}
+          </div>
+
+          <!-- Fullscreen Button -->
+          <button
+            type="button"
+            class="absolute bottom-3 right-3 w-7 h-7 rounded-md bg-black/60 hover:bg-black/85 text-white flex items-center justify-center text-sm cursor-pointer transition"
+          >
+            ⛶
+          </button>
+        </div>
+
+        <!-- Media Thumbnails Carousel -->
+        <div class="grid grid-cols-3 gap-2.5">
+          @for (item of mediaList; track item.id; let idx = $index) {
+            <button
+              type="button"
+              (click)="selectedMediaIndex.set(idx)"
+              class="relative aspect-[16/10] rounded-xl overflow-hidden border-2 cursor-pointer transition shadow-sm bg-slate-900"
+              [class.border-blue-500]="selectedMediaIndex() === idx"
+              [class.border-transparent]="selectedMediaIndex() !== idx"
+            >
+              <!-- Mini thumbnail preview -->
+              <div class="absolute inset-0 bg-slate-800 flex items-center justify-center text-[10px] text-slate-300 font-semibold">
+                {{ item.thumbLabel }}
+              </div>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Column 3: Related Information Card (lg:col-span-4) -->
+      <div class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
+        <h4 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
+          Related Information
+        </h4>
+
+        <!-- Container Info -->
+        <div class="flex items-start gap-3 pt-1">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+            </svg>
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Container</div>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+                {{ relatedInfo().containerNo }}
+              </span>
+              <span class="text-[11px] text-blue-500">↗</span>
+            </div>
+            <span class="inline-block mt-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400 text-[10.5px] font-bold px-2 py-0.5 rounded">
+              {{ relatedInfo().containerCategory }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Truck Info -->
+        <div class="flex items-start gap-3 pt-1">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+            </svg>
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Truck</div>
+            <div class="text-xs font-bold text-blue-600 dark:text-blue-400 mt-0.5">
+              {{ relatedInfo().truckNo }}
+            </div>
+            <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mt-0.5">
+              Driver: {{ relatedInfo().driverName }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Task Info -->
+        <div class="flex items-start gap-3 pt-1">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400">Task</div>
+            <div class="text-xs font-bold text-blue-600 dark:text-blue-400 mt-0.5">
+              {{ relatedInfo().taskType }}
+            </div>
+            <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mt-0.5">
+              Task No: {{ relatedInfo().taskNo }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Section: Tabs and Detailed Timeline -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-6">
+    <!-- Sub-navigation Tabs -->
+    <div class="flex items-center gap-8 border-b border-slate-200 dark:border-slate-800 overflow-x-auto text-xs font-bold text-slate-600 dark:text-slate-400">
+      @for (tab of tabs; track tab) {
+        <button
+          type="button"
+          (click)="activeTab.set(tab)"
+          class="pb-2.5 transition whitespace-nowrap cursor-pointer"
+          [class.text-blue-600]="activeTab() === tab"
+          [class.dark:text-blue-400]="activeTab() === tab"
+          [class.border-b-2]="activeTab() === tab"
+          [class.border-blue-600]="activeTab() === tab"
+        >
+          {{ tab }}
+        </button>
+      }
+    </div>
+
+    <!-- Timeline Tab Content (Two columns: Vertical Stepper & Metadata Table) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start pt-2">
+      <!-- Left: Vertical Timeline (lg:col-span-7) -->
+      <div class="lg:col-span-7 relative pl-6 space-y-4">
+        <!-- Connecting Vertical Stepper Line -->
+        <div class="absolute left-2.5 top-2 bottom-3 w-0.5 bg-slate-200 dark:bg-slate-700"></div>
+
+        @for (item of timelineEvents; track item.time; let last = $last) {
+          <div class="relative flex items-start gap-4 text-xs">
+            <!-- Node Marker -->
+            <div class="absolute -left-6 mt-0.5 flex items-center justify-center">
+              @switch (item.type) {
+                @case ('critical') {
+                  <span class="w-3.5 h-3.5 rounded-full bg-white dark:bg-slate-900 border-2 border-red-500 flex items-center justify-center">
+                    <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
+                  </span>
+                }
+                @case ('progress') {
+                  <span class="w-3.5 h-3.5 rounded-full bg-white dark:bg-slate-900 border-2 border-amber-500 flex items-center justify-center text-[9px] text-amber-600 font-bold">
+                    ▲
+                  </span>
+                }
+                @default {
+                  <span class="w-3 h-3 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-400 dark:border-slate-500"></span>
+                }
+              }
+            </div>
+
+            <!-- Time Stamp -->
+            <span class="w-16 shrink-0 font-mono text-slate-500 dark:text-slate-400 font-semibold">
+              {{ item.time }}
+            </span>
+
+            <!-- Description -->
+            <span class="text-slate-800 dark:text-slate-200 font-medium" [class.font-bold]="item.type === 'critical'">
+              {{ item.description }}
+            </span>
+          </div>
+        }
+      </div>
+
+      <!-- Right: Detailed Key-Value Metadata Pairs (lg:col-span-5) -->
+      <div class="lg:col-span-5 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+        @for (pair of metadataPairs; track pair.key) {
+          <div class="flex items-center justify-between py-2 text-slate-700 dark:text-slate-300">
+            <span class="font-semibold text-slate-500 dark:text-slate-400">{{ pair.key }}</span>
+            <span class="font-bold text-slate-900 dark:text-white text-right">{{ pair.value }}</span>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>

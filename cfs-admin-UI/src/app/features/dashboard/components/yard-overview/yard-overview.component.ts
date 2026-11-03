@@ -3,16 +3,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  HostListener,
   OnDestroy,
   ViewChild,
   effect,
   inject,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import * as L from 'leaflet';
 import { YardMapService } from '../../../yard-map/yard-map.service';
 import { ParkingSlot } from '../../../yard-map/yard-map.models';
-
-declare const L: any;
 
 @Component({
   selector: 'app-yard-overview',
@@ -27,27 +27,39 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
   private readonly router = inject(Router);
   public readonly yardService = inject(YardMapService);
 
-  private map: any = null;
-  private polygonLayerGroup: any = null;
+  private map: L.Map | null = null;
+  private polygonLayerGroup: L.LayerGroup | null = null;
 
-  // Vibrant high-visibility Terminal Operating System (TOS) palette:
+  // Exact yard bounds framing: shows entire terminal, the western pond, northern road, and surrounding area
+  private readonly YARD_VIEW_BOUNDS: L.LatLngBoundsLiteral = [
+    [18.9013, 73.0440],
+    [18.9045, 73.0487],
+  ];
+
+  // High-visibility Terminal Operating System (TOS) palette matching the dashboard yard map:
+  // Green: Import/Export (Block A, B)
+  // Royal Blue: Empty Depot (Block C, ED)
+  // Cyan: General / Reefer (Block D, H)
+  // Orange: Staging / Trailer (Block E, F, EX)
+  // Crimson: Customs Examination (Block I)
+  // Blue: Heavy Ground (Block G)
   private readonly blockColorMap: Record<string, { stroke: string; fill: string }> = {
-    A: { stroke: '#10b981', fill: '#059669' }, // Import: Vivid Terminal Emerald
-    B: { stroke: '#10b981', fill: '#059669' }, // Export: Vivid Terminal Emerald
-    BX: { stroke: '#10b981', fill: '#059669' },
-    C: { stroke: '#3b82f6', fill: '#2563eb' }, // Empty Depot: Vivid Royal Blue
-    ED: { stroke: '#3b82f6', fill: '#2563eb' }, // Empty Depot: Vivid Royal Blue
-    CX: { stroke: '#3b82f6', fill: '#2563eb' },
-    D: { stroke: '#06b6d4', fill: '#0284c7' }, // General Staging: Vivid Cyan / Sky Blue
-    E: { stroke: '#f97316', fill: '#ea580c' }, // Export Staging: Industrial Orange
-    EX: { stroke: '#f97316', fill: '#ea580c' },
-    E9: { stroke: '#f97316', fill: '#ea580c' },
-    F: { stroke: '#f97316', fill: '#ea580c' }, // Trailer Parking: Industrial Orange
-    '14': { stroke: '#f97316', fill: '#ea580c' }, // Trailer Bay 14: Industrial Orange
-    G: { stroke: '#6366f1', fill: '#4f46e5' }, // Heavy Ground: Vivid Indigo
-    H: { stroke: '#06b6d4', fill: '#0891b2' }, // Reefer Grid: Arctic Ice Cyan
-    I: { stroke: '#ef4444', fill: '#dc2626' }, // Customs Examination: Safety Crimson
-    HS: { stroke: '#f59e0b', fill: '#d97706' }, // Hazardous: Warning Amber
+    A: { stroke: '#10b981', fill: '#10b981' }, // Import: Vivid Emerald Green
+    B: { stroke: '#10b981', fill: '#10b981' }, // Export: Vivid Emerald Green
+    BX: { stroke: '#10b981', fill: '#10b981' },
+    C: { stroke: '#0171fd', fill: '#0171fd' }, // Empty Depot: Vivid Royal Blue
+    ED: { stroke: '#0171fd', fill: '#0171fd' }, // Empty Depot: Vivid Royal Blue
+    CX: { stroke: '#0171fd', fill: '#0171fd' },
+    D: { stroke: '#06b6d4', fill: '#06b6d4' }, // General Staging: Vivid Cyan
+    E: { stroke: '#f97316', fill: '#f97316' }, // Export Staging: Industrial Orange
+    EX: { stroke: '#f97316', fill: '#f97316' },
+    E9: { stroke: '#f97316', fill: '#f97316' },
+    F: { stroke: '#f97316', fill: '#f97316' }, // Trailer Parking / Top horizontal strip: Industrial Orange
+    '14': { stroke: '#f97316', fill: '#f97316' }, // Trailer Bay 14: Industrial Orange
+    G: { stroke: '#0171fd', fill: '#0171fd' }, // Heavy Ground: Vivid Blue
+    H: { stroke: '#06b6d4', fill: '#06b6d4' }, // Reefer Grid / Bottom strip: Vivid Cyan
+    I: { stroke: '#ef4444', fill: '#ef4444' }, // Customs Examination: Safety Crimson Red
+    HS: { stroke: '#f97316', fill: '#f97316' }, // Hazardous: Warning Orange
   };
 
   constructor() {
@@ -64,9 +76,16 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
     setTimeout(() => this.initMap(), 60);
   }
 
+  @HostListener('window:resize')
+  public onWindowResize(): void {
+    if (this.map) {
+      this.map.invalidateSize();
+      this.map.fitBounds(this.YARD_VIEW_BOUNDS, { padding: [2, 2] });
+    }
+  }
+
   private initMap(): void {
     if (!this.mapContainer?.nativeElement) return;
-    if (typeof L === 'undefined') return;
 
     if (this.map) {
       this.map.remove();
@@ -74,11 +93,12 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
     }
 
     try {
-      // Center at Sarveshwar CFS GPS coordinates: [18.9028, 73.0465]
-      this.map = L.map(this.mapContainer.nativeElement, {
-        center: [18.9028, 73.0465],
-        zoom: 18.5,
-        minZoom: 16,
+      const mapOptions: any = {
+        center: [18.90285, 73.04635],
+        zoom: 17,
+        zoomSnap: 0.1,
+        zoomDelta: 0.5,
+        minZoom: 15,
         maxZoom: 21,
         zoomControl: false,
         attributionControl: false,
@@ -87,21 +107,25 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
         touchZoom: true,
         doubleClickZoom: true,
         boxZoom: true,
-      });
+      };
+
+      this.map = L.map(this.mapContainer.nativeElement, mapOptions);
 
       if (this.map.scrollWheelZoom) {
         this.map.scrollWheelZoom.enable();
       }
 
-      // Base tile layer (High-Resolution Satellite without POI clutter)
+      // Base tile layer: High-Resolution Satellite
       const tileUrl = 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}';
-
       L.tileLayer(tileUrl, {
         maxZoom: 21,
         maxNativeZoom: 20,
       }).addTo(this.map);
 
       this.polygonLayerGroup = L.layerGroup().addTo(this.map);
+
+      // Frame the entire yard and surroundings
+      this.map.fitBounds(this.YARD_VIEW_BOUNDS, { padding: [2, 2] });
 
       // Initial render from current yardService slots
       const currentSlots = this.yardService.slots();
@@ -118,29 +142,28 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
         },
       });
 
-      // Keep zoomed in by default on Sarveshwar CFS yard core container stacks
-      this.map.setView([18.9031, 73.0466], 18.8);
-
       setTimeout(() => {
         if (this.map) {
           this.map.invalidateSize();
+          this.map.fitBounds(this.YARD_VIEW_BOUNDS, { padding: [2, 2] });
         }
-      }, 200);
+      }, 150);
 
     } catch (e) {
       console.warn('Leaflet map initialization skipped:', e);
     }
   }
 
-  // Render all parking slots with clean high-visibility styling
+  // Render all parking slots with vibrant solid fills matching the target dashboard yard view
   private renderSlots(slots: ParkingSlot[]): void {
-    if (!this.map || !this.polygonLayerGroup) return;
-    this.polygonLayerGroup.clearLayers();
+    const layerGroup = this.polygonLayerGroup;
+    if (!this.map || !layerGroup) return;
+    layerGroup.clearLayers();
 
     slots.forEach((slot) => {
-      const polyCoords =
+      const polyCoords: [number, number][] =
         slot.polygonPoints && slot.polygonPoints.length >= 3
-          ? slot.polygonPoints.map((pt) => [pt.lat, pt.lng])
+          ? slot.polygonPoints.map((pt) => [pt.lat, pt.lng] as [number, number])
           : [
               [slot.lat + 0.000025, slot.lng - 0.000012],
               [slot.lat - 0.000025, slot.lng - 0.000012],
@@ -149,13 +172,13 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
             ];
 
       const block = (slot.block || 'A').toUpperCase();
-      const colors = this.blockColorMap[block] || { stroke: '#06b6d4', fill: '#0284c7' };
+      const colors = this.blockColorMap[block] || { stroke: '#06b6d4', fill: '#06b6d4' };
       const isOccupied = slot.status === 'occupied';
 
       const strokeColor = colors.stroke;
       const fillColor = colors.fill;
-      const fillOpacity = isOccupied ? 0.38 : 0.18;
-      const weight = 1.8;
+      const fillOpacity = 0.88;
+      const weight = 1;
       const opacity = 0.95;
 
       const polygon = L.polygon(polyCoords, {
@@ -197,7 +220,7 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
         this.navigateToYardMap();
       });
 
-      this.polygonLayerGroup.addLayer(polygon);
+      layerGroup.addLayer(polygon);
     });
   }
 
