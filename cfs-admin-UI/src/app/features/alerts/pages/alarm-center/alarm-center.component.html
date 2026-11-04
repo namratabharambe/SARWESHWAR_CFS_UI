@@ -40,8 +40,9 @@
     </div>
   </div>
 
-  <!-- 2x2 Grid of Cards -->
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+  <!-- Two columns: Siren Status + Alarm Devices | Gatekeeper Actions + Emergency Contacts -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-start">
+  <div class="space-y-5 sm:space-y-6">
     <!-- Card 1: Siren Status -->
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm flex flex-col justify-between space-y-5">
       <div>
@@ -211,6 +212,8 @@
       </div>
     </div>
 
+  </div>
+  <div class="space-y-5 sm:space-y-6">
     <!-- Card 3: Gatekeeper Actions -->
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
       <h2 class="text-base font-bold text-[#0d1e3a] dark:text-white tracking-tight mb-4">
@@ -323,5 +326,6 @@
         }
       </div>
     </div>
+  </div>
   </div>
 </div>

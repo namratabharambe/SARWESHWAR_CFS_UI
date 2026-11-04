@@ -2,13 +2,12 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { PaginationComponent } from '../../../../shared/components/molecules/pagination/pagination.component';
 import { NotificationSeverity, SystemNotification } from './notification-inbox.models';
 
 @Component({
   selector: 'app-notification-inbox',
   standalone: true,
-  imports: [CommonModule, FormsModule, PaginationComponent],
+  imports: [CommonModule, FormsModule],
   templateUrl: './notification-inbox.component.html',
   styleUrls: ['./notification-inbox.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

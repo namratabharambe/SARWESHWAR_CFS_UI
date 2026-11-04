@@ -16,6 +16,9 @@ export interface IncidentRelatedInfo {
   containerCategory: string;
   truckNo: string;
   driverName: string;
+  owner: string;
+  containerStatus: string;
+  phone: string;
   taskType: string;
   taskNo: string;
 }
@@ -23,6 +26,7 @@ export interface IncidentRelatedInfo {
 export interface IncidentTimelineEvent {
   time: string;
   description: string;
+  source: string;
   type: 'critical' | 'captured' | 'status' | 'notification' | 'ack' | 'assign' | 'progress';
 }
 

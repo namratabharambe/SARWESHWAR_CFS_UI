@@ -12,6 +12,8 @@ export interface EscalationStep {
   elapsed?: string;
   sla?: string;
   dueIn?: string;
+  /** Number of notification attempts, shown as a badge next to the role. */
+  attempts?: number;
 }
 
 export interface EscalationTimelineEvent {

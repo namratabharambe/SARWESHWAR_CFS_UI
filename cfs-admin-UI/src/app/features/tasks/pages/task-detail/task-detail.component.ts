@@ -3,6 +3,7 @@ import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { TaskHistoryListComponent } from '../../dialogs/task-history';
 import { CancelDialogComponent, HoldDialogComponent, OptimizeDialogComponent } from '../../dialogs/task-dialogs';
 import { CONTAINERS, NEW_ENTRY, OPERATORS, orderChain, PRIORITIES, Task, TaskStore, TPriority } from '../../task-store';
 
@@ -21,7 +22,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
 @Component({
   selector: 'app-task-detail',
   standalone: true,
-  imports: [BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent],
+  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -50,17 +51,30 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
             </div>
             <div class="flex items-center gap-2">
               @if (editing()) {
-                <button class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600 dark:text-slate-200" (click)="editing.set(false)">Discard</button>
-                <button class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" (click)="saveEdit(t)">Save</button>
+                <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="editing.set(false)" title="Discard changes" aria-label="Discard changes"><span class="material-icons text-xl">close</span></button>
+                <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700" (click)="saveEdit(t)" title="Save changes" aria-label="Save changes"><span class="material-icons text-xl">check</span></button>
               } @else {
-                <button class="flex items-center gap-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600 dark:text-slate-200" (click)="startEdit(t)"><span class="material-icons text-base">edit</span> Edit</button>
+                <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="startEdit(t)" title="Edit" aria-label="Edit"><span class="material-icons text-xl">edit</span></button>
               }
-              <button class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="dlg.set('optimize')">Optimize Again</button>
-              <button class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
-                [disabled]="t.status === 'Completed'" (click)="dlg.set('cancel')">Cancel</button>
+              <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-blue-600 bg-blue-600 text-white hover:bg-blue-700" (click)="dlg.set('optimize')" title="Optimize again" aria-label="Optimize again"><span class="material-icons text-xl">auto_fix_high</span></button>
+              <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="tab.set('history')" title="Task history" aria-label="Task history"><span class="material-icons text-xl">history</span></button>
+              <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-red-300 text-red-600 hover:bg-red-50" [disabled]="t.status === 'Completed'" (click)="dlg.set('cancel')" title="Cancel task" aria-label="Cancel task"><span class="material-icons text-xl">cancel</span></button>
             </div>
           </header>
 
+          <div class="mb-4 flex gap-6 border-b border-slate-200 text-sm font-semibold dark:border-slate-700">
+            <button type="button" class="-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-1 pb-2 transition" (click)="tab.set('details')"
+              [class]="tab() === 'details' ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">
+              <span class="material-icons text-lg">info</span>Details</button>
+            <button type="button" class="-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-1 pb-2 transition" (click)="tab.set('history')"
+              [class]="tab() === 'history' ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">
+              <span class="material-icons text-lg">history</span>History
+              <span class="rounded-full bg-slate-200 px-1.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ historyCount() }}</span></button>
+          </div>
+
+          @if (tab() === 'history') {
+            <app-task-history-list [container]="t.container" />
+          } @else {
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <!-- Basic information -->
             <section class="panel lg:row-span-2">
@@ -86,7 +100,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                 <span class="chip flex w-fit items-center gap-1" [class]="t.sla === 'Overdue' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'">
                   <span class="material-icons text-base">schedule</span>{{ t.sla === 'Overdue' ? 'Overdue' : 'On Time' }}</span></div>
               <div class="row"><span>Created</span><span>{{ fullDate(t.created) }} by John Doe</span></div>
-              <div class="row"><span>Last Updated</span><span>{{ fullDate(t.created + 135 * 60000) }}</span></div>
+              <div class="row"><span>Last Updated</span><span>{{ fullDate(t.updated ?? t.created) }}</span></div>
             </section>
 
             <!-- Steps -->
@@ -167,6 +181,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
               <div class="text-right text-sm text-slate-500">{{ notes.length }}/500</div>
             </section>
           </div>
+          }
         </div>
 
         @if (dlg() === 'cancel') {
@@ -199,6 +214,8 @@ export class TaskDetailComponent {
   private readonly router = inject(Router);
   readonly dlg = signal<'' | 'cancel' | 'optimize'>('');
   readonly holdOpen = signal(false);
+  readonly tab = signal<'details' | 'history'>('details');
+  readonly historyCount = computed(() => this.store.historyOf(this.t()?.container ?? '').length);
   readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
   readonly priorities = PRIORITIES;

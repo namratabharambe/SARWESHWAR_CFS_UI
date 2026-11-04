@@ -11,6 +11,7 @@ import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown
 import { TaskBoardComponent } from '../board/board.component';
 import { PageHeaderComponent, TaskActionsComponent, ViewToggleComponent } from '../../dialogs/task-header';
 import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
+import { TaskHistoryComponent } from '../../dialogs/task-history';
 import { OPERATORS, PRIORITIES, SITES, STATUSES, Task, TaskStore, TYPES } from '../../task-store';
 
 interface Filters {
@@ -43,7 +44,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
 @Component({
   selector: 'app-task-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, ViewToggleComponent, TaskBoardComponent],
+  imports: [FormsModule, RouterLink, TaskHistoryComponent, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, ViewToggleComponent, TaskBoardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -243,7 +244,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                 <th class="w-10 px-3 py-3"><input type="checkbox" [checked]="allOnPageSelected()" (change)="toggleAll($any($event.target).checked)" aria-label="Select all" /></th>
                 <th class="px-2 py-3">Task ID</th><th class="px-2 py-3">Type</th><th class="px-2 py-3">Priority</th><th class="px-2 py-3">Status</th>
                 <th class="px-2 py-3">Container No.</th><th class="px-2 py-3">Source</th><th class="px-2 py-3">Destination</th><th class="px-2 py-3">Equipment</th>
-                <th class="px-2 py-3">Operator</th><th class="px-2 py-3">Due Time</th><th class="px-2 py-3">SLA</th><th class="px-2 py-3">Created</th><th class="relative px-2 py-3 text-center" (click)="$event.stopPropagation()">
+                <th class="px-2 py-3">Operator</th><th class="px-2 py-3">Due Time</th><th class="px-2 py-3">SLA</th><th class="px-2 py-3">Created</th><th class="px-2 py-3">Updated</th><th class="relative px-2 py-3 text-center" (click)="$event.stopPropagation()">
                   <span class="inline-flex items-center gap-1">Actions
                     <button type="button" class="relative rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleMenu('bulk')" title="Bulk actions" aria-label="Bulk actions" aria-haspopup="menu">
                       <span class="material-icons text-lg">more_vert</span>
@@ -280,11 +281,13 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                   <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.due) }}</td>
                   <td class="px-2 py-2.5"><span class="chip" [class]="slaCls[t.sla]">{{ t.sla }}</span></td>
                   <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.created) }}</td>
+                  <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.updated ?? t.created) }}</td>
                   <td class="relative px-2 py-2.5 text-center" (click)="$event.stopPropagation()">
                     <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleMenu('row-' + t.id)" aria-label="Row actions"><span class="material-icons text-lg">more_vert</span></button>
                     @if (menu() === 'row-' + t.id) {
                       <div class="menu">
-                        <button (click)="viewTask(t)">View details</button>
+                        <button (click)="viewTask(t)">View Details</button>
+                        <button (click)="openHistory(t)">View History</button>
                         <button (click)="openAssign([t.id])">{{ t.operator === 'Unassigned' ? 'Assign' : 'Reassign' }}</button>
                         <button [disabled]="t.status === 'Completed'" (click)="cancelTasks([t.id])">Cancel task</button>
                       </div>
@@ -292,7 +295,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="14" class="py-12 text-center text-slate-500">No tasks match the current filters.</td></tr>
+                <tr><td colspan="15" class="py-12 text-center text-slate-500">No tasks match the current filters.</td></tr>
               }
             </tbody>
           </table>
@@ -319,6 +322,10 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
           <div class="p-4"><app-task-board [tasks]="filtered()" /></div>
         }
       </section>
+
+      @if (historyOf()) {
+        <app-task-history [container]="historyOf()" (closed)="historyOf.set('')" />
+      }
 
       <!-- Screen 11 dialogs -->
       @if (assignIds().length) {
@@ -383,6 +390,12 @@ export class TaskListComponent {
   readonly menu = signal('');
   readonly assignIds = signal<string[]>([]);
   readonly cancelIds = signal<string[]>([]);
+  /** Container whose task history drawer is open ('' = closed). */
+  readonly historyOf = signal('');
+  openHistory(t: Task): void {
+    this.menu.set('');
+    this.historyOf.set(t.container);
+  }
 
   readonly filtered = computed(() => {
     const f = this.applied();
@@ -390,7 +403,7 @@ export class TaskListComponent {
     const q = f.q.trim().toLowerCase();
     const from = f.from ? new Date(f.from).getTime() : 0;
     const to = f.to ? new Date(f.to).getTime() + 86_400_000 : Infinity;
-    return this.store.tasks().filter(
+    return this.store.latest().filter(
       (t) =>
         (f.type === 'All' || t.type === f.type) &&
         (f.priority === 'All' || t.priority === f.priority) &&

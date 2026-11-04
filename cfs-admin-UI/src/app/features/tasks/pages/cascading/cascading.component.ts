@@ -35,7 +35,7 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
   ],
   template: `
     <div class="task-page flex flex-col gap-3">
-      <div><app-back-link /></div>
+      <div><app-back-link to="/tasks" /></div>
 
       <div class="panel overflow-hidden">
         <h1 class="border-b border-slate-200 bg-slate-100 px-5 py-3 dark:border-slate-800 dark:bg-slate-800/50 text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Cascading Moves Planner</h1>
@@ -101,6 +101,7 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
             </ol>
 
             <div class="mt-2 flex justify-end gap-3">
+              <a routerLink="/tasks" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</a>
               <a routerLink="/yard-map" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Preview on Yard Map</a>
               <button class="rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!plan().length || creating()" (click)="create()">Create Linked Tasks</button>
             </div>

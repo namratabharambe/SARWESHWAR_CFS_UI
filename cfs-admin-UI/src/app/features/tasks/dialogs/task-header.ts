@@ -42,9 +42,12 @@ export class ViewToggleComponent {
   `,
 })
 export class BackLinkComponent {
+  /** When set, the arrow always goes to this route instead of the previous page. */
+  readonly to = input<string>('');
   private readonly location = inject(Location);
   private readonly router = inject(Router);
   back(): void {
+    if (this.to()) return void this.router.navigateByUrl(this.to());
     // Angular stamps history.state.navigationId; > 1 means we navigated here from another page of the app.
     if ((history.state?.navigationId ?? 0) > 1) this.location.back();
     else this.router.navigate(['/tasks']);

@@ -458,6 +458,8 @@ export class CreateTaskComponent {
     this.open.set(true);
     this.hits.set(this.search.local(this.query)); // instant yard matches while the gate-event search runs
     this.typed.next(this.query.trim());
+    // A complete container number (4 letters + 7 digits) is looked up straight away; a match opens the Optimization Recommendation Panel.
+    if (/^[A-Z]{4}\d{7}$/.test(this.query.trim()) && this.c()?.no !== this.query.trim()) this.lookup();
   }
   closeSuggestions(): void {
     setTimeout(() => this.open.set(false), 120);
@@ -484,6 +486,7 @@ export class CreateTaskComponent {
     this.error.set('');
     this.formError.set('');
     this.c.set(h);
+    if (h.suggested) this.scoring.set(true); // show the AI recommendation for the chosen container
   }
 
   /** Enter / search button: exact match from the suggestions, else ask gate events for that exact number. */

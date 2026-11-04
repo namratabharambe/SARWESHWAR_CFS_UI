@@ -25,12 +25,12 @@ import { CONTAINERS, NEW_ENTRY, PRIORITIES, SLOTS, TaskStore, TPriority, TType, 
   ],
   template: `
     <div class="task-page flex flex-col gap-3">
-      <div><app-back-link /></div>
+      <div><app-back-link to="/tasks" /></div>
 
       <div class="card mx-auto w-full max-w-2xl overflow-hidden">
         <div class="flex items-center justify-between border-b border-slate-200 bg-slate-100 px-5 py-3 dark:border-slate-800 dark:bg-slate-800/50">
           <h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Manual Move Creation with Hold Validation</h1>
-          <a routerLink="/tasks/list" class="material-icons text-slate-500 hover:text-slate-900" aria-label="Close">close</a>
+          <a routerLink="/tasks" class="material-icons text-slate-500 hover:text-slate-900" aria-label="Close">close</a>
         </div>
         <div class="flex border-b border-slate-200 px-3 text-base font-semibold dark:border-slate-800">
           @for (t of tabs; track t) {
@@ -94,7 +94,7 @@ import { CONTAINERS, NEW_ENTRY, PRIORITIES, SLOTS, TaskStore, TPriority, TType, 
           @if (error()) {<p class="text-sm font-semibold text-red-600">{{ error() }}</p>}
 
           <div class="flex justify-end gap-3 pt-1">
-            <a routerLink="/tasks/list" class="flex h-11 items-center rounded-lg border border-slate-300 px-6 font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</a>
+            <a routerLink="/tasks" class="flex h-11 items-center rounded-lg border border-slate-300 px-6 font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</a>
             <button class="h-11 rounded-lg bg-amber-400 px-6 font-bold text-slate-900 hover:bg-amber-300" (click)="submit()">{{ c()?.hold ? 'Submit for Approval' : 'Create Task' }}</button>
           </div>
         </div>

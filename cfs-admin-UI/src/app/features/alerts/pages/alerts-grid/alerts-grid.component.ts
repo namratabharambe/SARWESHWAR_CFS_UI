@@ -1,20 +1,76 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import { PaginationComponent } from '../../../../shared/components/molecules/pagination/pagination.component';
+import { Router } from '@angular/router';
+import { AlertDialogs } from '../../dialogs/alert-dialogs';
 import { AlertGridItem, AlertSeverity, AlertStatus } from './alerts-grid.models';
 
 @Component({
   selector: 'app-alerts-grid',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PaginationComponent],
+  imports: [CommonModule, FormsModule],
   templateUrl: './alerts-grid.component.html',
   styleUrls: ['./alerts-grid.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AlertsGridComponent {
   private readonly router = inject(Router);
+  private readonly dialogs = inject(AlertDialogs);
+
+  public readonly rowActions = [
+    { kind: 'ack' as const, label: 'Acknowledge' },
+    { kind: 'snooze' as const, label: 'Snooze' },
+    { kind: 'assign' as const, label: 'Assign' },
+    { kind: 'resolve' as const, label: 'Resolve' },
+    { kind: 'resend' as const, label: 'Resend Notification' },
+  ];
+
+  /** Row menu (fixed position so the table's scroll area never clips it). */
+  public readonly menuFor = signal<string | null>(null);
+  public readonly menuPos = signal({ top: 0, left: 0 });
+
+  @HostListener('document:click')
+  public closeMenu(): void {
+    this.menuFor.set(null);
+  }
+
+  public toggleMenu(id: string, e: Event): void {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.menuPos.set({ top: r.bottom + 230 > window.innerHeight ? r.top - 4 - 214 : r.bottom + 4, left: Math.max(8, r.right - 192) });
+    this.menuFor.update((cur) => (cur === id ? null : id));
+  }
+
+  public review(a: AlertGridItem): void {
+    this.menuFor.set(null);
+    this.dialogs.preview.set(null);
+    this.router.navigate(['/alerts/incident', a.id]);
+  }
+
+  private setStatus(a: AlertGridItem, status: AlertStatus, ackBy?: string): void {
+    this.masterAlerts.update((list) => list.map((x) => (x.id === a.id ? { ...x, status, ackBy: ackBy ?? x.ackBy } : x)));
+  }
+
+  public act(a: AlertGridItem, kind: 'ack' | 'snooze' | 'resolve' | 'assign' | 'resend'): void {
+    this.menuFor.set(null);
+    this.dialogs.open({
+      kind,
+      ref: a.id,
+      done: () => {
+        if (kind === 'ack') this.setStatus(a, 'Acknowledged', 'JD');
+        else if (kind === 'resolve') this.setStatus(a, 'Resolved');
+        else if (kind === 'assign') this.setStatus(a, 'In Progress');
+      },
+    });
+  }
+
+  public showPreview(a: AlertGridItem, e: MouseEvent): void {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.dialogs.preview.set({ title: `${a.alertType} Alert`, text: a.description, location: `${a.site} · ${a.sourceDevice}`, x: r.left, y: r.bottom + 6 });
+  }
+  public hidePreview(): void {
+    this.dialogs.preview.set(null);
+  }
 
   // Pagination Signals (like gate event page)
   public readonly currentPage = signal<number>(1);
@@ -67,6 +123,20 @@ export class AlertsGridComponent {
   public readonly timeRangeOptions = ['Last 1 Hour', 'Last 6 Hours', 'Last 24 Hours', 'Last 7 Days', 'Last 30 Days'];
   public readonly statusOptions = ['All Statuses', 'Open', 'In Progress', 'Acknowledged', 'Resolved'];
   public readonly ackByOptions = ['All Users', 'RK', 'JD', 'AM', 'SP', 'MK', 'Unassigned'];
+
+  /** Filter panel: hidden until the Filters button is pressed. */
+  public readonly filtersOpen = signal(false);
+  public readonly filterDefs = [
+    { label: 'Severity', sig: this.selectedSeverity, opts: this.severityOptions, all: 'All Severities' },
+    { label: 'Alert Type', sig: this.selectedAlertType, opts: this.alertTypeOptions, all: 'All Types' },
+    { label: 'Module', sig: this.selectedModule, opts: this.moduleOptions, all: 'All Modules' },
+    { label: 'Source Device', sig: this.selectedSourceDevice, opts: this.sourceDeviceOptions, all: 'All Devices' },
+    { label: 'Site', sig: this.selectedSite, opts: this.siteOptions, all: 'All Sites' },
+    { label: 'Time Range', sig: this.selectedTimeRange, opts: this.timeRangeOptions, all: 'Last 24 Hours' },
+    { label: 'Status', sig: this.selectedStatus, opts: this.statusOptions, all: 'All Statuses' },
+    { label: 'Acknowledged By', sig: this.selectedAckBy, opts: this.ackByOptions, all: 'All Users' },
+  ];
+  public readonly activeFilterCount = computed(() => this.filterDefs.filter((f) => f.sig() !== f.all).length);
 
   // Master Dataset exactly matching the user mockup
   public readonly masterAlerts = signal<AlertGridItem[]>([

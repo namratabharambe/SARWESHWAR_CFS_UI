@@ -127,7 +127,7 @@ export class TaskWorkbenchComponent {
   private readonly store = inject(TaskStore);
   readonly hover = signal('');
 
-  private readonly all = computed(() => this.store.tasks());
+  private readonly all = computed(() => this.store.latest());
   private count = (pred: (t: ReturnType<TaskStore['tasks']>[number]) => boolean) => this.all().filter(pred).length;
   private share = (n: number) => `${this.all().length ? Math.round((n / this.all().length) * 100) : 0}% of total`;
 

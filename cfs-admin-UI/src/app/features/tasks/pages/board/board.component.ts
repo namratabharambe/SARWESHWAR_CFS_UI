@@ -108,7 +108,7 @@ export class TaskBoardComponent {
 
   /** Tasks to show (the list's filtered set); defaults to every task. */
   readonly tasks = input<Task[] | null>(null);
-  private readonly source = computed(() => this.tasks() ?? this.store.tasks());
+  private readonly source = computed(() => this.tasks() ?? this.store.latest());
   readonly groupOptions = [{ value: 'Status', label: 'Status' }, { value: 'Priority', label: 'Priority' }, { value: 'Type', label: 'Type' }];
   readonly typeCls = TYPE_CLS;
   readonly pri = PRI;

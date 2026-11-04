@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 
 export type TType = 'Pickup' | 'Drop' | 'Rehandle' | 'Cascading' | 'Empty';
 export type TPriority = 'High' | 'Medium' | 'Low';
@@ -22,6 +22,18 @@ export interface Task {
   notes?: string;
   dependsOn?: string[]; // task ids that must complete first (cascading chains)
   parent?: string; // group label for linked tasks
+  /** Last change (epoch ms). */
+  updated?: number;
+  /** Set when the task reached Completed. */
+  completedAt?: number;
+  /** Every status the task went through: kept for the container's task history. */
+  log?: StatusEvent[];
+}
+
+export interface StatusEvent {
+  at: number;
+  from?: TStatus;
+  to: TStatus;
 }
 
 export const TYPES: TType[] = ['Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'];
@@ -85,22 +97,70 @@ function generate(): Task[] {
   return out;
 }
 
+const PATH: Record<TStatus, TStatus[]> = {
+  Unassigned: ['Unassigned'],
+  Waiting: ['Waiting'],
+  Assigned: ['Unassigned', 'Assigned'],
+  'On Hold': ['Unassigned', 'Assigned', 'On Hold'],
+  'In Progress': ['Unassigned', 'Assigned', 'In Progress'],
+  Completed: ['Unassigned', 'Assigned', 'In Progress', 'Completed'],
+  Failed: ['Unassigned', 'Assigned', 'In Progress', 'Failed'],
+  Cancelled: ['Unassigned', 'Assigned', 'Cancelled'],
+};
+
+/** Dummy history: walks the task from creation to its current status, 25 minutes per step. */
+function seed(t: Task): Task {
+  const path = PATH[t.status];
+  const log: StatusEvent[] = path.map((to, i) => ({ at: t.created + i * 25 * 60_000, from: i ? path[i - 1] : undefined, to }));
+  const updated = log[log.length - 1].at;
+  return { ...t, log, updated, ...(t.status === 'Completed' ? { completedAt: updated } : {}) };
+}
+
+/** Applies a change to a task and records the status change and the update time. */
+function touch(t: Task, patch: Partial<Task>): Task {
+  const now = Date.now();
+  const next = { ...t, ...patch, updated: now };
+  if (patch.status && patch.status !== t.status) {
+    next.log = [...(t.log ?? []), { at: now, from: t.status, to: patch.status }];
+    if (patch.status === 'Completed') next.completedAt = now;
+  }
+  return next;
+}
+
 @Injectable({ providedIn: 'root' })
 export class TaskStore {
   private static readonly REMOVED_KEY = 'cfs.tasks.removed';
-  private readonly removed = new Set<string>(this.loadRemoved());
-  readonly tasks = signal<Task[]>([...SPEC_ROWS, ...generate()].filter((t) => !this.removed.has(t.id)));
+  private readonly removed = signal<Set<string>>(new Set(this.loadRemoved()));
+  /** Every task ever created (never deleted): the source for each container's history. */
+  readonly everyTask = signal<Task[]>([...SPEC_ROWS, ...generate()].map(seed));
+  /** All tasks that are not cancelled-and-removed (task detail, dependency chains). */
+  readonly tasks = computed(() => this.everyTask().filter((t) => !this.removed().has(t.id)));
 
-  /** Cancel = remove from the list for good (remembered across reloads). */
+  /** Main list: one row per container, showing its latest task, newest first. A cancelled (removed) latest task hides the row. */
+  readonly latest = computed(() => {
+    const byContainer = new Map<string, Task>();
+    for (const t of this.everyTask()) {
+      const cur = byContainer.get(t.container);
+      if (!cur || t.created > cur.created || (t.created === cur.created && t.id > cur.id)) byContainer.set(t.container, t);
+    }
+    return [...byContainer.values()].filter((t) => !this.removed().has(t.id)).sort((x, y) => y.created - x.created || (y.id > x.id ? 1 : -1));
+  });
+
+  /** Every task of a container, newest first (includes cancelled ones). */
+  historyOf(container: string): Task[] {
+    return this.everyTask().filter((t) => t.container === container).sort((x, y) => y.created - x.created || (y.id > x.id ? 1 : -1));
+  }
+
+  /** Cancel = the row leaves the list for good (remembered across reloads); the record itself is kept for the history. */
   remove(ids: string[]): void {
-    ids.forEach((id) => this.removed.add(id));
+    const gone = new Set(ids);
+    this.everyTask.update((all) => all.map((t) => (gone.has(t.id) ? touch(t, { status: 'Cancelled' }) : t)));
+    this.removed.update((r) => new Set([...r, ...ids]));
     try {
-      localStorage.setItem(TaskStore.REMOVED_KEY, JSON.stringify([...this.removed]));
+      localStorage.setItem(TaskStore.REMOVED_KEY, JSON.stringify([...this.removed()]));
     } catch {
       /* storage unavailable: removal lasts for this session only */
     }
-    const gone = new Set(ids);
-    this.tasks.update((all) => all.filter((t) => !gone.has(t.id)));
   }
   private loadRemoved(): string[] {
     try {
@@ -110,10 +170,9 @@ export class TaskStore {
     }
   }
 
-
   /** Next serial id: highest TSK number in the list + 1 (TSK-001302 after TSK-001301). */
   nextId(): string {
-    const next = Math.max(...this.tasks().map((x) => Number(x.id.slice(4)))) + 1;
+    const next = Math.max(...this.everyTask().map((x) => Number(x.id.slice(4)))) + 1;
     return `TSK-${String(next).padStart(6, '0')}`;
   }
 
@@ -124,14 +183,15 @@ export class TaskStore {
   }
 
   add(t: Omit<Task, 'id'>, id?: string): Task {
-    const task = { ...t, id: id ?? this.nextId() };
-    this.tasks.update((all) => [task, ...all]);
+    const now = t.created ?? Date.now();
+    const task: Task = { ...t, id: id ?? this.nextId(), updated: now, log: [{ at: now, to: t.status }] };
+    this.everyTask.update((all) => [task, ...all]);
     return task;
   }
 
   update(ids: string[], patch: Partial<Task>): void {
     const set = new Set(ids);
-    this.tasks.update((all) => all.map((t) => (set.has(t.id) ? { ...t, ...patch } : t)));
+    this.everyTask.update((all) => all.map((t) => (set.has(t.id) ? touch(t, patch) : t)));
   }
 
   /** Assigning moves an Unassigned/Waiting task to Assigned. */
@@ -142,19 +202,19 @@ export class TaskStore {
 
   /** Complete a task and unlock (Waiting -> Unassigned) any task whose dependencies are now all complete. */
   complete(id: string): void {
-    this.tasks.update((all) => {
+    this.everyTask.update((all) => {
       const done = new Set(all.filter((t) => t.status === 'Completed').map((t) => t.id)).add(id);
       return all.map((t) =>
-        t.id === id ? { ...t, status: 'Completed' }
-        : t.status === 'Waiting' && t.dependsOn?.length && t.dependsOn.every((d) => done.has(d)) ? { ...t, status: 'Unassigned' }
+        t.id === id ? touch(t, { status: 'Completed' })
+        : t.status === 'Waiting' && t.dependsOn?.length && t.dependsOn.every((d) => done.has(d)) ? touch(t, { status: 'Unassigned' })
         : t);
     });
   }
 
   assign(ids: string[], operator: string): void {
     const set = new Set(ids);
-    this.tasks.update((all) =>
-      all.map((t) => (set.has(t.id) ? { ...t, operator, status: t.status === 'Unassigned' || t.status === 'Waiting' ? 'Assigned' : t.status } : t)),
+    this.everyTask.update((all) =>
+      all.map((t) => (set.has(t.id) ? touch(t, { operator, status: t.status === 'Unassigned' || t.status === 'Waiting' ? 'Assigned' : t.status }) : t)),
     );
   }
 }

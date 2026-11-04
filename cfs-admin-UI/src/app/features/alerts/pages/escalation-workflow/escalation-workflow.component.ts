@@ -41,49 +41,10 @@ export class EscalationWorkflowComponent {
 
   // Escalation Steps matching the mockup
   public readonly steps = signal<EscalationStep[]>([
-    {
-      stepNumber: 1,
-      role: 'Site Admin',
-      description: 'Immediately acknowledge the alert and verify on-site.',
-      notificationChannels: 'Notified via In-App, SMS',
-      time: '10:24:18',
-      status: 'Completed',
-      completedTime: '10:24:56',
-      duration: '(38s)',
-    },
-    {
-      stepNumber: 2,
-      role: 'Operations Manager',
-      description: 'Escalate via Email, SMS and take operational action.',
-      notificationChannels: 'Notified via Email, SMS',
-      time: '10:26:00',
-      status: 'In Progress',
-      elapsed: 'Elapsed: 4m 32s',
-      sla: 'SLA: 5m',
-    },
-    {
-      stepNumber: 3,
-      role: 'Maintenance Team',
-      description: 'Investigate and resolve on-site issue.',
-      notificationChannels: 'Notify maintenance team',
-      status: 'Pending',
-      dueIn: 'Due in: 15m',
-    },
-    {
-      stepNumber: 4,
-      role: 'Super Admin',
-      description: 'Review escalation, approve resolution and close.',
-      notificationChannels: 'Escalate to super admin',
-      status: 'Pending',
-      dueIn: 'Due in: 30m',
-    },
-    {
-      stepNumber: 5,
-      role: 'Close Alert',
-      description: 'Confirm resolution and update alert status.',
-      notificationChannels: 'Auto-close upon verification',
-      status: 'Pending',
-    },
+    { stepNumber: 1, role: 'Site Admin', description: 'Immediate / Notify Site Admin via In-App, SMS', notificationChannels: '', time: '10:24', status: 'Completed' },
+    { stepNumber: 2, role: 'Operations Manager', description: 'Escalate via Email, SMS after 5 minutes', notificationChannels: '', time: '10:29', status: 'In Progress', attempts: 3 },
+    { stepNumber: 3, role: 'Maintenance Team', description: 'Notify Maintenance Team after 15 minutes', notificationChannels: '', status: 'Pending' },
+    { stepNumber: 4, role: 'Super Admin', description: 'Escalate to Super Admin after 30 minutes', notificationChannels: '', status: 'Pending' },
   ]);
 
   // Timeline Events matching the mockup

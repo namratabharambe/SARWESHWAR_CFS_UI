@@ -1,80 +1,14 @@
 <div class="min-h-screen bg-slate-50/60 dark:bg-[#070c18] px-1 sm:px-2 py-2 space-y-4 w-full">
-  <!-- Header with Title and Filter Dropdowns -->
-  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-    <div>
-      <div class="flex items-center gap-2.5">
-        <span class="w-1.5 h-6 bg-amber-400 rounded-full inline-block"></span>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
-          Alert Center
-        </h1>
-      </div>
-      <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 pl-4">
-        Real-time monitoring of alerts, alarms and exceptions across all sites
-      </p>
-    </div>
-
-    <!-- Dropdown Filters -->
-    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-      <!-- Client Selector -->
-      <div class="relative">
-        <select
-          [(ngModel)]="selectedClient"
-          class="appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2 pr-9 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
-        >
-          @for (opt of clientOptions; track opt) {
-            <option [value]="opt">{{ opt }}</option>
-          }
-        </select>
-        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
-          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
-          </svg>
-        </span>
-      </div>
-
-      <!-- Sites Selector -->
-      <div class="relative">
-        <select
-          [(ngModel)]="selectedSite"
-          class="appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2 pr-9 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
-        >
-          @for (opt of siteOptions; track opt) {
-            <option [value]="opt">{{ opt }}</option>
-          }
-        </select>
-        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
-          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
-          </svg>
-        </span>
-      </div>
-
-      <!-- Time Range Selector -->
-      <div class="relative">
-        <select
-          [(ngModel)]="selectedTimeRange"
-          class="appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2 pr-9 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
-        >
-          @for (opt of timeRangeOptions; track opt) {
-            <option [value]="opt">{{ opt }}</option>
-          }
-        </select>
-        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
-          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
-          </svg>
-        </span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Top Navigation Tab Buttons -->
-  <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+  <!-- Title left; the alert pages are icon buttons at the right corner (hover for the name) -->
+  <div class="flex items-center justify-between gap-3">
+  <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">Alert Center</h1>
+  <div class="flex items-center gap-2 py-1">
     @for (item of navItems; track item.id) {
       <button
         type="button"
         (click)="onNavClick(item)"
-        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0 border"
+        [title]="item.label" [attr.aria-label]="item.label" [attr.aria-current]="activeNavId() === item.id ? 'page' : null"
+        class="inline-flex h-10 w-10 items-center justify-center rounded-xl transition shadow-2xs cursor-pointer shrink-0 border"
         [ngClass]="activeNavId() === item.id
           ? 'bg-[#0066ee] text-white border-[#0066ee] shadow-sm'
           : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200/90 dark:border-slate-800 hover:border-blue-500 hover:text-blue-600 dark:hover:border-blue-400 dark:hover:text-blue-400'"
@@ -82,7 +16,7 @@
         <!-- Icon -->
         @switch (item.icon) {
           @case ('dashboard') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <rect x="3" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
               <rect x="14" y="3" width="7" height="7" rx="1.5" stroke-width="2" />
               <rect x="3" y="14" width="7" height="7" rx="1.5" stroke-width="2" />
@@ -90,37 +24,37 @@
             </svg>
           }
           @case ('grid') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
             </svg>
           }
           @case ('rules') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
             </svg>
           }
           @case ('incident') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
             </svg>
           }
           @case ('exceptions') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
             </svg>
           }
           @case ('alarms') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
             </svg>
           }
           @case ('inbox') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
           }
           @case ('escalation') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <circle cx="6" cy="6" r="3" stroke-width="2" />
               <circle cx="6" cy="18" r="3" stroke-width="2" />
               <circle cx="18" cy="12" r="3" stroke-width="2" />
@@ -128,15 +62,15 @@
             </svg>
           }
           @case ('device-health') {
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <rect x="4" y="2" width="16" height="20" rx="2" stroke-width="2" />
               <line x1="12" y1="18" x2="12.01" y2="18" stroke-width="2" />
             </svg>
           }
         }
-        <span>{{ item.label }}</span>
       </button>
     }
+  </div>
   </div>
 
   <!-- Dynamic Content Rendered Directly Below the Buttons -->
@@ -146,7 +80,7 @@
       <div class="flex items-center gap-3 pt-1">
         <div class="flex items-center gap-2 shrink-0">
           <span class="w-5 h-5 rounded-md bg-amber-50 text-amber-500 dark:bg-amber-950/40 dark:text-amber-400 flex items-center justify-center text-xs font-bold">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <rect x="3" y="3" width="7" height="7" rx="1.5" stroke-width="2.5" />
               <rect x="14" y="3" width="7" height="7" rx="1.5" stroke-width="2.5" />
               <rect x="3" y="14" width="7" height="7" rx="1.5" stroke-width="2.5" />
@@ -467,3 +401,5 @@
     }
   }
 </div>
+
+<app-alert-dialogs />

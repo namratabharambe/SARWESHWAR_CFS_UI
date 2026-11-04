@@ -7,18 +7,6 @@
     </div>
   }
 
-  <!-- Page Header -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-    <div>
-      <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
-        Notification Inbox
-      </h1>
-      <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-        Manage and review all system notifications, alerts, and alarms
-      </p>
-    </div>
-  </div>
-
   <!-- Filter Card Bar -->
   <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm">
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
@@ -35,81 +23,6 @@
               <option [value]="opt">{{ opt }}</option>
             }
           </select>
-          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
-            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </span>
-        </div>
-
-        <!-- All Severities -->
-        <div class="relative">
-          <select
-            [ngModel]="selectedSeverity()"
-            (ngModelChange)="selectedSeverity.set($event); currentPage.set(1)"
-            class="w-full lg:w-auto appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
-          >
-            @for (opt of severityOptions; track opt) {
-              <option [value]="opt">{{ opt }}</option>
-            }
-          </select>
-          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
-            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </span>
-        </div>
-
-        <!-- All Modules -->
-        <div class="relative">
-          <select
-            [ngModel]="selectedModule()"
-            (ngModelChange)="selectedModule.set($event); currentPage.set(1)"
-            class="w-full lg:w-auto appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
-          >
-            @for (opt of moduleOptions; track opt) {
-              <option [value]="opt">{{ opt }}</option>
-            }
-          </select>
-          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
-            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </span>
-        </div>
-
-        <!-- All Sites -->
-        <div class="relative">
-          <select
-            [ngModel]="selectedSite()"
-            (ngModelChange)="selectedSite.set($event); currentPage.set(1)"
-            class="w-full lg:w-auto appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
-          >
-            @for (opt of siteOptions; track opt) {
-              <option [value]="opt">{{ opt }}</option>
-            }
-          </select>
-          <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
-            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </span>
-        </div>
-
-        <!-- Time Range -->
-        <div class="relative col-span-2 sm:col-span-1">
-          <select
-            [ngModel]="selectedTimeRange()"
-            (ngModelChange)="selectedTimeRange.set($event); currentPage.set(1)"
-            class="w-full lg:w-auto appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-8 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
-          >
-            @for (opt of timeRangeOptions; track opt) {
-              <option [value]="opt">{{ opt }}</option>
-            }
-          </select>
-          <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400">
-            📅
-          </span>
           <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
@@ -136,15 +49,6 @@
   <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm">
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse">
-        <!-- Table Header -->
-        <thead>
-          <tr class="bg-[#f1f6fd] dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-bold select-none border-b border-slate-200/80 dark:border-slate-700">
-            <th class="py-3 px-4 sm:px-6 w-16 text-center">Type</th>
-            <th class="py-3 px-4">Notification</th>
-            <th class="py-3 px-4 sm:px-6 text-right w-44">Time</th>
-          </tr>
-        </thead>
-
         <!-- Table Body -->
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs font-medium">
           @for (item of paginatedNotifications(); track item.id) {
@@ -242,40 +146,30 @@
                       @case ('CRITICAL') {
                         <span class="inline-flex items-center gap-1 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 font-bold text-[10px] px-2 py-0.5 rounded-full">
                           <span>●</span>
-                          <span>CRITICAL</span>
+                          <span>CRITICAL - {{ item.site }}</span>
                         </span>
                       }
                       @case ('HIGH') {
                         <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400 font-bold text-[10px] px-2 py-0.5 rounded-full">
                           <span>!</span>
-                          <span>HIGH</span>
+                          <span>HIGH - {{ item.site }}</span>
                         </span>
                       }
                       @case ('MEDIUM') {
                         <span class="inline-flex items-center gap-1 bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 font-bold text-[10px] px-2 py-0.5 rounded-full">
                           <span>▲</span>
-                          <span>MEDIUM</span>
+                          <span>MEDIUM - {{ item.site }}</span>
                         </span>
                       }
                       @case ('INFO') {
                         <span class="inline-flex items-center gap-1 bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 font-bold text-[10px] px-2 py-0.5 rounded-full">
                           <span>●</span>
-                          <span>INFO</span>
+                          <span>INFO - {{ item.site }}</span>
                         </span>
                       }
                     }
-
-                    <!-- Location Pin + Site -->
-                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      <span>📍</span>
-                      <span>{{ item.site }}</span>
-                    </span>
                   </div>
 
-                  <!-- Details Description Line -->
-                  <p class="text-xs text-slate-600 dark:text-slate-300 font-normal leading-relaxed">
-                    {{ item.details }}
-                  </p>
                 </div>
               </td>
 
@@ -287,10 +181,10 @@
                   </span>
                   <button
                     type="button"
-                    (click)="$event.stopPropagation(); toggleRead(item)"
-                    class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-base font-bold px-1 cursor-pointer transition"
+                    (click)="openNotification(item)" aria-label="Open notification"
+                    class="text-slate-600 hover:text-slate-900 dark:text-slate-300 text-xl font-bold px-1 cursor-pointer transition"
                   >
-                    ⋮
+                    ›
                   </button>
                 </div>
               </td>
@@ -306,15 +200,5 @@
       </table>
     </div>
 
-    <!-- Pagination Footer (like other pages) -->
-    <app-pagination
-      [totalItems]="filteredNotifications().length"
-      [currentPage]="currentPage()"
-      [pageSize]="pageSize()"
-      [pageSizeOptions]="pageSizeOptions"
-      itemLabel="notifications"
-      (pageChange)="currentPage.set($event)"
-      (pageSizeChange)="pageSize.set($event); currentPage.set(1)"
-    />
   </div>
 </div>
