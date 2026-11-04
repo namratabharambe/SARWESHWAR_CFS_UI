@@ -30,10 +30,14 @@ type View = 'view' | 'edit' | 'reset';
         }
         @case ('edit') {
           <form id="profile-form" [formGroup]="form" (ngSubmit)="save()" novalidate class="grid">
-            <div class="f f--full">
-              <label for="pr-name">Full Name</label>
-              <input id="pr-name" formControlName="name" [attr.aria-invalid]="invalid('name')" />
-              @if (invalid('name')) { <small class="err" role="alert">Full name is required.</small> }
+            <div class="f">
+              <label for="pr-first">First Name</label>
+              <input id="pr-first" formControlName="firstName" [attr.aria-invalid]="invalid('firstName')" />
+              @if (invalid('firstName')) { <small class="err" role="alert">First name is required.</small> }
+            </div>
+            <div class="f">
+              <label for="pr-last">Last Name</label>
+              <input id="pr-last" formControlName="lastName" />
             </div>
             <div class="f f--full">
               <label for="pr-email">Email</label>
@@ -49,7 +53,7 @@ type View = 'view' | 'edit' | 'reset';
               <label for="pr-des">Designation</label>
               <input id="pr-des" formControlName="designation" />
             </div>
-            <small class="hint f--full">Saved on this device only. It does not change your CFS sign-in account.</small>
+            <small class="hint f--full">Name, email and phone are saved to your user record. Designation is kept on this device.</small>
           </form>
         }
         @case ('reset') {
@@ -143,7 +147,8 @@ export class ProfileDialogComponent implements OnDestroy {
   );
 
   readonly form = this.fb.group({
-    name: ['', Validators.required],
+    firstName: ['', Validators.required],
+    lastName: [''],
     email: ['', [Validators.required, Validators.email]],
     phone: ['', Validators.pattern(/^$|^[+\d][\d\s-]{6,}$/)],
     designation: [''],
@@ -154,7 +159,7 @@ export class ProfileDialogComponent implements OnDestroy {
     this.view.set('edit');
   }
 
-  invalid(key: 'name' | 'email' | 'phone'): boolean {
+  invalid(key: 'firstName' | 'email' | 'phone'): boolean {
     const c = this.form.controls[key];
     return c.invalid && (c.touched || c.dirty);
   }
@@ -162,9 +167,13 @@ export class ProfileDialogComponent implements OnDestroy {
   save(): void {
     if (this.form.invalid) return this.form.markAllAsTouched();
     const v = this.form.getRawValue();
-    this.account.update({ name: v.name.trim(), email: v.email.trim(), phone: v.phone.trim(), designation: v.designation.trim() });
-    this.toast.show('Your profile was updated.');
-    this.view.set('view');
+    this.account.update({ name: '', firstName: v.firstName.trim(), lastName: v.lastName.trim(), email: v.email.trim(), phone: v.phone.trim(), designation: v.designation.trim() }).subscribe({
+      next: () => {
+        this.toast.show('Your profile was updated.');
+        this.view.set('view');
+      },
+      error: () => this.toast.show('Your profile could not be saved. Please try again.'),
+    });
   }
 
   back(): void {

@@ -75,7 +75,7 @@ export class UsersComponent {
       const tenant = a.clientName ?? tenants.get(a.clientId ?? '') ?? 'Platform';
       const ids = a.assignedSites ?? [];
       return {
-        id: a.id, name: a.fullName || `${a.firstName} ${a.lastName}`.trim() || a.userName, email: a.email ?? a.userName, phone: a.mobileNumber ?? '',
+        id: a.id, firstName: a.firstName, lastName: a.lastName, username: a.userName, name: a.fullName || `${a.firstName} ${a.lastName}`.trim() || a.userName, email: a.email ?? a.userName, phone: a.mobileNumber ?? '',
         role: (a.roleName || ids[0]?.role || (a.isSystemAdmin ? 'SystemAdmin' : '')) as UserRole, tenant,
         sites: !ids.length && (a.isSystemAdmin || tenant === 'Platform') ? ['All Sites'] : ids.map((x) => x.siteName),
         status: (a.status || (a.isActive ? 'Active' : 'Inactive')) as UserStatus, lastLogin: a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleString() : null,
@@ -306,13 +306,14 @@ export class UsersComponent {
 
   /** Live: edit changes name and phone; a new user is invited by email (the invitation is valid for 48 hours). */
   private saveLive(editing: User | null, d: UserDraft): void {
-    const [first, ...rest] = d.name.trim().split(/s+/);
-    const last = rest.join(' ');
+    const first = d.firstName.trim();
+    // The server requires a last name: when left empty keep the user's existing one.
+    const last = d.lastName.trim() || this.fromApi().find((u) => u.id === editing?.id)?.lastName || first;
     const clientId = this.tenantStore.tenants().find((t) => t.name === d.tenant)?.id;
     const siteId = this.apiSites().find((x) => x.name === d.site && x.clientId === clientId)?.id;
     const call = editing
       ? this.api.updateDetails(editing.id, { firstName: first, lastName: last, email: editing.email, mobileNumber: d.phone || null })
-      : this.api.invite({ userName: d.email, firstName: first, lastName: last, email: d.email, mobileNumber: d.phone || null, clientId, role: d.role, siteIds: siteId ? [siteId] : [] });
+      : this.api.invite({ userName: d.username.trim() || d.email, firstName: first, lastName: last, email: d.email, mobileNumber: d.phone || null, clientId, role: d.role, siteIds: siteId ? [siteId] : [] });
     call.subscribe({
       next: () => {
         this.toast.show(editing ? `${d.name.trim()} was updated.` : `Invitation sent to ${d.email}.`);
@@ -341,7 +342,7 @@ export class UsersComponent {
       this.toast.show(`${d.name.trim()} was updated.`);
     } else {
       const user: User = {
-        id: `u${Date.now()}`, name: d.name.trim(), email: d.email, phone: d.phone || '—', role: d.role, tenant, sites,
+        id: `u${Date.now()}`, name: d.name.trim(), username: d.username.trim(), email: d.email, phone: d.phone || '—', role: d.role, tenant, sites,
         status: 'Invited', lastLogin: null, createdOn: new Date().toISOString().slice(0, 10), twoFactor: false, invitationExpiry: d.invitationExpiry,
         events: [{ when: 'Just now', actor: 'Super Admin', text: `Invitation recorded (expires in ${d.invitationExpiry}), simulated` }, { when: 'Just now', actor: 'Super Admin', text: 'Account created' }],
       };

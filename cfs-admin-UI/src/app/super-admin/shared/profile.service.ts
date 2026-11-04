@@ -1,9 +1,13 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, of } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
+import { MyProfileService } from 'core/services/my-profile.service';
 import { SuperAdminAuthService } from '../auth/super-admin-auth.service';
 
 export interface Profile {
   name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   phone: string;
   designation: string;
@@ -28,7 +32,12 @@ const read = (): Partial<Profile> => {
 export class ProfileService {
   private readonly demo = inject(SuperAdminAuthService);
   private readonly cfs = inject(AuthService);
+  private readonly my = inject(MyProfileService);
   private readonly saved = signal<Partial<Profile>>(read());
+
+  constructor() {
+    if (!this.isDemoAccount()) this.my.load();
+  }
 
   /** True for the built-in demo account, which has no mailbox behind it. */
   readonly isDemoAccount = computed(() => this.demo.user() !== null);
@@ -47,15 +56,35 @@ export class ProfileService {
     const s = this.saved();
     const demo = this.isDemoAccount();
     const claims = this.cfs.userClaims() ?? {};
+    const rec = this.my.record();
+    // Real account: name, email and phone come from the Users record, so they match the Users list and the Site Admin app.
+    if (!demo && rec) {
+      return { name: this.my.fullName(), firstName: rec.firstName ?? '', lastName: rec.lastName ?? '', email: rec.email ?? '', phone: rec.mobileNumber ?? '', designation: s.designation ?? '' };
+    }
+    const name = s.name ?? (demo ? this.demo.user()!.name : this.cfs.userName());
+    const [first, ...rest] = name.trim().split(/\s+/);
     return {
-      name: s.name ?? (demo ? this.demo.user()!.name : this.cfs.userName()),
+      name,
+      firstName: s.firstName ?? first,
+      lastName: s.lastName ?? rest.join(' '),
       email: s.email ?? (demo ? 'superadmin@prosper.com' : String(claims['email'] ?? '')),
       phone: s.phone ?? (demo ? '+91 98765 43210' : ''),
       designation: s.designation ?? (demo ? 'Platform Administrator' : ''),
     };
   });
 
-  update(p: Profile): void {
+  /** Demo account: kept in this browser. Real account: saved to the Users record (designation stays on this device). */
+  update(p: Profile): Observable<unknown> {
+    p = { ...p, name: `${p.firstName} ${p.lastName}`.trim() };
+    if (this.isDemoAccount()) {
+      this.persist(p);
+      return of(null);
+    }
+    this.persist({ ...this.saved(), designation: p.designation } as Profile);
+    return this.my.save({ firstName: p.firstName, lastName: p.lastName, email: p.email, mobileNumber: p.phone || null });
+  }
+
+  private persist(p: Partial<Profile>): void {
     this.saved.set({ ...p });
     try { localStorage.setItem(KEY, JSON.stringify(this.saved())); } catch { /* storage unavailable: lasts until reload */ }
   }

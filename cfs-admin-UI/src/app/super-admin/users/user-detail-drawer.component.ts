@@ -59,6 +59,7 @@ export const USER_TONE: Record<UserStatus, 'success' | 'neutral' | 'error' | 'wa
           @case ('overview') {
             <dl>
               <dt>Full Name</dt><dd>{{ user().name }}</dd>
+              <dt>Username</dt><dd>{{ user().username || '—' }}</dd>
               <dt>Email</dt><dd>{{ user().email }}</dd>
               <dt>Phone Number</dt><dd>{{ user().phone }}</dd>
               <dt>Account Status</dt><dd>{{ user().status }}</dd>

@@ -14,10 +14,20 @@ import { User, UserDraft, UserRole } from './users.models';
     <app-sa-modal [title]="user() ? 'Edit User' : 'Invite User'"
       [subtitle]="user() ? user()!.email : 'Invite a user to access Prosper SmartYard 2.0.'" [width]="620" (closed)="closed.emit()">
       <form id="user-form" [formGroup]="form" (ngSubmit)="submit()" novalidate class="grid">
+        <div class="f">
+          <label for="uf-first">First Name <span aria-hidden="true">*</span></label>
+          <input id="uf-first" formControlName="firstName" [attr.aria-invalid]="invalid('firstName')" />
+          @if (invalid('firstName')) { <small class="err" role="alert">First name is required.</small> }
+        </div>
+        <div class="f">
+          <label for="uf-last">Last Name</label>
+          <input id="uf-last" formControlName="lastName" />
+        </div>
         <div class="f f--full">
-          <label for="uf-name">Full Name <span aria-hidden="true">*</span></label>
-          <input id="uf-name" formControlName="name" [attr.aria-invalid]="invalid('name')" />
-          @if (invalid('name')) { <small class="err" role="alert">Full name is required.</small> }
+          <label for="uf-username">Username <span aria-hidden="true">*</span></label>
+          <input id="uf-username" formControlName="username" autocomplete="off" [attr.aria-invalid]="invalid('username')" />
+          @if (invalid('username')) { <small class="err" role="alert">{{ form.controls.username.errors?.['required'] ? 'Username is required.' : 'Use at least 3 letters, numbers, dots, dashes or @ (no spaces).' }}</small> }
+          @else if (!user()) { <small class="hint">The user signs in with this name.</small> }
         </div>
         <div class="f f--full">
           <label for="uf-email">Email Address <span aria-hidden="true">*</span></label>
@@ -79,6 +89,7 @@ import { User, UserDraft, UserRole } from './users.models';
     input:focus-visible, select:focus-visible { outline: 2px solid var(--sa-blue); }
     [aria-invalid='true'] { border-color: var(--sa-error); }
     .err { color: var(--sa-error); font-size: 12px; }
+    .hint { color: var(--sa-muted); font-size: 11.5px; }
     .btn { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--sa-border); background: #fff; color: var(--sa-text); cursor: pointer; }
     .btn--primary { background: var(--sa-yellow); border-color: var(--sa-yellow); color: var(--sa-navy-dark); }
     .btn:disabled { opacity: 0.6; cursor: default; }
@@ -106,7 +117,9 @@ export class UserFormComponent implements OnInit, OnDestroy {
 
   private readonly fb = inject(FormBuilder).nonNullable;
   readonly form = this.fb.group({
-    name: ['', Validators.required],
+    firstName: ['', Validators.required],
+    lastName: [''],
+    username: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9._@-]{3,}$/)]],
     email: ['', [Validators.required, Validators.email]],
     phone: ['', Validators.pattern(/^$|^[+\d][\d\s-]{6,}$/)],
     role: ['', Validators.required],
@@ -126,9 +139,9 @@ export class UserFormComponent implements OnInit, OnDestroy {
   /** Valid + scope-complete + not a duplicate. Drives the submit button. */
   readonly canSubmit = computed(() => {
     const v = this.v();
-    if (this.user() && this.live()) return !!v.name?.trim() && this.form.valid; // role and scope are read-only here
+    if (this.user() && this.live()) return !!v.firstName?.trim() && this.form.valid; // role and scope are read-only here
     const sc = this.scope();
-    return !!v.name?.trim() && !!v.role && this.form.valid && !this.duplicate() && (!sc.tenant || !!v.tenant) && (!sc.site || !!v.site);
+    return !!v.firstName?.trim() && !!v.role && this.form.valid && !this.duplicate() && (!sc.tenant || !!v.tenant) && (!sc.site || !!v.site);
   });
 
   ngOnDestroy(): void {
@@ -138,11 +151,18 @@ export class UserFormComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     const u = this.user();
     if (u) {
-      this.form.patchValue({ name: u.name, email: u.email, phone: u.phone, role: u.role, tenant: u.tenant === 'Platform' ? '' : u.tenant, site: u.sites.length === 1 && u.sites[0] !== 'All Sites' ? u.sites[0] : '' });
+      const [first, ...rest] = u.name.split(/\s+/);
+      this.form.patchValue({ username: u.username ?? '', firstName: u.firstName ?? first, lastName: u.lastName ?? rest.join(' '), email: u.email, phone: u.phone, role: u.role, tenant: u.tenant === 'Platform' ? '' : u.tenant, site: u.sites.length === 1 && u.sites[0] !== 'All Sites' ? u.sites[0] : '' });
       this.form.controls.email.disable();
+      this.form.controls.username.disable(); // the sign-in name is fixed once assigned
       // The existing API edits name and phone only; role and scope are set when the user is created.
       if (this.live()) [this.form.controls.role, this.form.controls.tenant, this.form.controls.site].forEach((c) => c.disable({ emitEvent: false }));
     }
+    // New user: suggest the part of the email before the @ until a username is typed.
+    if (!u) this.form.controls.email.valueChanges.subscribe((e) => {
+      const f = this.form.controls.username;
+      if (f.pristine) f.setValue((e ?? '').split('@')[0].trim(), { emitEvent: false });
+    });
     // Site select is only usable once a tenant is chosen; changing tenant clears a site that no longer belongs to it.
     this.form.controls.tenant.valueChanges.subscribe((t) => {
       const site = this.form.controls.site;
@@ -158,7 +178,7 @@ export class UserFormComponent implements OnInit, OnDestroy {
     if (this.form.controls.tenant.value && this.scope().site) this.form.controls.site.enable({ emitEvent: false });
   }
 
-  invalid(key: 'name' | 'email' | 'phone' | 'role'): boolean {
+  invalid(key: 'firstName' | 'username' | 'email' | 'phone' | 'role'): boolean {
     const c = this.form.controls[key];
     return c.invalid && (c.touched || this.submitted());
   }
@@ -168,7 +188,7 @@ export class UserFormComponent implements OnInit, OnDestroy {
     const v = this.form.getRawValue();
     const s = this.scope();
     if (this.busy() || !this.canSubmit()) return this.form.markAllAsTouched();
-    const draft = { ...v, email: v.email.trim(), role: v.role as UserRole };
+    const draft = { ...v, name: `${v.firstName.trim()} ${v.lastName.trim()}`.trim(), email: v.email.trim(), role: v.role as UserRole };
     if (this.user() || this.live()) return this.saved.emit(draft);
     // Invitations are simulated: show a short processing state, no network call.
     this.busy.set(true);

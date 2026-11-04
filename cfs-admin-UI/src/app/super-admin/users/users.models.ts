@@ -11,6 +11,10 @@ export interface UserEvent {
 export interface User {
   id: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
+  /** Sign-in name */
+  username?: string;
   email: string;
   phone: string;
   role: UserRole;
@@ -32,6 +36,9 @@ export interface User {
 /** Fields collected by the invite / edit form. */
 export interface UserDraft {
   name: string;
+  firstName: string;
+  lastName: string;
+  username: string;
   email: string;
   phone: string;
   role: UserRole;

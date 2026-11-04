@@ -110,6 +110,11 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
         padding: 4px;
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
       }
+      .menu.row-menu {
+        position: fixed;
+        right: auto;
+        z-index: 50;
+      }
       :host-context(.dark) .menu {
         background: #111a2e;
         border-color: #1e293b;
@@ -283,9 +288,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                   <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.created) }}</td>
                   <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.updated ?? t.created) }}</td>
                   <td class="relative px-2 py-2.5 text-center" (click)="$event.stopPropagation()">
-                    <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleMenu('row-' + t.id)" aria-label="Row actions"><span class="material-icons text-lg">more_vert</span></button>
+                    <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleRowMenu('row-' + t.id, $event)" aria-label="Row actions"><span class="material-icons text-lg">more_vert</span></button>
                     @if (menu() === 'row-' + t.id) {
-                      <div class="menu">
+                      <div class="menu row-menu" [style.top.px]="rowPos().top" [style.left.px]="rowPos().left">
                         <button (click)="viewTask(t)">View Details</button>
                         <button (click)="openHistory(t)">View History</button>
                         <button (click)="openAssign([t.id])">{{ t.operator === 'Unassigned' ? 'Assign' : 'Reassign' }}</button>
@@ -494,6 +499,24 @@ export class TaskListComponent {
 
   toggleMenu(name: string): void {
     this.menu.set(this.menu() === name ? '' : name);
+  }
+  readonly rowPos = signal({ top: 0, left: 0 });
+  /** Row menu is fixed-positioned so the table's scroll area never clips it; opens upward near the bottom of the screen. */
+  toggleRowMenu(name: string, e: Event): void {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const want = { top: r.bottom + 170 > window.innerHeight ? r.top - 4 - 150 : r.bottom + 4, left: Math.max(8, r.right - 190) };
+    // A transformed/filtered ancestor becomes the containing block of `fixed`: make the position relative to it.
+    for (let a = (e.currentTarget as HTMLElement).parentElement; a; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.transform !== 'none' || s.filter !== 'none' || s.perspective !== 'none' || /transform|filter|perspective/.test(s.willChange) || /paint|layout/.test(s.contain)) {
+        const b = a.getBoundingClientRect();
+        want.top -= b.top + a.clientTop;
+        want.left -= b.left + a.clientLeft;
+        break;
+      }
+    }
+    this.rowPos.set(want);
+    this.toggleMenu(name);
   }
   search(): void {
     this.applied.set({ ...this.draft });

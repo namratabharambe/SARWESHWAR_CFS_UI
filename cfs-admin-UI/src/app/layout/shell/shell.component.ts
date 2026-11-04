@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { TaskToastsComponent } from 'app/features/tasks/task-notifier';
+import { ProfileDialogComponent } from './profile-dialog.component';
+import { MyProfileService } from 'core/services/my-profile.service';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService, ContextClient } from 'core/auth/auth.service';
@@ -14,7 +16,7 @@ import { TranslatePipe } from 'shared/pipes';
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, TaskToastsComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, TaskToastsComponent, ProfileDialogComponent],
   templateUrl: './shell.component.html',
   styleUrls: ['./shell.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +44,10 @@ export class ShellComponent {
   public readonly locationMenuOpen = signal<boolean>(false);
   public readonly notificationsMenuOpen = signal<boolean>(false);
   public readonly userMenuOpen = signal<boolean>(false);
+  public readonly profileOpen = signal<boolean>(false);
+  /** Loads the user's record so the header shows the same full name as the Users list. */
+  private readonly myProfile = inject(MyProfileService);
+  private readonly loadProfile = effect(() => { if (this.auth.getUserId()) this.myProfile.load(); });
 
   // Dynamic notification alert count (2 in screenshot)
   public readonly notificationCount = computed<number>(() => {

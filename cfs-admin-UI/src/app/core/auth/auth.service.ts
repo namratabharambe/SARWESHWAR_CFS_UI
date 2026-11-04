@@ -391,7 +391,11 @@ export class AuthService {
       });
   }
 
+  /** Full name from the user's record (set by MyProfileService), so every screen shows the same name as the Users list. */
+  public readonly profileName = signal<string>('');
+
   public readonly userName = computed<string>(() => {
+    if (this.profileName()) return this.profileName();
     const claims = this.userClaims();
     if (!claims) return 'User';
     return (

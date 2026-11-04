@@ -66,7 +66,7 @@
                 [indeterminate]="selectedOnPage() > 0 && selectedOnPage() < rows().length"
                 (change)="toggleAllOnPage($any($event.target).checked)" />
             </th>
-            <th>User</th><th>Email</th><th>Role</th><th>Tenant</th><th>Assigned Site</th><th>Status</th><th>Last Login</th><th class="act">Actions</th>
+            <th>User</th><th>Username</th><th>Email</th><th>Role</th><th>Tenant</th><th>Assigned Site</th><th>Status</th><th>Last Login</th><th class="act">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -81,6 +81,7 @@
                   <button type="button" class="name" (click)="openDetail(u); $event.stopPropagation()">{{ u.name }}</button>
                 </div>
               </td>
+              <td class="muted">{{ u.username || '—' }}</td>
               <td class="muted">{{ u.email }}</td>
               <td><span class="role role--{{ u.role.toLowerCase().replace(' ', '-') }}">{{ u.role }}</span></td>
               <td>@if (u.tenant === 'Platform') { {{ u.tenant }} } @else { <span class="tn"><app-sa-tenant-logo [name]="u.tenant" [size]="22" />{{ u.tenant }}</span> }</td>
@@ -95,7 +96,7 @@
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="9" class="empty">No users match your search or filters.</td></tr>
+            <tr><td colspan="10" class="empty">No users match your search or filters.</td></tr>
           }
         </tbody>
       </table>

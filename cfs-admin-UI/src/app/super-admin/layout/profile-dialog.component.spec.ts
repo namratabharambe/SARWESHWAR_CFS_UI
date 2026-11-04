@@ -12,7 +12,7 @@ const setup = (demo: boolean) => {
   TestBed.configureTestingModule({
     providers: [
       { provide: SuperAdminAuthService, useValue: { user: signal(demo ? { username: 'superadmin@prosper', name: 'Super Admin', role: 'Super Admin' } : null) } },
-      { provide: AuthService, useValue: { userClaims: signal({ email: 'real.admin@prosperinfotech.com' }), userName: () => 'Real Admin', forgotPassword } },
+      { provide: AuthService, useValue: { userClaims: signal({ email: 'real.admin@prosperinfotech.com' }), userName: () => 'Real Admin', getUserId: () => '', forgotPassword } },
     ],
   });
   const fixture = TestBed.createComponent(ProfileDialogComponent);
@@ -47,13 +47,13 @@ describe('My Profile', () => {
   it('edits are validated, saved, and shown by the profile service', () => {
     const { c } = setup(true);
     c.startEdit();
-    c.form.patchValue({ name: '  ', email: 'not-an-email' });
+    c.form.patchValue({ firstName: '  ', email: 'not-an-email' });
     c.save();
     expect(c.view()).toBe('edit'); // invalid: stays on the form
-    c.form.patchValue({ name: 'Anita Rao', email: 'anita.rao@prosper.com', phone: '+91 99999 11111', designation: 'Head of Platform' });
+    c.form.patchValue({ firstName: 'Anita', lastName: 'Rao', email: 'anita.rao@prosper.com', phone: '+91 99999 11111', designation: 'Head of Platform' });
     c.save();
     expect(c.view()).toBe('view');
-    expect(TestBed.inject(ProfileService).profile()).toEqual({ name: 'Anita Rao', email: 'anita.rao@prosper.com', phone: '+91 99999 11111', designation: 'Head of Platform' });
+    expect(TestBed.inject(ProfileService).profile()).toEqual({ name: 'Anita Rao', firstName: 'Anita', lastName: 'Rao', email: 'anita.rao@prosper.com', phone: '+91 99999 11111', designation: 'Head of Platform' });
     expect(JSON.parse(localStorage.getItem('sa_profile')!).name).toBe('Anita Rao');
   });
 });
