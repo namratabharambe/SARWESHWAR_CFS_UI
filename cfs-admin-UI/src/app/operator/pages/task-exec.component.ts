@@ -3,13 +3,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OperatorStore, STARTABLE, hhmm, stamp } from '../operator.store';
 import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
 import { RouteLayerComponent } from '../route-layer.component';
+import { StackViewComponent } from 'app/features/tasks/dialogs/task-stack';
 
 const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Container'];
 
 /** Screens 04-06: guided execution (route map, OCR + sensor pickup check, RTK drop sign-off). */
 @Component({
   selector: 'op-task-exec',
-  imports: [YardMapComponent, RouteLayerComponent, RouterLink],
+  imports: [YardMapComponent, RouteLayerComponent, RouterLink, StackViewComponent],
   template: `
     @if (task(); as t) {
       <div class="exec">
@@ -59,6 +60,8 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
                 <li><span class="dot"></span><div><b>{{ e.text }}</b><small class="op-muted">{{ stamp(e.at) }}{{ e.by ? ' - ' + e.by : '' }}</small></div></li>
               }
             </ol>
+          } @else if (tab() === 'stack') {
+            <div class="op-card tcard"><app-stack-view [no]="task()?.container ?? ''" [dest]="task()?.dest ?? ''" [planner]="false" /></div>
           } @else if (!canWork()) {
             <div class="op-card notice" [class.hold]="t.status === 'On Hold'">
               <span class="material-icons">{{ t.status === 'On Hold' ? 'block' : 'info' }}</span>
@@ -137,7 +140,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
     .mapcol { display: grid; gap: 10px; } .mapbox { height: 520px; }
     .guide { margin: 10px 0 12px; background: var(--blue); color: #fff; border-radius: 12px; padding: 14px 16px; font-size: 16px; } .guide b { font-size: 26px; }
     .ocr { margin-top: 8px; }
-    .tabs3 { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+    .tabs3 { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
     .tabs3 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; background: transparent; color: var(--muted); font: 700 13px Inter, sans-serif; cursor: pointer; }
     .tabs3 button.on { background: var(--blue); color: #fff; } .tabs3 .material-icons { font-size: 18px; }
     .tcard { padding: 0; overflow-x: auto; }
@@ -162,8 +165,8 @@ export class TaskExecComponent {
   readonly steps = STEPS;
   readonly stamp = stamp;
   private readonly route = inject(ActivatedRoute);
-  readonly tabs = [['task', 'play_circle', 'Task'], ['scan', 'qr_code_scanner', 'Scans'], ['history', 'history', 'History']] as const;
-  readonly tab = signal<'task' | 'scan' | 'history'>((['scan', 'history'] as const).find((x) => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'task');
+  readonly tabs = [['task', 'play_circle', 'Task'], ['scan', 'qr_code_scanner', 'Scans'], ['history', 'history', 'History'], ['stack', 'view_in_ar', 'Stack Details']] as const;
+  readonly tab = signal<'task' | 'scan' | 'history' | 'stack'>((['scan', 'history', 'stack'] as const).find((x) => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'task');
   readonly canWork = computed(() => STARTABLE.includes(this.task()?.status ?? 'Cancelled'));
   /** Scans of this task's container. */
   readonly scans = computed(() => this.s.scans().filter((r) => r.container === this.task()?.container));

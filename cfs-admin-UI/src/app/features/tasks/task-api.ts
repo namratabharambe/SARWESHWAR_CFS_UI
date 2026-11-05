@@ -65,11 +65,12 @@ const slaIn = (s: any): TSla => {
 export function mapHistory(raw: any): StatusEvent[] {
   return asList(raw)
     .map((e) => ({
-      at: ms(pick(e, 'at', 'changedAt', 'timestamp', 'createdAt')),
+      at: ms(pick(e, 'at', 'changedAt', 'timestamp', 'createdAt', 'time', 'occurredAt', 'changedOn', 'createdOn', 'date', 'eventTime', 'changedAtUtc')),
       from: pick(e, 'from', 'fromStatus', 'previousStatus') != null ? statusIn(pick(e, 'from', 'fromStatus', 'previousStatus')) : undefined,
       to: statusIn(pick(e, 'to', 'toStatus', 'status')),
       by: text(pick(e, 'changedBy', 'by', 'user', 'userName')) || undefined,
     }))
+    .filter((e) => e.at > 0) // an entry without a valid time would show as 1970
     .sort((a, b) => a.at - b.at);
 }
 
@@ -221,7 +222,7 @@ export function taskBody(t: Partial<Task>): Record<string, unknown> {
   else if (t.equipment && t.equipment !== 'Unassigned') b['equipment'] = t.equipment;
   if (t.operatorId) b['operatorId'] = t.operatorId;
   else if (t.operator && t.operator !== 'Unassigned') b['operator'] = t.operator;
-  if (t.due) b['dueAt'] = iso(t.due);
+  if (t.due) b['due'] = iso(t.due); // the server's field is "due" (its error reports field "due")
   if (t.notes !== undefined) b['notes'] = t.notes;
   if (t.groupId) b['groupId'] = t.groupId;
   if (t.dependsOn?.length) b['dependsOn'] = t.dependsOn;
@@ -377,7 +378,7 @@ export class TaskApi {
     });
   }
   taskAudit(id: string): Observable<AuditEntry[]> {
-    return this.http.get<any>(this.url(`/tasks/${id}/audit`)).pipe(map((r) => asList(r).map(mapAudit)));
+    return this.http.get<any>(this.url(`/tasks/${id}/audit`)).pipe(map((r) => asList(r).map(mapAudit).filter((a) => a.at > 0)));
   }
   adminAudit(q: { entity?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}): Observable<AuditEntry[]> {
     return this.http.get<any>(this.url('/admin/audit'), { params: this.params(q) }).pipe(map((r) => asList(r).map(mapAudit)));
@@ -417,7 +418,7 @@ export class TaskApi {
 export interface AuditEntry { at: number; action: string; by: string; detail: string }
 function mapAudit(a: any): AuditEntry {
   return {
-    at: ms(pick(a, 'at', 'timestamp', 'createdAt', 'occurredAt')),
+    at: ms(pick(a, 'at', 'timestamp', 'createdAt', 'occurredAt', 'time', 'changedAt', 'eventTime', 'createdOn')),
     action: text(pick(a, 'action', 'event', 'type')),
     by: text(pick(a, 'user', 'userName', 'changedBy', 'by', 'actor')),
     detail: text(pick(a, 'detail', 'details', 'description', 'message')),

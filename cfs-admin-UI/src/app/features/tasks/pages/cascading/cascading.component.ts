@@ -4,7 +4,7 @@ import { Subject, catchError, debounceTime, distinctUntilChanged, of, switchMap,
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Container, SettingsStore, TaskStore, TPriority, apiError } from '../../task-store';
 import { TaskApi, asList, pick } from '../../task-api';
 import { ContainerSearch, Found } from '../../container-search';
@@ -138,6 +138,9 @@ export class CascadingPlannerComponent {
   readonly blockers = computed<Container[]>(() => this.target()?.aboveDetail ?? []);
 
   constructor() {
+    // Opened from the Create Task popup: /tasks/cascading?container=NO looks that container up straight away.
+    const no = inject(ActivatedRoute).snapshot.queryParamMap.get('container');
+    if (no) { this.query = no.toUpperCase(); this.lookup(); }
     this.typed
       .pipe(
         debounceTime(250),

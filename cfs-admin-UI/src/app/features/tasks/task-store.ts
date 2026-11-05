@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, forkJoin, of, tap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, tap } from 'rxjs';
 import { EquipmentStore } from '../yard-map/Components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
 import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-models';
@@ -64,7 +64,12 @@ export class TaskStore {
   }
   /** Every task of a container, newest first, cancelled ones included. */
   historyOf(container: string): Observable<Task[]> {
-    return this.api.containerTasks(container);
+    // GET /containers/{no}/tasks; when that is not available, the task list filtered by container.
+    return this.api.containerTasks(container).pipe(
+      catchError(() =>
+        this.api.listTasks({ q: container }).pipe(map((l) => l.filter((t) => t.container === container).sort((a, b) => (b.created ?? 0) - (a.created ?? 0)))),
+      ),
+    );
   }
 
   /** Creates a task; the server also creates the dig-out tasks when the container is buried. Returns the created tasks. */

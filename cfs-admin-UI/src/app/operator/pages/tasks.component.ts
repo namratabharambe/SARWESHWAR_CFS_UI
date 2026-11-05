@@ -20,6 +20,9 @@ const SELECT =
             class="h-9 w-full rounded-xl border border-slate-200 bg-white/90 pl-9 pr-4 text-xs font-medium text-slate-900 placeholder-slate-400 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500" />
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <div class="flex h-9 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300" title="Total tasks">
+            <span class="material-icons-outlined text-sm">assignment</span><span>Total Tasks</span><b class="text-base">{{ s.tasks().length }}</b>
+          </div>
           @if (open()) {
             <select [class]="sel" [value]="priority()" (change)="priority.set($any($event.target).value)" aria-label="Priority">
               <option value="">Priority: All</option>@for (p of priorities; track p) { <option>{{ p }}</option> }

@@ -61,8 +61,8 @@ export class ComboComponent {
   readonly shown = computed(() => {
     const q = this.value().trim().toLowerCase();
     const all = this.options();
-    if (!q || all.some((o) => o.value.toLowerCase() === q)) return all;
-    return all.filter((o) => o.value.toLowerCase().includes(q) || (o.hint ?? '').toLowerCase().includes(q));
+    if (!q || all.some((o) => o.value.toLowerCase() === q)) return all.slice(0, 2000);
+    return all.filter((o) => o.value.toLowerCase().includes(q) || (o.hint ?? '').toLowerCase().includes(q)).slice(0, 2000);
   });
 
   toggle(e: Event): void {

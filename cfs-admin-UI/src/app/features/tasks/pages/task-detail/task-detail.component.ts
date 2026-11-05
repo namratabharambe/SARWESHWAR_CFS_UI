@@ -10,6 +10,7 @@ import { NEW_ENTRY, orderChain, PRIORITIES, Task, TaskRef, TaskStore, TPriority,
 import { AuditEntry, TaskApi } from '../../task-api';
 import { ContainerSearch } from '../../container-search';
 import { ComboComponent } from '../../dialogs/task-combo';
+import { StackViewComponent } from '../../dialogs/task-stack';
 
 type StepState = 'done' | 'active' | 'pending';
 
@@ -26,7 +27,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
 @Component({
   selector: 'app-task-detail',
   standalone: true,
-  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent],
+  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent, StackViewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -74,9 +75,13 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
               [class]="tab() === 'history' ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">
               <span class="material-icons text-lg">history</span>History
               <span class="rounded-full bg-slate-200 px-1.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ historyCount() }}</span></button>
+            <button type="button" class="-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-1 pb-2 transition" (click)="tab.set('stack')"
+              [class]="tab() === 'stack' ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">
+              <span class="material-icons text-lg">view_in_ar</span>Stack Details</button>
           </div>
 
-          @if (tab() === 'history') {
+          <!-- always mounted so the History badge shows its count before the tab is opened -->
+          <div [class.hidden]="tab() !== 'history'">
             <app-task-history-list [container]="t.container" (loaded)="historyCount.set($event)" />
             <section class="panel mt-4">
               <h2 class="h">Audit Trail</h2>
@@ -86,7 +91,11 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                 </div>
               } @empty {<p class="py-4 text-center text-sm text-slate-500">{{ auditError() || 'No audit entries.' }}</p>}
             </section>
-          } @else {
+          </div>
+          @if (tab() === 'stack') {
+            <section class="panel"><app-stack-view [no]="t.container" [dest]="t.dest" /></section>
+          }
+          @if (tab() === 'details') {
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <!-- Basic information -->
             <section class="panel lg:row-span-2">
@@ -228,7 +237,7 @@ export class TaskDetailComponent {
   private readonly router = inject(Router);
   readonly dlg = signal<'' | 'cancel' | 'optimize'>('');
   readonly holdOpen = signal(false);
-  readonly tab = signal<'details' | 'history'>('details');
+  readonly tab = signal<'details' | 'history' | 'stack'>('details');
   readonly historyCount = signal(0);
   readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   private readonly api = inject(TaskApi);

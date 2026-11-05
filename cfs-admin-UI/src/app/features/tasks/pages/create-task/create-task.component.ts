@@ -13,6 +13,9 @@ import {
 } from '../../task-store';
 import { TaskApi } from '../../task-api';
 import { ComboComponent } from '../../dialogs/task-combo';
+import { YardMapService } from 'app/features/yard-map/yard-map.service';
+import { slotLabel, usable } from 'app/operator/yard-routing';
+import { StackViewComponent } from '../../dialogs/task-stack';
 import { Alt } from '../../task-models';
 
 const DOT: Record<string, string> = { High: 'bg-red-500', Medium: 'bg-orange-400', Low: 'bg-sky-400' };
@@ -26,10 +29,13 @@ interface PlanStep {
   main: boolean;
 }
 
+/** The slot name exactly as the Yard Map shows it on the square (e.g. E-21-E). */
+const slotName = (s: { name?: string; code?: string }): string => (s.name || s.code || '').trim().toUpperCase();
+
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent],
+  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent, StackViewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -186,9 +192,10 @@ interface PlanStep {
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
-                  <div><label class="lbl">Source</label><input class="ctl font-semibold" [value]="cn.location" readonly aria-label="Source" /></div>
-                  <div><label class="lbl">Destination <span class="font-normal text-slate-500">({{ overriding ? 'override' : 'AI / rules' }})</span></label>
-                    <input class="ctl font-semibold" [value]="finalDest()" readonly aria-label="Destination" /></div>
+                  <div><label class="lbl">Source <span class="font-normal text-slate-500">({{ srcText.trim() ? 'typed' : 'yard location' }})</span></label>
+                    <app-combo [value]="srcText" (valueChange)="srcText = $event" [options]="yardOptions()" [placeholder]="cn.location + ' (container location)'" inputClass="ctl font-semibold uppercase" /></div>
+                  <div><label class="lbl">Destination <span class="font-normal text-slate-500">({{ overriding ? 'override' : destText.trim() ? 'typed' : 'AI / rules' }})</span></label>
+                    <app-combo [value]="destText" (valueChange)="destText = $event" [options]="yardOptions()" [placeholder]="(overriding && overrideSlot ? overrideSlot : dest() || 'Pick a yard slot') + (destText.trim() || overriding ? '' : ' (AI pick)')" inputClass="ctl font-semibold uppercase" /></div>
                 </div>
               }
             </div>
@@ -244,7 +251,7 @@ interface PlanStep {
           <div class="kv"><span>Priority</span><b>{{ priority }}</b></div>
           <div class="kv"><span>Status</span><b>{{ blockers().length ? 'Waiting' : status }}</b></div>
           <div class="kv"><span>Container No.</span><b>{{ c()?.no ?? '—' }}</b></div>
-          <div class="kv"><span>Source</span><b>{{ c()?.location ?? '—' }}</b></div>
+          <div class="kv"><span>Source</span><b>{{ finalSource() || '—' }}</b></div>
           <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
           <div class="kv"><span>Equipment</span><b>{{ equipment }}</b></div>
           <div class="kv"><span>Operator</span><b>{{ operator || 'Unassigned' }}</b></div>
@@ -290,9 +297,32 @@ interface PlanStep {
         <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" (click)="scoring.set(false)">
           <div class="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#0b1324]" (click)="$event.stopPropagation()" role="dialog" aria-label="Optimization Recommendation Panel">
             <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-lg font-extrabold text-[#0f2851] dark:text-white">Optimization Recommendation Panel</h2>
+              <h2 class="text-lg font-extrabold text-[#0f2851] dark:text-white">{{ popTab() === 'optimize' ? 'Optimization Recommendation Panel' : popTab() === 'stack' ? 'Stack Details – ' + (c()?.detail || c()?.location) : 'Cascading Planner' }}</h2>
               <button class="material-icons rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" (click)="scoring.set(false)" aria-label="Close">close</button>
             </div>
+            <div class="mb-4 flex gap-1 border-b border-slate-200 dark:border-slate-700" role="tablist">
+              @for (t of popTabs; track t[0]) {
+                <button type="button" role="tab" [attr.aria-selected]="popTab() === t[0]" (click)="popTab.set(t[0])"
+                  class="-mb-px cursor-pointer border-b-2 px-4 pb-2 text-sm font-semibold transition"
+                  [class]="popTab() === t[0] ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">{{ t[1] }}</button>
+              }
+            </div>
+            @if (popTab() === 'stack') {
+              <app-stack-view [found]="c()" [dest]="finalDest()" [optimize]="true" (showOptimization)="popTab.set('optimize')" />
+            }
+            @if (popTab() === 'cascade') {
+              <div class="rounded-xl border border-slate-200 p-5 dark:border-slate-700">
+                <p class="text-sm text-slate-700 dark:text-slate-300">
+                  @if (blockers().length) {
+                    {{ blockers().length }} container{{ blockers().length > 1 ? 's are' : ' is' }} stacked above {{ c()?.no }}. Plan the dig-out moves in the Cascading Planner.
+                  } @else {
+                    No containers are above {{ c()?.no }}: it can be moved directly. The Cascading Planner is only needed for buried containers.
+                  }
+                </p>
+                <button type="button" class="mt-4 flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-lg">account_tree</span>Open Cascading Planner</button>
+              </div>
+            }
+            @if (popTab() === 'optimize') {
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">Best Destination Slot <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">AI Recommended</span></div>
               <button class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60" [disabled]="rerunning()" (click)="rerunScoring()">
@@ -325,6 +355,7 @@ interface PlanStep {
                 }
               </section>
             </div>
+            }
           </div>
         </div>
       }
@@ -361,6 +392,23 @@ export class CreateTaskComponent {
   /** The override fields are hidden until Show is clicked (ticking the checkbox also shows them). */
   overrideOpen = false;
   overrideSlot = '';
+  /** Source / destination typed by hand; empty = the yard location / the AI pick. */
+  srcText = '';
+  destText = '';
+  /** Slots of the Yard Map (the squares drawn on it): Block-Bay-Row labels, e.g. C-27-A. A typed location must be one of them so the route can be drawn. */
+  private readonly yard = inject(YardMapService);
+  readonly yardLabels = computed(() => {
+    const all = this.yard.slots();
+    const list = usable(all).length ? usable(all) : all; // slots with coordinates first (they can be routed)
+    return [...new Set(list.map(slotName).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); // A-1-A, A-2-A ... E-21-E
+  });
+  readonly yardOptions = computed(() => this.yardLabels().map((value) => ({ value })));
+  /** The yard slot label a typed location means (exact label or slot code), or '' when it is not a Yard Map slot. */
+  private yardSlot(text: string): string {
+    const t = text.trim().toUpperCase();
+    const s = this.yard.slots().find((x) => slotName(x).toUpperCase() === t || x.code?.toUpperCase() === t || slotLabel(x) === t);
+    return s ? slotName(s) : '';
+  }
   reason = '';
 
   readonly tabs = ['Create Task', 'Rule-Based Suggestion'];
@@ -377,6 +425,14 @@ export class CreateTaskComponent {
   readonly c = signal<Found | undefined>(undefined);
   /** Optimization Recommendation Panel popup (Screen 05) for the AI destination. */
   readonly scoring = signal(false);
+  /** The popup shows the stack first (as on the operator tablet); Optimization and the Cascading Planner link are its other tabs. */
+  readonly popTab = signal<'stack' | 'optimize' | 'cascade'>('optimize');
+  readonly popTabs: ['stack' | 'optimize' | 'cascade', string][] = [['optimize', 'AI Recommendation'], ['stack', 'Stack Details'], ['cascade', 'Cascading Planner']];
+  openPlanner(): void {
+    const no = this.c()?.no;
+    this.scoring.set(false);
+    this.router.navigate(['/tasks/cascading'], { queryParams: no ? { container: no } : {} });
+  }
   readonly rerunning = signal(false);
   private readonly rerunTick = signal(0);
   readonly slotInfo = computed(() => slotDetail(this.dest()));
@@ -415,7 +471,11 @@ export class CreateTaskComponent {
   readonly ranked = computed(() => (this.c() ? [this.c()!.suggested, ...this.c()!.alternatives] : []));
   /** Destination that will be saved: the override when ticked, else the AI / rule pick. */
   finalDest(): string {
-    return this.overriding && this.overrideSlot ? this.overrideSlot : this.dest();
+    return this.overriding && this.overrideSlot ? this.overrideSlot : this.destText.trim() || this.dest();
+  }
+  /** Source that will be saved: what was typed, else the container's yard location. */
+  finalSource(): string {
+    return this.srcText.trim() || this.c()?.location || '';
   }
 
   /** Containers stacked above the selected one: they must be moved out of the way first. */
@@ -430,7 +490,7 @@ export class CreateTaskComponent {
     const steps: PlanStep[] = bl.map((b, i) => ({
       id: 'New', title: `Move ${b.no} → ${temp}`, note: `Dig-out ${i + 1} of ${bl.length} · from ${b.location}`, priority: i === 0 ? 'High' : 'Medium', main: false,
     }));
-    steps.push({ id: 'New', title: `Move ${cn.no} → ${this.finalDest() || '…'}`, note: bl.length ? 'Unlocks after the dig-out moves complete' : `From ${cn.location}`, priority: this.priority, main: true });
+    steps.push({ id: 'New', title: `Move ${cn.no} → ${this.finalDest() || '…'}`, note: `From ${this.finalSource()}${bl.length ? ' · unlocks after the dig-out moves complete' : ''}`, priority: this.priority, main: true });
     return steps;
   }
 
@@ -454,7 +514,7 @@ export class CreateTaskComponent {
     return this.local(Date.now());
   }
   dueLabel(): string {
-    const ms = new Date(this.due).getTime();
+    const ms = this.due ? new Date(this.due).getTime() : NaN;
     return Number.isNaN(ms) ? '—' : new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
   }
   private local(ms: number): string {
@@ -493,10 +553,24 @@ export class CreateTaskComponent {
     if (!this.operator && this.status === 'Assigned') this.status = 'Unassigned';
   }
 
+  /** A container that has gated out is not in the yard any more: no task can be created for it. */
+  private gatedOut(h: Found): boolean {
+    return /\b(out|exit|exited|departed|left)\b/i.test(h.gate?.status ?? '');
+  }
+
   select(h: Found): void {
+    if (this.gatedOut(h)) {
+      this.query = h.no;
+      this.open.set(false);
+      this.c.set(undefined);
+      this.error.set(`Container ${h.no} has gated out and is not in the yard. A task can be created only for a container in the yard or with a gate entry.`);
+      return;
+    }
     this.query = h.no;
     this.open.set(false);
     this.chosen.set(undefined);
+    this.srcText = '';
+    this.destText = '';
     this.showAlts.set(false);
     this.error.set('');
     this.formError.set('');
@@ -507,7 +581,8 @@ export class CreateTaskComponent {
         this.loadingContainer.set(false);
         if (full.sizeType.includes('Reefer')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
         this.c.set(full);
-        if (full.suggested?.slot) this.scoring.set(true);
+        this.popTab.set('optimize');
+        this.scoring.set(true);
       },
       error: (err) => {
         this.loadingContainer.set(false);
@@ -528,7 +603,7 @@ export class CreateTaskComponent {
       const found = list.find((x) => x.no === q);
       if (found) return this.select(found);
       this.c.set(undefined);
-      this.error.set(`Container ${q || ''} was not found in gate events or the yard.`);
+      this.error.set(`Container ${q || ''} is not in the yard and has no gate entry. A task can be created only for a container in the yard or with a gate entry.`);
     });
   }
   pick(slot: string, score: number, tags: string[]): void {
@@ -562,7 +637,13 @@ export class CreateTaskComponent {
     const cn = this.c();
     if (!cn) return;
     if (cn.hold) return void this.fail(`Container is on HOLD (${cn.hold}). Use Request Approval.`);
-    let destination = this.dest();
+    let destination = this.destText.trim().toUpperCase() || this.dest();
+    let source = this.finalSource().toUpperCase();
+    // A typed source / destination has to be a Yard Map slot (checked once the Yard Map slots are loaded).
+    if (this.yardLabels().length) {
+      if (this.srcText.trim()) { source = this.yardSlot(this.srcText); if (!source) return void this.fail('Source must be a Yard Map slot, e.g. C-27-A. Pick one from the list.'); }
+      if (this.destText.trim()) { destination = this.yardSlot(this.destText); if (!destination) return void this.fail('Destination must be a Yard Map slot, e.g. C-27-A. Pick one from the list.'); }
+    }
     if (this.overriding) {
       const slot = this.overrideSlot.trim().toUpperCase();
       if (!this.slots().includes(slot)) return void this.fail('Select a valid override location.');
@@ -584,7 +665,7 @@ export class CreateTaskComponent {
     this.creating.set(true);
     this.store
       .add({
-        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : this.status, container: cn.no, source: cn.location, dest: destination,
+        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : this.status, container: cn.no, source, dest: destination,
         equipment: this.equipment, equipmentId: this.ref.equipmentId(this.equipment),
         operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: dueMs,
         ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),

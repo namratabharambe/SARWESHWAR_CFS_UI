@@ -1,7 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Task, TaskStore, TStatus, apiError } from 'app/features/tasks/task-store';
 import { ALERTS, OPERATOR, Scan, SCANS } from './operator.data';
-import { DUMMY_SCANS, DUMMY_TASKS } from './operator.dummy';
 
 export interface ModalAction {
   label: string;
@@ -41,13 +40,10 @@ export const stamp = (ms?: number): string => (ms ? new Date(ms).toLocaleString(
 @Injectable({ providedIn: 'root' })
 export class OperatorStore {
   private readonly store = inject(TaskStore);
-  /** Dummy tasks, used only while the real task list is empty (see operator.dummy.ts). Edits to them stay local. */
-  private readonly dummy = signal<Task[]>(DUMMY_TASKS);
-  readonly usingDummy = computed(() => this.store.latest().length === 0);
-  readonly tasks = computed(() => (this.usingDummy() ? this.dummy() : this.store.latest()));
+  readonly tasks = computed(() => this.store.latest());
   readonly loading = this.store.loading;
   readonly error = this.store.error;
-  readonly scans = signal<Scan[]>([...DUMMY_SCANS, ...SCANS]);
+  readonly scans = signal<Scan[]>([...SCANS]);
   readonly online = signal(true);
   readonly duty = signal<'On Duty' | 'On Break'>('On Duty');
   readonly shiftEnded = signal(false);
@@ -67,12 +63,10 @@ export class OperatorStore {
 
   /** Opening a task moves it to In Progress in the main module. */
   start(t: Task): void {
-    if (this.usingDummy()) return this.setDummy(t.id, 'In Progress', t.status === 'Unassigned' || t.status === 'Assigned');
     if (t.status === 'Unassigned' || t.status === 'Assigned') this.store.setStatus(t.id, 'In Progress', t.operator === 'Unassigned' ? OPERATOR.name : undefined).subscribe({ error: (e) => this.fail(e) });
   }
   /** Cancelling from the execution screen puts the task back to Assigned. */
   release(t: Task): void {
-    if (this.usingDummy()) return this.setDummy(t.id, 'Assigned', t.status === 'In Progress');
     if (t.status === 'In Progress') this.store.setStatus(t.id, 'Assigned').subscribe({ error: (e) => this.fail(e) });
   }
 
@@ -80,14 +74,9 @@ export class OperatorStore {
   complete(t: Task): void {
     const time = hhmm(Date.now());
     const mk = (action: Scan['action']): Scan => ({ time, container: t.container, type: t.type, action, ok: true });
-    if (this.usingDummy()) this.setDummy(t.id, 'Completed', true);
-    else this.store.complete(t.id).subscribe({ error: (e) => this.fail(e) });
+    this.store.complete(t.id).subscribe({ error: (e) => this.fail(e) });
     this.scans.update((l) => [mk('Drop'), mk('Pick Up'), ...l]);
     if (!this.online()) this.queue.update((q) => ({ ...q, tasks: q.tasks + 1, scans: q.scans + 2 }));
-  }
-
-  private setDummy(id: string, status: Task['status'], apply: boolean): void {
-    if (apply) this.dummy.update((l) => l.map((x) => (x.id === id ? { ...x, status, updated: Date.now() } : x)));
   }
 
   logManual(container: string, type: string): void {

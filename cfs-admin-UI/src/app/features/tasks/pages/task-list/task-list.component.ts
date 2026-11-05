@@ -365,7 +365,7 @@ export class TaskListComponent {
   readonly operators = this.ref.operators;
   readonly sites = this.ref.sites;
   readonly blocks = BLOCKS;
-  readonly sizes = [8, 16, 24, 40];
+  readonly sizes = [10, 20, 30, 50];
   /** Dropdown filter fields (existing task filters), rendered in the Gate-Events-style panel. */
   private readonly registered = inject(EquipmentStore);
   private readonly equipmentIds = computed(() => [...new Set([...this.registered.registered().map((m) => m.id), ...this.store.tasks().map((t) => t.equipment)])].sort());
@@ -392,7 +392,7 @@ export class TaskListComponent {
   draft: Filters = { ...EMPTY };
   readonly applied = signal<Filters>({ ...EMPTY });
   readonly page = signal(1);
-  readonly pageSize = signal(8);
+  readonly pageSize = signal(10);
   readonly selected = signal<Set<string>>(new Set());
   readonly menu = signal('');
   readonly assignIds = signal<string[]>([]);
