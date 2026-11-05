@@ -72,7 +72,8 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
       (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') ||
       DEFAULT_FALLBACK_CLIENT_ID;
 
-    let params = new HttpParams().set('page', options?.page ?? 1).set('pageSize', options?.pageSize ?? 25);
+    // The gateway only routes GET /gate/visits when IncludeImages=true is sent (404 without it).
+    let params = new HttpParams().set('page', options?.page ?? 1).set('pageSize', options?.pageSize ?? 25).set('IncludeImages', 'true');
 
     if (options?.eventType) {
       const dir = options.eventType.includes('OUT') ? 'OUT' : 'IN';
