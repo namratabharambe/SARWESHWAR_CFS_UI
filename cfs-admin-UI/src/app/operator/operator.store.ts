@@ -1,0 +1,118 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Task, TaskStore, TStatus, apiError } from 'app/features/tasks/task-store';
+import { ALERTS, OPERATOR, Scan, SCANS } from './operator.data';
+import { DUMMY_SCANS, DUMMY_TASKS } from './operator.dummy';
+
+export interface ModalAction {
+  label: string;
+  tone?: 'primary' | 'danger' | 'ghost' | 'green';
+  run?: () => void;
+}
+export interface Modal {
+  icon: string;
+  tone: 'info' | 'warn' | 'danger' | 'ok';
+  title: string;
+  body: string;
+  actions: ModalAction[];
+}
+
+export const STATUS_ICON: Record<TStatus, string> = {
+  Unassigned: 'person_off',
+  Assigned: 'pending_actions',
+  'In Progress': 'play_circle',
+  Waiting: 'lock_clock',
+  'On Hold': 'block',
+  Completed: 'task_alt',
+  Failed: 'error',
+  Cancelled: 'cancel',
+};
+/** Statuses the operator can still work on (or see blocked). */
+const OPEN: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold'];
+/** Statuses the operator can start from. */
+export const STARTABLE: TStatus[] = ['Unassigned', 'Assigned', 'In Progress'];
+
+export const hhmm = (ms?: number): string => (ms ? new Date(ms).toTimeString().slice(0, 5) : '--');
+export const stamp = (ms?: number): string => (ms ? new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '--');
+
+/**
+ * Operator-side state. Tasks are the main Tasks module's tasks (the same TaskStore and fields), so a task created there
+ * shows up here, and starting or completing it here updates it there. Everything else (scans, sync queue, modal) is local.
+ */
+@Injectable({ providedIn: 'root' })
+export class OperatorStore {
+  private readonly store = inject(TaskStore);
+  /** Dummy tasks, used only while the real task list is empty (see operator.dummy.ts). Edits to them stay local. */
+  private readonly dummy = signal<Task[]>(DUMMY_TASKS);
+  readonly usingDummy = computed(() => this.store.latest().length === 0);
+  readonly tasks = computed(() => (this.usingDummy() ? this.dummy() : this.store.latest()));
+  readonly loading = this.store.loading;
+  readonly error = this.store.error;
+  readonly scans = signal<Scan[]>([...DUMMY_SCANS, ...SCANS]);
+  readonly online = signal(true);
+  readonly duty = signal<'On Duty' | 'On Break'>('On Duty');
+  readonly shiftEnded = signal(false);
+  readonly queue = signal({ tasks: 3, scans: 12, failed: 0, lastSync: '23 Apr 2024 09:14' });
+  readonly modal = signal<Modal | null>(null);
+  readonly alerts = ALERTS;
+
+  /** Tasks still to do (open statuses). */
+  readonly pending = computed(() => this.tasks().filter((t) => OPEN.includes(t.status)));
+
+  task(id: string): Task | undefined {
+    return this.tasks().find((t) => t.id === id);
+  }
+  refresh(): void {
+    this.store.refresh();
+  }
+
+  /** Opening a task moves it to In Progress in the main module. */
+  start(t: Task): void {
+    if (this.usingDummy()) return this.setDummy(t.id, 'In Progress', t.status === 'Unassigned' || t.status === 'Assigned');
+    if (t.status === 'Unassigned' || t.status === 'Assigned') this.store.setStatus(t.id, 'In Progress', t.operator === 'Unassigned' ? OPERATOR.name : undefined).subscribe({ error: (e) => this.fail(e) });
+  }
+  /** Cancelling from the execution screen puts the task back to Assigned. */
+  release(t: Task): void {
+    if (this.usingDummy()) return this.setDummy(t.id, 'Assigned', t.status === 'In Progress');
+    if (t.status === 'In Progress') this.store.setStatus(t.id, 'Assigned').subscribe({ error: (e) => this.fail(e) });
+  }
+
+  /** Completes the task in the main module and logs the pick + drop; counts them as queued if offline. */
+  complete(t: Task): void {
+    const time = hhmm(Date.now());
+    const mk = (action: Scan['action']): Scan => ({ time, container: t.container, type: t.type, action, ok: true });
+    if (this.usingDummy()) this.setDummy(t.id, 'Completed', true);
+    else this.store.complete(t.id).subscribe({ error: (e) => this.fail(e) });
+    this.scans.update((l) => [mk('Drop'), mk('Pick Up'), ...l]);
+    if (!this.online()) this.queue.update((q) => ({ ...q, tasks: q.tasks + 1, scans: q.scans + 2 }));
+  }
+
+  private setDummy(id: string, status: Task['status'], apply: boolean): void {
+    if (apply) this.dummy.update((l) => l.map((x) => (x.id === id ? { ...x, status, updated: Date.now() } : x)));
+  }
+
+  logManual(container: string, type: string): void {
+    this.scans.update((l) => [{ time: hhmm(Date.now()), container, type, action: 'Manual', ok: true }, ...l]);
+    if (!this.online()) this.queue.update((q) => ({ ...q, scans: q.scans + 1 }));
+  }
+
+  setOnline(on: boolean): void {
+    this.online.set(on);
+    if (!on) this.confirm({ icon: 'wifi_off', tone: 'danger', title: 'Network Connection Lost', body: 'You are working offline. Completions and scans are saved on this tablet and will sync automatically. New moves are disabled.', actions: [{ label: 'OK', tone: 'primary' }] });
+  }
+
+  sync(): void {
+    this.queue.set({ tasks: 0, scans: 0, failed: 0, lastSync: stamp(Date.now()) });
+    this.online.set(true);
+    this.refresh();
+  }
+
+  fail(err: unknown): void {
+    this.confirm({ icon: 'error', tone: 'danger', title: 'Could not update the task', body: apiError(err), actions: [{ label: 'OK' }] });
+  }
+  confirm(m: Modal): void {
+    this.modal.set(m);
+  }
+  closeModal(): void {
+    this.modal.set(null);
+  }
+}

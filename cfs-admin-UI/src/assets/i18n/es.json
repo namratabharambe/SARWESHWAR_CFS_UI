@@ -22,6 +22,7 @@
     "INVENTORY": "Inventory",
     "REPORTS": "Reports",
     "ALERTS": "Alerts",
+    "STACKER_OPERATOR": "Operador de Apilador",
     "YARD_MAP": "Mapa de Patio"
   },
   "COMMON": {

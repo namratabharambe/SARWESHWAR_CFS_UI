@@ -1,0 +1,39 @@
+import { Component, inject } from '@angular/core';
+import { Task } from 'app/features/tasks/task-store';
+import { OperatorStore } from '../operator.store';
+import { RouterLink } from '@angular/router';
+import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
+
+/** Screen 13: full-bleed live turn-by-turn navigation (best in landscape). */
+@Component({
+  selector: 'op-navigation',
+  imports: [YardMapComponent, RouterLink],
+  template: `
+    <div class="nav">
+      <app-yard-map />
+      <div class="top op-card op-row op-between">
+        @if (first(); as t) { <span><b>Next task</b> · <span class="op-mono">{{ t.container }}</span> &middot; {{ t.source }} &rarr; {{ t.dest }}</span> } @else { <span class="op-muted">No open tasks</span> }
+        <span class="op-chip orange">ETA 2 min · 120 m</span>
+        @if (first(); as t) { <a class="op-btn ghost" [routerLink]="['/stacker-operator/task', t.id]">Open Task</a> }
+      </div>
+      <div class="bar">
+        <span class="material-icons">turn_right</span>
+        <span><b>120 m ahead</b><br />Follow route to pickup {{ first()?.source }}</span>
+        <span class="op-chip red"><span class="material-icons" style="font-size:14px">warning</span>Safety Zone: Keep Clear</span>
+        <span class="op-spacer" style="flex:1"></span><span>ETA 2 min</span>
+      </div>
+    </div>
+  `,
+  styles: `
+    .nav { position: relative; height: calc(100dvh - 230px); min-height: 420px; }
+    .top { position: absolute; left: 70px; right: 230px; top: 12px; z-index: 500; background: var(--card); padding: 8px 12px; }
+    .top .op-btn { min-height: 40px; }
+    .bar { position: absolute; z-index: 500; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--blue); border-radius: 14px; padding: 12px 16px; font-size: 16px; }
+    .bar .material-icons { font-size: 36px; }
+    @media (min-width: 1024px) { .nav { height: calc(100dvh - 230px); } }
+  `,
+})
+export class NavigationComponent {
+  private readonly s = inject(OperatorStore);
+  readonly first = (): Task | undefined => this.s.pending()[0];
+}

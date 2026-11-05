@@ -1,0 +1,61 @@
+import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { OPERATOR } from '../operator.data';
+import { OperatorStore } from '../operator.store';
+
+/** Screen 02: operator home with six touch tiles. */
+@Component({
+  selector: 'op-home',
+  imports: [RouterLink],
+  template: `
+    <div class="op-grid c2 d4 kpis">
+      @for (k of kpis(); track k[0]) {
+        <div class="op-card kpi"><span class="material-icons" [style.color]="k[3]">{{ k[2] }}</span><div><span class="op-label">{{ k[0] }}</span><b>{{ k[1] }}</b></div></div>
+      }
+    </div>
+    <section class="op-card banner">
+      <p class="op-muted">Good Morning,</p>
+      <h1 class="op-title">{{ op.name }}</h1>
+      <p class="op-muted">{{ op.equipment }}</p>
+      <span class="op-chip" [class.green]="s.online()" [class.red]="!s.online()"><i class="op-dot" [class.off]="!s.online()"></i>{{ s.online() ? 'Online' : 'Offline' }}</span>
+    </section>
+    <div class="tiles">
+      @for (t of tiles(); track t.label) {
+        <a class="tile" [routerLink]="t.link" [style.--c]="t.color">
+          @if (t.badge) { <b>{{ t.badge }}</b> }
+          <span class="material-icons">{{ t.icon }}</span>{{ t.label }}
+        </a>
+      }
+    </div>
+  `,
+  styles: `
+    .kpis { margin-bottom: 14px; } .kpi { display: flex; align-items: center; gap: 12px; } .kpi .material-icons { font-size: 30px; } .kpi b { display: block; font-size: 24px; color: var(--head); }
+    .banner { margin-bottom: 14px; background: linear-gradient(120deg, #0f2851, #0066ff); color: #fff; display: grid; gap: 4px; justify-items: start; }
+    .banner .op-muted { color: #cfe0ff; } .banner .op-title { color: #fff; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    @media (min-width: 900px) { .banner .op-muted { color: #cfe0ff; } .banner .op-title { color: #fff; }
+    .tiles { grid-template-columns: repeat(3, 1fr); } }
+    .tile { position: relative; background: var(--c); color: #fff; border-radius: 16px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-weight: 700; font-size: 17px; text-decoration: none; text-align: center; }
+    .tile .material-icons { font-size: 38px; }
+    .tile b { position: absolute; top: 10px; right: 10px; background: var(--red); border: 2px solid #fff; border-radius: 999px; min-width: 26px; padding: 1px 6px; font-size: 13px; }
+    .tile:nth-child(5) b { background: var(--yellow); color: #000; }
+  `,
+})
+export class HomeComponent {
+  readonly s = inject(OperatorStore);
+  readonly op = OPERATOR;
+  readonly kpis = () => [
+    ['Pending Tasks', this.s.pending().length, 'assignment', '#0066ff'],
+    ['Completed Today', this.s.scans().filter((r) => r.action === 'Drop').length, 'task_alt', '#12a150'],
+    ['Alerts', this.s.alerts.length, 'notifications_active', '#e5322d'],
+    ['Sync Pending', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],
+  ];
+  readonly tiles = () => [
+    { label: 'Assigned Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: this.s.pending().length },
+    { label: 'Scan Container', icon: 'qr_code_scanner', link: '/stacker-operator/scan', color: '#12a150', badge: 0 },
+    { label: 'Manual Move', icon: 'swap_horiz', link: '/stacker-operator/manual-move', color: '#d97706', badge: 0 },
+    { label: 'Container Search', icon: 'search', link: '/stacker-operator/search', color: '#475569', badge: 0 },
+    { label: 'Alerts', icon: 'notifications', link: '/stacker-operator/alerts', color: '#e5322d', badge: this.s.alerts.length },
+    { label: 'Break / Status', icon: 'free_breakfast', link: '/stacker-operator/profile', color: '#7c3aed', badge: 0 },
+  ];
+}

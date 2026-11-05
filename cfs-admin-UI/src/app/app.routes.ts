@@ -73,6 +73,11 @@ export const routes: Routes = [
         path: AppRoutes.YARD_MAP,
         loadChildren: () => import('app/features/yard-map/yard-map.routes').then((m) => m.YARD_MAP_ROUTES),
       },
+      {
+        // Stacker Operator module (mock data; access control comes later)
+        path: AppRoutes.STACKER_OPERATOR,
+        loadChildren: () => import('app/operator/operator.routes').then((m) => m.OPERATOR_ROUTES),
+      },
       { path: '', pathMatch: 'full', redirectTo: AppRoutes.DASHBOARD },
     ],
   },
