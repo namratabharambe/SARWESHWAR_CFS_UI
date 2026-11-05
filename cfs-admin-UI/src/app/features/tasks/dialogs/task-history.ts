@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
-import { TaskStore, TStatus } from '../task-store';
+import { Task, TaskStore, TStatus, apiError } from '../task-store';
+import { TaskApi } from '../task-api';
 
 const STATUS_CLS: Record<TStatus, string> = {
   Unassigned: 'bg-slate-200 text-slate-800',
@@ -25,6 +26,9 @@ const fmt = (ms?: number) =>
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
+    @if (loading()) {<p class="py-6 text-center text-sm text-slate-500">Loading history…</p>}
+    @if (error()) {<p class="py-6 text-center text-sm text-rose-600" role="alert">{{ error() }}</p>}
+    @if (!loading() && !error() && !items().length) {<p class="py-6 text-center text-sm text-slate-500">No tasks have been created for this container yet.</p>}
     @for (t of items(); track t.id; let first = $first) {
       <section class="rounded-xl border bg-white p-4 text-[13px] dark:bg-[#111a2e]" [class]="first ? 'border-blue-400 ring-1 ring-blue-200 dark:ring-blue-900' : 'border-slate-200 dark:border-slate-700'">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -54,7 +58,7 @@ const fmt = (ms?: number) =>
               <li class="relative flex flex-wrap items-center gap-x-2">
                 <span class="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full border-2 border-white" [class]="e.to === 'Completed' ? 'bg-emerald-600' : e.to === 'Failed' || e.to === 'Cancelled' ? 'bg-rose-600' : 'bg-blue-600'"></span>
                 <span class="w-32 shrink-0 text-slate-500">{{ fmt(e.at) }}</span>
-                <span class="font-medium">{{ e.from ? e.from + ' → ' : 'Created as ' }}<b>{{ e.to }}</b></span>
+                <span class="font-medium">{{ e.from ? e.from + ' → ' : 'Created as ' }}<b>{{ e.to }}</b>@if (e.by) {<span class="text-slate-500"> · {{ e.by }}</span>}</span>
               </li>
             }
           </ol>
@@ -66,12 +70,41 @@ const fmt = (ms?: number) =>
 })
 export class TaskHistoryListComponent {
   private readonly store = inject(TaskStore);
+  private readonly api = inject(TaskApi);
   readonly container = input.required<string>();
   /** Emitted when a task link is followed (lets a popup close itself). */
   readonly navigated = output<void>();
   readonly cls = STATUS_CLS;
   readonly fmt = fmt;
-  readonly items = computed(() => this.store.historyOf(this.container()));
+  readonly items = signal<Task[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  /** Emitted with the number of tasks once loaded (tab badges). */
+  readonly loaded = output<number>();
+
+  private readonly loader = effect(() => {
+    const container = this.container();
+    untracked(() => {
+      this.loading.set(true);
+      this.error.set('');
+      this.store.historyOf(container).subscribe({
+        next: (list) => {
+          this.items.set(list);
+          this.loading.set(false);
+          this.loaded.emit(list.length);
+          // A task that came without its status changes gets them from GET /tasks/{id}/history.
+          list.filter((t) => !t.log?.length).forEach((t) =>
+            this.api.history(t.id).subscribe((log) => this.items.update((all) => all.map((x) => (x.id === t.id ? { ...x, log } : x)))),
+          );
+        },
+        error: (err) => {
+          this.items.set([]);
+          this.loading.set(false);
+          this.error.set(apiError(err, 'The task history could not be loaded.'));
+        },
+      });
+    });
+  });
 
   /** The status before the current one ('—' when the task has not changed yet). */
   prev(t: { log?: { from?: TStatus }[] }): string {

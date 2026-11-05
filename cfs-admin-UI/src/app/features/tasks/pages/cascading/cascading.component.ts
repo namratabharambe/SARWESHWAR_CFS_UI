@@ -1,13 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, catchError, debounceTime, distinctUntilChanged, of, switchMap, tap } from 'rxjs';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { CONTAINERS, Container, SettingsStore, TaskStore, TPriority } from '../../task-store';
+import { Container, SettingsStore, TaskStore, TPriority, apiError } from '../../task-store';
+import { TaskApi, asList, pick } from '../../task-api';
+import { ContainerSearch, Found } from '../../container-search';
 
 interface Planned {
   seq: number;
-  container: Container;
+  containerNo: string;
   title: string;
   sub: string;
   priority: TPriority;
@@ -46,13 +50,14 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
             <h2 class="h">Target Container</h2>
             <div class="flex">
               <div class="relative flex-1">
-                <input class="ctl !pr-9 uppercase" [(ngModel)]="query" (keyup.enter)="lookup()" list="cascade-containers" placeholder="Container No." />
-                <datalist id="cascade-containers">@for (c of all; track c.no) {<option [value]="c.no">{{ c.sizeType }} · {{ c.location }}</option>}</datalist>
+                <input class="ctl !pr-9 uppercase" [ngModel]="query" (ngModelChange)="onType($event)" (keyup.enter)="lookup()" list="cascade-containers" placeholder="Container No." />
+                <datalist id="cascade-containers">@for (c of all(); track c.no) {<option [value]="c.no">{{ c.sizeType }} · {{ c.location }}</option>}</datalist>
                 <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
               </div>
               <button class="h-10 rounded-r-lg bg-blue-600 px-4 text-white" (click)="lookup()" aria-label="Search"><span class="material-icons text-lg">search</span></button>
             </div>
             @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
+            @if (loading()) {<p class="mt-1 text-xs text-slate-500">Loading container and cascading plan…</p>}
             @if (target(); as c) {
               <div class="mt-3 flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
                 <div class="h-20 w-36 shrink-0 rounded-md shadow-inner"
@@ -116,61 +121,129 @@ export class CascadingPlannerComponent {
   private readonly store = inject(TaskStore);
   private readonly router = inject(Router);
   private readonly settings = inject(SettingsStore);
+  private readonly api = inject(TaskApi);
+  private readonly search = inject(ContainerSearch);
 
-  readonly all = CONTAINERS;
+  readonly all = signal<Found[]>([]);
   readonly chip = CHIP;
-  query = 'TCLU9876543'; // pre-filled as in Fig 6.1
-  readonly target = signal<Container | undefined>(CONTAINERS.find((c) => c.no === 'TCLU9876543'));
+  query = '';
+  readonly target = signal<Found | undefined>(undefined);
   readonly error = signal('');
+  readonly loading = signal(false);
   readonly creating = signal(false);
+  private readonly typed = new Subject<string>();
+  /** The dig-out moves previewed by the server (POST /tasks/cascading/plan). */
+  private readonly served = signal<Planned[]>([]);
 
-  readonly blockers = computed(() =>
-    (this.target()?.above ?? []).map((no) => CONTAINERS.find((c) => c.no === no)).filter((c): c is Container => !!c),
-  );
+  readonly blockers = computed<Container[]>(() => this.target()?.aboveDetail ?? []);
 
-  /** One temp-slot move per blocker (dig-out order), then the target's final move. */
+  constructor() {
+    this.typed
+      .pipe(
+        debounceTime(250),
+        distinctUntilChanged(),
+        switchMap((q) => (q.length < 2 ? of([] as Found[]) : this.search.search(q))),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe((hits) => this.all.set(hits));
+  }
+
+  /** The plan: the server's preview when it gave one, else one temp-slot move per blocker (dig-out order) and the final move. */
   readonly plan = computed<Planned[]>(() => {
     const t = this.target();
     if (!t) return [];
-    const TEMP_SLOT = this.settings.settings().tempArea; // Screen 09 default temporary area
+    if (this.served().length) return this.served();
+    const TEMP_SLOT = this.settings.settings().tempArea;
     const temps = this.blockers().map((b, i) => ({
       seq: i + 1,
-      container: b,
+      containerNo: b.no,
       title: `Move ${b.no} → ${TEMP_SLOT}`,
-      sub: `Suggested: ${b.alternatives[0]?.slot ?? b.suggested.slot}`,
+      sub: `Suggested: ${b.alternatives[0]?.slot ?? b.suggested.slot ?? TEMP_SLOT}`,
       priority: (i === 0 ? 'High' : 'Medium') as TPriority,
       source: b.location,
       dest: TEMP_SLOT,
     }));
     return [
       ...temps,
-      { seq: temps.length + 1, container: t, title: `Move ${t.no} → ${t.suggested.slot}`, sub: 'Final destination', priority: 'Medium', source: t.location, dest: t.suggested.slot },
+      { seq: temps.length + 1, containerNo: t.no, title: `Move ${t.no} → ${t.suggested.slot}`, sub: 'Final destination', priority: 'Medium', source: t.location, dest: t.suggested.slot },
     ];
   });
 
-  lookup(): void {
-    const c = CONTAINERS.find((x) => x.no === this.query.trim().toUpperCase());
-    this.target.set(c);
-    this.error.set(c ? '' : 'Container not found. Try: ' + CONTAINERS.map((x) => x.no).join(', '));
+  onType(v: string): void {
+    this.query = v.toUpperCase();
+    this.typed.next(this.query.trim());
   }
 
-  create(): void {
-    if (this.target()?.hold) return void this.notifier.show(`Container is on HOLD (${this.target()!.hold}) - request approval first.`, 'warning');
-    this.creating.set(true);
-    const now = Date.now();
-    const group = `CASC-${now}`;
-    let prev: string | undefined;
-    const ids: string[] = [];
-    this.plan().forEach((p, i) => {
-      const t = this.store.add({
-        type: 'Cascading', priority: p.priority, status: i === 0 ? 'Unassigned' : 'Waiting', container: p.container.no, source: p.source, dest: p.dest,
-        equipment: 'RTG01', operator: 'Unassigned', due: now + (i + 1) * 3_600_000, sla: 'On Track', created: now, site: 'Main Yard',
-        dependsOn: prev ? [prev] : undefined, parent: group,
+  /** Looks the container up, then asks the server for the cascading plan. */
+  lookup(): void {
+    const q = this.query.trim().toUpperCase();
+    if (!q) return;
+    this.loading.set(true);
+    this.error.set('');
+    this.served.set([]);
+    this.search
+      .search(q)
+      .pipe(
+        switchMap((hits) => {
+          const hit = hits.find((h) => h.no === q);
+          return hit ? this.search.load(hit) : of(undefined);
+        }),
+        switchMap((c) =>
+          c ? this.api.cascadingPlan(c.no, { tempArea: this.settings.settings().tempArea }).pipe(catchError(() => of(undefined)), tap((plan) => this.readPlan(plan, c))) .pipe(switchMap(() => of(c))) : of(undefined),
+        ),
+      )
+      .subscribe({
+        next: (c) => {
+          this.loading.set(false);
+          this.target.set(c);
+          if (!c) this.error.set(`Container ${q} was not found.`);
+        },
+        error: (err) => {
+          this.loading.set(false);
+          this.target.set(undefined);
+          this.error.set(apiError(err, `Container ${q} could not be loaded.`));
+        },
       });
-      ids.push(t.id);
-      prev = t.id;
+  }
+
+  /** Reads the previewed moves out of the plan response (any of the usual list names). */
+  private readPlan(plan: any, target: Found): void {
+    const moves = asList(pick(plan, 'moves', 'steps', 'tasks', 'plan') ?? plan);
+    this.served.set(
+      moves.map((m: any, i: number): Planned => {
+        const no = String(pick(m, 'containerNo', 'containerNumber', 'container') ?? target.no);
+        const dest = String(pick(m, 'destination', 'dest', 'to', 'toSlot') ?? '');
+        return {
+          seq: Number(pick(m, 'seq', 'sequence', 'step', 'order') ?? i + 1),
+          containerNo: no,
+          title: `Move ${no} → ${dest}`,
+          sub: String(pick(m, 'note', 'reason', 'description') ?? (no === target.no ? 'Final destination' : 'Dig-out move')),
+          priority: (String(pick(m, 'priority') ?? (i === 0 ? 'High' : 'Medium')).charAt(0).toUpperCase() + String(pick(m, 'priority') ?? (i === 0 ? 'High' : 'Medium')).slice(1).toLowerCase()) as TPriority,
+          source: String(pick(m, 'source', 'from', 'fromSlot') ?? ''),
+          dest,
+        };
+      }),
+    );
+  }
+
+  /** Creates every dig-out task and the final task in one call (POST /tasks/cascading). */
+  create(): void {
+    const t = this.target();
+    if (!t) return;
+    if (t.hold) return void this.notifier.show(`Container is on HOLD (${t.hold}) - request approval first.`, 'warning');
+    this.creating.set(true);
+    this.api.createCascading(t.no, { tempArea: this.settings.settings().tempArea, destination: t.suggested.slot }).subscribe({
+      next: (tasks) => {
+        this.creating.set(false);
+        this.store.refresh();
+        const ids = tasks.map((x) => x.id);
+        this.notifier.show(`${ids.length} linked tasks created${ids.length ? ` (${ids[0]} – ${ids[ids.length - 1]})` : ''}`);
+        setTimeout(() => this.router.navigate(['/tasks/list'], { queryParams: { type: 'Cascading' } }), 1200);
+      },
+      error: (err) => {
+        this.creating.set(false);
+        this.notifier.show(apiError(err, 'The linked tasks could not be created.'), 'error');
+      },
     });
-    this.notifier.show(`${ids.length} linked tasks created (${ids[0]} – ${ids[ids.length - 1]})`);
-    setTimeout(() => this.router.navigate(['/tasks/list'], { queryParams: { type: 'Cascading' } }), 1200);
   }
 }

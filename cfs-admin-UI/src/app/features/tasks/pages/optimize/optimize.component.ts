@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { PageHeaderComponent } from '../../dialogs/task-header';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { SettingsStore, TaskStore } from '../../task-store';
+import { TaskStore, apiError } from '../../task-store';
+import { Recommendation, TaskApi } from '../../task-api';
 
 export interface Factor {
   icon: string;
@@ -58,7 +59,7 @@ export const slotDetail = (s: string) => {
         </div>
         <div class="flex gap-2">
           <button class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-            [disabled]="!task() || task()!.dest === slot" (click)="apply()">Apply to Task</button>
+            [disabled]="!task() || !slot() || task()!.dest === slot() || applying()" (click)="apply()">Apply to Task</button>
           <button class="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60" [disabled]="running()" (click)="rerun()">
             <span class="material-icons text-lg" [class.animate-spin]="running()">refresh</span> Re-run Optimization
           </button>
@@ -69,7 +70,7 @@ export const slotDetail = (s: string) => {
         <section class="panel">
           <h2 class="h">Location &amp; Suitability</h2>
           <div class="text-sm text-slate-600 dark:text-slate-400">Location</div>
-          <div class="text-3xl font-black text-slate-900 dark:text-white">{{ slot }}</div>
+          <div class="text-3xl font-black text-slate-900 dark:text-white">{{ slot() || '—' }}</div>
           <div class="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <div class="flex items-center gap-3 border-b border-slate-200 pb-3 dark:border-slate-700">
               <span class="material-icons flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-2xl text-amber-500">emoji_events</span>
@@ -83,8 +84,8 @@ export const slotDetail = (s: string) => {
                 <div class="flex-1 rounded-t-sm" [style.background]="c" [style.height.%]="55 + ($index % 3) * 15"></div>
               }
             </div>
-            <div class="mt-3 text-base text-slate-800 dark:text-slate-200">{{ detail }}</div>
-            <div class="mt-2 flex flex-wrap gap-2"><span class="pill">Export Block</span><span class="pill">Same Block</span><span class="pill">Low Rehandle</span></div>
+            <div class="mt-3 text-base text-slate-800 dark:text-slate-200">{{ detail() }}</div>
+            <div class="mt-2 flex flex-wrap gap-2">@for (tg of tags(); track tg) {<span class="pill">{{ tg }}</span>}</div>
           </div>
         </section>
 
@@ -108,37 +109,63 @@ export const slotDetail = (s: string) => {
 export class OptimizeComponent {
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
-  private readonly settings = inject(SettingsStore);
+  private readonly api = inject(TaskApi);
   readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   readonly task = computed(() => this.store.tasks().find((t) => t.id === this.id));
   readonly rowColors = ['#b45309', '#1d4ed8', '#b91c1c', '#0f766e', '#1d4ed8', '#7c2d12', '#1e3a8a', '#15803d', '#b91c1c', '#1d4ed8', '#9a3412', '#1e40af'];
 
-  // Recommended slot: Fig 5.1's B-04-01 (the AI pick for the spec's example task).
-  readonly slot = 'B-04-01';
-  readonly detail = slotDetail(this.slot);
-  readonly factors = signal<Factor[]>(this.withWeights());
+  /** The recommendation behind the task's destination (GET /tasks/{id}/optimization), refreshed by Re-run. */
+  readonly rec = signal<Recommendation | undefined>(undefined);
+  readonly slot = computed(() => this.rec()?.suggested?.slot ?? this.task()?.dest ?? '');
+  readonly detail = computed(() => slotDetail(this.slot()));
+  readonly tags = computed(() => this.rec()?.suggested?.tags ?? []);
+  readonly factors = computed<Factor[]>(() =>
+    (this.rec()?.suggested?.factors ?? []).map((f, i) => ({ icon: BASE[i]?.icon ?? 'tune', label: f.name, weight: f.weight, score: f.score, note: f.note })),
+  );
   readonly running = signal(false);
-  /** Weighted sum of factor scores (weights total 100). */
-  readonly total = computed(() => Math.round(this.factors().reduce((s, f) => s + f.weight * f.score, 0) / (this.factors().reduce((s, f) => s + f.weight, 0) || 1)));
-  readonly label = computed(() => (this.total() >= 90 ? 'Excellent' : this.total() >= 75 ? 'Good' : 'Fair'));
+  readonly applying = signal(false);
+  /** Weighted sum of factor scores (weights total 100), or the score the server gave. */
+  readonly total = computed(() => {
+    const given = this.rec()?.suggested?.score;
+    const f = this.factors();
+    return given || Math.round(f.reduce((s, x) => s + x.weight * x.score, 0) / (f.reduce((s, x) => s + x.weight, 0) || 1));
+  });
+  readonly label = computed(() => this.rec()?.suggested?.label ?? (this.total() >= 90 ? 'Excellent' : this.total() >= 75 ? 'Good' : 'Fair'));
 
-  /** Factor list using the weights saved in Rehandle Strategy Settings (Screen 09). */
-  private withWeights(): Factor[] {
-    const w = this.settings.settings().weights;
-    return BASE.map((f, i) => ({ ...f, weight: w[i] ?? f.weight }));
+  constructor() {
+    this.api.optimization(this.id).subscribe({
+      next: (r) => this.rec.set(r),
+      error: (err) => this.say(apiError(err, 'The optimization details could not be loaded.'), 'error'),
+    });
   }
 
   rerun(): void {
     this.running.set(true);
-    setTimeout(() => {
-      this.factors.set(this.withWeights()); // dummy engine: same result; a real engine plugs in here
-      this.running.set(false);
-      this.say(`Optimization completed (Score: ${this.total()}%)`);
-    }, 900);
+    this.api.rerunOptimization(this.id).subscribe({
+      next: (r) => {
+        this.rec.set(r);
+        this.running.set(false);
+        this.say(`Optimization completed (Score: ${this.total()}%)`);
+      },
+      error: (err) => {
+        this.running.set(false);
+        this.say(apiError(err, 'Optimization could not be re-run.'), 'error');
+      },
+    });
   }
   apply(): void {
-    this.store.update([this.id], { dest: this.slot });
-    this.say(`Destination set to ${this.slot}`);
+    this.applying.set(true);
+    this.api.applyOptimization(this.id, this.slot()).subscribe({
+      next: () => {
+        this.applying.set(false);
+        this.store.refresh();
+        this.say(`Destination set to ${this.slot()}`);
+      },
+      error: (err) => {
+        this.applying.set(false);
+        this.say(apiError(err, 'The destination could not be applied.'), 'error');
+      },
+    });
   }
   private say(m: string, kind: ToastKind = 'success'): void {
     this.notifier.show(m, kind);

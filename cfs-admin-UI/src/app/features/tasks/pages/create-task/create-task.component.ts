@@ -9,14 +9,17 @@ import { ContainerSearch, Found } from '../../container-search';
 import { BASE, slotDetail } from '../optimize/optimize.component';
 import { PageHeaderComponent } from '../../dialogs/task-header';
 import {
-  CONTAINERS, NEW_ENTRY, OPERATORS, PRIORITIES, SLOTS, SettingsStore, TaskStore, TPriority, TStatus, TType, TYPES,
+  NEW_ENTRY, PRIORITIES, SettingsStore, TaskRef, TaskStore, TPriority, TStatus, TType, TYPES, apiError,
 } from '../../task-store';
+import { TaskApi } from '../../task-api';
+import { ComboComponent } from '../../dialogs/task-combo';
+import { Alt } from '../../task-models';
 
 const DOT: Record<string, string> = { High: 'bg-red-500', Medium: 'bg-orange-400', Low: 'bg-sky-400' };
 
 /** One step of the auto-built work plan for the selected container. */
 interface PlanStep {
-  id: string; // reserved task id
+  id: string; // 'New': the server assigns the id
   title: string;
   note: string;
   priority: TPriority;
@@ -26,7 +29,7 @@ interface PlanStep {
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [PageHeaderComponent, FormsModule, RouterLink],
+  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -86,9 +89,9 @@ interface PlanStep {
                 <div><label class="lbl">Due Date &amp; Time</label>
                   <input class="ctl" type="datetime-local" [(ngModel)]="due" [min]="nowLocal()" aria-label="Due date and time" /></div>
                 <div><label class="lbl">Equipment</label>
-                  <select class="ctl" [ngModel]="equipment" (ngModelChange)="onEquipment($event)">@for (o of equipmentList(); track o.id) {<option [value]="o.id">{{ o.id }} · {{ o.type }}</option>}<option value="__new__">＋ Create new equipment…</option></select></div>
+                  <app-combo [value]="equipment" (valueChange)="onEquipment($event)" [options]="equipmentOptions()" placeholder="Type or select equipment" createLabel="Create new equipment…" (create)="newEquipment()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
                 <div><label class="lbl">Operator</label>
-                  <select class="ctl" [ngModel]="operator" (ngModelChange)="onOperator($event)"><option>Unassigned</option>@for (o of operatorList; track o) {<option>{{ o }}</option>}<option value="__new__">＋ Create new operator…</option></select></div>
+                  <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
               </div>
 
               <div>
@@ -224,7 +227,7 @@ interface PlanStep {
           @if (overrideOpen) {
             <div class="relative mt-3">
               <input class="ctl !pr-9" [disabled]="!overriding" [(ngModel)]="overrideSlot" placeholder="Search location..." list="slots" />
-              <datalist id="slots">@for (s of slots; track s) {<option [value]="s"></option>}</datalist>
+              <datalist id="slots">@for (s of slots(); track s) {<option [value]="s"></option>}</datalist>
               <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
             </div>
             <label class="lbl mt-4">Reason for Override [Required]</label>
@@ -244,7 +247,7 @@ interface PlanStep {
           <div class="kv"><span>Source</span><b>{{ c()?.location ?? '—' }}</b></div>
           <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
           <div class="kv"><span>Equipment</span><b>{{ equipment }}</b></div>
-          <div class="kv"><span>Operator</span><b>{{ operator }}</b></div>
+          <div class="kv"><span>Operator</span><b>{{ operator || 'Unassigned' }}</b></div>
           <div class="kv"><span>Due Time</span><b>{{ dueLabel() }}</b></div>
           <div class="kv"><span>Created</span><b class="font-normal text-slate-500">auto on create</b></div>
 
@@ -277,7 +280,7 @@ interface PlanStep {
         @if (formError()) {<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{{ formError() }}</p>}
         <div class="grid grid-cols-2 gap-4">
             <button class="h-11 rounded-lg border border-slate-300 text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="cancel()">Cancel</button>
-            <button class="h-11 rounded-lg bg-amber-400 text-base font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!c()" (click)="create()">Validate + Create</button>
+            <button class="h-11 rounded-lg bg-amber-400 text-base font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!c() || creating()" (click)="create()">{{ creating() ? 'Creating…' : 'Validate + Create' }}</button>
         </div>
         </div>
       </div>
@@ -336,22 +339,24 @@ export class CreateTaskComponent {
 
   readonly types = TYPES;
   readonly priorities = PRIORITIES;
-  readonly slots = SLOTS;
+  private readonly ref = inject(TaskRef);
+  private readonly api = inject(TaskApi);
+  readonly slots = this.ref.slots;
   readonly dot = DOT;
   readonly statuses: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold'];
   private readonly registered = inject(EquipmentStore);
   readonly equipmentList = this.registered.registered; // everything registered in Admin > Equipment
-  readonly operatorList = OPERATORS;
+  readonly operatorList = this.ref.operators;
 
   // form fields (all the task-list columns)
   type: TType = 'Rehandle';
   priority: TPriority = 'Medium';
   status: TStatus = 'Unassigned';
-  equipment = this.registered.registered().find((m) => m.type === 'RTG')?.id ?? this.registered.registered()[0]?.id ?? '';
-  operator = 'Unassigned';
+  equipment = '';
+  operator = '';
   /** datetime-local value; defaults to 2 hours from now. */
   due = this.local(Date.now() + 2 * 3_600_000);
-  query = 'GESU1234567'; // pre-filled as in Fig 3.1
+  query = '';
   overriding = false;
   /** The override fields are hidden until Show is clicked (ticking the checkbox also shows them). */
   overrideOpen = false;
@@ -361,38 +366,47 @@ export class CreateTaskComponent {
   readonly tabs = ['Create Task', 'Rule-Based Suggestion'];
   readonly tab = signal('Create Task');
   readonly showAlts = signal(false);
-  readonly nextId = computed(() => this.store.nextId());
+  /** The server assigns the task id when the task is created. */
+  readonly nextId = computed(() => 'Assigned on create');
+  readonly creating = signal(false);
+  readonly loadingContainer = signal(false);
   readonly open = signal(false);
   readonly searching = signal(false);
   readonly hits = signal<Found[]>([]);
   private readonly typed = new Subject<string>();
-  readonly c = signal<Found | undefined>(CONTAINERS[0]);
+  readonly c = signal<Found | undefined>(undefined);
   /** Optimization Recommendation Panel popup (Screen 05) for the AI destination. */
   readonly scoring = signal(false);
   readonly rerunning = signal(false);
   private readonly rerunTick = signal(0);
   readonly slotInfo = computed(() => slotDetail(this.dest()));
-  /** Factor weights from Rehandle Strategy Settings; scores shifted so their weighted total equals the slot's AI score (dummy engine). */
+  /** The 7-factor score breakdown of the destination being shown (from the recommendation / scoring API). */
   readonly factors = computed(() => {
     this.rerunTick();
-    const w = this.settings.settings().weights;
-    const base = BASE.map((f, i) => ({ ...f, weight: w[i] ?? f.weight }));
-    const sum = base.reduce((a, f) => a + f.weight, 0) || 1;
-    const delta = this.score() - Math.round(base.reduce((a, f) => a + f.weight * f.score, 0) / sum);
-    return base.map((f) => ({ ...f, score: Math.max(0, Math.min(100, f.score + delta)) }));
+    const list = this.chosen()?.factors ?? this.c()?.suggested.factors ?? [];
+    return list.map((f, i) => ({ icon: BASE[i]?.icon ?? 'tune', label: f.name, weight: f.weight, score: f.score, note: f.note }));
   });
+  /** Re-run Optimization: score the destination again (POST /tasks/optimization/score). */
   rerunScoring(): void {
+    const cn = this.c();
+    if (!cn || !this.dest()) return;
     this.rerunning.set(true);
-    setTimeout(() => {
-      this.rerunTick.update((n) => n + 1);
-      this.rerunning.set(false);
-      this.notifier.show(`Optimization completed (Score: ${this.score()}%)`, 'success');
-    }, 900);
+    this.api.score(cn.no, this.dest()).subscribe({
+      next: (alt) => {
+        this.chosen.set({ slot: this.dest(), score: alt.score || this.score(), tags: alt.tags.length ? alt.tags : this.tags(), factors: alt.factors, label: alt.label });
+        this.rerunning.set(false);
+        this.notifier.show(`Optimization completed (Score: ${this.score()}%)`, 'success');
+      },
+      error: (err) => {
+        this.rerunning.set(false);
+        this.notifier.show(apiError(err, 'The slot could not be scored.'), 'error');
+      },
+    });
   }
   readonly error = signal('');
   readonly formError = signal('');
   /** Chosen AI/rule slot (starts as the AI suggestion). */
-  private readonly chosen = signal<{ slot: string; score: number; tags: string[] } | undefined>(undefined);
+  private readonly chosen = signal<{ slot: string; score: number; tags: string[]; factors?: Alt['factors']; label?: string } | undefined>(undefined);
 
   readonly dest = computed(() => this.chosen()?.slot ?? this.c()?.suggested.slot ?? '');
   readonly score = computed(() => this.chosen()?.score ?? this.c()?.suggested.score ?? 0);
@@ -405,21 +419,18 @@ export class CreateTaskComponent {
   }
 
   /** Containers stacked above the selected one: they must be moved out of the way first. */
-  readonly blockers = computed(() =>
-    (this.c()?.above ?? []).map((no) => CONTAINERS.find((x) => x.no === no)).filter((x): x is NonNullable<typeof x> => !!x),
-  );
+  readonly blockers = computed(() => this.c()?.aboveDetail ?? (this.c()?.above ?? []).map((no) => ({ no, location: '' })));
 
   /** The dependency chain this task needs, built as soon as a container is selected. */
   plan(): PlanStep[] {
     const cn = this.c();
     if (!cn) return [];
     const bl = this.blockers();
-    const ids = this.store.nextIds(1 + bl.length); // [this task, ...dig-out tasks]
     const temp = this.settings.settings().tempArea;
     const steps: PlanStep[] = bl.map((b, i) => ({
-      id: ids[1 + i], title: `Move ${b.no} → ${temp}`, note: `Dig-out ${i + 1} of ${bl.length} · from ${b.location}`, priority: i === 0 ? 'High' : 'Medium', main: false,
+      id: 'New', title: `Move ${b.no} → ${temp}`, note: `Dig-out ${i + 1} of ${bl.length} · from ${b.location}`, priority: i === 0 ? 'High' : 'Medium', main: false,
     }));
-    steps.push({ id: ids[0], title: `Move ${cn.no} → ${this.finalDest() || '…'}`, note: bl.length ? 'Unlocks after the dig-out moves complete' : `From ${cn.location}`, priority: this.priority, main: true });
+    steps.push({ id: 'New', title: `Move ${cn.no} → ${this.finalDest() || '…'}`, note: bl.length ? 'Unlocks after the dig-out moves complete' : `From ${cn.location}`, priority: this.priority, main: true });
     return steps;
   }
 
@@ -437,7 +448,6 @@ export class CreateTaskComponent {
         this.hits.set(hits);
         this.searching.set(false);
       });
-    this.hits.set(this.search.local(''));
   }
 
   nowLocal(): string {
@@ -456,7 +466,6 @@ export class CreateTaskComponent {
   onType(v: string): void {
     this.query = v.toUpperCase();
     this.open.set(true);
-    this.hits.set(this.search.local(this.query)); // instant yard matches while the gate-event search runs
     this.typed.next(this.query.trim());
     // A complete container number (4 letters + 7 digits) is looked up straight away; a match opens the Optimization Recommendation Panel.
     if (/^[A-Z]{4}\d{7}$/.test(this.query.trim()) && this.c()?.no !== this.query.trim()) this.lookup();
@@ -465,28 +474,47 @@ export class CreateTaskComponent {
     setTimeout(() => this.open.set(false), 120);
   }
 
+  readonly equipmentOptions = computed(() => this.equipmentList().map((o) => ({ value: o.id, hint: o.type })));
+  readonly operatorOptions = computed(() => this.operatorList().map((o) => ({ value: o })));
   onEquipment(v: string): void {
-    if (v === NEW_ENTRY) return void this.router.navigate(['/admin/equipment'], { queryParams: { add: 1 } }); // register it in Admin > Equipment
-    this.equipment = v;
+    this.equipment = v.trim();
+  }
+  /** "Create new equipment" opens Admin > Equipment; "Create new operator" opens Roles. */
+  newEquipment(): void {
+    this.router.navigate(['/admin/equipment'], { queryParams: { add: 1 } });
+  }
+  newOperator(): void {
+    this.router.navigate(['/roles']);
   }
   /** Picking an operator moves Unassigned -> Assigned (and clearing it moves Assigned -> Unassigned). */
   onOperator(v: string): void {
-    if (v === NEW_ENTRY) return void this.router.navigate(['/roles']); // create the operator in Roles
-    this.operator = v;
-    if (v !== 'Unassigned' && this.status === 'Unassigned') this.status = 'Assigned';
-    if (v === 'Unassigned' && this.status === 'Assigned') this.status = 'Unassigned';
+    this.operator = v.trim();
+    if (this.operator && this.status === 'Unassigned') this.status = 'Assigned';
+    if (!this.operator && this.status === 'Assigned') this.status = 'Unassigned';
   }
 
   select(h: Found): void {
-    if (h.sizeType.includes('Reefer')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
     this.query = h.no;
     this.open.set(false);
     this.chosen.set(undefined);
     this.showAlts.set(false);
     this.error.set('');
     this.formError.set('');
-    this.c.set(h);
-    if (h.suggested) this.scoring.set(true); // show the AI recommendation for the chosen container
+    this.loadingContainer.set(true);
+    // Container 360, holds, the containers above it and the AI recommendation, then the Optimization Recommendation Panel.
+    this.search.load(h).subscribe({
+      next: (full) => {
+        this.loadingContainer.set(false);
+        if (full.sizeType.includes('Reefer')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
+        this.c.set(full);
+        if (full.suggested?.slot) this.scoring.set(true);
+      },
+      error: (err) => {
+        this.loadingContainer.set(false);
+        this.c.set(undefined);
+        this.error.set(apiError(err, `Container ${h.no} could not be loaded.`));
+      },
+    });
   }
 
   /** Enter / search button: exact match from the suggestions, else ask gate events for that exact number. */
@@ -504,7 +532,8 @@ export class CreateTaskComponent {
     });
   }
   pick(slot: string, score: number, tags: string[]): void {
-    this.chosen.set({ slot, score, tags });
+    const alt = this.ranked().find((x) => x.slot === slot);
+    this.chosen.set({ slot, score, tags, factors: alt?.factors, label: alt?.label });
     this.showAlts.set(false);
   }
   toggleOverride(): void {
@@ -536,7 +565,7 @@ export class CreateTaskComponent {
     let destination = this.dest();
     if (this.overriding) {
       const slot = this.overrideSlot.trim().toUpperCase();
-      if (!SLOTS.includes(slot)) return void this.fail('Select a valid override location.');
+      if (!this.slots().includes(slot)) return void this.fail('Select a valid override location.');
       if (!this.reason.trim()) return void this.fail('A reason for the override is required.');
       destination = slot;
     }
@@ -544,37 +573,35 @@ export class CreateTaskComponent {
     if (Number.isNaN(dueMs)) return void this.fail('Enter a due date and time.');
     if (dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
     const bl = this.blockers();
-    if (!bl.length && (this.status === 'Assigned' || this.status === 'In Progress') && this.operator === 'Unassigned') {
+    if (!bl.length && (this.status === 'Assigned' || this.status === 'In Progress') && !this.operator) {
       return void this.fail(`Select an operator for a task that is ${this.status}.`);
     }
     this.formError.set('');
 
-    const now = Date.now(); // created date and time are captured automatically
-    const ids = this.store.nextIds(1 + bl.length); // [this task, ...dig-out tasks]
-    const group = bl.length ? `CASC-${now}` : undefined;
-    const temp = this.settings.settings().tempArea;
+    if (!this.equipment) return void this.fail('Select the equipment for this task.');
 
-    // Dig-out tasks first (each waits for the previous one), then this task waits for the last of them.
-    bl.forEach((b, i) =>
-      this.store.add(
-        {
-          type: 'Cascading', priority: i === 0 ? 'High' : 'Medium', status: i === 0 ? 'Unassigned' : 'Waiting', container: b.no, source: b.location, dest: temp,
-          equipment: this.equipment, operator: 'Unassigned', due: dueMs - (bl.length - i) * 30 * 60_000, sla: 'On Track', created: now, site: 'Main Yard',
-          parent: group, dependsOn: i ? [ids[i]] : undefined,
-        },
-        ids[1 + i],
-      ),
-    );
-    const t = this.store.add(
-      {
+    // One call: the server also creates the dig-out tasks (each waiting for the previous one) when the container is buried.
+    this.creating.set(true);
+    this.store
+      .add({
         type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : this.status, container: cn.no, source: cn.location, dest: destination,
-        equipment: this.equipment, operator: this.operator, due: dueMs, sla: 'On Track', created: now, site: 'Main Yard',
-        parent: group, dependsOn: bl.length ? [ids[bl.length]] : undefined,
-      },
-      ids[0],
-    );
-    const when = new Date(now).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-    this.notifier.show(`Task created: ${t.id} · ${when}${bl.length ? ` (+${bl.length} dig-out task${bl.length > 1 ? 's' : ''})` : ''}`);
-    setTimeout(() => this.router.navigate(['/tasks', t.id]), 900);
+        equipment: this.equipment, equipmentId: this.ref.equipmentId(this.equipment),
+        operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: dueMs,
+        ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),
+      })
+      .subscribe({
+        next: (created) => {
+          this.creating.set(false);
+          const main = created.find((x) => x.container === cn.no && x.type !== 'Cascading') ?? created[0];
+          const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+          const extra = Math.max(0, created.length - 1);
+          this.notifier.show(`Task created: ${main?.id ?? ''} · ${when}${extra ? ` (+${extra} dig-out task${extra > 1 ? 's' : ''})` : ''}`);
+          setTimeout(() => this.router.navigate(main ? ['/tasks', main.id] : ['/tasks/list']), 900);
+        },
+        error: (err) => {
+          this.creating.set(false);
+          this.fail(apiError(err, 'The task could not be created.'));
+        },
+      });
   }
 }

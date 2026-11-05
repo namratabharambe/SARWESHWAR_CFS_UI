@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Task, TaskStore } from '../../task-store';
+import { Task, TaskStore, apiError } from '../../task-store';
+import { TaskApi } from '../../task-api';
 
 const CHIP: Record<string, string> = {
   Completed: 'border-emerald-500 text-emerald-700 bg-white', Assigned: 'border-sky-500 text-sky-700 bg-sky-50', 'In Progress': 'border-sky-500 text-sky-700 bg-sky-50',
@@ -91,6 +92,7 @@ const CHIP: Record<string, string> = {
 export class DependencyTreeComponent {
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
+  private readonly api = inject(TaskApi);
   private readonly route = inject(ActivatedRoute);
   readonly chip = CHIP;
 
@@ -114,7 +116,23 @@ export class DependencyTreeComponent {
     return [...tasks].sort((a, b) => depth(a) - depth(b));
   }
 
-  readonly current = computed(() => this.groups().find((g) => g.key === this.group()) ?? this.groups()[0]);
+  /** The selected group straight from the server (GET /tasks/groups/{groupId}): tasks with their lock states. */
+  private readonly served = signal<Task[]>([]);
+  private loadGroup(): void {
+    const key = this.group();
+    if (!key) return;
+    this.api.group(key).subscribe({ next: (list) => this.served.set(list), error: () => this.served.set([]) });
+  }
+  private readonly loader = effect(() => {
+    this.group();
+    untracked(() => this.loadGroup());
+  });
+
+  readonly current = computed(() => {
+    const g = this.groups().find((x) => x.key === this.group()) ?? this.groups()[0];
+    const served = this.served();
+    return g && served.length ? { ...g, tasks: this.order(served) } : g;
+  });
   readonly title = computed(() => this.current()?.label ?? '');
   /** Steps with lock state: a task is unlocked once every task it depends on is Completed. */
   readonly steps = computed(() => {
@@ -122,7 +140,11 @@ export class DependencyTreeComponent {
     return tasks.map((t, i) => {
       const deps = (t.dependsOn ?? []).map((id) => tasks.find((x) => x.id === id)).filter((x): x is Task => !!x);
       const blocker = deps.find((d) => d.status !== 'Completed');
-      return { t, unlocked: !blocker && t.status !== 'Completed' && t.status !== 'Cancelled', blockedBy: blocker ? tasks.indexOf(blocker) + 1 : i };
+      return {
+        t,
+        unlocked: t.unlocked ?? (!blocker && t.status !== 'Completed' && t.status !== 'Cancelled'),
+        blockedBy: t.blockedByStep ?? (blocker ? tasks.indexOf(blocker) + 1 : i),
+      };
     });
   });
   readonly overall = computed(() => {
@@ -136,7 +158,12 @@ export class DependencyTreeComponent {
   }
 
   complete(t: Task): void {
-    this.store.complete(t.id);
-    this.notifier.show(`${t.id} completed`);
+    this.store.complete(t.id).subscribe({
+      next: () => {
+        this.notifier.show(`${t.id} completed`);
+        this.loadGroup();
+      },
+      error: (err) => this.notifier.show(apiError(err, `${t.id} could not be completed.`), 'error'),
+    });
   }
 }

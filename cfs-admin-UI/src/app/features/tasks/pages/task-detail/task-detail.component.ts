@@ -1,11 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { forkJoin } from 'rxjs';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskHistoryListComponent } from '../../dialogs/task-history';
 import { CancelDialogComponent, HoldDialogComponent, OptimizeDialogComponent } from '../../dialogs/task-dialogs';
-import { CONTAINERS, NEW_ENTRY, OPERATORS, orderChain, PRIORITIES, Task, TaskStore, TPriority } from '../../task-store';
+import { NEW_ENTRY, orderChain, PRIORITIES, Task, TaskRef, TaskStore, TPriority, apiError } from '../../task-store';
+import { AuditEntry, TaskApi } from '../../task-api';
+import { ContainerSearch } from '../../container-search';
+import { ComboComponent } from '../../dialogs/task-combo';
 
 type StepState = 'done' | 'active' | 'pending';
 
@@ -22,7 +26,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
 @Component({
   selector: 'app-task-detail',
   standalone: true,
-  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent],
+  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -73,7 +77,15 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
           </div>
 
           @if (tab() === 'history') {
-            <app-task-history-list [container]="t.container" />
+            <app-task-history-list [container]="t.container" (loaded)="historyCount.set($event)" />
+            <section class="panel mt-4">
+              <h2 class="h">Audit Trail</h2>
+              @for (a of audit(); track $index) {
+                <div class="flex flex-wrap items-center gap-x-3 border-b border-slate-200 py-2 text-sm last:border-0 dark:border-slate-700">
+                  <span class="w-40 shrink-0 text-slate-500">{{ fullDate(a.at) }}</span><b>{{ a.action }}</b><span class="text-slate-500">{{ a.by }}</span><span class="flex-1">{{ a.detail }}</span>
+                </div>
+              } @empty {<p class="py-4 text-center text-sm text-slate-500">{{ auditError() || 'No audit entries.' }}</p>}
+            </section>
           } @else {
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <!-- Basic information -->
@@ -93,13 +105,13 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
               <div class="row"><span>Assigned Equipment</span><span>{{ equip(t.equipment) }}</span></div>
               <div class="row"><span>Assigned Operator</span>
                 @if (editing()) {
-                  <select class="ctl w-44" [ngModel]="editOperator" (ngModelChange)="onEditOperator($event)"><option>Unassigned</option>@for (o of operators; track o) {<option>{{ o }}</option>}<option value="__new__">＋ Create new operator…</option></select>
+                  <app-combo class="w-52" [value]="editOperator" (valueChange)="onEditOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
                 } @else {<span>{{ t.operator }}</span>}</div>
               <div class="row"><span>ETA</span><span>{{ fullDate(t.due) }}{{ t.status === 'In Progress' ? ' (25 mins)' : '' }}</span></div>
               <div class="row"><span>SLA</span>
                 <span class="chip flex w-fit items-center gap-1" [class]="t.sla === 'Overdue' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'">
                   <span class="material-icons text-base">schedule</span>{{ t.sla === 'Overdue' ? 'Overdue' : 'On Time' }}</span></div>
-              <div class="row"><span>Created</span><span>{{ fullDate(t.created) }} by John Doe</span></div>
+              <div class="row"><span>Created</span><span>{{ fullDate(t.created) }}{{ createdBy() ? ' by ' + createdBy() : '' }}</span></div>
               <div class="row"><span>Last Updated</span><span>{{ fullDate(t.updated ?? t.created) }}</span></div>
             </section>
 
@@ -116,7 +128,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                       <span>{{ s.label }}</span>
                       <span class="flex items-center gap-1.5 text-xs">
                         @if (s.state === 'done') {<span class="material-icons text-base text-emerald-600">check_circle</span>Completed {{ s.at }}}
-                        @else if (s.state === 'active') {<span class="h-3 w-3 rounded-full bg-blue-600"></span><span>In Progress<br />0/14.2k Steps</span>}
+                        @else if (s.state === 'active') {<span class="h-3 w-3 rounded-full bg-blue-600"></span><span>In Progress</span>}
                         @else {<span class="h-3 w-3 rounded-full border border-slate-400"></span>Pending}
                       </span>
                     </div>
@@ -201,8 +213,10 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
         }
       } @else {
         <div class="panel py-12 text-center">
+          @if (loading()) {<p class="text-slate-600 dark:text-slate-300">Loading task…</p>} @else {
           <p class="text-slate-600 dark:text-slate-300">Task <b>{{ id }}</b> was not found.</p>
           <a routerLink="/tasks/list" class="mt-2 inline-block font-semibold text-blue-700 hover:underline">Back to Task List</a>
+          }
         </div>
       }
     </div>
@@ -215,32 +229,73 @@ export class TaskDetailComponent {
   readonly dlg = signal<'' | 'cancel' | 'optimize'>('');
   readonly holdOpen = signal(false);
   readonly tab = signal<'details' | 'history'>('details');
-  readonly historyCount = computed(() => this.store.historyOf(this.t()?.container ?? '').length);
+  readonly historyCount = signal(0);
   readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+  private readonly api = inject(TaskApi);
+  private readonly ref = inject(TaskRef);
+  private readonly search = inject(ContainerSearch);
 
   readonly priorities = PRIORITIES;
-  readonly operators = OPERATORS;
+  readonly operators = this.ref.operators;
   readonly pCls: Record<string, string> = { High: 'border-red-400 bg-red-50 text-red-700', Medium: 'border-amber-400 bg-amber-50 text-amber-700', Low: 'border-sky-400 bg-sky-50 text-sky-700' };
   readonly detail = slotDetail;
   readonly equip = EQUIP_NAME;
   readonly fullDate = date;
 
-  readonly t = computed(() => this.store.tasks().find((x) => x.id === this.id));
+  /** The task as the server holds it (steps, validations, status history): GET /tasks/{id}. */
+  private readonly served = signal<Task | undefined>(undefined);
+  readonly loading = signal(true);
+  readonly t = computed(() => this.served() ?? this.store.tasks().find((x) => x.id === this.id));
   readonly editing = signal(false);
-  readonly hold = computed(() => CONTAINERS.find((x) => x.no === this.t()?.container)?.hold);
+  /** Linked tasks of the cascading group, with lock states: GET /tasks/groups/{groupId}. */
+  private readonly group = signal<Task[]>([]);
+  readonly audit = signal<AuditEntry[]>([]);
+  readonly auditError = signal('');
+  readonly createdBy = computed(() => this.t()?.log?.[0]?.by ?? '');
+  /** Container details (size, active hold) from the containers API. */
+  private readonly container = signal<{ sizeType: string; hold?: string } | undefined>(undefined);
+  readonly hold = computed(() => this.container()?.hold);
+
+  constructor() {
+    this.reload();
+  }
+
+  /** Loads the task, its container, its cascading group and its audit trail. */
+  private reload(): void {
+    this.api.getTask(this.id).subscribe({
+      next: (t) => {
+        this.served.set(t);
+        this.notes = t.notes ?? '';
+        this.loading.set(false);
+        this.search.load({ no: t.container } as never).subscribe({ next: (c) => this.container.set({ sizeType: c.sizeType, hold: c.hold }), error: () => this.container.set(undefined) });
+        if (t.groupId) this.api.group(t.groupId).subscribe({ next: (g) => this.group.set(g), error: () => this.group.set([]) });
+      },
+      error: () => this.loading.set(false),
+    });
+    this.api.taskAudit(this.id).subscribe({ next: (a) => this.audit.set(a), error: (err) => this.auditError.set(apiError(err, 'The audit trail could not be loaded.')) });
+  }
   /** Linked tasks of this task's group (built automatically when a task needs dig-out moves), in execution order. */
   readonly chain = computed(() => {
     const t = this.t();
     if (!t?.parent) return [];
-    const tasks = orderChain(this.store.tasks().filter((x) => x.parent === t.parent));
+    const tasks = orderChain(this.group().length ? this.group() : this.store.tasks().filter((x) => x.parent === t.parent));
     return tasks.map((x) => {
       const blocker = (x.dependsOn ?? []).map((id) => tasks.find((y) => y.id === id)).find((y) => y && y.status !== 'Completed');
-      return { t: x, unlocked: !blocker && x.status !== 'Completed' && x.status !== 'Failed', blockedBy: blocker ? tasks.indexOf(blocker) + 1 : 0 };
+      return {
+        t: x,
+        unlocked: x.unlocked ?? (!blocker && x.status !== 'Completed' && x.status !== 'Failed'),
+        blockedBy: x.blockedByStep ?? (blocker ? tasks.indexOf(blocker) + 1 : 0),
+      };
     });
   });
   completeStep(id: string): void {
-    this.store.complete(id);
-    this.say(`${id} completed`);
+    this.store.complete(id).subscribe({
+      next: () => {
+        this.say(`${id} completed`);
+        this.reload();
+      },
+      error: (err) => this.say(apiError(err, `${id} could not be completed.`), 'error'),
+    });
   }
   readonly blockers = computed(() =>
     (this.t()?.dependsOn ?? []).map((id) => this.store.tasks().find((x) => x.id === id)).filter((x): x is Task => !!x && x.status !== 'Completed'),
@@ -250,13 +305,14 @@ export class TaskDetailComponent {
   notes = this.t()?.notes ?? '';
 
   readonly cInfo = computed(() => {
-    const c = CONTAINERS.find((x) => x.no === this.t()?.container);
-    return c ? `${c.sizeType}, ${this.t()!.type}` : this.t()!.type;
+    const c = this.container();
+    return c?.sizeType ? `${c.sizeType}, ${this.t()!.type}` : this.t()!.type;
   });
 
   /** Step states follow the task status (Fig 4.1: pick-up done, move in progress, drop pending). */
   readonly steps = computed(() => {
     const t = this.t()!;
+    if (t.steps?.length) return t.steps.map((s) => ({ n: s.no, label: s.label, state: s.state, at: s.at ? time(s.at) : '' }));
     const st: StepState[] =
       t.status === 'Completed' ? ['done', 'done', 'done']
       : t.status === 'In Progress' ? ['done', 'active', 'pending']
@@ -273,7 +329,9 @@ export class TaskDetailComponent {
 
   /** 5 automated pre-move validations; "No active holds" fails when the container is on hold. */
   readonly validations = computed(() => {
-    const hold = CONTAINERS.find((x) => x.no === this.t()?.container)?.hold;
+    const checks = this.t()?.checks;
+    if (checks?.length) return checks;
+    const hold = this.hold();
     return [
       { label: 'Container available at source', pass: true },
       { label: 'Destination slot available', pass: true },
@@ -283,32 +341,52 @@ export class TaskDetailComponent {
     ];
   });
 
+  readonly operatorOptions = computed(() => this.operators().map((o) => ({ value: o })));
   onEditOperator(v: string): void {
-    if (v === NEW_ENTRY) return void this.router.navigate(['/roles']); // create the operator in Roles
-    this.editOperator = v;
+    this.editOperator = v.trim();
+  }
+  newOperator(): void {
+    this.router.navigate(['/roles']); // create the operator in Roles
   }
   startEdit(t: Task): void {
     this.editPriority = t.priority;
-    this.editOperator = t.operator;
+    this.editOperator = t.operator === 'Unassigned' ? '' : t.operator;
     this.editing.set(true);
   }
   saveEdit(t: Task): void {
-    this.store.update([t.id], { priority: this.editPriority });
-    if (this.editOperator !== t.operator) this.store.assign([t.id], this.editOperator);
-    this.editing.set(false);
-    this.say('Task updated');
+    const calls = [];
+    if (this.editPriority !== t.priority) calls.push(this.store.update([t.id], { priority: this.editPriority }));
+    if (this.editOperator && this.editOperator !== t.operator) calls.push(this.store.assign([t.id], this.editOperator));
+    if (!calls.length) return void this.editing.set(false);
+    forkJoin(calls).subscribe({
+      next: () => {
+        this.editing.set(false);
+        this.say('Task updated');
+        this.reload();
+      },
+      error: (err) => this.say(apiError(err, 'The task could not be updated.'), 'error'),
+    });
   }
   saveNotes(t: Task): void {
     if (this.notes !== (t.notes ?? '')) {
-      this.store.update([t.id], { notes: this.notes });
-      this.say('Note saved');
+      this.store.update([t.id], { notes: this.notes }).subscribe({
+        next: () => {
+          this.say('Note saved');
+          this.reload();
+        },
+        error: (err) => this.say(apiError(err, 'The note could not be saved.'), 'error'),
+      });
     }
   }
   cancel(t: Task): void {
     this.dlg.set('');
-    this.store.remove([t.id]);
-    this.notifier.show(`${t.id} cancelled and removed from the list`, 'warning');
-    this.router.navigate(['/tasks/list']);
+    this.store.remove([t.id]).subscribe({
+      next: () => {
+        this.notifier.show(`${t.id} cancelled and removed from the list`, 'warning');
+        this.router.navigate(['/tasks/list']);
+      },
+      error: (err) => this.say(apiError(err, 'The task could not be cancelled.'), 'error'),
+    });
   }
   /** Optimize Again confirmed: a held container is blocked (Screen 11 Hold Blocked Warning), otherwise open the panel. */
   optimize(t: Task): void {

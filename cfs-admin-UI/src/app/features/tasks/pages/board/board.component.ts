@@ -3,7 +3,9 @@ import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
-import { NEW_ENTRY, OPERATORS, Task, TaskStore, TPriority, TStatus, TType } from '../../task-store';
+import { NEW_ENTRY, Task, TaskRef, TaskStore, TPriority, TStatus, TType, apiError } from '../../task-store';
+import { Observable } from 'rxjs';
+import { ComboComponent } from '../../dialogs/task-combo';
 
 type GroupBy = 'Status' | 'Priority' | 'Type';
 const COLUMNS: Record<GroupBy, string[]> = {
@@ -23,7 +25,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
 @Component({
   selector: 'app-task-board',
   standalone: true,
-  imports: [FormsModule, DropdownComponent],
+  imports: [FormsModule, DropdownComponent, ComboComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -90,7 +92,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
           <div class="w-96 rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#111a2e]" (click)="$event.stopPropagation()">
             <h3 class="text-base font-extrabold text-[#0f2851] dark:text-white">Assign operator</h3>
             <p class="mt-1 text-xs text-slate-500">{{ p.id }} needs an operator before moving to {{ p.status }}.</p>
-            <select class="mt-3 h-10 w-full rounded-lg border border-slate-300 px-2 dark:border-slate-600 dark:bg-[#0b1324] dark:text-white" [ngModel]="operator" (ngModelChange)="onOperator($event)">@for (o of operators; track o) {<option>{{ o }}</option>}<option value="__new__">＋ Create new operator…</option></select>
+            <app-combo class="mt-3" [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#0b1324] dark:text-white" />
             <div class="mt-4 flex justify-end gap-2">
               <button class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600 dark:text-slate-200" (click)="pending.set(null)">Cancel</button>
               <button class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white" (click)="confirmPending()">Assign &amp; Move</button>
@@ -112,12 +114,12 @@ export class TaskBoardComponent {
   readonly groupOptions = [{ value: 'Status', label: 'Status' }, { value: 'Priority', label: 'Priority' }, { value: 'Type', label: 'Type' }];
   readonly typeCls = TYPE_CLS;
   readonly pri = PRI;
-  readonly operators = OPERATORS;
+  readonly operators = inject(TaskRef).operators;
   readonly groupBy = signal<GroupBy>('Status');
   readonly compact = signal(false);
   readonly dragId = signal('');
   readonly pending = signal<{ id: string; status: TStatus } | null>(null);
-  operator = OPERATORS[0];
+  operator = '';
 
   private key(t: Task): string {
     const g = this.groupBy();
@@ -139,28 +141,32 @@ export class TaskBoardComponent {
     const t = this.store.tasks().find((x) => x.id === id);
     if (!t || this.key(t) === col) return;
     const g = this.groupBy();
-    if (g === 'Priority') this.store.update([id], { priority: col as TPriority });
-    else if (g === 'Type') this.store.update([id], { type: col as TType });
-    else if (col !== 'Unassigned' && t.operator === 'Unassigned') return void this.pending.set({ id, status: col as TStatus });
-    else this.store.setStatus(id, col as TStatus);
-    this.say(`${id} moved to ${col}`);
+    if (g === 'Status' && col !== 'Unassigned' && t.operator === 'Unassigned') return void this.pending.set({ id, status: col as TStatus });
+    const call = g === 'Priority' ? this.store.update([id], { priority: col as TPriority }) : g === 'Type' ? this.store.update([id], { type: col as TType }) : this.store.setStatus(id, col as TStatus);
+    this.apply(call, `${id} moved to ${col}`);
   }
 
+  /** Runs a change on the server and reports the result. */
+  private apply(call: Observable<unknown>, ok: string): void {
+    call.subscribe({ next: () => this.say(ok), error: (err) => this.say(apiError(err, 'The change could not be saved.'), 'error') });
+  }
+
+  readonly operatorOptions = computed(() => this.operators().map((o) => ({ value: o })));
   onOperator(v: string): void {
-    if (v === NEW_ENTRY) {
-      this.pending.set(null);
-      this.router.navigate(['/roles']);
-      return;
-    }
-    this.operator = v;
+    this.operator = v.trim();
+  }
+  newOperator(): void {
+    this.pending.set(null);
+    this.router.navigate(['/roles']);
   }
 
   confirmPending(): void {
     const p = this.pending();
     if (!p) return;
-    this.store.setStatus(p.id, p.status, this.operator);
+    const operator = this.operator;
+    if (!operator) return;
     this.pending.set(null);
-    this.say(`${p.id} assigned to ${this.operator} and moved to ${p.status}`);
+    this.apply(this.store.setStatus(p.id, p.status, operator), `${p.id} assigned to ${operator} and moved to ${p.status}`);
   }
 
   private say(m: string, kind: ToastKind = 'success'): void {

@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, inject, model, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { input } from '@angular/core';
+import { TaskApprovalsComponent, TaskAuditComponent } from './task-approvals';
 
 /** List | Kanban switch (icons only). Two-way bound: [(mode)]="view". */
 @Component({
@@ -58,10 +59,18 @@ export class BackLinkComponent {
 @Component({
   selector: 'app-task-actions',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TaskApprovalsComponent, TaskAuditComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex items-center gap-2">
+      <button type="button" title="Approvals" aria-label="Approvals" (click)="dlg.set('approvals')"
+        class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
+        <span class="material-icons text-lg">fact_check</span>
+      </button>
+      <button type="button" title="Audit log" aria-label="Audit log" (click)="dlg.set('audit')"
+        class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
+        <span class="material-icons text-lg">history_edu</span>
+      </button>
       <a routerLink="/tasks/settings" title="Rehandle Strategy Settings" aria-label="Settings"
         class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
         <span class="material-icons text-lg">settings</span>
@@ -85,10 +94,13 @@ export class BackLinkComponent {
         }
       </div>
     </div>
+    @if (dlg() === 'approvals') {<app-task-approvals (closed)="dlg.set('')" />}
+    @if (dlg() === 'audit') {<app-task-audit (closed)="dlg.set('')" />}
   `,
 })
 export class TaskActionsComponent {
   readonly open = signal(false);
+  readonly dlg = signal<'' | 'approvals' | 'audit'>('');
   @HostListener('document:click') close(): void {
     this.open.set(false);
   }

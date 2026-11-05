@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
-import { RehandleMode, SettingsStore, Settings, TEMP_AREAS } from '../../task-store';
+import { RehandleMode, SettingsStore, Settings, TaskRef, apiError } from '../../task-store';
 
 const TABS = [
   { name: 'General', icon: 'settings' },
@@ -53,7 +53,7 @@ export class RehandleSettingsComponent {
   private readonly store = inject(SettingsStore);
   readonly tabs = TABS;
   readonly modes = MODES;
-  readonly areas = TEMP_AREAS;
+  readonly areas = inject(TaskRef).tempAreas;
   readonly factors = FACTORS;
   readonly toggles: { key: 'sameBlock' | 'avoidCritical' | 'vesselSequence'; label: string }[] = [
     { key: 'sameBlock', label: 'Prefer same block for temporary moves' },
@@ -85,8 +85,10 @@ export class RehandleSettingsComponent {
     if (this.d.maxTempHours < 1 || this.d.maxTempHours > 240) return void this.error.set('Max temporary duration must be 1-240 hours.');
     if (this.weightTotal() !== 100) return void this.error.set('Optimization weights must total 100%.');
     this.error.set('');
-    this.store.save(this.d);
-    this.notifier.show('Settings saved - applied to Cascading Planner and AI Recommendations');
+    this.store.save(this.d).subscribe({
+      next: () => this.notifier.show('Settings saved - applied to Cascading Planner and AI Recommendations'),
+      error: (err) => this.error.set(apiError(err, 'The settings could not be saved.')),
+    });
   }
   cancel(): void {
     const s = this.store.settings();

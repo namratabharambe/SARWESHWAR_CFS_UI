@@ -1,0 +1,108 @@
+export type TType = 'Pickup' | 'Drop' | 'Rehandle' | 'Cascading' | 'Empty';
+export type TPriority = 'High' | 'Medium' | 'Low';
+export type TStatus = 'Unassigned' | 'Assigned' | 'In Progress' | 'Waiting' | 'On Hold' | 'Completed' | 'Failed' | 'Cancelled';
+export type TSla = 'On Track' | 'In Time' | 'Overdue';
+
+export interface StatusEvent {
+  at: number;
+  from?: TStatus;
+  to: TStatus;
+  /** who made the change */
+  by?: string;
+}
+export interface TaskStep {
+  no: number;
+  label: string;
+  state: 'done' | 'active' | 'pending';
+  at?: number;
+}
+export interface TaskCheck {
+  label: string;
+  pass: boolean;
+}
+
+export interface Task {
+  id: string; // TSK-001248
+  type: TType;
+  priority: TPriority;
+  status: TStatus;
+  container: string;
+  source: string;
+  dest: string;
+  equipment: string;
+  operator: string; // 'Unassigned' when none
+  due: number; // epoch ms
+  sla: TSla;
+  created: number;
+  site: string;
+  notes?: string;
+  dependsOn?: string[]; // task ids that must complete first (cascading chains)
+  parent?: string; // group of linked tasks (same as groupId)
+  groupId?: string;
+  /** Last change (epoch ms). */
+  updated?: number;
+  /** Set when the task reached Completed. */
+  completedAt?: number;
+  /** Every status the task went through. */
+  log?: StatusEvent[];
+  operatorId?: string;
+  equipmentId?: string;
+  /** Tasks ever created for the container (latest view). */
+  taskCount?: number;
+  /** Cascading group view: lock state of this task. */
+  unlocked?: boolean;
+  blockedByStep?: number;
+  /** Execution steps and pre-move checks of the task detail. */
+  steps?: TaskStep[];
+  checks?: TaskCheck[];
+}
+
+export const TYPES: TType[] = ['Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'];
+export const PRIORITIES: TPriority[] = ['High', 'Medium', 'Low'];
+export const STATUSES: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold', 'Completed', 'Failed', 'Cancelled'];
+/** Dropdown value for the "+ Create new ..." entry in operator / equipment lists. */
+export const NEW_ENTRY = '__new__';
+
+// ---- Container / slot view models (filled from the containers and recommendations APIs)
+export interface FactorScore {
+  name: string;
+  weight: number;
+  score: number;
+  note: string;
+}
+export interface Alt {
+  slot: string;
+  score: number;
+  tags: string[];
+  /** suitability label from the API (Excellent / Good / Fair) */
+  label?: string;
+  /** 7-factor score breakdown */
+  factors?: FactorScore[];
+}
+export interface Container {
+  no: string;
+  sizeType: string;
+  location: string; // A-12-03
+  detail: string; // Block A, Row 12, Tier 3
+  hold?: string; // e.g. 'Customs'
+  above?: string[]; // container numbers stacked above, in dig-out order
+  suggested: Alt; // AI suggestion
+  alternatives: Alt[];
+  gateHistory?: unknown[];
+}
+
+// ---- Rehandle Strategy Settings - governs the optimization and cascading screens
+export type RehandleMode = 'Minimize Rehandles' | 'Balance Distance vs Rehandles' | 'Custom Rules';
+export interface Settings {
+  mode: RehandleMode;
+  tempArea: string; // e.g. 'TMP-01'
+  maxTempHours: number;
+  sameBlock: boolean;
+  avoidCritical: boolean;
+  vesselSequence: boolean;
+  weights: number[]; // 7 scoring weights, same order as the optimization factors; total 100
+}
+export const DEFAULT_SETTINGS: Settings = {
+  mode: 'Minimize Rehandles', tempArea: 'TMP-01', maxTempHours: 72, sameBlock: true, avoidCritical: true, vesselSequence: true,
+  weights: [25, 20, 15, 15, 10, 10, 5],
+};

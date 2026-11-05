@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EquipmentStore } from './equipment.store';
+import { apiError } from '../../../tasks/task-store';
 import {
   EquipmentRecord,
   EquipmentStatus,
@@ -52,7 +53,8 @@ export class EquipmentMasterComponent {
 
 
   // Full equipment master list
-  public readonly equipmentList = inject(EquipmentStore).equipmentList;
+  private readonly store = inject(EquipmentStore);
+  public readonly equipmentList = this.store.equipmentList;
 
   // Delete Confirmation & Success State
   public readonly equipmentToDelete = signal<EquipmentRecord | null>(null);
@@ -214,43 +216,23 @@ export class EquipmentMasterComponent {
   }
 
   public saveModal(): void {
-    const now = new Date();
-    const formattedDate = `${now.getDate()} ${now.toLocaleString('default', { month: 'short' })} ${now.getFullYear()} ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-
-    if (this.editingId()) {
-      const updated = this.equipmentList().map((e) => {
-        if (e.id === this.editingId()) {
-          return {
-            ...e,
-            equipmentId: this.modalEquipmentId(),
-            type: this.modalType(),
-            makeModel: this.modalMakeModel(),
-            status: this.modalStatus(),
-            currentLocation: this.modalCurrentLocation(),
-            assignedOperator: this.modalOperator() || e.assignedOperator,
-            lastUpdate: formattedDate,
-          };
-        }
-        return e;
-      });
-      this.equipmentList.set(updated);
-      this.showToast(`Equipment ${this.modalEquipmentId()} updated successfully`);
-    } else {
-      const newRec: EquipmentRecord = {
-        id: 'eq_' + Date.now(),
-        equipmentId: this.modalEquipmentId(),
-        type: this.modalType(),
-        makeModel: this.modalMakeModel(),
-        status: this.modalStatus(),
-        currentLocation: this.modalCurrentLocation(),
-        assignedOperator: this.modalOperator(),
-        lastUpdate: formattedDate,
-      };
-      this.equipmentList.set([newRec, ...this.equipmentList()]);
-      this.showToast(`New equipment ${newRec.equipmentId} added successfully`);
-    }
-
-    this.isModalOpen.set(false);
+    const rec: Partial<EquipmentRecord> = {
+      equipmentId: this.modalEquipmentId(),
+      type: this.modalType(),
+      makeModel: this.modalMakeModel(),
+      status: this.modalStatus(),
+      currentLocation: this.modalCurrentLocation(),
+      assignedOperator: this.modalOperator() || undefined,
+    };
+    const editing = this.editingId();
+    const call = editing ? this.store.save(editing, rec) : this.store.add(rec);
+    call.subscribe({
+      next: () => {
+        this.showToast(editing ? `Equipment ${rec.equipmentId} updated successfully` : `New equipment ${rec.equipmentId} added successfully`);
+        this.isModalOpen.set(false);
+      },
+      error: (err) => this.showToast(apiError(err, 'The equipment could not be saved.')),
+    });
   }
 
   public deleteEquipment(id: string): void {
@@ -268,10 +250,16 @@ export class EquipmentMasterComponent {
   public confirmDeleteEquipment(): void {
     const target = this.equipmentToDelete();
     if (!target) return;
-
-    this.equipmentList.update((list) => list.filter((e) => e.id !== target.id));
-    this.equipmentToDelete.set(null);
-    this.deleteSuccessItem.set({ name: target.equipmentId, type: 'Equipment' });
+    this.store.remove(target.id).subscribe({
+      next: () => {
+        this.equipmentToDelete.set(null);
+        this.deleteSuccessItem.set({ name: target.equipmentId, type: 'Equipment' });
+      },
+      error: (err) => {
+        this.equipmentToDelete.set(null);
+        this.showToast(apiError(err, 'The equipment could not be removed.'));
+      },
+    });
   }
 
   private showToast(msg: string): void {

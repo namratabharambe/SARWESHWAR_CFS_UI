@@ -12,7 +12,8 @@ import { TaskBoardComponent } from '../board/board.component';
 import { PageHeaderComponent, TaskActionsComponent, ViewToggleComponent } from '../../dialogs/task-header';
 import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
 import { TaskHistoryComponent } from '../../dialogs/task-history';
-import { OPERATORS, PRIORITIES, SITES, STATUSES, Task, TaskStore, TYPES } from '../../task-store';
+import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError } from '../../task-store';
+import { TaskQuery, statusOut } from '../../task-api';
 
 interface Filters {
   type: string;
@@ -360,8 +361,9 @@ export class TaskListComponent {
   readonly types = TYPES;
   readonly priorities = PRIORITIES;
   readonly statuses = STATUSES;
-  readonly operators = OPERATORS;
-  readonly sites = SITES;
+  private readonly ref = inject(TaskRef);
+  readonly operators = this.ref.operators;
+  readonly sites = this.ref.sites;
   readonly blocks = BLOCKS;
   readonly sizes = [8, 16, 24, 40];
   /** Dropdown filter fields (existing task filters), rendered in the Gate-Events-style panel. */
@@ -371,11 +373,11 @@ export class TaskListComponent {
     { key: 'type', label: 'Task Type', options: this.opts(TYPES) },
     { key: 'priority', label: 'Priority', options: this.opts(PRIORITIES) },
     { key: 'status', label: 'Status', options: this.opts(STATUSES) },
-    { key: 'operator', label: 'Assigned Operator', options: this.opts(['Unassigned', ...OPERATORS]) },
+    { key: 'operator', label: 'Assigned Operator', options: this.opts(['Unassigned', ...this.ref.operators()]) },
     { key: 'source', label: 'Source', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
     { key: 'equipment', label: 'Equipment', options: this.opts(this.equipmentIds()) },
     { key: 'location', label: 'Location', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
-    { key: 'site', label: 'Site', options: this.opts(SITES) },
+    { key: 'site', label: 'Site', options: this.opts(this.ref.sites()) },
     { key: 'sla', label: 'SLA', options: this.opts(['On Time', 'At Risk', 'Overdue']) },
   ]);
   readonly pCls = PRIORITY_CLS;
@@ -470,7 +472,6 @@ export class TaskListComponent {
   onContainerType(v: string): void {
     this.setDraft('container', v);
     this.cOpen.set(true);
-    this.cHits.set(this.containers.local(v));
     this.cTyped.next(v);
   }
   pickContainer(no: string): void {
@@ -554,14 +555,19 @@ export class TaskListComponent {
   }
   confirmAssign(operator: string): void {
     const ids = this.assignIds();
-    this.store.assign(ids, operator);
+    this.store.assign(ids, operator).subscribe({
+      next: () => this.say(`${ids.length > 1 ? ids.length + ' tasks have' : 'Task has'} been assigned to ${operator}`),
+      error: (err) => this.say(apiError(err, 'The tasks could not be assigned.'), 'error'),
+    });
     this.assignIds.set([]);
     this.selected.set(new Set());
-    this.say(`${ids.length > 1 ? ids.length + ' tasks have' : 'Task has'} been assigned to ${operator}`);
   }
   bulkPriority(p: Task['priority']): void {
-    this.store.update(this.selectedIds(), { priority: p });
-    this.say(`${this.selected().size} task(s) set to ${p} priority`);
+    const n = this.selected().size;
+    this.store.update(this.selectedIds(), { priority: p }).subscribe({
+      next: () => this.say(`${n} task(s) set to ${p} priority`),
+      error: (err) => this.say(apiError(err, 'The priority could not be changed.'), 'error'),
+    });
     this.selected.set(new Set());
   }
   cancelTasks(ids: string[]): void {
@@ -570,29 +576,51 @@ export class TaskListComponent {
   }
   confirmCancel(): void {
     const ids = this.cancelIds();
-    this.store.remove(ids);
+    this.store.remove(ids).subscribe({
+      next: () => this.say(`${ids.length} task(s) cancelled and removed from the list`, 'warning'),
+      error: (err) => this.say(apiError(err, 'The tasks could not be cancelled.'), 'error'),
+    });
     this.cancelIds.set([]);
     this.selected.set(new Set());
-    this.say(`${ids.length} task(s) cancelled and removed from the list`, 'warning');
   }
   viewTask(t: Task): void {
     this.router.navigate(['/tasks', t.id]);
   }
 
+  /** Rows of the print (PDF) view: the filtered list on screen. */
   private csvRows(): string[][] {
     return [
       ['Task ID', 'Type', 'Priority', 'Status', 'Container No.', 'Source', 'Destination', 'Equipment', 'Operator', 'Due Time', 'SLA', 'Created', 'Site'],
       ...this.filtered().map((t) => [t.id, t.type, t.priority, t.status, t.container, t.source, t.dest, t.equipment, t.operator, fmt(t.due), t.sla, fmt(t.created), t.site]),
     ];
   }
+  /** Server-side CSV of the tasks that match the applied filters (GET /tasks/export). */
   exportCsv(): void {
-    const csv = this.csvRows().map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = 'tasks.csv';
-    a.click();
-    URL.revokeObjectURL(a.href);
-    this.say(`Exported ${this.filtered().length} tasks (CSV)`, 'info');
+    const f = this.applied();
+    const q: TaskQuery = {
+      view: 'latest',
+      type: f.type !== 'All' ? f.type.toUpperCase() : undefined,
+      priority: f.priority !== 'All' ? f.priority.toUpperCase() : undefined,
+      status: f.status !== 'All' ? statusOut(f.status as Task['status']) : undefined,
+      operatorId: f.operator !== 'All' && f.operator !== 'Unassigned' ? this.ref.operatorId(f.operator) : undefined,
+      equipmentId: f.equipment !== 'All' ? this.ref.equipmentId(f.equipment) : undefined,
+      q: (f.q || f.container).trim() || undefined,
+      dueFrom: f.from || undefined,
+      dueTo: f.to || undefined,
+      sla: f.sla !== 'All' ? f.sla.toUpperCase().replace(' ', '_') : undefined,
+      sort: '-updatedAt',
+    };
+    this.store.exportCsv(q).subscribe({
+      next: (blob) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'tasks.csv';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        this.say('Task export downloaded (CSV)', 'info');
+      },
+      error: (err) => this.say(apiError(err, 'The export could not be created.'), 'error'),
+    });
   }
   exportPdf(): void {
     const w = window.open('', '_blank');

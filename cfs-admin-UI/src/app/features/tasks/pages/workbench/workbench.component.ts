@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { PageHeaderComponent, TaskActionsComponent } from '../../dialogs/task-header';
 import { TaskStore } from '../../task-store';
+import { TaskApi, enumKey, pick } from '../../task-api';
 import { TaskListComponent } from '../task-list/task-list.component';
 
 interface Slice {
@@ -127,16 +128,38 @@ export class TaskWorkbenchComponent {
   private readonly store = inject(TaskStore);
   readonly hover = signal('');
 
+  private readonly api = inject(TaskApi);
   private readonly all = computed(() => this.store.latest());
-  private count = (pred: (t: ReturnType<TaskStore['tasks']>[number]) => boolean) => this.all().filter(pred).length;
-  private share = (n: number) => `${this.all().length ? Math.round((n / this.all().length) * 100) : 0}% of total`;
+
+  /** Dashboard metrics from the server (GET /tasks/summary?view=latest); counted from the list while it is not available. */
+  private readonly summary = signal<any>(undefined);
+  private readonly loader = effect(() => {
+    this.store.latest(); // reload the metrics whenever the list changes
+    untracked(() => this.api.summary('latest').subscribe({ next: (s) => this.summary.set(s), error: () => this.summary.set(undefined) }));
+  });
+  /** A card count from the summary (`byStatus`, `byType`, ... as an object or a list), or undefined when the server did not give it. */
+  private served(group: string, label: string): number | undefined {
+    const g = pick(this.summary(), group);
+    if (!g) return undefined;
+    const want = enumKey(label);
+    if (Array.isArray(g)) {
+      const hit = g.find((x: any) => enumKey(pick(x, 'key', 'name', 'label', 'status', 'type', 'priority', 'sla')) === want);
+      return hit ? Number(pick(hit, 'count', 'value', 'total') ?? 0) : 0;
+    }
+    const entry = Object.entries(g).find(([k]) => enumKey(k) === want);
+    return entry ? Number(typeof entry[1] === 'object' ? pick(entry[1], 'count', 'value', 'total') : entry[1]) : 0;
+  }
+  private count = (pred: (t: ReturnType<TaskStore['tasks']>[number]) => boolean, group?: string, label?: string) =>
+    (group && label ? this.served(group, label) : undefined) ?? this.all().filter(pred).length;
+  private readonly totalTasks = computed(() => Number(pick(this.summary(), 'total', 'totalTasks', 'totalCount') ?? this.all().length));
+  private share = (n: number) => `${this.totalTasks() ? Math.round((n / this.totalTasks()) * 100) : 0}% of total`;
 
   /** Top cards: counted from the same tasks the list shows. */
   readonly kpis = computed(() => {
-    const total = this.all().length;
-    const inProg = this.count((t) => t.status === 'In Progress');
-    const done = this.count((t) => t.status === 'Completed');
-    const failed = this.count((t) => t.status === 'Failed');
+    const total = this.totalTasks();
+    const inProg = this.count((t) => t.status === 'In Progress', 'byStatus', 'In Progress');
+    const done = this.count((t) => t.status === 'Completed', 'byStatus', 'Completed');
+    const failed = this.count((t) => t.status === 'Failed', 'byStatus', 'Failed');
     return [
       { label: 'Total Tasks', value: total, trend: 'All tasks', up: true, icon: 'box', tone: 'blue', status: 'All' },
       { label: 'In Progress', value: inProg, trend: this.share(inProg), up: true, icon: 'clock', tone: 'sky', status: 'In Progress' },
@@ -147,11 +170,11 @@ export class TaskWorkbenchComponent {
 
   /** Donuts: by task type, by priority and SLA, all derived from the list data. */
   readonly donuts = computed(() => {
-    const total = this.all().length;
+    const total = this.totalTasks();
     const by = (key: 'type' | 'priority', labels: [string, string][]): Slice[] =>
-      labels.map(([label, color]) => ({ label, color, value: this.count((t) => t[key] === label) }));
-    const onTime = this.count((t) => t.sla !== 'Overdue');
-    const overdue = this.count((t) => t.sla === 'Overdue');
+      labels.map(([label, color]) => ({ label, color, value: this.count((t) => t[key] === label, key === 'type' ? 'byType' : 'byPriority', label) }));
+    const overdue = this.count((t) => t.sla === 'Overdue', 'bySla', 'Overdue');
+    const onTime = Math.max(0, total - overdue);
     const raw = [
       {
         title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',

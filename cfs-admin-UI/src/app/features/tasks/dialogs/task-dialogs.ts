@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ComboComponent } from './task-combo';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { NEW_ENTRY, OPERATORS } from '../task-store';
+import { NEW_ENTRY, TaskRef } from '../task-store';
 
 /** Shared card chrome for the Screen 11 dialogs. Callers wrap it in an overlay when used as a real modal. */
 const CARD =
@@ -15,7 +16,7 @@ const PRIMARY = 'rounded-md bg-amber-400 px-5 py-2 font-semibold text-slate-900 
 @Component({
   selector: 'app-assign-dialog',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ComboComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="${CARD}" role="dialog" [attr.aria-label]="count() ? 'Bulk Assign Tasks' : 'Reassign Task'">
@@ -26,14 +27,11 @@ const PRIMARY = 'rounded-md bg-amber-400 px-5 py-2 font-semibold text-slate-900 
           <label>{{ count() ? 'Assign to Operator' : 'Select Operator' }}</label>
           @if (count()) {<span>{{ count() }} Tasks Selected</span>}
         </div>
-        <select class="h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base dark:border-slate-600 dark:bg-[#0b1324]" [ngModel]="operator" (ngModelChange)="onOperator($event)">
-          @for (o of operators; track o) {<option>{{ o }}</option>}
-          <option value="__new__">＋ Create new operator…</option>
-        </select>
+        <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 dark:border-slate-600 dark:bg-[#0b1324] dark:text-slate-200" />
       </div>
       <div class="${FOOT}">
         <button class="${GHOST}" (click)="closed.emit()">Cancel</button>
-        <button class="${PRIMARY}" (click)="confirmed.emit(operator)">{{ count() ? 'Assign' : 'Reassign' }}</button>
+        <button class="${PRIMARY}" (click)="confirmed.emit(operator)" [disabled]="!operator">{{ count() ? 'Assign' : 'Reassign' }}</button>
       </div>
     </div>
   `,
@@ -43,20 +41,22 @@ export class AssignDialogComponent {
   readonly initial = input('');
   readonly confirmed = output<string>();
   readonly closed = output<void>();
-  readonly operators = OPERATORS;
+  private readonly ref = inject(TaskRef);
+  readonly operators = this.ref.operators;
   private readonly router = inject(Router);
-  operator = OPERATORS[1]; // Amit Yadav, as in Fig 11.1
+  operator = '';
   /** "+ Create new operator" opens the Roles section. */
+  readonly operatorOptions = computed(() => this.operators().map((o) => ({ value: o })));
   onOperator(v: string): void {
-    if (v === NEW_ENTRY) {
-      this.closed.emit();
-      this.router.navigate(['/roles']);
-      return;
-    }
-    this.operator = v;
+    this.operator = v.trim();
+  }
+  /** "+ Create new operator" opens the Roles section. */
+  newOperator(): void {
+    this.closed.emit();
+    this.router.navigate(['/roles']);
   }
   ngOnInit(): void {
-    this.operator = this.initial() && OPERATORS.includes(this.initial()) ? this.initial() : this.count() ? OPERATORS[0] : OPERATORS[1];
+    this.operator = this.initial() && this.operators().includes(this.initial()) ? this.initial() : '';
   }
 }
 

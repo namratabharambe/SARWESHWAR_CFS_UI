@@ -1,15 +1,20 @@
 import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, debounceTime, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CONTAINERS, NEW_ENTRY, PRIORITIES, SLOTS, TaskStore, TPriority, TType, TYPES } from '../../task-store';
+import { NEW_ENTRY, PRIORITIES, TaskRef, TaskStore, TPriority, TType, TYPES, apiError } from '../../task-store';
+import { TaskApi } from '../../task-api';
+import { ComboComponent } from '../../dialogs/task-combo';
+import { ContainerSearch, Found } from '../../container-search';
 
 @Component({
   selector: 'app-manual-move',
   standalone: true,
-  imports: [BackLinkComponent, FormsModule, RouterLink],
+  imports: [BackLinkComponent, FormsModule, RouterLink, ComboComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -43,11 +48,11 @@ import { CONTAINERS, NEW_ENTRY, PRIORITIES, SLOTS, TaskStore, TPriority, TType, 
             <div>
               <label class="lbl">Container No.</label>
               <div class="relative">
-                <input class="ctl pr-10 uppercase" [ngModel]="containerNo()" (ngModelChange)="containerNo.set($event.trim().toUpperCase())" list="manual-containers" placeholder="e.g. MSKU4567890" />
-                <datalist id="manual-containers">@for (c of all; track c.no) {<option [value]="c.no">{{ c.sizeType }} · {{ c.location }}</option>}</datalist>
+                <input class="ctl pr-10 uppercase" [ngModel]="containerNo()" (ngModelChange)="onContainer($event)" list="manual-containers" placeholder="e.g. MSKU4567890" />
+                <datalist id="manual-containers">@for (c of all(); track c.no) {<option [value]="c.no">{{ c.sizeType }} · {{ c.location }}</option>}</datalist>
                 <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
               </div>
-              @if (containerNo() && !c()) {<p class="mt-1 text-xs font-semibold text-red-600">Container not found.</p>}
+              @if (containerNo() && looked() && !c()) {<p class="mt-1 text-xs font-semibold text-red-600">Container not found.</p>}
             </div>
 
             @if (c()?.hold; as hold) {
@@ -65,7 +70,7 @@ import { CONTAINERS, NEW_ENTRY, PRIORITIES, SLOTS, TaskStore, TPriority, TType, 
               <span class="material-icons mb-2 text-slate-600">arrow_right_alt</span>
               <div>
                 <label class="lbl">Destination</label>
-                <select class="ctl" [(ngModel)]="dest">@for (s of slots; track s) {<option>{{ s }}</option>}</select>
+                <select class="ctl" [(ngModel)]="dest">@for (s of slots(); track s) {<option>{{ s }}</option>}</select>
               </div>
             </div>
 
@@ -87,7 +92,7 @@ import { CONTAINERS, NEW_ENTRY, PRIORITIES, SLOTS, TaskStore, TPriority, TType, 
             <div class="grid grid-cols-2 gap-4">
               <div><label class="lbl">Task Type</label><select class="ctl" [(ngModel)]="type">@for (o of types; track o) {<option>{{ o }}</option>}</select></div>
               <div><label class="lbl">Priority</label><select class="ctl" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select></div>
-              <div class="col-span-2"><label class="lbl">Equipment</label><select class="ctl" [ngModel]="equipmentSel" (ngModelChange)="onEquipment($event)">@for (o of equipmentList(); track o.id) {<option [value]="o.id">{{ o.id }} · {{ o.type }}</option>}<option value="__new__">＋ Create new equipment…</option></select></div>
+              <div class="col-span-2"><label class="lbl">Equipment</label><app-combo [value]="equipmentSel" (valueChange)="onEquipment($event)" [options]="equipmentOptions()" placeholder="Type or select equipment" createLabel="Create new equipment…" (create)="newEquipment()" inputClass="h-[42px] w-full rounded-lg border border-slate-400 bg-white px-3 text-[15px] text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
             </div>
           }
 
@@ -95,7 +100,7 @@ import { CONTAINERS, NEW_ENTRY, PRIORITIES, SLOTS, TaskStore, TPriority, TType, 
 
           <div class="flex justify-end gap-3 pt-1">
             <a routerLink="/tasks" class="flex h-11 items-center rounded-lg border border-slate-300 px-6 font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</a>
-            <button class="h-11 rounded-lg bg-amber-400 px-6 font-bold text-slate-900 hover:bg-amber-300" (click)="submit()">{{ c()?.hold ? 'Submit for Approval' : 'Create Task' }}</button>
+            <button class="h-11 rounded-lg bg-amber-400 px-6 font-bold text-slate-900 hover:bg-amber-300" [disabled]="busy()" (click)="submit()">{{ busy() ? 'Saving…' : c()?.hold ? 'Submit for Approval' : 'Create Task' }}</button>
           </div>
         </div>
       </div>
@@ -109,27 +114,65 @@ export class ManualMoveComponent {
 
   readonly tabs = ['Manual Move', 'Advanced Options'];
   readonly tab = signal('Manual Move');
-  readonly all = CONTAINERS;
-  readonly slots = SLOTS;
+  private readonly ref = inject(TaskRef);
+  private readonly api = inject(TaskApi);
+  private readonly search = inject(ContainerSearch);
+  readonly all = signal<Found[]>([]);
+  readonly slots = this.ref.slots;
+  readonly looked = signal(false);
+  readonly busy = signal(false);
   readonly types = TYPES;
   readonly priorities = PRIORITIES;
   private readonly registered = inject(EquipmentStore);
   readonly equipmentList = this.registered.registered; // everything registered in Admin > Equipment
 
-  // Pre-filled as in Fig 7.1 unless a container is passed in (?container=).
-  readonly containerNo = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('container') ?? 'MSKU4567890');
-  readonly c = computed(() => CONTAINERS.find((x) => x.no === this.containerNo()));
-  dest = 'B-04-01';
+  readonly containerNo = signal('');
+  readonly c = signal<Found | undefined>(undefined);
+  private readonly typed = new Subject<string>();
+  dest = '';
   workflow = 'Request Approval';
-  reason = 'Move required for vessel loading sequence';
+  reason = '';
   type: TType = 'Rehandle';
   priority: TPriority = 'Medium';
-  equipmentSel = this.registered.registered()[0]?.id ?? '';
+  equipmentSel = '';
   readonly error = signal('');
 
+  constructor() {
+    // Type-ahead over the containers API; a complete match loads the container (location, hold, AI destination).
+    this.typed
+      .pipe(
+        debounceTime(250),
+        distinctUntilChanged(),
+        tap(() => this.looked.set(false)),
+        switchMap((q) => (q.length < 2 ? of([] as Found[]) : this.search.search(q))),
+        switchMap((hits) => {
+          this.all.set(hits);
+          const exact = hits.find((h) => h.no === this.containerNo());
+          return exact ? this.search.load(exact) : of(undefined);
+        }),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe((f) => {
+        this.c.set(f);
+        this.looked.set(true);
+        if (f && !this.dest) this.dest = f.suggested?.slot ?? '';
+      });
+    const initial = inject(ActivatedRoute).snapshot.queryParamMap.get('container');
+    if (initial) this.onContainer(initial);
+  }
+
+  onContainer(v: string): void {
+    const no = v.trim().toUpperCase();
+    this.containerNo.set(no);
+    this.typed.next(no);
+  }
+
+  readonly equipmentOptions = computed(() => this.equipmentList().map((o) => ({ value: o.id, hint: o.type })));
   onEquipment(v: string): void {
-    if (v === NEW_ENTRY) return void this.router.navigate(['/admin/equipment'], { queryParams: { add: 1 } }); // register it in Admin > Equipment
-    this.equipmentSel = v;
+    this.equipmentSel = v.trim();
+  }
+  newEquipment(): void {
+    this.router.navigate(['/admin/equipment'], { queryParams: { add: 1 } }); // register it in Admin > Equipment
   }
 
   private fail(msg: string): void {
@@ -140,17 +183,37 @@ export class ManualMoveComponent {
   submit(): void {
     const c = this.c();
     if (!c) return void this.fail('Enter a valid container number.');
+    if (!this.dest) return void this.fail('Select a destination.');
     if (!this.reason.trim()) return void this.fail('A reason for the move is required.');
     if (c.location === this.dest) return void this.fail('Destination must differ from the current location.');
-    const now = Date.now();
+    if (!this.equipmentSel) return void this.fail('Select the equipment for this task.');
     const held = !!c.hold;
-    const t = this.store.add({
-      type: this.type, priority: this.priority, status: held ? 'On Hold' : 'Unassigned', container: c.no, source: c.location, dest: this.dest,
-      equipment: this.equipmentSel, operator: 'Unassigned', due: now + 4 * 3_600_000, sla: 'On Track', created: now, site: 'Main Yard',
-      notes: held ? `Approval requested (${c.hold} hold): ${this.reason.trim()}` : this.reason.trim(),
-    });
-    this.error.set('');
-    this.notifier.show(held ? `Approval request submitted (${t.id})` : `Task created: ${t.id}`);
-    setTimeout(() => this.router.navigate(['/tasks', t.id]), 1000);
+    const reason = this.reason.trim();
+    this.busy.set(true);
+    this.store
+      .add({
+        type: this.type, priority: this.priority, status: held ? 'On Hold' : 'Unassigned', container: c.no, source: c.location, dest: this.dest,
+        equipment: this.equipmentSel, equipmentId: this.ref.equipmentId(this.equipmentSel), due: Date.now() + 4 * 3_600_000,
+        notes: held ? `Approval requested (${c.hold} hold): ${reason}` : reason,
+      })
+      .pipe(
+        // A held container needs an approval request for the task (POST /approvals).
+        switchMap((created) => {
+          const t = created.find((x) => x.container === c.no) ?? created[0];
+          return held ? this.api.requestApproval({ taskId: t?.id, containerNo: c.no, destination: this.dest, reason }).pipe(map(() => t)) : of(t);
+        }),
+      )
+      .subscribe({
+        next: (t) => {
+          this.busy.set(false);
+          this.error.set('');
+          this.notifier.show(held ? `Approval request submitted (${t?.id ?? ''})` : `Task created: ${t?.id ?? ''}`);
+          setTimeout(() => this.router.navigate(t ? ['/tasks', t.id] : ['/tasks/list']), 1000);
+        },
+        error: (err) => {
+          this.busy.set(false);
+          this.fail(apiError(err, 'The move could not be saved.'));
+        },
+      });
   }
 }
