@@ -194,8 +194,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
               </button>
               @if (menu() === 'export') {
                 <div role="menu" class="absolute right-0 z-50 mt-1.5 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
-                  <button type="button" role="menuitem" (click)="exportCsv()" class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">Export CSV</button>
-                  <button type="button" role="menuitem" (click)="exportPdf()" class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">Export PDF</button>
+                  <button type="button" role="menuitem" (click)="exportTasks('CSV')" class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">Export CSV</button>
                 </div>
               }
             </div>
@@ -587,15 +586,8 @@ export class TaskListComponent {
     this.router.navigate(['/tasks', t.id]);
   }
 
-  /** Rows of the print (PDF) view: the filtered list on screen. */
-  private csvRows(): string[][] {
-    return [
-      ['Task ID', 'Type', 'Priority', 'Status', 'Container No.', 'Source', 'Destination', 'Equipment', 'Operator', 'Due Time', 'SLA', 'Created', 'Site'],
-      ...this.filtered().map((t) => [t.id, t.type, t.priority, t.status, t.container, t.source, t.dest, t.equipment, t.operator, fmt(t.due), t.sla, fmt(t.created), t.site]),
-    ];
-  }
-  /** Server-side CSV of the tasks that match the applied filters (GET /tasks/export). */
-  exportCsv(): void {
+  /** Server-side export (CSV or PDF) of the tasks that match the applied filters (GET /tasks/export?Format=). */
+  exportTasks(format: 'CSV' | 'PDF'): void {
     const f = this.applied();
     const q: TaskQuery = {
       view: 'latest',
@@ -610,30 +602,18 @@ export class TaskListComponent {
       sla: f.sla !== 'All' ? f.sla.toUpperCase().replace(' ', '_') : undefined,
       sort: '-updatedAt',
     };
-    this.store.exportCsv(q).subscribe({
+    this.store.exportFile(q, format).subscribe({
       next: (blob) => {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'tasks.csv';
+        a.download = format === 'PDF' ? 'tasks.pdf' : 'tasks.csv';
         a.click();
         URL.revokeObjectURL(a.href);
-        this.say('Task export downloaded (CSV)', 'info');
+        this.say(`Task export downloaded (${format})`, 'info');
       },
       error: (err) => this.say(apiError(err, 'The export could not be created.'), 'error'),
     });
   }
-  exportPdf(): void {
-    const w = window.open('', '_blank');
-    if (!w) return;
-    const [head, ...body] = this.csvRows();
-    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    w.document.write(
-      `<title>Tasks</title><style>body{font:11px sans-serif}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:3px 5px;text-align:left}</style><h3>Task List</h3><table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`,
-    );
-    w.document.close();
-    w.print();
-  }
-
   private say(msg: string, kind: ToastKind = 'success'): void {
     this.notifier.show(msg, kind);
   }

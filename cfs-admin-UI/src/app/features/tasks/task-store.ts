@@ -105,8 +105,8 @@ export class TaskStore {
   }
 
   /** Server-side filtered export (GET /tasks/export). */
-  exportCsv(q: TaskQuery = {}): Observable<Blob> {
-    return this.api.exportCsv(q);
+  exportFile(q: TaskQuery = {}, format: 'CSV' | 'PDF' = 'CSV'): Observable<Blob> {
+    return this.api.exportFile(q, format);
   }
 
 }

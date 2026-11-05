@@ -45,7 +45,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
   ],
   template: `
     <div class="task-page flex flex-col gap-3">
-      <div><app-back-link /></div>
+      <div><app-back-link [to]="backTo" /></div>
 
       @if (t(); as t) {
         <div class="panel !p-5">
@@ -239,6 +239,8 @@ export class TaskDetailComponent {
   readonly holdOpen = signal(false);
   readonly tab = signal<'details' | 'history' | 'stack'>('details');
   readonly historyCount = signal(0);
+  /** Opened right after creating the task: Back goes to the main Tasks page (cards + list), not the empty create form. */
+  readonly backTo = history.state?.fromCreate ? '/tasks' : '';
   readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   private readonly api = inject(TaskApi);
   private readonly ref = inject(TaskRef);

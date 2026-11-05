@@ -9,12 +9,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NEW_ENTRY, PRIORITIES, TaskRef, TaskStore, TPriority, TType, TYPES, apiError } from '../../task-store';
 import { TaskApi } from '../../task-api';
 import { ComboComponent } from '../../dialogs/task-combo';
+import { NewEquipmentComponent } from '../../dialogs/task-new-equipment';
 import { ContainerSearch, Found } from '../../container-search';
 
 @Component({
   selector: 'app-manual-move',
   standalone: true,
-  imports: [BackLinkComponent, FormsModule, RouterLink, ComboComponent],
+  imports: [BackLinkComponent, FormsModule, RouterLink, ComboComponent, NewEquipmentComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -105,6 +106,7 @@ import { ContainerSearch, Found } from '../../container-search';
         </div>
       </div>
     </div>
+    @if (newEq()) {<app-new-equipment (closed)="newEq.set(false)" (created)="onEquipment($event)" />}
   `,
 })
 export class ManualMoveComponent {
@@ -171,8 +173,9 @@ export class ManualMoveComponent {
   onEquipment(v: string): void {
     this.equipmentSel = v.trim();
   }
+  readonly newEq = signal(false);
   newEquipment(): void {
-    this.router.navigate(['/admin/equipment'], { queryParams: { add: 1 } }); // register it in Admin > Equipment
+    this.newEq.set(true); // a small form here; the new equipment is selected after it is created
   }
 
   private fail(msg: string): void {

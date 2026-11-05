@@ -89,7 +89,7 @@ export function mapTask(r: any): Task {
     container: String(pick(r, 'containerNo', 'containerNumber', 'container') ?? ''),
     source: text(pick(r, 'source', 'sourceSlot', 'from', 'fromSlot', 'fromLocation')),
     dest: text(pick(r, 'destination', 'dest', 'destinationSlot', 'to', 'toSlot', 'toLocation')),
-    equipment: text(eq) || 'Unassigned',
+    equipment: text(eq) || text(pick(r, 'equipmentId')) || 'Unassigned',
     operator: text(op) || 'Unassigned',
     due: ms(pick(r, 'dueAt', 'due', 'dueDate', 'dueDateTime')),
     sla: slaIn(pick(r, 'sla', 'slaStatus')),
@@ -144,7 +144,7 @@ export function mapFactors(raw: any): Alt['factors'] {
   const list = Array.isArray(raw) ? raw : Object.entries(raw).map(([name, v]) => (typeof v === 'object' ? { name, ...(v as object) } : { name, score: v }));
   return list.map((f: any) => ({
     name: text(pick(f, 'name', 'factor', 'label', 'key')),
-    weight: Number(pick(f, 'weight') ?? 0),
+    weight: Number(pick(f, 'weight', 'defaultWeight') ?? 0),
     score: Math.round(Number(pick(f, 'score', 'value') ?? 0)),
     note: text(pick(f, 'note', 'detail', 'description', 'reason')),
   }));
@@ -180,7 +180,7 @@ export function mapContainer(r: any): Container {
     no: String(pick(r, 'containerNo', 'containerNumber', 'no', 'number') ?? ''),
     sizeType: text(pick(r, 'sizeType', 'size', 'containerSize')) + (pick(r, 'sizeType') ? '' : text(pick(r, 'type', 'containerType')) ? ` ${text(pick(r, 'type', 'containerType'))}` : ''),
     location: slot || 'GATE',
-    detail: bay != null ? `Block ${text(pick(loc, 'block', 'blockName'))}, Bay ${bay}, Row ${row}, Tier ${tier}` : slot ? slot : 'At gate (not yet placed in yard)',
+    detail: text(pick(r, 'locationDetail')) || (bay != null ? `Block ${text(pick(loc, 'block', 'blockName'))}, Bay ${bay}, Row ${row}, Tier ${tier}` : slot ? slot : 'At gate (not yet placed in yard)'),
     hold: hold ? text(typeof hold === 'object' ? pick(hold, 'type', 'name') : hold) || undefined : undefined,
     above: (pick(r, 'above', 'stackedAbove', 'containersAbove') ?? []).map((a: any) => String(typeof a === 'object' ? pick(a, 'containerNo', 'containerNumber', 'no') : a)),
     suggested: { slot: '', score: 0, tags: [] },
@@ -189,18 +189,21 @@ export function mapContainer(r: any): Container {
   };
 }
 
+/** The 7 scoring weights, in screen order. */
+const WEIGHT_KEYS = ['travelDistance', 'categoryMatch', 'stackHeight', 'departureReadiness', 'hazardReeferCompliance', 'reshuffle', 'operatorProximity'];
 export function mapSettings(r0: any): Partial<Settings> {
   const r = unwrap(r0);
   const w = pick(r, 'weights', 'factorWeights');
-  const weights = Array.isArray(w) ? w.map((x: any) => Number(typeof x === 'object' ? pick(x, 'weight', 'value') : x)) : w && typeof w === 'object' ? Object.values(w).map(Number) : undefined;
+  const read = Array.isArray(w) ? w.map((x: any) => Number(typeof x === 'object' ? pick(x, 'weight', 'value') : x)) : w && typeof w === 'object' ? WEIGHT_KEYS.map((k) => Number((w as any)[k] ?? 0)) : undefined;
+  const weights = read && read.reduce((a, b) => a + b, 0) > 0 ? read : undefined; // the server may hold zeros: keep the defaults then
   const mode = key(pick(r, 'mode', 'strategy'));
   return {
     ...(mode ? { mode: mode.includes('BALANCE') ? 'Balance Distance vs Rehandles' : mode.includes('CUSTOM') ? 'Custom Rules' : 'Minimize Rehandles' } : {}),
     ...(pick(r, 'tempArea') != null ? { tempArea: text(pick(r, 'tempArea')) } : {}),
     ...(pick(r, 'maxTempHours') != null ? { maxTempHours: Number(pick(r, 'maxTempHours')) } : {}),
-    ...(pick(r, 'sameBlock') != null ? { sameBlock: !!pick(r, 'sameBlock') } : {}),
-    ...(pick(r, 'avoidCritical') != null ? { avoidCritical: !!pick(r, 'avoidCritical') } : {}),
-    ...(pick(r, 'vesselSequence') != null ? { vesselSequence: !!pick(r, 'vesselSequence') } : {}),
+    ...(pick(r, 'preferSameBlock', 'sameBlock') != null ? { sameBlock: !!pick(r, 'preferSameBlock', 'sameBlock') } : {}),
+    ...(pick(r, 'avoidCriticalBlocks', 'avoidCritical') != null ? { avoidCritical: !!pick(r, 'avoidCriticalBlocks', 'avoidCritical') } : {}),
+    ...(pick(r, 'considerVesselSequence', 'vesselSequence') != null ? { vesselSequence: !!pick(r, 'considerVesselSequence', 'vesselSequence') } : {}),
     ...(weights?.length ? { weights } : {}),
   };
 }
@@ -275,7 +278,7 @@ export class TaskApi {
     return this.http.get<any>(this.url(`/tasks/${id}`)).pipe(map((r) => mapTask(unwrap(r))));
   }
   history(id: string): Observable<StatusEvent[]> {
-    return this.http.get<any>(this.url(`/tasks/${id}/history`)).pipe(map(mapHistory));
+    return this.http.get<any>(this.url(`/tasks/${id}/history`)).pipe(map((r) => { const u = unwrap(r); return mapHistory(pick(u, 'statusHistory', 'history', 'items') ?? u); }));
   }
   /** Creates a task (and its dig-out tasks when the container is buried); returns the created tasks. */
   createTask(t: Partial<Task> & { overrideReason?: string }): Observable<Task[]> {
@@ -306,13 +309,14 @@ export class TaskApi {
     return this.http.post(this.url('/tasks/bulk/cancel'), { taskIds: ids });
   }
   /** CSV of the tasks that match a filter (`GET /tasks/export`). */
-  exportCsv(q: TaskQuery = {}): Observable<Blob> {
-    return this.http.get(this.url('/tasks/export'), { params: this.params(q as Record<string, unknown>), responseType: 'blob' });
+  exportFile(q: TaskQuery = {}, format: 'CSV' | 'PDF' = 'CSV'): Observable<Blob> {
+    // The gateway only routes GET /tasks/export when a Format is sent (404 without it).
+    return this.http.get(this.url('/tasks/export'), { params: this.params({ ...(q as Record<string, unknown>), Format: format }), responseType: 'blob' });
   }
 
   // ---- 16-19 Containers
   searchContainers(q: string): Observable<Container[]> {
-    return this.http.get<any>(this.url('/containers/search'), { params: this.params({ q }) }).pipe(map((r) => asList(r).map(mapContainer)));
+    return this.http.get<any>(this.url('/containers/search'), { params: this.params({ Q: q, Limit: 10 }) }).pipe(map((r) => asList(r).map(mapContainer)));
   }
   container(no: string): Observable<Container> {
     return this.http.get<any>(this.url(`/containers/${encodeURIComponent(no)}`)).pipe(map((r) => mapContainer(unwrap(r))));
@@ -324,7 +328,7 @@ export class TaskApi {
   }
   /** Every task ever created for a container, newest first, cancelled ones included. */
   containerTasks(no: string): Observable<Task[]> {
-    return this.http.get<any>(this.url(`/containers/${encodeURIComponent(no)}/tasks`)).pipe(map((r) => asList(r).map(mapTask)));
+    return this.http.get<any>(this.url(`/containers/${encodeURIComponent(no)}/tasks`), { params: this.params({ Page: 1, PageSize: 100 }) }).pipe(map((r) => asList(r).map(mapTask)));
   }
 
   // ---- 20-27 Recommendations, optimization, cascading
@@ -374,14 +378,18 @@ export class TaskApi {
   saveSettings(s: Settings): Observable<unknown> {
     return this.http.put(this.url('/tasks/settings'), {
       mode: MODE_OUT[s.mode], tempArea: s.tempArea, maxTempHours: s.maxTempHours,
-      sameBlock: s.sameBlock, avoidCritical: s.avoidCritical, vesselSequence: s.vesselSequence, weights: s.weights,
+      preferSameBlock: s.sameBlock, avoidCriticalBlocks: s.avoidCritical, considerVesselSequence: s.vesselSequence,
+      weights: Object.fromEntries(WEIGHT_KEYS.map((k, i) => [k, s.weights[i] ?? 0])),
     });
   }
   taskAudit(id: string): Observable<AuditEntry[]> {
-    return this.http.get<any>(this.url(`/tasks/${id}/audit`)).pipe(map((r) => asList(r).map(mapAudit).filter((a) => a.at > 0)));
+    return this.http.get<any>(this.url(`/tasks/${id}/audit`), { params: this.params({ Page: 1, PageSize: 100 }) }).pipe(map((r) => asList(r).map(mapAudit).filter((a) => a.at > 0)));
   }
   adminAudit(q: { entity?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}): Observable<AuditEntry[]> {
-    return this.http.get<any>(this.url('/admin/audit'), { params: this.params(q) }).pipe(map((r) => asList(r).map(mapAudit)));
+    // GET /audit?Page=&PageSize= (all tasks); the gateway needs both paging values.
+    return this.http.get<any>(this.url('/audit'), { params: this.params({ Page: q.page ?? 1, PageSize: q.pageSize ?? 50, entity: q.entity, from: q.from, to: q.to }) }).pipe(
+      map((r) => asList(r).map((a) => { const e = mapAudit(a); const id = text(pick(a, 'taskId')); return id ? { ...e, detail: `${id} · ${e.detail}` } : e; }).filter((a) => a.at > 0)),
+    );
   }
 
   // ---- 36-39 Reference data
@@ -389,10 +397,10 @@ export class TaskApi {
     return this.http.get<any>(this.url('/operators')).pipe(map((r) => asList(r).map((o) => ({ id: String(pick(o, 'id', 'operatorId')), name: text(pick(o, 'name', 'fullName', 'operatorName')), extra: o }))));
   }
   yardSlots(q: { block?: string; available?: boolean } = {}): Observable<RefItem[]> {
-    return this.http.get<any>(this.url('/yard-slots'), { params: this.params(q) }).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id', 'slotId') ?? ''), name: text(pick(s, 'slot', 'slotCode', 'code', 'name')), extra: s }))));
+    return this.http.get<any>(this.url('/yard/slots'), { params: this.params({ Block: q.block, Available: q.available }) }).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id', 'slotId') ?? ''), name: text(pick(s, 'slot', 'slotCode', 'code', 'name')), extra: s }))));
   }
   tempAreas(): Observable<RefItem[]> {
-    return this.http.get<any>(this.url('/temp-areas')).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id') ?? ''), name: text(pick(s, 'code', 'slot', 'name')), extra: s }))));
+    return this.http.get<any>(this.url('/yard/temp-areas')).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id') ?? ''), name: text(pick(s, 'id', 'code', 'slot', 'name')), extra: s }))));
   }
   sites(): Observable<RefItem[]> {
     return this.http.get<any>(this.url('/sites')).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id', 'siteId')), name: text(pick(s, 'name', 'siteName')), extra: s }))));
@@ -400,7 +408,7 @@ export class TaskApi {
 
   // ---- 40-43 Equipment
   equipment(): Observable<EquipmentDto[]> {
-    return this.http.get<any>(this.url('/equipment')).pipe(map((r) => asList(r).map(mapEquipment)));
+    return this.http.get<any>(this.url('/equipment'), { params: this.params({ Page: 1, PageSize: 200 }) }).pipe(map((r) => asList(r).map(mapEquipment).filter((e) => e.code)));
   }
   createEquipment(e: Partial<EquipmentDto>): Observable<unknown> {
     return this.http.post(this.url('/equipment'), equipmentBody(e));
@@ -418,9 +426,9 @@ export class TaskApi {
 export interface AuditEntry { at: number; action: string; by: string; detail: string }
 function mapAudit(a: any): AuditEntry {
   return {
-    at: ms(pick(a, 'at', 'timestamp', 'createdAt', 'occurredAt', 'time', 'changedAt', 'eventTime', 'createdOn')),
+    at: ms(pick(a, 'performedAt', 'at', 'timestamp', 'createdAt', 'occurredAt', 'time', 'changedAt', 'eventTime', 'createdOn')),
     action: text(pick(a, 'action', 'event', 'type')),
-    by: text(pick(a, 'user', 'userName', 'changedBy', 'by', 'actor')),
+    by: text(pick(a, 'performedBy', 'user', 'userName', 'changedBy', 'by', 'actor')),
     detail: text(pick(a, 'detail', 'details', 'description', 'message')),
   };
 }
@@ -428,8 +436,8 @@ function mapAudit(a: any): AuditEntry {
 export interface EquipmentDto { id: string; code: string; name: string; type: string; status: 'AVAILABLE' | 'MAINTENANCE' | 'OFFLINE' | string; raw?: any }
 function mapEquipment(e: any): EquipmentDto {
   return {
-    id: String(pick(e, 'id', 'equipmentId') ?? ''),
-    code: text(pick(e, 'code', 'equipmentCode', 'equipmentNo', 'name')),
+    id: String(pick(e, 'equipmentId', 'id') ?? ''),
+    code: text(pick(e, 'equipmentId', 'code', 'equipmentCode', 'equipmentNo', 'name')),
     name: text(pick(e, 'name', 'equipmentName', 'code')),
     type: text(pick(e, 'type', 'equipmentType')),
     status: key(pick(e, 'status')) || 'AVAILABLE',
@@ -437,5 +445,9 @@ function mapEquipment(e: any): EquipmentDto {
   };
 }
 function equipmentBody(e: Partial<EquipmentDto>): Record<string, unknown> {
-  return { ...(e.raw ?? {}), ...(e.code ? { code: e.code } : {}), ...(e.name ? { name: e.name } : {}), ...(e.type ? { type: e.type } : {}), ...(e.status ? { status: e.status } : {}) };
+  const r = e.raw ?? {};
+  return {
+    equipmentId: e.code, type: e.type, status: e.status, // status as the server lists it: Active, Maintenance ...
+    makeModel: r['makeModel'] ?? '', serialNumber: r['serialNumber'] ?? '', assignedOperator: r['assignedOperator'] ?? null,
+  };
 }

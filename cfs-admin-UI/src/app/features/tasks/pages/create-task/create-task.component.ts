@@ -16,6 +16,7 @@ import { ComboComponent } from '../../dialogs/task-combo';
 import { YardMapService } from 'app/features/yard-map/yard-map.service';
 import { slotLabel, usable } from 'app/operator/yard-routing';
 import { StackViewComponent } from '../../dialogs/task-stack';
+import { NewEquipmentComponent } from '../../dialogs/task-new-equipment';
 import { Alt } from '../../task-models';
 
 const DOT: Record<string, string> = { High: 'bg-red-500', Medium: 'bg-orange-400', Low: 'bg-sky-400' };
@@ -35,7 +36,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent, StackViewComponent],
+  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent, StackViewComponent, NewEquipmentComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -293,6 +294,8 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
       </div>
     </div>
 
+      @if (newEq()) {<app-new-equipment (closed)="newEq.set(false)" (created)="onEquipment($event)" />}
+
       @if (scoring()) {
         <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" (click)="scoring.set(false)">
           <div class="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#0b1324]" (click)="$event.stopPropagation()" role="dialog" aria-label="Optimization Recommendation Panel">
@@ -539,9 +542,10 @@ export class CreateTaskComponent {
   onEquipment(v: string): void {
     this.equipment = v.trim();
   }
-  /** "Create new equipment" opens Admin > Equipment; "Create new operator" opens Roles. */
+  /** "Create new equipment" opens a small form here and selects the new equipment; "Create new operator" opens Roles. */
+  readonly newEq = signal(false);
   newEquipment(): void {
-    this.router.navigate(['/admin/equipment'], { queryParams: { add: 1 } });
+    this.newEq.set(true);
   }
   newOperator(): void {
     this.router.navigate(['/roles']);
@@ -672,12 +676,23 @@ export class CreateTaskComponent {
       })
       .subscribe({
         next: (created) => {
-          this.creating.set(false);
           const main = created.find((x) => x.container === cn.no && x.type !== 'Cascading') ?? created[0];
-          const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-          const extra = Math.max(0, created.length - 1);
-          this.notifier.show(`Task created: ${main?.id ?? ''} · ${when}${extra ? ` (+${extra} dig-out task${extra > 1 ? 's' : ''})` : ''}`);
-          setTimeout(() => this.router.navigate(main ? ['/tasks', main.id] : ['/tasks/list']), 900);
+          const same = (x?: string, y?: string) => (x ?? '').trim().toUpperCase() === (y ?? '').trim().toUpperCase();
+          const finish = () => {
+            this.creating.set(false);
+            const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+            const extra = Math.max(0, created.length - 1);
+            this.notifier.show(`Task created: ${main?.id ?? ''} · ${when}${extra ? ` (+${extra} dig-out task${extra > 1 ? 's' : ''})` : ''}`);
+            // replaceUrl: the empty create form leaves the history, so Back from the details lands on the task list.
+            setTimeout(() => this.router.navigate(main ? ['/tasks', main.id] : ['/tasks'], { replaceUrl: true, state: { fromCreate: true } }), 900);
+          };
+          // The server may answer with its own source / AI destination; the locations entered here are what the task must keep.
+          if (main && (!same(main.source, source) || !same(main.dest, destination))) {
+            this.store.update([main.id], { source, dest: destination }).subscribe({
+              next: finish,
+              error: (err) => { this.notifier.show(apiError(err, 'The task was created, but the typed source / destination could not be saved.'), 'error'); finish(); },
+            });
+          } else finish();
         },
         error: (err) => {
           this.creating.set(false);

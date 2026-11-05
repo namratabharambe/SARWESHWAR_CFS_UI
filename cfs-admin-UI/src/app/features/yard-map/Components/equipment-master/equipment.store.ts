@@ -4,7 +4,7 @@ import { TaskApi, pick } from '../../../tasks/task-api';
 import { EquipmentRecord, EquipmentStatus, EquipmentType } from './equipment-master.models';
 
 const STATUS_IN: Record<string, EquipmentStatus> = { AVAILABLE: 'Active', ACTIVE: 'Active', IN_SERVICE: 'In Service', MAINTENANCE: 'Maintenance', OFFLINE: 'Offline' };
-const STATUS_OUT: Record<EquipmentStatus, string> = { Active: 'AVAILABLE', 'In Service': 'AVAILABLE', Maintenance: 'MAINTENANCE', Offline: 'OFFLINE' };
+const STATUS_OUT: Record<EquipmentStatus, string> = { Active: 'Active', 'In Service': 'Active', Maintenance: 'Maintenance', Offline: 'Offline' };
 const fmt = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '') : (v ?? ''));
 
 /**
