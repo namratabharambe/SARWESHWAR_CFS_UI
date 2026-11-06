@@ -109,6 +109,7 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
               <a routerLink="/tasks" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</a>
               <a routerLink="/yard-map" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Preview on Yard Map</a>
               <button class="rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!plan().length || creating()" (click)="create()">Create Linked Tasks</button>
+              @if (createError()) {<p class="basis-full text-right text-xs font-semibold text-red-600">{{ createError() }}</p>}
             </div>
           </section>
         </div>
@@ -129,6 +130,7 @@ export class CascadingPlannerComponent {
   query = '';
   readonly target = signal<Found | undefined>(undefined);
   readonly error = signal('');
+  readonly createError = signal('');
   readonly loading = signal(false);
   readonly creating = signal(false);
   private readonly typed = new Subject<string>();
@@ -235,7 +237,8 @@ export class CascadingPlannerComponent {
     if (!t) return;
     if (t.hold) return void this.notifier.show(`Container is on HOLD (${t.hold}) - request approval first.`, 'warning');
     this.creating.set(true);
-    this.api.createCascading(t.no, { tempArea: this.settings.settings().tempArea, destination: t.suggested.slot }).subscribe({
+    this.createError.set('');
+    this.api.createCascading(t.no, { tempArea: this.settings.settings().tempArea, destination: t.suggested.slot, source: t.location, due: new Date(Date.now() + 4 * 3_600_000).toISOString() }).subscribe({
       next: (tasks) => {
         this.creating.set(false);
         this.store.refresh();
@@ -245,7 +248,9 @@ export class CascadingPlannerComponent {
       },
       error: (err) => {
         this.creating.set(false);
-        this.notifier.show(apiError(err, 'The linked tasks could not be created.'), 'error');
+        const msg = apiError(err, 'The linked tasks could not be created.');
+        this.createError.set(msg);
+        this.notifier.show(msg, 'error');
       },
     });
   }

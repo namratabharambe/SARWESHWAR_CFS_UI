@@ -14,6 +14,7 @@ import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task
 import { TaskHistoryComponent } from '../../dialogs/task-history';
 import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError } from '../../task-store';
 import { TaskQuery, statusOut } from '../../task-api';
+import { TaskPrefs } from '../../task-prefs';
 
 interface Filters {
   type: string;
@@ -247,9 +248,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
             <thead class="bg-slate-100 text-[13px] font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
               <tr>
                 <th class="w-10 px-3 py-3"><input type="checkbox" [checked]="allOnPageSelected()" (change)="toggleAll($any($event.target).checked)" aria-label="Select all" /></th>
-                <th class="px-2 py-3">Task ID</th><th class="px-2 py-3">Type</th><th class="px-2 py-3">Priority</th><th class="px-2 py-3">Status</th>
-                <th class="px-2 py-3">Container No.</th><th class="px-2 py-3">Source</th><th class="px-2 py-3">Destination</th><th class="px-2 py-3">Equipment</th>
-                <th class="px-2 py-3">Operator</th><th class="px-2 py-3">Due Time</th><th class="px-2 py-3">SLA</th><th class="px-2 py-3">Created</th><th class="px-2 py-3">Updated</th><th class="relative px-2 py-3 text-center" (click)="$event.stopPropagation()">
+                <th class="px-2 py-3">Task ID</th>@if (shows('type')) {<th class="px-2 py-3">Type</th>}@if (shows('priority')) {<th class="px-2 py-3">Priority</th>}@if (shows('status')) {<th class="px-2 py-3">Status</th>}
+                @if (shows('container')) {<th class="px-2 py-3">Container No.</th>}@if (shows('source')) {<th class="px-2 py-3">Source</th>}@if (shows('dest')) {<th class="px-2 py-3">Destination</th>}@if (shows('equipment')) {<th class="px-2 py-3">Equipment</th>}
+                @if (shows('operator')) {<th class="px-2 py-3">Operator</th>}@if (shows('due')) {<th class="px-2 py-3">Due Time</th>}@if (shows('sla')) {<th class="px-2 py-3">SLA</th>}@if (shows('created')) {<th class="px-2 py-3">Created</th>}@if (shows('updated')) {<th class="px-2 py-3">Updated</th>}<th class="relative px-2 py-3 text-center" (click)="$event.stopPropagation()">
                   <span class="inline-flex items-center gap-1">Actions
                     <button type="button" class="relative rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleMenu('bulk')" title="Bulk actions" aria-label="Bulk actions" aria-haspopup="menu">
                       <span class="material-icons text-lg">more_vert</span>
@@ -275,18 +276,18 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                 <tr class="cursor-pointer border-t border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40" (click)="viewTask(t)">
                   <td class="px-3 py-2.5" (click)="$event.stopPropagation()"><input type="checkbox" [checked]="selected().has(t.id)" (change)="toggle(t.id)" [attr.aria-label]="'Select ' + t.id" /></td>
                   <td class="px-2 py-2.5"><a [routerLink]="['/tasks', t.id]" (click)="$event.stopPropagation()" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a></td>
-                  <td class="px-2 py-2.5">{{ t.type }}</td>
-                  <td class="px-2 py-2.5"><span class="chip" [class]="pCls[t.priority]">{{ t.priority }}</span></td>
-                  <td class="px-2 py-2.5"><span class="chip" [class]="stCls[t.status]">{{ t.status }}</span></td>
-                  <td class="px-2 py-2.5">{{ t.container }}</td>
-                  <td class="px-2 py-2.5">{{ t.source }}</td>
-                  <td class="px-2 py-2.5">{{ t.dest }}</td>
-                  <td class="px-2 py-2.5">{{ t.equipment }}</td>
-                  <td class="px-2 py-2.5">{{ t.operator }}</td>
-                  <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.due) }}</td>
-                  <td class="px-2 py-2.5"><span class="chip" [class]="slaCls[t.sla]">{{ t.sla }}</span></td>
-                  <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.created) }}</td>
-                  <td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.updated ?? t.created) }}</td>
+                  @if (shows('type')) {<td class="px-2 py-2.5">{{ t.type }}</td>}
+                  @if (shows('priority')) {<td class="px-2 py-2.5"><span class="chip" [class]="pCls[t.priority]">{{ t.priority }}</span></td>}
+                  @if (shows('status')) {<td class="px-2 py-2.5"><span class="chip" [class]="stCls[t.status]">{{ t.status }}</span></td>}
+                  @if (shows('container')) {<td class="px-2 py-2.5">{{ t.container }}</td>}
+                  @if (shows('source')) {<td class="px-2 py-2.5">{{ t.source }}</td>}
+                  @if (shows('dest')) {<td class="px-2 py-2.5">{{ t.dest }}</td>}
+                  @if (shows('equipment')) {<td class="px-2 py-2.5">{{ t.equipment }}</td>}
+                  @if (shows('operator')) {<td class="px-2 py-2.5">{{ t.operator }}</td>}
+                  @if (shows('due')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.due) }}</td>}
+                  @if (shows('sla')) {<td class="px-2 py-2.5"><span class="chip" [class]="slaCls[t.sla]">{{ t.sla }}</span></td>}
+                  @if (shows('created')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.created) }}</td>}
+                  @if (shows('updated')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.updated ?? t.created) }}</td>}
                   <td class="relative px-2 py-2.5 text-center" (click)="$event.stopPropagation()">
                     <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleRowMenu('row-' + t.id, $event)" aria-label="Row actions"><span class="material-icons text-lg">more_vert</span></button>
                     @if (menu() === 'row-' + t.id) {
@@ -300,7 +301,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="15" class="py-12 text-center text-slate-500">No tasks match the current filters.</td></tr>
+                <tr><td colspan="20" class="py-12 text-center text-slate-500">No tasks match the current filters.</td></tr>
               }
             </tbody>
           </table>
@@ -365,6 +366,8 @@ export class TaskListComponent {
   readonly sites = this.ref.sites;
   readonly blocks = BLOCKS;
   readonly sizes = [10, 20, 30, 50];
+  private readonly prefs = inject(TaskPrefs);
+  shows = (k: string) => this.prefs.shows('columns', k);
   /** Dropdown filter fields (existing task filters), rendered in the Gate-Events-style panel. */
   private readonly registered = inject(EquipmentStore);
   private readonly equipmentIds = computed(() => [...new Set([...this.registered.registered().map((m) => m.id), ...this.store.tasks().map((t) => t.equipment)])].sort());

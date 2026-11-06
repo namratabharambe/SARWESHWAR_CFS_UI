@@ -18,6 +18,7 @@ import { slotLabel, usable } from 'app/operator/yard-routing';
 import { StackViewComponent } from '../../dialogs/task-stack';
 import { NewEquipmentComponent } from '../../dialogs/task-new-equipment';
 import { Alt } from '../../task-models';
+import { TaskPrefs } from '../../task-prefs';
 
 const DOT: Record<string, string> = { High: 'bg-red-500', Medium: 'bg-orange-400', Low: 'bg-sky-400' };
 
@@ -80,25 +81,33 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                   <input class="ctl font-semibold" [value]="nextId()" readonly aria-label="Task ID" /></div>
                 <div><label class="lbl">Created <span class="font-normal text-slate-500">(auto)</span></label>
                   <input class="ctl" value="Captured when the task is created" readonly aria-label="Created" /></div>
+                @if (prefs.shows('fields', 'type')) {
                 <div><label class="lbl">Task Type</label>
                   <select class="ctl" [(ngModel)]="type">@for (o of types; track o) {<option>{{ o }}</option>}</select></div>
+                }
+                @if (prefs.shows('fields', 'priority')) {
                 <div><label class="lbl">Priority</label>
                   <div class="relative">
                     <span class="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full" [class]="dot[priority]"></span>
                     <select class="ctl !pl-8" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select>
                   </div></div>
+                }
+                @if (prefs.shows('fields', 'status')) {
                 <div><label class="lbl">Status</label>
                   @if (blockers().length) {
                     <input class="ctl" value="Waiting (after dig-out moves)" readonly aria-label="Status" />
                   } @else {
                     <select class="ctl" [(ngModel)]="status">@for (o of statuses; track o) {<option>{{ o }}</option>}</select>
                   }</div>
+                }
                 <div><label class="lbl">Due Date &amp; Time</label>
                   <input class="ctl" type="datetime-local" [(ngModel)]="due" [min]="nowLocal()" aria-label="Due date and time" /></div>
                 <div><label class="lbl">Equipment</label>
                   <app-combo [value]="equipment" (valueChange)="onEquipment($event)" [options]="equipmentOptions()" placeholder="Type or select equipment" createLabel="Create new equipment…" (create)="newEquipment()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
+                @if (prefs.shows('fields', 'operator')) {
                 <div><label class="lbl">Operator</label>
                   <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
+                }
               </div>
 
               <div>
@@ -227,9 +236,8 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
             <label class="flex items-center gap-2 text-base font-medium text-slate-800 dark:text-slate-100">
               <input type="checkbox" class="h-5 w-5" [(ngModel)]="overriding" (ngModelChange)="onOverride()" /> Override Destination
             </label>
-            <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-              [attr.aria-expanded]="overrideOpen" (click)="overrideOpen = !overrideOpen">
-              {{ overrideOpen ? 'Hide' : 'Show' }}<span class="material-icons text-lg">{{ overrideOpen ? 'expand_less' : 'expand_more' }}</span>
+            <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-slate-100 dark:text-sky-400 dark:hover:bg-slate-800" (click)="overrideOpen = !overrideOpen">
+              <span class="material-icons text-base">{{ overrideOpen ? 'visibility_off' : 'visibility' }}</span>{{ overrideOpen ? 'Hide' : 'Show' }}
             </button>
           </div>
           @if (overrideOpen) {
@@ -244,27 +252,16 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
           }
         </section>
 
-        <!-- Card 2: Task Summary -->
-        <section class="panel">
-          <h3 class="mb-2 text-base font-extrabold text-[#0f2851] dark:text-white">Task Summary</h3>
-          <div class="kv"><span>Task ID</span><b>{{ nextId() }}</b></div>
-          <div class="kv"><span>Type</span><b>{{ type }}</b></div>
-          <div class="kv"><span>Priority</span><b>{{ priority }}</b></div>
-          <div class="kv"><span>Status</span><b>{{ blockers().length ? 'Waiting' : status }}</b></div>
-          <div class="kv"><span>Container No.</span><b>{{ c()?.no ?? '—' }}</b></div>
-          <div class="kv"><span>Source</span><b>{{ finalSource() || '—' }}</b></div>
-          <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
-          <div class="kv"><span>Equipment</span><b>{{ equipment }}</b></div>
-          <div class="kv"><span>Operator</span><b>{{ operator || 'Unassigned' }}</b></div>
-          <div class="kv"><span>Due Time</span><b>{{ dueLabel() }}</b></div>
-          <div class="kv"><span>Created</span><b class="font-normal text-slate-500">auto on create</b></div>
-
-        </section>
-
         <!-- Card 3: Dependency Tree -->
         <section class="panel">
-          <h3 class="mb-2 text-base font-extrabold text-[#0f2851] dark:text-white">Dependency Tree <span class="text-xs font-normal text-slate-500">(built automatically)</span></h3>
-          @if (!c()) {
+          <div class="mb-2 flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-[#0f2851] dark:text-white">Dependency Tree <span class="text-xs font-normal text-slate-500">(built automatically)</span></h3>
+            <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-slate-100 dark:text-sky-400 dark:hover:bg-slate-800" (click)="showTree.set(!showTree())">
+              <span class="material-icons text-base">{{ showTree() ? 'visibility_off' : 'visibility' }}</span>{{ showTree() ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+          @if (!showTree()) {
+          } @else if (!c()) {
             <p class="text-sm text-slate-500">Select a container to see what has to happen before it can move.</p>
           } @else if (c()!.hold) {
             <p class="text-sm font-semibold text-red-600">Blocked: container is on HOLD ({{ c()!.hold }}). Approval is required first.</p>
@@ -281,14 +278,47 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
               }
             </ol>
             @if (!blockers().length) {<p class="text-xs text-slate-500">Nothing blocks this container: a single direct move.</p>}
+            @if (pending().length) {
+              <div class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <div class="flex items-center gap-2 font-bold"><span class="material-icons text-lg">warning</span> Create the cascading tasks first</div>
+                <p class="mt-1">{{ pending().length }} container{{ pending().length > 1 ? 's' : '' }} above {{ c()!.no }} must be moved first ({{ pendingNames() }}). This task cannot be created until their cascading tasks exist.</p>
+                <button type="button" class="mt-2 flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-base">account_tree</span>Go to Cascading Planner</button>
+              </div>
+            } @else if (blockers().length) {
+              <p class="mt-2 text-xs font-semibold text-emerald-700">Cascading tasks are ready for all containers above.</p>
+            }
           }
+        </section>
+
+        <!-- Card 2: Task Summary -->
+        <section class="panel">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-[#0f2851] dark:text-white">Task Summary</h3>
+            <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-slate-100 dark:text-sky-400 dark:hover:bg-slate-800" (click)="showSummary.set(!showSummary())">
+              <span class="material-icons text-base">{{ showSummary() ? 'visibility_off' : 'visibility' }}</span>{{ showSummary() ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+          @if (showSummary()) {<div class="mt-2">
+          <div class="kv"><span>Task ID</span><b>{{ nextId() }}</b></div>
+          @if (prefs.shows('fields', 'type')) {<div class="kv"><span>Type</span><b>{{ type }}</b></div>}
+          @if (prefs.shows('fields', 'priority')) {<div class="kv"><span>Priority</span><b>{{ priority }}</b></div>}
+          @if (prefs.shows('fields', 'status')) {<div class="kv"><span>Status</span><b>{{ blockers().length ? 'Waiting' : status }}</b></div>}
+          <div class="kv"><span>Container No.</span><b>{{ c()?.no ?? '—' }}</b></div>
+          <div class="kv"><span>Source</span><b>{{ finalSource() || '—' }}</b></div>
+          <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
+          <div class="kv"><span>Equipment</span><b>{{ equipment }}</b></div>
+          @if (prefs.shows('fields', 'operator')) {<div class="kv"><span>Operator</span><b>{{ operator || 'Unassigned' }}</b></div>}
+          <div class="kv"><span>Due Time</span><b>{{ dueLabel() }}</b></div>
+          <div class="kv"><span>Created</span><b class="font-normal text-slate-500">auto on create</b></div>
+
+          </div>}
         </section>
 
         <!-- Actions -->
         @if (formError()) {<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{{ formError() }}</p>}
         <div class="grid grid-cols-2 gap-4">
             <button class="h-11 rounded-lg border border-slate-300 text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="cancel()">Cancel</button>
-            <button class="h-11 rounded-lg bg-amber-400 text-base font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!c() || creating()" (click)="create()">{{ creating() ? 'Creating…' : 'Validate + Create' }}</button>
+            <button class="h-11 rounded-lg bg-amber-400 text-base font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!c() || creating() || pending().length > 0" [title]="pending().length ? 'Create the cascading tasks first' : ''" (click)="create()">{{ creating() ? 'Creating…' : 'Validate + Create' }}</button>
         </div>
         </div>
       </div>
@@ -385,7 +415,7 @@ export class CreateTaskComponent {
   // form fields (all the task-list columns)
   type: TType = 'Rehandle';
   priority: TPriority = 'Medium';
-  status: TStatus = 'Unassigned';
+  status: TStatus = 'Assigned';
   equipment = '';
   operator = '';
   /** datetime-local value; defaults to 2 hours from now. */
@@ -484,6 +514,12 @@ export class CreateTaskComponent {
   /** Containers stacked above the selected one: they must be moved out of the way first. */
   readonly blockers = computed(() => this.c()?.aboveDetail ?? (this.c()?.above ?? []).map((no) => ({ no, location: '' })));
 
+  /** Blockers that still have no active Cascading task: the main task cannot be created until they do. */
+  readonly showSummary = signal(true);
+  readonly showTree = signal(true);
+  readonly pending = computed(() => this.blockers().filter((b) => !this.store.tasks().some((t) => t.type === 'Cascading' && t.container === b.no && t.status !== 'Cancelled' && t.status !== 'Failed')));
+  readonly pendingNames = computed(() => this.pending().map((b) => b.no).join(', '));
+
   /** The dependency chain this task needs, built as soon as a container is selected. */
   plan(): PlanStep[] {
     const cn = this.c();
@@ -543,6 +579,7 @@ export class CreateTaskComponent {
     this.equipment = v.trim();
   }
   /** "Create new equipment" opens a small form here and selects the new equipment; "Create new operator" opens Roles. */
+  readonly prefs = inject(TaskPrefs);
   readonly newEq = signal(false);
   newEquipment(): void {
     this.newEq.set(true);
@@ -658,8 +695,10 @@ export class CreateTaskComponent {
     if (Number.isNaN(dueMs)) return void this.fail('Enter a due date and time.');
     if (dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
     const bl = this.blockers();
-    if (!bl.length && (this.status === 'Assigned' || this.status === 'In Progress') && !this.operator) {
-      return void this.fail(`Select an operator for a task that is ${this.status}.`);
+    const status: TStatus = !this.prefs.shows('fields', 'operator') && this.status === 'Assigned' ? 'Unassigned' : this.status;
+    if (this.pending().length) return void this.fail(`Create the cascading tasks first for: ${this.pendingNames()}.`);
+    if (!bl.length && (status === 'Assigned' || status === 'In Progress') && !this.operator) {
+      return void this.fail(`Select an operator for a task that is ${status}.`);
     }
     this.formError.set('');
 
@@ -669,7 +708,7 @@ export class CreateTaskComponent {
     this.creating.set(true);
     this.store
       .add({
-        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : this.status, container: cn.no, source, dest: destination,
+        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : status, container: cn.no, source, dest: destination,
         equipment: this.equipment, equipmentId: this.ref.equipmentId(this.equipment),
         operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: dueMs,
         ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),

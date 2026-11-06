@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { PageHeaderComponent, TaskActionsComponent } from '../../dialogs/task-header';
 import { TaskStore } from '../../task-store';
 import { TaskApi, enumKey, pick } from '../../task-api';
+import { TaskPrefs } from '../../task-prefs';
 import { TaskListComponent } from '../task-list/task-list.component';
 
 interface Slice {
@@ -19,6 +20,9 @@ interface Slice {
   styles: [
     `
       :host { display: block; }
+      .eye { display: inline-flex; cursor: pointer; border-radius: 8px; padding: 4px; color: #64748b; }
+      .eye:hover { background: #e2e8f0; color: #0069bc; }
+      :host-context(.dark) .eye:hover { background: #1e293b; }
 
       /* KPI tiles: same tinted tile as the main Dashboard */
       .kpi-tile { display: flex; flex-direction: column; gap: 4px; height: 100%; min-width: 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--tile-line); background: var(--tile-bg); text-align: left; cursor: pointer; transition: box-shadow 0.15s ease, transform 0.15s ease; }
@@ -54,6 +58,8 @@ interface Slice {
       <app-page-header title="Task Workbench Dashboard" [back]="false"><app-task-actions /></app-page-header>
 
       <!-- Row 1: KPI tiles -->
+      <div class="flex justify-end"><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></div>
+      @if (shows('kpis')) {
       <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Key metrics">
         @for (k of kpis(); track k.label) {
           <button type="button" class="kpi-tile" [class]="'tone-' + k.tone" (click)="filter({ status: k.status })">
@@ -73,10 +79,12 @@ interface Slice {
           </button>
         }
       </section>
+      }
 
       <!-- Row 2: donuts -->
       <section class="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
         @for (d of donuts(); track d.title) {
+         @if (shows(d.key)) {
           <div class="t-card flex flex-col rounded-2xl p-5">
             <div class="mb-3 flex items-center gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800/80">
               <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
@@ -115,6 +123,7 @@ interface Slice {
               </ul>
             </div>
           </div>
+         }
         }
       </section>
 
@@ -125,6 +134,15 @@ interface Slice {
 })
 export class TaskWorkbenchComponent {
   private readonly router = inject(Router);
+  private readonly prefs = inject(TaskPrefs);
+  shows = (k: string) => this.prefs.shows('visuals', k);
+  private readonly keys = ['kpis', 'byType', 'byPriority', 'bySla'];
+  visualsOn = () => this.keys.some((k) => this.shows(k));
+  /** One eye for all summary cards and charts. */
+  flipAll(): void {
+    const on = !this.visualsOn();
+    this.keys.forEach((k) => this.prefs.set('visuals', k, on));
+  }
   private readonly store = inject(TaskStore);
   readonly hover = signal('');
 
@@ -177,15 +195,15 @@ export class TaskWorkbenchComponent {
     const onTime = Math.max(0, total - overdue);
     const raw = [
       {
-        title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',
+        key: 'byType', title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',
         data: by('type', [['Pickup', '#1d6fe0'], ['Drop', '#f5b800'], ['Rehandle', '#f08a24'], ['Cascading', '#e5733a'], ['Empty', '#3b6fb6']]),
       },
       {
-        title: 'By Priority', param: 'priority', center: String(total), sub: 'Tasks', icon: 'flag', subtitle: 'Share of tasks by urgency',
+        key: 'byPriority', title: 'By Priority', param: 'priority', center: String(total), sub: 'Tasks', icon: 'flag', subtitle: 'Share of tasks by urgency',
         data: by('priority', [['High', '#e23b3b'], ['Medium', '#f5b800'], ['Low', '#1d6fe0']]),
       },
       {
-        title: 'SLA Compliance', param: 'sla', center: `${total ? Math.round((onTime / total) * 100) : 0}%`, sub: 'Within SLA', icon: 'timer', subtitle: 'On-time delivery against SLA',
+        key: 'bySla', title: 'SLA Compliance', param: 'sla', center: `${total ? Math.round((onTime / total) * 100) : 0}%`, sub: 'Within SLA', icon: 'timer', subtitle: 'On-time delivery against SLA',
         data: [
           { label: 'On Time', value: onTime, color: '#16a34a' },
           { label: 'At Risk', value: 0, color: '#f5b800' },

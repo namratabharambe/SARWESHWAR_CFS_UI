@@ -11,6 +11,11 @@ import { Alt, Container, Settings, StatusEvent, Task, TaskCheck, TaskStep, TPrio
  * deployed API, fix it here and no screen needs to change.
  */
 
+export interface DropLocation {
+  taskId: string; containerNo: string; cycle: string; location: string; taskType: string; tierNo?: number; status: string; priority: string;
+  source: string; equipmentId: string; operatorName: string; due: number; createdAt: number;
+}
+
 // ---------------------------------------------------------------- reading helpers
 /** First present value among the candidate keys. */
 export const pick = (o: any, ...keys: string[]): any => {
@@ -352,6 +357,20 @@ export class TaskApi {
   }
   createCascading(containerNo: string, extra: Record<string, unknown> = {}): Observable<Task[]> {
     return this.http.post<any>(this.url('/tasks/cascading'), { containerNo, ...extra }).pipe(map((r) => asList(r).map(mapTask)));
+  }
+  /** Where each DROP task places its container (GET /tasks/drop-locations). */
+  dropLocations(): Observable<DropLocation[]> {
+    return this.http.get<any>(this.url('/tasks/drop-locations'), { params: this.params({ Page: 1, PageSize: 200 }) }).pipe(
+      map((r) => asList(r).map((x: any): DropLocation => {
+        const label = (v: any) => String(v ?? '').toLowerCase().replace(/_/g, ' ').replace(/\w/g, (c) => c.toUpperCase());
+        return {
+          taskId: String(pick(x, 'taskId', 'id') ?? ''), containerNo: String(pick(x, 'containerNo') ?? ''), cycle: label(pick(x, 'cycle')),
+          location: String(pick(x, 'location') ?? ''), taskType: label(pick(x, 'taskType')), tierNo: pick(x, 'tierNo'),
+          status: label(pick(x, 'status')), priority: label(pick(x, 'priority')), source: String(pick(x, 'source') ?? ''),
+          equipmentId: pick(x, 'equipmentId') ?? '', operatorName: text(pick(x, 'operatorName', 'operator')), due: ms(pick(x, 'due')), createdAt: ms(pick(x, 'createdAt')),
+        };
+      })),
+    );
   }
   group(groupId: string): Observable<Task[]> {
     return this.http.get<any>(this.url(`/tasks/groups/${groupId}`)).pipe(map((r) => asList(pick(unwrap(r), 'tasks') ?? r).map(mapTask)));

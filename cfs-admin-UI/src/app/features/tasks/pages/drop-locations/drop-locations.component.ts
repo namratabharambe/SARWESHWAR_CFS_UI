@@ -1,0 +1,68 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { PageHeaderComponent } from '../../dialogs/task-header';
+import { DropLocation, TaskApi } from '../../task-api';
+import { apiError } from '../../task-store';
+
+/** Drop locations: where each DROP task is to place its container (GET /tasks/drop-locations). */
+@Component({
+  selector: 'app-drop-locations',
+  standalone: true,
+  imports: [PageHeaderComponent, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="task-page flex flex-col gap-3">
+      <app-page-header title="Drop Locations">
+        <button type="button" class="flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50" (click)="load()"><span class="material-icons text-lg">refresh</span>Refresh</button>
+      </app-page-header>
+      <section class="t-card overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111a2e]">
+        <table class="w-full text-left text-[13px] text-slate-800 dark:text-slate-200">
+          <thead class="bg-slate-100 font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
+            <tr>@for (h of heads; track h) {<th class="whitespace-nowrap px-3 py-3">{{ h }}</th>}</tr>
+          </thead>
+          <tbody>
+            @for (r of rows(); track r.taskId) {
+              <tr class="border-t border-slate-200 dark:border-slate-800">
+                <td class="px-3 py-2.5"><a [routerLink]="['/tasks', r.taskId]" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ r.taskId }}</a></td>
+                <td class="px-3 py-2.5">{{ r.containerNo }}</td>
+                <td class="px-3 py-2.5">{{ r.cycle }}</td>
+                <td class="px-3 py-2.5 font-semibold">{{ r.location }}</td>
+                <td class="px-3 py-2.5">{{ r.taskType }}</td>
+                <td class="px-3 py-2.5">{{ r.tierNo ?? '—' }}</td>
+                <td class="px-3 py-2.5">{{ r.status }}</td>
+                <td class="px-3 py-2.5">{{ r.priority }}</td>
+                <td class="px-3 py-2.5">{{ r.source || '—' }}</td>
+                <td class="px-3 py-2.5">{{ r.equipmentId || '—' }}</td>
+                <td class="px-3 py-2.5">{{ r.operatorName || 'Unassigned' }}</td>
+                <td class="whitespace-nowrap px-3 py-2.5">{{ r.due ? fmt(r.due) : '—' }}</td>
+                <td class="whitespace-nowrap px-3 py-2.5">{{ r.createdAt ? fmt(r.createdAt) : '—' }}</td>
+              </tr>
+            } @empty {
+              <tr><td [attr.colspan]="heads.length" class="py-12 text-center text-slate-500">{{ loading() ? 'Loading drop locations…' : error() || 'No drop locations.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    </div>
+  `,
+})
+export class DropLocationsComponent {
+  private readonly api = inject(TaskApi);
+  readonly heads = ['Task ID', 'Container', 'Cycle', 'Location', 'Type', 'Tier', 'Status', 'Priority', 'Source', 'Equipment', 'Operator', 'Due', 'Created'];
+  readonly rows = signal<DropLocation[]>([]);
+  readonly loading = signal(true);
+  readonly error = signal('');
+  fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '');
+
+  constructor() {
+    this.load();
+  }
+  load(): void {
+    this.loading.set(true);
+    this.error.set('');
+    this.api.dropLocations().subscribe({
+      next: (r) => { this.rows.set(r); this.loading.set(false); },
+      error: (e) => { this.rows.set([]); this.loading.set(false); this.error.set(apiError(e, 'Drop locations could not be loaded.')); },
+    });
+  }
+}

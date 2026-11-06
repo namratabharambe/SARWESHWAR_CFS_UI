@@ -1,35 +1,76 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { OPERATOR } from '../operator.data';
 import { OperatorStore } from '../operator.store';
 
-/** Screen 11: operator profile, shift timers and session controls. */
+/** Screen 11: Break / Status - operator status, shift timers and session controls. */
 @Component({
   selector: 'op-profile',
   imports: [RouterLink],
   template: `
-    <div class="op-card op-row op-between" style="margin-bottom: 12px">
-      <div><h1 class="op-title">{{ op.name }}</h1><span class="op-muted">{{ op.badge }} · {{ op.equipment }}</span></div>
-      <span class="op-chip" [class.green]="s.duty() === 'On Duty'" [class.orange]="s.duty() !== 'On Duty'">{{ s.shiftEnded() ? 'Shift Ended' : s.duty() }}</span>
+    <section class="hero op-card" [class.brk]="status().tone === 'orange'" [class.end]="status().tone === 'red'">
+      <span class="avatar material-icons">{{ status().icon }}</span>
+      <div class="who">
+        <span class="op-label">Current status</span>
+        <h1>{{ status().text }}</h1>
+        <span class="op-muted">{{ op.name }} · {{ op.badge }} · {{ op.equipment }}</span>
+      </div>
+      <div class="ring" [style.--p]="pct + '%'"><b>{{ pct }}%</b><span>of shift</span></div>
+    </section>
+
+    <div class="stats">
+      @for (k of times; track k.label) {
+        <div class="op-card stat"><span class="material-icons" [style.color]="k.color">{{ k.icon }}</span><div><span class="op-label">{{ k.label }}</span><b>{{ k.value }}</b></div></div>
+      }
     </div>
-    <div class="op-grid c2 m3 d3 st">
-      @for (k of times; track k[0]) { <div class="op-card"><span class="op-label">{{ k[0] }}</span><h2>{{ k[1] }}</h2></div> }
-    </div>
-    <div class="op-grid m2 acts">
-      <button class="op-btn" (click)="toggle()">{{ s.duty() === 'On Duty' ? 'Start Break' : 'End Break' }}</button>
-      <button class="op-btn orange" (click)="endShift()">End Shift</button>
-      <a class="op-btn ghost" routerLink="/stacker-operator/tasks">View My Tasks</a>
-      <a class="op-btn ghost" routerLink="/stacker-operator/sync">Settings &amp; Sync</a>
-      <button class="op-btn danger" (click)="logout()">Logout</button>
+
+    <div class="acts">
+      @if (!s.shiftEnded()) {
+        <button class="act" [class.on]="s.duty() !== 'On Duty'" (click)="toggle()">
+          <span class="material-icons">{{ s.duty() === 'On Duty' ? 'free_breakfast' : 'play_arrow' }}</span>
+          <b>{{ s.duty() === 'On Duty' ? 'Start Break' : 'End Break' }}</b>
+          <small>{{ s.duty() === 'On Duty' ? 'Pause task assignment' : 'Resume task assignment' }}</small>
+        </button>
+        <button class="act warn" (click)="endShift()"><span class="material-icons">logout</span><b>End Shift</b><small>Close the shift</small></button>
+      }
+      <a class="act" routerLink="/stacker-operator/tasks"><span class="material-icons">assignment</span><b>My Tasks</b><small>{{ s.pending().length }} pending</small></a>
+      <a class="act" routerLink="/stacker-operator/sync"><span class="material-icons">sync</span><b>Settings &amp; Sync</b><small>{{ s.online() ? 'Online' : 'Offline' }}</small></a>
+      <button class="act bad" (click)="logout()"><span class="material-icons">power_settings_new</span><b>Logout</b><small>Pause shift &amp; exit</small></button>
     </div>
   `,
-  styles: `.st { margin-bottom: 12px; } h2 { font-size: 22px; margin-top: 6px; } .acts { gap: 12px; }`,
+  styles: `
+    .hero { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; border-left: 6px solid var(--green, #12a150); }
+    .hero.brk { border-left-color: #d97706; } .hero.end { border-left-color: #e5322d; }
+    .avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 32px; color: #fff; background: #12a150; }
+    .brk .avatar { background: #d97706; } .end .avatar { background: #e5322d; }
+    .who { flex: 1; min-width: 180px; } .who h1 { font-size: 26px; margin: 2px 0; color: var(--head); }
+    .ring { --p: 0%; width: 84px; height: 84px; border-radius: 50%; display: grid; place-content: center; text-align: center; background: radial-gradient(closest-side, var(--card) 76%, transparent 78%), conic-gradient(#0066ff var(--p), var(--inset) 0); }
+    .ring b { font-size: 18px; color: var(--head); } .ring span { font-size: 10px; color: var(--muted); }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    @media (min-width: 900px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+    .stat { display: flex; align-items: center; gap: 12px; } .stat .material-icons { font-size: 28px; } .stat b { display: block; font-size: 18px; color: var(--head); margin-top: 2px; }
+    .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (min-width: 900px) { .acts { grid-template-columns: repeat(3, 1fr); } }
+    .act { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; text-decoration: none; font: inherit; }
+    .act .material-icons { font-size: 30px; color: #0066ff; } .act b { color: var(--head); font-size: 15px; } .act small { color: var(--muted); font-size: 12px; }
+    .act.on { background: #12a150; border-color: #12a150; } .act.on .material-icons, .act.on b, .act.on small { color: #fff; }
+    .act.warn .material-icons { color: #d97706; } .act.bad .material-icons { color: #e5322d; } .act:hover { border-color: #0066ff; }
+  `,
 })
 export class ProfileComponent {
   readonly s = inject(OperatorStore);
   private readonly router = inject(Router);
   readonly op = OPERATOR;
-  readonly times = [['Shift Start', '06:00, 23 Apr 2024'], ['Elapsed Time', '4h 24m'], ['Break Time', '30m'], ['Remaining', '3h 36m']];
+  readonly pct = 55;
+  readonly times = [
+    { label: 'Shift Start', value: '06:00 AM', icon: 'schedule', color: '#0066ff' },
+    { label: 'Elapsed', value: '4h 24m', icon: 'timer', color: '#12a150' },
+    { label: 'Break Time', value: '30m', icon: 'free_breakfast', color: '#d97706' },
+    { label: 'Remaining', value: '3h 36m', icon: 'hourglass_bottom', color: '#7c3aed' },
+  ];
+  readonly status = computed(() =>
+    this.s.shiftEnded() ? { text: 'Shift Ended', icon: 'nights_stay', tone: 'red' } : this.s.duty() === 'On Duty' ? { text: 'On Duty', icon: 'engineering', tone: 'green' } : { text: 'On Break', icon: 'free_breakfast', tone: 'orange' },
+  );
 
   toggle(): void {
     this.s.duty.set(this.s.duty() === 'On Duty' ? 'On Break' : 'On Duty');

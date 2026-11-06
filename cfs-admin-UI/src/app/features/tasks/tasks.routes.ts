@@ -8,6 +8,7 @@ import { ManualMoveComponent } from './pages/manual-move/manual-move.component';
 import { RehandleSettingsComponent } from './pages/settings/settings.component';
 import { DependencyTreeComponent } from './pages/dependency-tree/dependency-tree.component';
 import { DialogsGalleryComponent } from './pages/dialogs-gallery/dialogs-gallery.component';
+import { DropLocationsComponent } from './pages/drop-locations/drop-locations.component';
 import { TaskListComponent } from './pages/task-list/task-list.component';
 
 export const TASKS_ROUTES: Routes = [
@@ -19,6 +20,7 @@ export const TASKS_ROUTES: Routes = [
   { path: 'board', component: TaskListComponent, data: { view: 'board' } }, // Screen 08
   { path: 'settings', component: RehandleSettingsComponent }, // Screen 09
   { path: 'tree', component: DependencyTreeComponent }, // Screen 10
+  { path: 'drop-locations', component: DropLocationsComponent },
   { path: 'dialogs', component: DialogsGalleryComponent }, // Screen 11
   { path: ':id/optimize', component: OptimizeComponent }, // Screen 05
   { path: ':id', component: TaskDetailComponent }, // Screen 04 (keep last among single-segment routes)

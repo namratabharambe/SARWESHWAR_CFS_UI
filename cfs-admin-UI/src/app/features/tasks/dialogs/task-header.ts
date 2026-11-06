@@ -67,6 +67,10 @@ export class BackLinkComponent {
         class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
         <span class="material-icons text-lg">fact_check</span>
       </button>
+      <a routerLink="/tasks/drop-locations" title="Drop Locations" aria-label="Drop Locations"
+        class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
+        <span class="material-icons text-lg">pin_drop</span>
+      </a>
       <a routerLink="/tasks/settings" title="Rehandle Strategy Settings" aria-label="Settings"
         class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
         <span class="material-icons text-lg">settings</span>

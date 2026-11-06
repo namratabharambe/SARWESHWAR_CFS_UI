@@ -2,7 +2,7 @@ import { Component, DestroyRef, afterNextRender, computed, effect, inject, input
 import * as L from 'leaflet';
 import type { YardMapComponent } from 'app/features/yard-map/yard-map.component';
 import { YardMapService } from 'app/features/yard-map/yard-map.service';
-import { LL, Spot, buildGrid, findRoute, locate, slotLabel, startPoint, usable } from './yard-routing';
+import { LL, Spot, locate, slotLabel, usable } from './yard-routing';
 
 const esc = (t: string) => t.replace(/[<>&"]/g, '');
 const pin = (kind: 'Pickup' | 'Destination', label: string, color: string, icon: string) =>
@@ -14,7 +14,7 @@ const LABEL_ZOOM = 20;
 /**
  * Draws the task's route on the real Yard Map's own Leaflet map, so it pans and zooms with the map:
  *  - a Pickup pin and a Destination pin, labelled with the exact yard slot (e.g. "Pickup B-25-F"),
- *  - a path that follows the open aisles between blocks (not across them) with direction arrows,
+ *  - a straight line from pickup to destination with direction arrows,
  *  - the stacker marker for the current step,
  *  - when zoomed in, a Block-Bay-Row label (C-27-A) on every slot square, with the two task slots highlighted.
  * The map is read from the embedded Yard Map component; the Yard Map module itself is not changed.
@@ -22,8 +22,13 @@ const LABEL_ZOOM = 20;
 @Component({
   selector: 'op-route-layer',
   host: { style: 'position:absolute;inset:0;pointer-events:none;z-index:500;display:block' },
-  template: `@if (warn(); as w) { <div class="warn" role="status">{{ w }}</div> }`,
-  styles: `.warn { position: absolute; left: 12px; top: 12px; max-width: 75%; padding: 8px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font: 600 12px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }`,
+  template: `
+    @if (warn(); as w) { <div class="warn" role="status">{{ w }}</div> }
+    <div class="legend" role="status">
+      <div><i class="dot g"></i><b>Pickup</b> {{ source() || '—' }} @if (!ends().a) {<em class="nf">Not found on the yard map</em>}</div>
+      <div><i class="dot r"></i><b>Destination</b> {{ dest() || '—' }} @if (!ends().b) {<em class="nf">Not found on the yard map</em>}</div>
+    </div>`,
+  styles: `.legend { position: absolute; left: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: #fff; border: 1px solid #cbd5e1; color: #0f172a; font: 500 12px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); display: grid; gap: 4px; } .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; } .dot.g { background: #12a150; } .dot.r { background: #e5322d; } .nf { margin-left: 6px; color: #b91c1c; font-style: normal; font-weight: 700; } .warn { position: absolute; left: 12px; top: 12px; max-width: 75%; padding: 8px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font: 600 12px Inter, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }`,
 })
 export class RouteLayerComponent {
   readonly yard = input.required<YardMapComponent>();
@@ -47,7 +52,7 @@ export class RouteLayerComponent {
   private readonly onZoom = () => this.drawArrows();
   private readonly onMove = () => this.drawLabels();
 
-  private readonly ends = computed(() => ({ a: locate(this.slots(), this.source()), b: locate(this.slots(), this.dest()) }));
+  readonly ends = computed(() => ({ a: locate(this.slots(), this.source()), b: locate(this.slots(), this.dest()) }));
 
   constructor() {
     let raf = 0;
@@ -95,8 +100,6 @@ export class RouteLayerComponent {
     this.line = [];
     this.hot = new Set([a?.label, b?.label].filter((x): x is string => !!x));
     this.drawLabels();
-    const missing = [!a && `Pickup "${this.source()}"`, !b && `Destination "${this.dest()}"`].filter(Boolean);
-    this.warn.set(missing.length ? `${missing.join(' and ')} could not be found on the yard map.` : '');
     if (a) L.marker(a.ll, { icon: pin('Pickup', a.label, '#12a150', 'my_location'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
     if (b) L.marker(b.ll, { icon: pin('Destination', b.label, '#e5322d', 'flag'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
     if (!a || !b) {
@@ -104,19 +107,10 @@ export class RouteLayerComponent {
       return;
     }
 
-    // route over the open aisles (see yard-routing.ts); if routing fails for any reason, fall back to a straight line
-    let start: LL = [a.ll[0] - 0.0004, a.ll[1] - 0.0004];
-    let approach: LL[] = [];
-    try {
-      const grid = buildGrid(this.slots());
-      start = startPoint(grid);
-      this.line = findRoute(grid, a.ll, b.ll);
-      if (stage === 0) approach = findRoute(grid, start, a.ll);
-    } catch (e) {
-      console.error('Route could not be calculated, drawing a straight line.', e);
-      this.line = [a.ll, b.ll];
-      if (stage === 0) approach = [start, a.ll];
-    }
+    // a simple straight line from the pickup to the destination (not following the roads)
+    const start: LL = [a.ll[0] - 0.0004, a.ll[1] - 0.0004];
+    this.line = [a.ll, b.ll];
+    const approach: LL[] = stage === 0 ? [start, a.ll] : [];
     if (approach.length) L.polyline(approach, { color: '#64748b', weight: 4, dashArray: '2 9', opacity: 0.9, interactive: false }).addTo(this.group);
     L.polyline(this.line, { color: '#ffffff', weight: 11, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(this.group);
     L.polyline(this.line, { color: '#1a73e8', weight: 6, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(this.group);
