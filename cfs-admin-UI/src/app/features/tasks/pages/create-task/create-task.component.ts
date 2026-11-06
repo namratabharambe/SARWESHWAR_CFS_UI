@@ -100,10 +100,14 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                     <select class="ctl" [(ngModel)]="status">@for (o of statuses; track o) {<option>{{ o }}</option>}</select>
                   }</div>
                 }
+                @if (prefs.shows('fields', 'due')) {
                 <div><label class="lbl">Due Date &amp; Time</label>
                   <input class="ctl" type="datetime-local" [(ngModel)]="due" [min]="nowLocal()" aria-label="Due date and time" /></div>
+                }
+                @if (prefs.shows('fields', 'equipment')) {
                 <div><label class="lbl">Equipment</label>
                   <app-combo [value]="equipment" (valueChange)="onEquipment($event)" [options]="equipmentOptions()" placeholder="Type or select equipment" createLabel="Create new equipment…" (create)="newEquipment()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
+                }
                 @if (prefs.shows('fields', 'operator')) {
                 <div><label class="lbl">Operator</label>
                   <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
@@ -306,9 +310,9 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
           <div class="kv"><span>Container No.</span><b>{{ c()?.no ?? '—' }}</b></div>
           <div class="kv"><span>Source</span><b>{{ finalSource() || '—' }}</b></div>
           <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
-          <div class="kv"><span>Equipment</span><b>{{ equipment }}</b></div>
+          @if (prefs.shows('fields', 'equipment')) {<div class="kv"><span>Equipment</span><b>{{ equipment || '—' }}</b></div>}
           @if (prefs.shows('fields', 'operator')) {<div class="kv"><span>Operator</span><b>{{ operator || 'Unassigned' }}</b></div>}
-          <div class="kv"><span>Due Time</span><b>{{ dueLabel() }}</b></div>
+          @if (prefs.shows('fields', 'due')) {<div class="kv"><span>Due Time</span><b>{{ dueLabel() }}</b></div>}
           <div class="kv"><span>Created</span><b class="font-normal text-slate-500">auto on create</b></div>
 
           </div>}
@@ -691,9 +695,9 @@ export class CreateTaskComponent {
       if (!this.reason.trim()) return void this.fail('A reason for the override is required.');
       destination = slot;
     }
-    const dueMs = new Date(this.due).getTime();
-    if (Number.isNaN(dueMs)) return void this.fail('Enter a due date and time.');
-    if (dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
+    // Due is optional: hidden or left empty = no due time is sent.
+    const dueMs = this.prefs.shows('fields', 'due') && this.due ? new Date(this.due).getTime() : NaN;
+    if (!Number.isNaN(dueMs) && dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
     const bl = this.blockers();
     const status: TStatus = !this.prefs.shows('fields', 'operator') && this.status === 'Assigned' ? 'Unassigned' : this.status;
     if (this.pending().length) return void this.fail(`Create the cascading tasks first for: ${this.pendingNames()}.`);
@@ -702,15 +706,14 @@ export class CreateTaskComponent {
     }
     this.formError.set('');
 
-    if (!this.equipment) return void this.fail('Select the equipment for this task.');
 
     // One call: the server also creates the dig-out tasks (each waiting for the previous one) when the container is buried.
     this.creating.set(true);
     this.store
       .add({
         type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : status, container: cn.no, source, dest: destination,
-        equipment: this.equipment, equipmentId: this.ref.equipmentId(this.equipment),
-        operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: dueMs,
+        equipment: this.prefs.shows('fields', 'equipment') ? this.equipment : '', equipmentId: this.prefs.shows('fields', 'equipment') ? this.ref.equipmentId(this.equipment) : undefined,
+        operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: Number.isNaN(dueMs) ? undefined : dueMs,
         ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),
       })
       .subscribe({

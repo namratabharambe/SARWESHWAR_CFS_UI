@@ -18,8 +18,8 @@ export const COLUMNS: PrefItem[] = [
 export const FIELDS: PrefItem[] = [
   { key: 'type', label: 'Task Type' }, { key: 'priority', label: 'Priority' }, { key: 'status', label: 'Status' },
   { key: 'operator', label: 'Operator' },
-  { key: 'due', label: 'Due Date & Time (required by the server)', locked: true },
-  { key: 'equipment', label: 'Equipment (required by the server)', locked: true },
+  { key: 'due', label: 'Due Date & Time' },
+  { key: 'equipment', label: 'Equipment' },
 ];
 
 type Group = 'visuals' | 'columns' | 'fields';
