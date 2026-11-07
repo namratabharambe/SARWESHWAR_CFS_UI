@@ -234,6 +234,12 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.blockDropdownOpen.set(false);
   }
 
+  /** "A-1-A + A-3-A" for a 40 ft container (the two odd slots it lies across). */
+  private spanNames(_: unknown, real: { location: string }, slot: { name: string }): string {
+    const m = /^([A-Z0-9]+)-(\d+)-([A-Z])/i.exec(real.location);
+    return m ? `${m[1].toUpperCase()}-${+m[2] - 1}-${m[3].toUpperCase()} + ${m[1].toUpperCase()}-${+m[2] + 1}-${m[3].toUpperCase()}` : slot.name;
+  }
+
   // Active Tier Dynamic Information (updates when user clicks Tier 1, 2, 3, or 4)
   public readonly activeTierInfo = computed<{
     tier: number;
@@ -255,6 +261,23 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         cycle: 'N/A',
         isOccupied: false,
       };
+    }
+
+    // Real container for this tier, from drop-locations (a 40 ft container shows on both odd slots it spans).
+    const real = slot.tiers?.find((t) => t.tier === tier);
+    if (real) {
+      const span = real.size === 40 ? ` • 40 ft across ${this.spanNames(slot.tiers, real, slot)}` : ' • 20 ft';
+      return {
+        tier,
+        tierLabel: tier === 1 ? 'Ground (Tier 1)' : `Tier ${tier}`,
+        containerNumber: real.containerNo,
+        cycle: `${real.cycle || 'Yard'} • ${real.location}${span}`,
+        isOccupied: true,
+        isoCode: real.size === 40 ? '40FT' : '20FT',
+      };
+    }
+    if (slot.tiers?.length) {
+      return { tier, tierLabel: tier === 1 ? 'Ground (Tier 1)' : `Tier ${tier}`, containerNumber: 'Available / Vacant Level', cycle: 'No container at this tier', isOccupied: false };
     }
 
     const maxOccupiedTier = slot.status === 'occupied' ? (slot.tierLevel || 1) : 0;

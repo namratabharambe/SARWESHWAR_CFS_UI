@@ -30,6 +30,19 @@ export interface ParkingSpotDto {
   [key: string]: any;
 }
 
+/** One container in a slot's stack, from GET /tasks/drop-locations. */
+export interface SlotTier {
+  tier: number;
+  containerNo: string;
+  /** 20 = sits on one slot; 40 = even stack number, spans the odd slots either side. */
+  size: 20 | 40;
+  taskId: string;
+  cycle: string;
+  status: string;
+  /** Location as the API gives it, e.g. A-2-A-1. */
+  location: string;
+}
+
 export interface ParkingSlot {
   id: string;
   code: string;
@@ -66,6 +79,7 @@ export interface ParkingSlot {
   destination?: string;
   assignedTask?: string;
   cycle?: string;
+  tiers?: SlotTier[]; // containers placed here, by tier (from drop-locations)
   tierLevel?: number; // 1-4 for stacking bays
   maxTiers?: number;
   priority?: boolean;

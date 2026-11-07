@@ -17,6 +17,21 @@ import {
 } from './yard-map.models';
 import { CFS_GPS_SLOTS, CFS_GEO_BOUNDS, CfsGpsSlot, GpsCoordinate, RAW_CFS_GEOFENCES } from './yard-map-data';
 import { AuthService } from 'core/auth/auth.service';
+import { DropLocation, TaskApi } from '../tasks/task-api';
+
+/**
+ * Location = Bay-Stack-Row-Tier (e.g. A-2-A-1). Slots exist for odd stacks (20 ft). An even stack is a 40 ft container
+ * lying across the two odd stacks beside it (A-2-A covers A-1-A and A-3-A). Returns the slot names a drop occupies.
+ */
+export function dropSlots(location: string): { names: string[]; size: 20 | 40; tier?: number } | null {
+  const m = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(\d+))?$/i.exec(location.trim());
+  if (!m) return null;
+  const [bay, stack, row] = [m[1].toUpperCase(), Number(m[2]), m[3].toUpperCase()];
+  const tier = m[4] ? Number(m[4]) : undefined;
+  return stack % 2 === 0
+    ? { names: [`${bay}-${stack - 1}-${row}`, `${bay}-${stack + 1}-${row}`], size: 40, tier }
+    : { names: [`${bay}-${stack}-${row}`], size: 20, tier };
+}
 
 function projectGpsToCanvas(lat: number, lng: number): { x: number; y: number } {
   const minLat = 18.9016;
@@ -409,6 +424,9 @@ export class YardMapService {
 
   // Master Parking & Yard Slots projected from real survey GPS coordinates
   private readonly _slots = signal<ParkingSlot[]>(CFS_GPS_SLOTS.map(mapGpsSlotToParkingSlot));
+  private readonly taskApi = inject(TaskApi);
+  /** Containers and their locations (GET /tasks/drop-locations). */
+  public readonly drops = signal<DropLocation[]>([]);
 
   // Live Equipment Tracking (Empty by default until real hardware connects)
   public readonly equipment = signal<YardEquipmentItem[]>([]);
@@ -417,11 +435,30 @@ export class YardMapService {
   public readonly movingVehicles = signal<MovingVehicle[]>([]);
 
   // Read-only accessors
-  public readonly slots = this._slots.asReadonly();
+  /** The yard slots with the containers from drop-locations placed on them (40 ft ones on both odd slots). */
+  public readonly slots = computed<ParkingSlot[]>(() => {
+    const base = this._slots();
+    const byName = new Map<string, import('./yard-map.models').SlotTier[]>();
+    for (const d of this.drops()) {
+      if (!d.containerNo || /cancel|fail/i.test(d.status)) continue;
+      const at = dropSlots(d.location);
+      if (!at) continue;
+      const entry = { tier: d.tierNo ?? at.tier ?? 1, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: d.location };
+      for (const n of at.names) byName.set(n.toLowerCase(), [...(byName.get(n.toLowerCase()) ?? []), entry]);
+    }
+    if (!byName.size) return base;
+    return base.map((s) => {
+      const tiers = byName.get(s.name.trim().toLowerCase());
+      if (!tiers) return s;
+      tiers.sort((a, b) => a.tier - b.tier);
+      const top = tiers[tiers.length - 1];
+      return { ...s, tiers, status: 'occupied', containerNumber: top.containerNo, tierLevel: top.tier, isoCode: top.size === 40 ? '40FT' : '20FT', cycle: top.cycle || s.cycle };
+    });
+  });
 
   // Zone Summaries
   public readonly zoneSummaries = computed<YardZoneSummary[]>(() => {
-    const all = this._slots();
+    const all = this.slots();
     const zones: {
       id: YardZoneType;
       name: string;
@@ -501,7 +538,7 @@ export class YardMapService {
 
   // Telemetry KPIs
   public readonly telemetry = computed<YardMapTelemetry>(() => {
-    const all = this._slots();
+    const all = this.slots();
     const occupiedSlots = all.filter((s) => s.status === 'occupied' || s.status === 'incoming').length;
     const totalSlots = all.length;
     const reeferOccupied = all.filter(
@@ -526,7 +563,7 @@ export class YardMapService {
 
   // Filtered Slots
   public readonly filteredSlots = computed<ParkingSlot[]>(() => {
-    let result = this._slots();
+    let result = this.slots();
     const zone = this.selectedZoneFilter();
     const status = this.selectedStatusFilter();
     const q = this.searchQuery().trim().toLowerCase();
@@ -560,6 +597,12 @@ export class YardMapService {
   constructor() {
     this.startSimulationLoop();
     this.loadParkingSpots().subscribe();
+    this.loadDrops();
+  }
+
+  /** Reloads the containers placed in the yard. */
+  public loadDrops(): void {
+    this.taskApi.dropLocations().subscribe({ next: (r) => this.drops.set(r), error: (e) => console.error('Failed to load drop locations:', e) });
   }
 
   public startSimulationLoop(): void {
@@ -619,7 +662,7 @@ export class YardMapService {
 
     const current = this.selectedSlot();
     if (current && current.id === slotId) {
-      this.selectedSlot.set(this._slots().find((s) => s.id === slotId) || null);
+      this.selectedSlot.set(this.slots().find((s) => s.id === slotId) || null);
     }
   }
 
