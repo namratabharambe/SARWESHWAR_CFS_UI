@@ -201,6 +201,13 @@ export class InventoryStoreService {
   public activeHolds(c: ContainerInventoryItem): Hold[] {
     return this.holdsFor(c).filter((h) => h.status === 'Active');
   }
+  /** API-only rows (no sample fallback): used by the CHA portal, which must never show made-up holds or documents. */
+  public liveHoldsFor(c: ContainerInventoryItem): Hold[] {
+    return this.holdMap()[c.containerNo] ?? this.fromApi(c, 'holds') ?? [];
+  }
+  public liveDocsFor(c: ContainerInventoryItem): DocItem[] {
+    return this.docMap()[c.containerNo] ?? this.fromApi(c, 'docs') ?? [];
+  }
   public docsFor(c: ContainerInventoryItem): DocItem[] {
     return this.docMap()[c.containerNo] ?? this.fromApi(c, 'docs') ?? seedDocs(c);
   }

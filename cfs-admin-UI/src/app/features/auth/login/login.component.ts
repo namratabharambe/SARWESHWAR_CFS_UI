@@ -4,6 +4,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { Router } from '@angular/router';
 import { AuthService } from 'core/auth/auth.service';
 import { SuperAdminAuthService } from 'app/super-admin/auth/super-admin-auth.service';
+import { ChaSession } from 'app/cha-portal/cha-session.service';
 import { FocusInvalidFieldDirective } from 'shared/directives';
 
 import { ThemeService } from 'core/services/theme.service';
@@ -21,6 +22,7 @@ export class LoginComponent {
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);
   private readonly superAdmin = inject(SuperAdminAuthService);
+  private readonly cha = inject(ChaSession);
 
   public readonly error = signal<string>('');
   public readonly showPassword = signal<boolean>(false);
@@ -115,6 +117,12 @@ export class LoginComponent {
     // Super Admin demo account: opens the Super Admin view without calling the CFS backend.
     if (await this.superAdmin.login(userName, password)) {
       void this.router.navigate(['/super-admin/dashboard']);
+      return;
+    }
+
+    // Customs / CHA demo account: opens the CHA portal without calling the CFS backend.
+    if (this.cha.login(userName, password)) {
+      void this.router.navigate(['/cha/dashboard']);
       return;
     }
 
