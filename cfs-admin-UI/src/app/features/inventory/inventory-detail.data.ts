@@ -11,6 +11,8 @@ export const HOLD_TYPES = ['Customs Hold', 'Damage Hold', 'Finance Hold', 'Opera
 export const DOC_TYPES = ['BOE', 'Gate Pass', 'Invoice', 'Checklist', 'Release Order'] as const;
 
 export interface Hold {
+  /** Server id (holds from the inventory API); needed to release them there. */
+  id?: string;
   ref: string;
   type: string;
   reason: string;
@@ -28,6 +30,8 @@ export interface DocItem {
   date: string;
   /** Object URL for a document uploaded in this session; demo documents have none. */
   url?: string;
+  /** Stored by the inventory API: fetched on demand (needs the auth header) instead of opened from `url`. */
+  remote?: boolean;
 }
 
 const HOLD_USERS = ['Amit Sharma', 'Ravi Kumar', 'Priya Nair'];

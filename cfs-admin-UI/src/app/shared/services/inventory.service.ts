@@ -11,6 +11,7 @@ import {
   LocationUtilizationItem,
 } from 'shared/types/inventory/inventory.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
+import { InventoryApiService, pick, toInventoryItem } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
 import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, QuickFilters } from 'shared/types/inventory/inventory-view';
@@ -33,6 +34,15 @@ const LIVE_DATA_ENABLED = true;
 export class InventoryService {
   private readonly gateEventService = inject(GateEventService);
   private readonly authService = inject(AuthService);
+  private readonly api = inject(InventoryApiService);
+
+  /** GET /inventory/summary for the active date range; null until (unless) the API answers. */
+  public readonly summary = signal<any>(null);
+  /** GET /inventory/lookups: shipping lines and yard blocks for the quick filters. */
+  public readonly lookups = signal<{ lines: string[]; blocks: string[] }>({ lines: [], blocks: [] });
+  /** Containers from GET /inventory/containers, merged over the gate-visit list when they arrive. */
+  private apiItems: ContainerInventoryItem[] = [];
+  private loadSeq = 0;
 
   // Active Gate Mode ('ALL' | 'GATE_IN' | 'GATE_OUT')
   public readonly activeGateMode = signal<'ALL' | 'GATE_IN' | 'GATE_OUT'>('ALL');
@@ -194,6 +204,13 @@ export class InventoryService {
   constructor() {
     // Automatically load live data on initialization (ALL by default)
     this.loadLiveGateData('ALL');
+    this.api.lookups().subscribe({
+      next: (l) => {
+        const names = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' ? x : String(x?.value ?? x?.name ?? x?.code ?? x?.label ?? ''))).filter(Boolean);
+        this.lookups.set({ lines: names(pick(l, 'lines', 'shippingLines')), blocks: names(pick(l, 'yardBlocks', 'blocks')) });
+      },
+      error: () => {},
+    });
 
     // Reactively refresh when active site or client changes
     effect(() => {
@@ -234,10 +251,24 @@ export class InventoryService {
     this.isLoading.set(false);
     if (!LIVE_DATA_ENABLED) return;
     this.isLoading.set(true);
+    const seq = ++this.loadSeq;
+    this.apiItems = [];
+    this.summary.set(null);
     const siteId = this.authService.getActiveSiteId() || undefined;
     const clientId = this.authService.getActiveClientId() || undefined;
     const from = this.fromDate();
     const to = this.toDate();
+
+    // Inventory API (optional layer): KPI summary and the container list, merged over the gate-visit rows. Failures are ignored.
+    this.api.summary(from, to).subscribe({ next: (s) => seq === this.loadSeq && this.summary.set(s), error: () => {} });
+    this.api.allContainers({ gateInFrom: from, gateInTo: to }).subscribe({
+      next: (rows) => {
+        if (seq !== this.loadSeq) return;
+        this.apiItems = rows.map(toInventoryItem);
+        this.applyApi();
+      },
+      error: () => {},
+    });
 
     // Fetch database gate counts directly from GET /gate/counts
     this.gateEventService.getGateCounts(siteId, clientId).subscribe({
@@ -317,6 +348,7 @@ export class InventoryService {
               return tB - tA;
             });
             this.containers.set(mapped);
+            this.applyApi();
             this.totalServerCount.set(mapped.length);
 
             const counts = this.gateCounts();
@@ -348,6 +380,7 @@ export class InventoryService {
             }
           } else {
             this.containers.set([]);
+            this.applyApi();
             const counts = this.gateCounts();
             if (counts && typeof counts.totalGateIn === 'number') {
               this.gateInTotalCount.set(counts.totalGateIn);
@@ -368,6 +401,7 @@ export class InventoryService {
         error: () => {
           this.isLoading.set(false);
           this.containers.set([]);
+          this.applyApi();
           const counts = this.gateCounts();
           if (counts && typeof counts.totalGateIn === 'number') {
             this.gateInTotalCount.set(counts.totalGateIn);
@@ -385,6 +419,36 @@ export class InventoryService {
           this.selectedContainer.set(null);
         },
       });
+  }
+
+  /** Merges the inventory-API containers into the list. Matching rows (same container, same Gate In/Out side) gain the yard slot, holds and details; the rest are added. */
+  private applyApi(): void {
+    const api = this.apiItems;
+    if (!api.length) return;
+    const key = (c: ContainerInventoryItem) => `${c.containerNo}|${c.currentLocation}`;
+    const byKey = new Map(api.map((a) => [key(a), a]));
+    const real = (v?: string) => (v && v !== '-' ? v : undefined);
+    this.containers.update((list) => {
+      const seen = new Set<string>();
+      const merged = list.map((c) => {
+        const a = byKey.get(key(c));
+        if (!a) return c;
+        seen.add(key(c));
+        return {
+          ...c,
+          block: real(a.block) ?? c.block, row: real(a.row) ?? c.row, bay: real(a.bay) ?? c.bay, tier: real(a.tier) ?? c.tier,
+          holds: real(a.holds) ?? c.holds,
+          yardStatus: a.yardStatus === 'Hold' || a.yardStatus === 'Ready Out' ? a.yardStatus : c.yardStatus,
+          line: a.line || c.line,
+          customerName: a.customerName ?? c.customerName, bookingNo: a.bookingNo ?? c.bookingNo, blNumber: a.blNumber ?? c.blNumber,
+          cargoDescription: a.cargoDescription ?? c.cargoDescription, grossWeightKg: a.grossWeightKg ?? c.grossWeightKg,
+          sealNo: a.sealNo ?? c.sealNo, isoCode: a.isoCode ?? c.isoCode, tareWeight: a.tareWeight ?? c.tareWeight,
+          isStarred: c.isStarred || a.isStarred,
+        };
+      });
+      const extra = api.filter((a) => !seen.has(key(a))).map((a) => ({ ...a, id: `api-${a.containerNo}-${a.currentLocation}` }));
+      return [...merged, ...extra];
+    });
   }
 
   private mapVisitsToInventoryItems(visits: any[], mode: 'ALL' | 'GATE_IN' | 'GATE_OUT'): ContainerInventoryItem[] {
@@ -665,10 +729,15 @@ export class InventoryService {
     const totalFromApi = typeof counts?.totalCount === 'number' ? counts.totalCount : this.totalServerCount();
     const total = mode === 'GATE_IN' ? gateIn : (mode === 'GATE_OUT' ? gateOut : (totalFromApi || (gateIn + gateOut) || list.length));
 
-    const imports = list.filter((c) => c.cargoType === 'Import').length;
-    const exports = list.filter((c) => c.cargoType === 'Export').length;
-    const empties = list.filter((c) => c.cargoType === 'Empty' || c.fullEmpty === 'Empty').length;
-    const overstays = list.filter((c) => c.daysInYard > 7).length;
+    const sm = this.summary();
+    const fromSummary = (...keys: string[]): number | undefined => {
+      const v = pick(sm, ...keys);
+      return v === undefined || isNaN(Number(v)) ? undefined : Number(v);
+    };
+    const imports = fromSummary('importCount', 'imports', 'import') ?? list.filter((c) => c.cargoType === 'Import').length;
+    const exports = fromSummary('exportCount', 'exports', 'export') ?? list.filter((c) => c.cargoType === 'Export').length;
+    const empties = fromSummary('emptyCount', 'empties', 'empty') ?? list.filter((c) => c.cargoType === 'Empty' || c.fullEmpty === 'Empty').length;
+    const overstays = fromSummary('overstayCount', 'overstay') ?? list.filter((c) => c.daysInYard > 7).length;
 
     const todayIn = typeof (counts?.todayGateIn ?? counts?.todayArrivals) === 'number'
       ? (counts?.todayGateIn ?? counts?.todayArrivals)!
@@ -802,7 +871,9 @@ export class InventoryService {
 
   public toggleStar(id: string, event: MouseEvent): void {
     event.stopPropagation();
+    const target = this.containers().find((c) => c.id === id);
     this.containers.update((items) => items.map((c) => (c.id === id ? { ...c, isStarred: !c.isStarred } : c)));
+    if (target) this.api.star(target.containerNo, !target.isStarred).subscribe({ error: () => {} });
   }
 
   public setPage(page: number): void {
@@ -852,11 +923,20 @@ export class InventoryService {
 
     this.containers.update((list) => [newItem, ...list]);
     this.selectedContainer.set(newItem);
+    this.api
+      .addContainer({
+        containerNo: newItem.containerNo, sizeType: newItem.sizeType, line: newItem.line, fullEmpty: newItem.fullEmpty, yardStatus: newItem.yardStatus,
+        yardSlot: { block: formData.block, row: formData.row, bay: formData.bay, tier: formData.tier },
+        customerName: formData.customerName || undefined, bookingNo: formData.bookingNo || undefined, sealNo: formData.sealNo || undefined, grossWeightKg: formData.grossWeightKg || undefined,
+      })
+      .subscribe({ error: () => {} });
     this.showToast(`Container ${newItem.containerNo} added to yard inventory.`);
     return newItem;
   }
 
   public moveContainer(id: string, newLocation: { block: string; row: string; bay: string; tier: string }): void {
+    const moved = this.containers().find((c) => c.id === id);
+    if (moved) this.api.move(moved.containerNo, { toBlock: newLocation.block, toRow: newLocation.row, toBay: newLocation.bay, toTier: newLocation.tier }).subscribe({ error: () => {} });
     const locString = 'In Yard';
     const now = new Date();
     const formatted = `${now.getDate()} May 2025 ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;

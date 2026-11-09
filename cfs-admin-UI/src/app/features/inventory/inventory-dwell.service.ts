@@ -3,6 +3,7 @@ import { forkJoin, map, of, switchMap } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { DashboardService } from '../dashboard/services/dashboard.service';
 import { GateEventService } from 'shared/services/gate-event.service';
+import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { InventoryService } from 'shared/services/inventory.service';
 import { VisitsPagedResponse } from 'shared/types/gate-event/gate-event.interface';
 import { parseAnyDate, uniqueVisits } from 'shared/utils/date-filter.util';
@@ -29,6 +30,14 @@ export class InventoryDwellService {
   private readonly auth = inject(AuthService);
   private readonly dashboard = inject(DashboardService);
   private readonly inventory = inject(InventoryService);
+  private readonly api = inject(InventoryApiService);
+
+  /** GET /inventory/dwell/summary: containers per dwell tier (0-3, 4-7, 8-14, 15-30, >30) and the total. Null until (unless) the API answers in that shape. */
+  public readonly apiTiers = signal<{ total: number; counts: number[] } | null>(null);
+  /** GET /inventory/dwell/heatmap by yard block: a count per tier. */
+  public readonly apiHeatmap = signal<{ name: string; counts: number[] }[] | null>(null);
+  /** GET /inventory/dwell/aging: containers past 14 days, longest first. */
+  public readonly apiAging = signal<{ containerNo: string; days: number; location: string; status: string }[] | null>(null);
 
   private readonly visits = signal<any[]>([]);
   /** False until the gate visits have loaded (or failed), so a page can show a placeholder instead of zeros. */
@@ -38,7 +47,42 @@ export class InventoryDwellService {
     effect(() => this.load(this.auth.selectedSiteId() || undefined, this.auth.selectedClientId() || undefined));
   }
 
+  private loadAnalytics(): void {
+    const counts = (v: any): number[] | null => {
+      const arr = Array.isArray(v) ? v : [];
+      const n = arr.map((x) => (typeof x === 'number' ? x : Number(pick(x, 'count', 'containers', 'total') ?? NaN)));
+      return n.length === DWELL_BUCKETS.length && n.every((x) => !isNaN(x)) ? n : null;
+    };
+    this.api.dwellSummary().subscribe({
+      next: (s) => {
+        const c = counts(pick(s, 'tiers', 'distribution', 'buckets'));
+        this.apiTiers.set(c ? { counts: c, total: Number(pick(s, 'total', 'totalContainers', 'totalInYard') ?? c.reduce((a, b) => a + b, 0)) } : null);
+      },
+      error: () => {},
+    });
+    this.api.dwellHeatmap('block').subscribe({
+      next: (h) => {
+        const rows = rowsOf(h).map((r) => ({ name: String(pick(r, 'group', 'block', 'name', 'key') ?? ''), counts: counts(pick(r, 'tiers', 'counts', 'buckets', 'cells')) }));
+        this.apiHeatmap.set(rows.length && rows.every((r) => r.counts) ? (rows as { name: string; counts: number[] }[]) : null);
+      },
+      error: () => {},
+    });
+    this.api.dwellAging(15, 50).subscribe({
+      next: (a) => {
+        const rows = rowsOf(a).map((r) => ({
+          containerNo: String(pick(r, 'containerNo', 'containerNumber') ?? ''),
+          days: Number(pick(r, 'dwellDays', 'days') ?? 0),
+          location: String(pick(r, 'location', 'yardLocation') ?? '—'),
+          status: String(pick(r, 'status') ?? 'In Yard'),
+        }));
+        this.apiAging.set(rows.length ? rows : null);
+      },
+      error: () => {},
+    });
+  }
+
   private load(siteId?: string, clientId?: string): void {
+    this.loadAnalytics();
     const q = { siteId: siteId || this.auth.getActiveSiteId() || undefined, clientId: clientId || this.auth.getActiveClientId() || undefined };
     this.gate
       .getVisits({ ...q, page: 1, pageSize: 200 })

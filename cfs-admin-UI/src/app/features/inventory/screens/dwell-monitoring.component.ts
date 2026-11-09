@@ -90,16 +90,17 @@ export class DwellMonitoringComponent {
   }
 
   public readonly kpis = computed<RpKpiData[]>(() => {
-    const ready = this.dwell.ready();
+    const api = this.dwell.apiTiers();
+    const ready = this.dwell.ready() || !!api;
     const v = (x: number) => (ready ? n(x) : '—');
-    const total = this.dwell.totalAt(Date.now());
+    const total = api?.total ?? this.dwell.totalAt(Date.now());
     return [
-      { label: 'Total Containers', value: v(total), icon: 'inventory_2', tone: 'blue', delta: ready ? this.delta(total, this.dwell.totalAt(Date.now() - 7 * DAY_MS)) : '', deltaTone: 'flat' },
+      { label: 'Total Containers', value: v(total), icon: 'inventory_2', tone: 'blue', delta: api ? '' : ready ? this.delta(total, this.dwell.totalAt(Date.now() - 7 * DAY_MS)) : '', deltaTone: 'flat' },
       ...TIERS.map((t, i) => {
-        const now = this.tally(this.yard(), t.min, t.max);
+        const now = api ? api.counts[i] : this.tally(this.yard(), t.min, t.max);
         const before = this.tally(this.yardBefore(), t.min, t.max);
         return {
-          label: `${t.label} Days`, value: v(now), icon: TIER_ICONS[i], tone: TIER_TONES[i], delta: ready ? this.delta(now, before) : '',
+          label: `${t.label} Days`, value: v(now), icon: TIER_ICONS[i], tone: TIER_TONES[i], delta: api ? '' : ready ? this.delta(now, before) : '',
           deltaTone: i < 2 ? 'flat' : now > before ? 'bad' : 'good',
         } satisfies RpKpiData;
       }),
@@ -108,6 +109,11 @@ export class DwellMonitoringComponent {
 
   /** Yard blocks (up to eight; containers not in the container list are "Unassigned") by dwell tier; cell shade follows the count. */
   public readonly heatmap = computed(() => {
+    const api = this.dwell.apiHeatmap();
+    if (api) {
+      const top = Math.max(1, ...api.flatMap((r) => r.counts));
+      return api.slice(0, 8).map((r) => ({ block: r.name || 'Unassigned', cells: TIERS.map((t, k) => ({ count: r.counts[k], color: t.color, opacity: 0.35 + 0.65 * (r.counts[k] / top) })) }));
+    }
     const known = this.known();
     const list = this.yard().map((c) => ({ days: c.days, block: known.get(c.containerNo)?.block || 'Unassigned' }));
     const blocks = [...new Set(list.map((c) => c.block))].sort().slice(0, 8);
@@ -116,7 +122,12 @@ export class DwellMonitoringComponent {
     return blocks.map((block, i) => ({ block, cells: TIERS.map((t, k) => ({ count: counts[i][k], color: t.color, opacity: 0.35 + 0.65 * (counts[i][k] / top) })) }));
   });
 
-  public readonly aging = computed(() =>
+  public readonly aging = computed(() => {
+    const api = this.dwell.apiAging();
+    return api ? api.slice(0, 5).map((c) => ({ ...c, hold: '' })) : this.agingFromVisits();
+  });
+
+  private readonly agingFromVisits = computed(() =>
     [...this.yard()]
       .filter((c) => c.days > 14)
       .sort((a, b) => b.days - a.days)

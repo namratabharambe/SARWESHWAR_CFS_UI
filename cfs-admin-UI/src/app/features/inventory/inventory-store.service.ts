@@ -1,8 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { catchError, forkJoin, Observable, of } from 'rxjs';
+import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { InventoryService } from 'shared/services/inventory.service';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
-import { AdvancedQuery, QuickFilters } from 'shared/types/inventory/inventory-view';
+import { AdvancedQuery, fmtDateTime, NO_QUICK, QuickFilters } from 'shared/types/inventory/inventory-view';
 import { DocItem, Hold, seedDocs, seedHolds } from './inventory-detail.data';
 
 export type InventoryDialog =
@@ -14,13 +16,93 @@ export type InventoryDialog =
   | { kind: 'saveFilter' };
 
 export interface SavedFilter {
-  id: number;
+  /** A number for filters made in this session, the server UUID for those loaded from the API. */
+  id: number | string;
   name: string;
   isDefault: boolean;
   search: string;
   quick: QuickFilters;
   advanced: AdvancedQuery | null;
 }
+
+export interface MoveRow { at: string; from: string; to: string; operator: string; equipment: string; reason: string }
+export interface AlertRow { when: string; level: string; text: string }
+export interface AuditRow { when: string; who: string; what: string }
+export interface PhotoRow { url: string; label: string; at: string; group: string }
+
+/** What the inventory API returned for one container; an empty list means "nothing from the API", so the screen keeps its sample data. */
+interface ApiDetail {
+  holds: Hold[];
+  docs: DocItem[];
+  moves: MoveRow[];
+  customs: [string, string][];
+  alerts: AlertRow[];
+  audit: AuditRow[];
+  photos: PhotoRow[];
+}
+
+const str = (r: any, ...k: string[]): string => String(pick(r, ...k) ?? '');
+const when = (v: unknown): string => (v ? fmtDateTime(String(v)) : '');
+const human = (k: string): string => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+const json = (v: any): any => {
+  if (typeof v !== 'string') return v ?? null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+};
+const toHold = (r: any): Hold => {
+  const releasedOn = pick(r, 'releasedOn', 'releasedAt');
+  return {
+    id: pick(r, 'id', 'holdId'),
+    ref: str(r, 'ref', 'holdRef'),
+    type: str(r, 'type'),
+    reason: str(r, 'reason'),
+    remarks: pick(r, 'remarks'),
+    createdBy: str(r, 'createdBy', 'createdByName') || '—',
+    createdOn: when(pick(r, 'createdOn', 'createdAt')),
+    status: /release/i.test(str(r, 'status')) || (!pick(r, 'status') && releasedOn) ? 'Released' : 'Active',
+    releasedOn: releasedOn ? when(releasedOn) : undefined,
+  };
+};
+const toDoc = (r: any): DocItem => ({
+  id: str(r, 'id', 'documentId'),
+  type: str(r, 'type'),
+  file: str(r, 'fileName', 'file', 'name'),
+  date: when(pick(r, 'uploadedAt', 'createdAt', 'date')).slice(0, 11),
+  remote: true,
+});
+const toMove = (r: any): MoveRow => {
+  const spot = (p: 'from' | 'to') => [pick(r, p + 'Block') ?? pick(r, p)?.block, pick(r, p + 'Row') ?? pick(r, p)?.row, pick(r, p + 'Bay') ?? pick(r, p)?.bay].filter(Boolean).join('-');
+  return {
+    at: when(pick(r, 'movedAt', 'at', 'createdAt', 'timestamp')),
+    from: spot('from') || '—',
+    to: spot('to') || '—',
+    operator: str(r, 'operator') || '—',
+    equipment: str(r, 'equipment') || '—',
+    reason: str(r, 'reason') || '—',
+  };
+};
+const toPhoto = (r: any): PhotoRow => ({
+  url: str(r, 'url', 'imageUrl', 's3Url'),
+  label: str(r, 'label', 'angle', 'type') || 'Photo',
+  at: when(pick(r, 'capturedAt', 'createdAt')),
+  group: str(r, 'group', 'stage', 'category') || 'Gate',
+});
+/** Customs response as label/value rows: whatever flat fields the backend returns. */
+const toCustoms = (r: any): [string, string][] =>
+  Object.entries(r ?? {})
+    .filter(([, v]) => v !== null && v !== '' && typeof v !== 'object')
+    .map(([k, v]) => [human(k), typeof v === 'boolean' ? (v ? 'Yes' : 'No') : /^\d{4}-\d\d-\d\dT/.test(String(v)) ? fmtDateTime(String(v)) : String(v)] as [string, string]);
+const toSavedFilter = (r: any): SavedFilter => ({
+  id: str(r, 'id'),
+  name: str(r, 'name'),
+  isDefault: !!pick(r, 'isDefault'),
+  search: str(r, 'search'),
+  quick: { ...NO_QUICK, ...(json(pick(r, 'quick')) ?? {}) },
+  advanced: json(pick(r, 'advanced')),
+});
 
 const stamp = (): string => {
   const d = new Date();
@@ -36,6 +118,7 @@ const stamp = (): string => {
 export class InventoryStoreService {
   private readonly inventory = inject(InventoryService);
   private readonly router = inject(Router);
+  private readonly api = inject(InventoryApiService);
 
   public readonly dialog = signal<InventoryDialog | null>(null);
   public readonly toast = signal<string>('');
@@ -43,6 +126,61 @@ export class InventoryStoreService {
   private readonly holdMap = signal<Record<string, Hold[]>>({});
   private readonly docMap = signal<Record<string, DocItem[]>>({});
   private nextId = 3;
+
+  private readonly apiDetail = signal<Record<string, ApiDetail>>({});
+  private readonly requested = new Set<string>();
+
+  constructor() {
+    // Saved filters from the API are added after the built-in ones (same name = skipped).
+    this.api.savedFilters().subscribe({
+      next: (r) => {
+        const loaded = rowsOf(r).map(toSavedFilter).filter((f) => f.name);
+        this.savedFilters.update((l) => [...l, ...loaded.filter((f) => !l.some((x) => x.name === f.name))]);
+      },
+      error: () => {},
+    });
+  }
+
+  /** Loads the container's holds, documents, moves, customs, alerts, audit trail and photos from the API once. Failures leave the sample data in place. */
+  public loadDetail(c: ContainerInventoryItem): void {
+    const no = c.containerNo;
+    if (this.requested.has(no)) return;
+    this.requested.add(no);
+    const safe = (o: Observable<any>, fallback: any = []) => o.pipe(catchError(() => of(fallback)));
+    forkJoin({
+      holds: safe(this.api.holds(no)),
+      docs: safe(this.api.documents(no)),
+      moves: safe(this.api.movements(no)),
+      customs: safe(this.api.customs(no), {}),
+      alerts: safe(this.api.alerts(no)),
+      audit: safe(this.api.audit(no)),
+      photos: safe(this.api.photos(no)),
+    }).subscribe((r) =>
+      this.apiDetail.update((m) => ({
+        ...m,
+        [no]: {
+          holds: rowsOf(r.holds).map(toHold),
+          docs: rowsOf(r.docs).map(toDoc),
+          moves: rowsOf(r.moves).map(toMove),
+          customs: toCustoms(r.customs),
+          alerts: rowsOf(r.alerts).map((a) => ({ when: when(pick(a, 'createdAt', 'raisedAt', 'at')), level: str(a, 'severity', 'level') || 'Medium', text: str(a, 'message', 'text', 'title') })),
+          audit: rowsOf(r.audit).map((a) => ({ when: when(pick(a, 'at', 'createdAt', 'timestamp')), who: str(a, 'user', 'userName', 'performedBy', 'actor') || '—', what: str(a, 'action', 'description', 'what') })),
+          photos: rowsOf(r.photos).map(toPhoto).filter((p) => p.url),
+        },
+      })),
+    );
+  }
+
+  private fromApi<K extends keyof ApiDetail>(c: ContainerInventoryItem, key: K): ApiDetail[K] | null {
+    const v = this.apiDetail()[c.containerNo]?.[key];
+    return v && (v as unknown[]).length ? v : null;
+  }
+  /** Each of these is the API's rows for the container, or null when the API gave none (the screen then shows its sample data). */
+  public movesFor(c: ContainerInventoryItem): MoveRow[] | null { return this.fromApi(c, 'moves'); }
+  public customsFor(c: ContainerInventoryItem): [string, string][] | null { return this.fromApi(c, 'customs'); }
+  public alertsFor(c: ContainerInventoryItem): AlertRow[] | null { return this.fromApi(c, 'alerts'); }
+  public auditFor(c: ContainerInventoryItem): AuditRow[] | null { return this.fromApi(c, 'audit'); }
+  public photosFor(c: ContainerInventoryItem): PhotoRow[] | null { return this.fromApi(c, 'photos'); }
 
   public readonly savedFilters = signal<SavedFilter[]>([
     { id: 1, name: 'Import Containers - April', isDefault: false, search: '', quick: { status: 'Import', size: 'All', type: 'All', line: 'All', block: 'All', hold: 'All' }, advanced: null },
@@ -58,14 +196,33 @@ export class InventoryStoreService {
   public readonly isDemo = this.inventory.isDemo;
 
   public holdsFor(c: ContainerInventoryItem): Hold[] {
-    return this.holdMap()[c.containerNo] ?? seedHolds(c);
+    return this.holdMap()[c.containerNo] ?? this.fromApi(c, 'holds') ?? seedHolds(c);
   }
   public activeHolds(c: ContainerInventoryItem): Hold[] {
     return this.holdsFor(c).filter((h) => h.status === 'Active');
   }
   public docsFor(c: ContainerInventoryItem): DocItem[] {
-    return this.docMap()[c.containerNo] ?? seedDocs(c);
+    return this.docMap()[c.containerNo] ?? this.fromApi(c, 'docs') ?? seedDocs(c);
   }
+  /** Opens or saves a document stored by the API (the file request needs the auth header, so it is fetched as a blob). */
+  public openRemoteDoc(d: DocItem, download: boolean): void {
+    this.api.documentFile(d.id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        if (download) {
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = d.file;
+          a.click();
+        } else {
+          window.open(url, '_blank', 'noopener');
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      error: () => this.say(`Could not open ${d.file}.`),
+    });
+  }
+
   public hasBoe(c: ContainerInventoryItem): boolean {
     return this.docsFor(c).some((d) => d.type === 'BOE');
   }
@@ -74,10 +231,13 @@ export class InventoryStoreService {
     const hold: Hold = { ref: `HOLD${new Date().toISOString().slice(0, 10).replace(/-/g, '')}${String(this.nextId++).padStart(3, '0')}`, type, reason, remarks, createdBy: 'You', createdOn: stamp(), status: 'Active' };
     this.holdMap.update((m) => ({ ...m, [c.containerNo]: [hold, ...this.holdsFor(c)] }));
     this.syncHoldColumn(c.id, type);
+    this.api.createHold(c.containerNo, { ref: hold.ref, type, reason, remarks: remarks || undefined }).subscribe({ error: () => {} });
     this.say(`${type} ${hold.ref} created.`);
   }
 
   public releaseHold(c: ContainerInventoryItem, ref: string): void {
+    const id = this.holdsFor(c).find((h) => h.ref === ref)?.id;
+    if (id) this.api.releaseHold(id).subscribe({ error: () => {} });
     this.holdMap.update((m) => ({ ...m, [c.containerNo]: this.holdsFor(c).map((h) => (h.ref === ref ? { ...h, status: 'Released' as const, releasedOn: stamp() } : h)) }));
     this.syncHoldColumn(c.id, this.activeHolds(c)[0]?.type ?? '');
     this.say(`Hold ${ref} released.`);
@@ -91,12 +251,14 @@ export class InventoryStoreService {
   public addDoc(c: ContainerInventoryItem, type: string, file: File): void {
     const doc: DocItem = { id: `u${this.nextId++}`, type, file: file.name, date: stamp().slice(0, 11), url: URL.createObjectURL(file) };
     this.docMap.update((m) => ({ ...m, [c.containerNo]: [doc, ...this.docsFor(c)] }));
+    this.api.uploadDocument(c.containerNo, file, type).subscribe({ error: () => {} });
     this.say(`${file.name} uploaded.`);
   }
 
   public saveFilter(name: string, isDefault: boolean): void {
     const f: SavedFilter = { id: this.nextId++, name, isDefault, search: this.inventory.filter().searchQuery, quick: { ...this.inventory.quick() }, advanced: this.inventory.advanced() };
     this.savedFilters.update((l) => [f, ...l.map((x) => (isDefault ? { ...x, isDefault: false } : x))]);
+    this.api.saveFilter({ name, isDefault, search: f.search, quick: f.quick, advanced: f.advanced }).subscribe({ error: () => {} });
     this.say(`Filter "${name}" saved.`);
   }
 
@@ -107,7 +269,8 @@ export class InventoryStoreService {
     void this.router.navigate(['/inventory']);
   }
 
-  public deleteFilter(id: number): void {
+  public deleteFilter(id: number | string): void {
+    if (typeof id === 'string') this.api.deleteFilter(id).subscribe({ error: () => {} });
     this.savedFilters.update((l) => l.filter((x) => x.id !== id));
   }
 

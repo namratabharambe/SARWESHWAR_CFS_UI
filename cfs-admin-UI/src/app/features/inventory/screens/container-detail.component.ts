@@ -7,7 +7,7 @@ import { MoveContainerModalComponent } from '../components/move-container-modal/
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { InventoryService } from 'shared/services/inventory.service';
 import { conditionOf, fmtDateTime, isGateOut, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
-import { ALERT_ROWS, AUDIT_ROWS, CUSTOMS_ROWS, DOC_TYPES, Hold, profileOf } from '../inventory-detail.data';
+import { ALERT_ROWS, AUDIT_ROWS, CUSTOMS_ROWS, DOC_TYPES, DocItem, Hold, profileOf } from '../inventory-detail.data';
 import { InventoryDwellService } from '../inventory-dwell.service';
 import { InventoryStoreService } from '../inventory-store.service';
 import { ContainerCardComponent, printElement } from '../components/container-card/container-card.component';
@@ -238,7 +238,7 @@ function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
 
           @case ('Customs / CHA') {
             <section class="rp-card">
-              <h3 class="rp-card-title mb-2">Customs & CHA <span class="rp-demo">Demo</span></h3>
+              <h3 class="rp-card-title mb-2">Customs & CHA @if (!liveCustoms()) {<span class="rp-demo">Demo</span>}</h3>
               <dl class="grid gap-2" style="grid-template-columns: 180px 1fr">
                 @for (r of customs(); track r[0]) {<dt style="color: var(--rp-muted)">{{ r[0] }}</dt><dd class="font-bold">{{ r[1] }}</dd>}
               </dl>
@@ -309,18 +309,18 @@ function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
 
           @case ('Alerts') {
             <section class="rp-card">
-              <h3 class="rp-card-title mb-2">Alerts <span class="rp-demo">Demo</span></h3>
+              <h3 class="rp-card-title mb-2">Alerts @if (!liveAlerts()) {<span class="rp-demo">Demo</span>}</h3>
               <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>When</th><th>Level</th><th>Alert</th></tr></thead><tbody>
-                @for (a of alerts; track a.when) {<tr><td>{{ a.when }}</td><td><span [class]="'rp-pill ' + (a.level === 'High' ? 'red' : 'amber')">{{ a.level }}</span></td><td>{{ a.text }}</td></tr>}
+                @for (a of alerts(); track $index) {<tr><td>{{ a.when }}</td><td><span [class]="'rp-pill ' + (a.level === 'High' ? 'red' : 'amber')">{{ a.level }}</span></td><td>{{ a.text }}</td></tr>}
               </tbody></table></div>
             </section>
           }
 
           @case ('Audit Trail') {
             <section class="rp-card">
-              <h3 class="rp-card-title mb-2">Audit Trail <span class="rp-demo">Demo</span></h3>
+              <h3 class="rp-card-title mb-2">Audit Trail @if (!liveAudit()) {<span class="rp-demo">Demo</span>}</h3>
               <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>When</th><th>User / System</th><th>Action</th></tr></thead><tbody>
-                @for (a of audit; track a.when) {<tr><td>{{ a.when }}</td><td>{{ a.who }}</td><td>{{ a.what }}</td></tr>}
+                @for (a of audit(); track $index) {<tr><td>{{ a.when }}</td><td>{{ a.who }}</td><td>{{ a.what }}</td></tr>}
               </tbody></table></div>
             </section>
           }
@@ -351,8 +351,6 @@ export class ContainerDetailComponent {
     const card = host.querySelector<HTMLElement>('.cc');
     if (card) printElement(card, this.no());
   }
-  public readonly alerts = ALERT_ROWS;
-  public readonly audit = AUDIT_ROWS;
 
   public readonly tab = signal<Tab>('Overview');
   public readonly menu = signal(false);
@@ -377,10 +375,29 @@ export class ContainerDetailComponent {
   public readonly docs = computed(() => this.store.docsFor(this.c()!));
   public readonly dwell = inject(InventoryDwellService);
   /** Real gate events of this container (Gate In / Gate Out). */
-  public readonly steps = computed(() => this.dwell.historyOf(this.c()!.containerNo, this.hasSlot() ? this.slot() : ''));
+  public readonly steps = computed(() => {
+    const steps = this.dwell.historyOf(this.c()!.containerNo, this.hasSlot() ? this.slot() : '');
+    const moves = this.store.movesFor(this.c()!);
+    const last = moves?.[moves.length - 1];
+    // The Movement stage comes from the yard moves recorded by the inventory API, when there are any.
+    if (moves && last) {
+      steps[3] = {
+        ...steps[3], at: last.at, done: true, demo: false, tone: 'green',
+        line1: `Moved ${last.from} → ${last.to}`, line2: `${moves.length} move${moves.length === 1 ? '' : 's'} recorded`,
+        location: `${last.from} → ${last.to}`, operator: last.operator,
+        details: [['Moves', String(moves.length)], ['Equipment', last.equipment], ['Reason', last.reason]],
+      };
+    }
+    return steps;
+  });
   /** A real yard slot is known (the gate-built list leaves block, row and bay as "-"). */
   private readonly hasSlot = computed(() => !!this.c()!.block && this.c()!.block !== '-');
-  public readonly customs = computed<[string, string][]>(() => [CUSTOMS_ROWS[0], ['CHA', this.c()!.customerName ?? '—'], ...CUSTOMS_ROWS.slice(2)]);
+  public readonly liveCustoms = computed(() => !!this.store.customsFor(this.c()!));
+  public readonly liveAlerts = computed(() => !!this.store.alertsFor(this.c()!));
+  public readonly liveAudit = computed(() => !!this.store.auditFor(this.c()!));
+  public readonly customs = computed<[string, string][]>(() => this.store.customsFor(this.c()!) ?? [CUSTOMS_ROWS[0], ['CHA', this.c()!.customerName ?? '—'], ...CUSTOMS_ROWS.slice(2)]);
+  public readonly alerts = computed(() => this.store.alertsFor(this.c()!) ?? ALERT_ROWS);
+  public readonly audit = computed(() => this.store.auditFor(this.c()!) ?? AUDIT_ROWS);
   public readonly gateInTime = computed(() => fmtDateTime(this.c()!.arrivalDate));
 
   // ---- Photos: the gate's own images for this container's visits, loaded when the tab is opened ----
@@ -398,11 +415,22 @@ export class ContainerDetailComponent {
 
   constructor() {
     effect(() => {
+      const c = this.c();
+      if (c) this.store.loadDetail(c);
+    });
+    effect(() => {
       if (this.tab() === 'Photos' && this.photosState() === 'idle' && this.c()) this.loadPhotos(this.c()!.containerNo);
     });
   }
 
   private loadPhotos(containerNo: string): void {
+    // Photos from the inventory API when it has any; otherwise the gate visits' own images.
+    const own = this.store.photosFor(this.c()!);
+    if (own) {
+      this.photos.set(own);
+      this.photosState.set('done');
+      return;
+    }
     const ids = this.dwell.visitIdsOf(containerNo);
     if (!ids.length) return;
     this.photosState.set('loading');
@@ -448,12 +476,14 @@ export class ContainerDetailComponent {
     input.value = '';
   }
 
-  public preview(d: { url?: string; file: string }): void {
+  public preview(d: DocItem): void {
+    if (d.remote) return this.store.openRemoteDoc(d, false);
     if (d.url) window.open(d.url, '_blank', 'noopener');
     else this.store.say(`Preview of ${d.file} is not available for sample documents.`);
   }
 
-  public download(d: { url?: string; file: string }): void {
+  public download(d: DocItem): void {
+    if (d.remote) return this.store.openRemoteDoc(d, true);
     if (!d.url) return this.store.say(`${d.file} is a sample document: nothing to download.`);
     const a = document.createElement('a');
     a.href = d.url;

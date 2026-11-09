@@ -1,0 +1,222 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable, expand, reduce, EMPTY } from 'rxjs';
+import { environment } from 'environment/environment';
+import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
+import { fmtDateTime } from 'shared/types/inventory/inventory-view';
+
+/** Reads a field whichever casing the backend uses (camelCase or PascalCase). */
+export const pick = (r: any, ...keys: string[]): any => {
+  for (const k of keys) {
+    const v = r?.[k] ?? r?.[k.charAt(0).toUpperCase() + k.slice(1)];
+    if (v !== undefined && v !== null && v !== '') return v;
+  }
+  return undefined;
+};
+const str = (r: any, ...keys: string[]): string | undefined => {
+  const v = pick(r, ...keys);
+  return v === undefined ? undefined : String(v);
+};
+
+/** Rows of a list response: a bare array, or the array under items/data/results. */
+export const rowsOf = (res: any): any[] => (Array.isArray(res) ? res : (pick(res, 'items', 'data', 'results', 'containers') ?? []));
+
+/** Query of GET /inventory/containers (and /containers/export). */
+export interface ContainerQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+  size?: string;
+  type?: string;
+  line?: string;
+  block?: string;
+  hold?: string;
+  location?: string;
+  gateInFrom?: string;
+  gateInTo?: string;
+  gateOutFrom?: string;
+  gateOutTo?: string;
+  dwellMin?: number | string;
+  dwellMax?: number | string;
+  hazardous?: string;
+  reefer?: string;
+  sort?: string;
+}
+
+/** Maps one row of GET /inventory/containers to the item the inventory screens use. */
+export function toInventoryItem(r: any): ContainerInventoryItem {
+  const containerNo = String(pick(r, 'containerNo', 'containerNumber') ?? '-').toUpperCase();
+  const slot = pick(r, 'yardSlot', 'slot') ?? r;
+  const status = str(r, 'status') ?? '';
+  const fullEmpty = /empty/i.test(str(r, 'fullEmpty', 'fullOrEmpty') ?? '') ? 'Empty' : 'Full';
+  const location = str(r, 'location', 'currentLocation') ?? '';
+  const out = /gate.?out/i.test(location) || /gate.?out/i.test(status);
+  const gateIn = str(r, 'gateInAt', 'gateIn', 'gateInTime', 'arrivalDate');
+  const gateOut = str(r, 'gateOutAt', 'gateOut', 'gateOutTime');
+  const days = Number(pick(r, 'dwellDays', 'daysInYard', 'dwell') ?? 0) || 0;
+  const h = pick(r, 'holds', 'holdType', 'hold');
+  const holds = Array.isArray(h) ? h.map((x) => x?.type ?? x).join(', ') || '-' : typeof h === 'boolean' ? (h ? 'Hold' : '-') : h ? String(h) : '-';
+  const held = /special hold/i.test(status) || (holds !== '-' && !/^(none|no|n\/a)$/i.test(holds));
+  const cargoType = /export/i.test(status) ? 'Export' : fullEmpty === 'Empty' ? 'Empty' : /export/i.test(str(r, 'cargoType') ?? '') ? 'Export' : 'Import';
+  const damage = str(r, 'condition');
+  return {
+    id: str(r, 'id') ?? containerNo,
+    containerNo,
+    sizeType: str(r, 'sizeType', 'size') ?? "40' HC",
+    line: str(r, 'line', 'shippingLine') ?? containerNo.slice(0, 3),
+    fullEmpty,
+    cargoType,
+    currentLocation: out ? 'Gate Out' : 'In Yard',
+    block: str(slot, 'block') ?? '-',
+    row: str(slot, 'row') ?? '-',
+    bay: str(slot, 'bay') ?? '-',
+    tier: str(slot, 'tier') ?? '-',
+    yardStatus: out ? 'Gate Out' : /outbound/i.test(status) ? 'Ready Out' : held ? 'Hold' : days > 7 ? 'Overstay' : 'In Yard',
+    lastAction: out ? 'Gated Out' : 'Gated In',
+    arrivalDate: gateIn,
+    lastUpdated: fmtDateTime(out ? (gateOut ?? gateIn) : gateIn),
+    daysInYard: days,
+    holds: held && holds === '-' ? 'Hold' : holds,
+    isStarred: !!pick(r, 'starred', 'isStarred'),
+    hasWarning: /damag/i.test(damage ?? ''),
+    warningText: /damag/i.test(damage ?? '') ? damage : undefined,
+    customerName: str(r, 'customerName', 'customer'),
+    bookingNo: str(r, 'bookingNo'),
+    blNumber: str(r, 'boeNo', 'blNumber'),
+    cargoDescription: str(r, 'cargoDescription'),
+    grossWeightKg: pick(r, 'grossWeightKg') == null ? undefined : Number(pick(r, 'grossWeightKg')),
+    sealNo: str(r, 'sealNo'),
+    isoCode: str(r, 'isoCode'),
+    tareWeight: str(r, 'tareWeightKg', 'tareWeight'),
+    gateLocation: str(r, 'gateLocation'),
+  };
+}
+
+/** Typed wrapper over every /inventory endpoint. Auth and X-Site-Id / X-Client-Id headers are added by apiInterceptor. */
+@Injectable({ providedIn: 'root' })
+export class InventoryApiService {
+  private readonly http = inject(HttpClient);
+  private readonly base = `${String((environment as any).inventoryApiBaseUrl || 'https://api.smartyard.prosperinfotech.com/inventory/api/v1').replace(/\/+$/, '')}/inventory`;
+
+  private params(q: Record<string, unknown> = {}): HttpParams {
+    let p = new HttpParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null && v !== '') p = p.set(k, String(v));
+    return p;
+  }
+  private container(no: string): string {
+    return `${this.base}/containers/${encodeURIComponent(no)}`;
+  }
+
+  // 1. Overview & lookups
+  public summary(from?: string, to?: string): Observable<any> {
+    return this.http.get(`${this.base}/summary`, { params: this.params({ from, to }) });
+  }
+  public lookups(): Observable<any> {
+    return this.http.get(`${this.base}/lookups`);
+  }
+
+  // 2. Containers
+  public containers(q: ContainerQuery = {}): Observable<any> {
+    return this.http.get(`${this.base}/containers`, { params: this.params({ ...q }) });
+  }
+  /** Every page of /containers (the server caps pageSize at 200). */
+  public allContainers(q: ContainerQuery = {}): Observable<any[]> {
+    const pageSize = 200;
+    return this.containers({ ...q, page: 1, pageSize }).pipe(
+      expand((res: any) => {
+        const page = Number(pick(res, 'page') ?? 1);
+        const total = Number(pick(res, 'totalCount', 'total') ?? 0);
+        return rowsOf(res).length && page * pageSize < total ? this.containers({ ...q, page: page + 1, pageSize }) : EMPTY;
+      }),
+      reduce((all: any[], res: any) => all.concat(rowsOf(res)), []),
+    );
+  }
+  public containerDetail(no: string): Observable<any> {
+    return this.http.get(this.container(no));
+  }
+  public addContainer(body: Record<string, unknown>): Observable<any> {
+    return this.http.post(`${this.base}/containers`, body);
+  }
+  public star(no: string, starred: boolean): Observable<any> {
+    return this.http.put(`${this.container(no)}/star`, { starred });
+  }
+  public exportCsv(q: ContainerQuery = {}): Observable<Blob> {
+    return this.http.get(`${this.base}/containers/export`, { params: this.params({ ...q }), responseType: 'blob' });
+  }
+
+  // 3. Yard movements
+  public movements(no: string): Observable<any> {
+    return this.http.get(`${this.container(no)}/movements`);
+  }
+  public move(no: string, body: { toBlock: string; toRow: string; toBay: string; toTier: string; reason?: string; operator?: string; equipment?: string }): Observable<any> {
+    return this.http.post(`${this.container(no)}/moves`, body);
+  }
+
+  // 4. Holds
+  public holds(no: string): Observable<any> {
+    return this.http.get(`${this.container(no)}/holds`);
+  }
+  public createHold(no: string, body: { ref: string; type: string; reason: string; remarks?: string }): Observable<any> {
+    return this.http.post(`${this.container(no)}/holds`, body);
+  }
+  public releaseHold(holdId: string): Observable<any> {
+    return this.http.post(`${this.base}/holds/${encodeURIComponent(holdId)}/release`, {});
+  }
+
+  // 5. Dwell analytics
+  public dwellSummary(tierDays: number[] = [3, 7, 15, 30]): Observable<any> {
+    return this.http.get(`${this.base}/dwell/summary`, { params: this.tiers(tierDays) });
+  }
+  public dwellAging(minDays = 15, limit = 50): Observable<any> {
+    return this.http.get(`${this.base}/dwell/aging`, { params: this.params({ minDays, limit }) });
+  }
+  public dwellHeatmap(groupBy: 'block' | 'line' = 'block', tierDays: number[] = [3, 7, 15, 30]): Observable<any> {
+    return this.http.get(`${this.base}/dwell/heatmap`, { params: this.tiers(tierDays).set('groupBy', groupBy) });
+  }
+  private tiers(days: number[]): HttpParams {
+    return days.reduce((p, d) => p.append('tierDays', d), new HttpParams());
+  }
+
+  // 6. Documents & customs
+  public documents(no: string): Observable<any> {
+    return this.http.get(`${this.container(no)}/documents`);
+  }
+  public uploadDocument(no: string, file: File, type: string): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('type', type);
+    return this.http.post(`${this.container(no)}/documents`, form);
+  }
+  public documentFile(documentId: string): Observable<Blob> {
+    return this.http.get(`${this.base}/documents/${encodeURIComponent(documentId)}/file`, { responseType: 'blob' });
+  }
+  public deleteDocument(documentId: string): Observable<any> {
+    return this.http.delete(`${this.base}/documents/${encodeURIComponent(documentId)}`);
+  }
+  public customs(no: string): Observable<any> {
+    return this.http.get(`${this.container(no)}/customs`);
+  }
+
+  // 7. Photos, alerts, audit
+  public photos(no: string): Observable<any> {
+    return this.http.get(`${this.container(no)}/photos`);
+  }
+  public alerts(no: string): Observable<any> {
+    return this.http.get(`${this.container(no)}/alerts`);
+  }
+  public audit(no: string): Observable<any> {
+    return this.http.get(`${this.container(no)}/audit`);
+  }
+
+  // 8. Saved filters
+  public savedFilters(): Observable<any> {
+    return this.http.get(`${this.base}/saved-filters`);
+  }
+  public saveFilter(body: { name: string; isDefault?: boolean; search?: string; quick?: unknown; advanced?: unknown }): Observable<any> {
+    return this.http.post(`${this.base}/saved-filters`, body);
+  }
+  public deleteFilter(id: string): Observable<any> {
+    return this.http.delete(`${this.base}/saved-filters/${encodeURIComponent(id)}`);
+  }
+}

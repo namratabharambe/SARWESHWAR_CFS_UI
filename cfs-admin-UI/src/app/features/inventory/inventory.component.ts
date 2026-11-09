@@ -78,13 +78,16 @@ export class InventoryComponent {
   /** Quick filter bar: options come from the loaded containers so they match the data. */
   public readonly quickFilters = computed(() => {
     const list = this.inventoryService.containers();
-    const uniq = (f: (c: ContainerInventoryItem) => string | undefined) => ['All', ...[...new Set(list.map(f).filter((v): v is string => !!v))].sort()];
+    const lookups = this.inventoryService.lookups();
+    // Options in the loaded containers plus those from GET /inventory/lookups.
+    const uniq = (f: (c: ContainerInventoryItem) => string | undefined, extra: string[]) =>
+      ['All', ...[...new Set([...list.map(f), ...extra].filter((v): v is string => !!v && v !== '-'))].sort()];
     return [
       { key: 'status' as const, label: 'Status', options: ['All', 'Import', 'Export', 'Gate-Out', 'Outbound', 'Special Hold'] },
       { key: 'size' as const, label: 'Size', options: ['All', '20', '40', '45'] },
       { key: 'type' as const, label: 'Type', options: ['All', 'Dry', 'HC', 'Reefer', 'Tank'] },
-      { key: 'line' as const, label: 'Shipping Line', options: uniq((c) => c.line) },
-      { key: 'block' as const, label: 'Yard Block (Demo)', options: uniq((c) => c.block) },
+      { key: 'line' as const, label: 'Shipping Line', options: uniq((c) => c.line, lookups.lines) },
+      { key: 'block' as const, label: 'Yard Block (Demo)', options: uniq((c) => c.block, lookups.blocks) },
       { key: 'hold' as const, label: 'Hold Status', options: ['All', 'Yes', 'No'] },
     ];
   });
