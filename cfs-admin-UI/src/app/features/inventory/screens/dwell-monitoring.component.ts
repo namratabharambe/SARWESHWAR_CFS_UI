@@ -28,7 +28,7 @@ const n = (v: number): string => v.toLocaleString('en-US');
   imports: [RouterLink, RpPageComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Dwell Monitoring & Aging Analysis" [exportable]="true" (exported)="export()">
+    <rp-page title="Dwell Monitoring & Aging Analysis" [heading]="true" [exportable]="true" (exported)="export()">
       <rp-kpis [items]="kpis()" />
 
       <section class="rp-grid" style="--cols: 3">

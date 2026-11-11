@@ -3,9 +3,6 @@
   @if (!isMapMaximized()) {
     <div class="flex items-center justify-between gap-3 shrink-0">
       <div class="flex items-center gap-2.5">
-        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-xs">
-          <span class="material-icons text-base text-white">place</span>
-        </div>
         <div>
           <h1 class="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
             Yard Map
@@ -114,35 +111,7 @@
     </div>
   }
 
-  <!-- ROW 1: FULL-WIDTH SUB-NAVIGATION TABS (ELIMINATES UNWANTED BLANK SPACE ON RIGHT) -->
-  @if (!isMapMaximized()) {
-    <div id="yard-subnav-section" class="relative w-full shrink-0 my-1.5" style="scroll-margin-top: 70px;">
-      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 w-full">
-        @for (tab of tabsList; track tab.id) {
-          <button
-            type="button"
-            (click)="selectTab(tab.id)"
-            class="yard-subnav-tab flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold text-center cursor-pointer shadow-2xs border"
-            [class.active-tab]="activeTab() === tab.id"
-            [class.bg-brand]="activeTab() === tab.id"
-            [class.text-white]="activeTab() === tab.id"
-            [class.border-brand]="activeTab() === tab.id"
-            [class.shadow-xs]="activeTab() === tab.id"
-            [class.bg-white]="activeTab() !== tab.id"
-            [class.text-slate-700]="activeTab() !== tab.id"
-            [class.border-slate-200/90]="activeTab() !== tab.id"
-            [class.dark:bg-[#111a2e]]="activeTab() !== tab.id"
-            [class.dark:text-slate-200]="activeTab() !== tab.id"
-            [class.dark:border-slate-800]="activeTab() !== tab.id">
-            <span class="material-icons text-sm shrink-0" [class.text-white]="activeTab() === tab.id" [class.text-slate-400]="activeTab() !== tab.id">
-              {{ tab.icon }}
-            </span>
-            <span class="truncate">{{ tab.label }}</span>
-          </button>
-        }
-      </div>
-    </div>
-  }
+  <!-- The Yard Map tabs (Overview, Location Master, ...) are in the app top bar; they set ?tab= -->
 
   <!-- ROW 2: MAP CONTROLS & TOOLBAR (DEDICATED ROW WITH GENEROUS BREATHING SPACE) -->
   @if (activeTab() === 'Yard Map Overview') {

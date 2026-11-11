@@ -1,5 +1,7 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ContainerAgingComponent } from '../container-aging/container-aging.component';
 import { DashboardService } from '../../services/dashboard.service';
 
 export interface InventorySlice {
@@ -18,7 +20,7 @@ export interface InventorySlice {
 @Component({
   selector: 'app-yard-capacity-utilization',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, RouterLink, ContainerAgingComponent],
   templateUrl: './yard-capacity-utilization.component.html',
   styleUrls: ['./yard-capacity-utilization.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,6 +29,12 @@ export class YardCapacityUtilizationComponent {
   private readonly dashboard = inject(DashboardService);
   public readonly rangeLabel = this.dashboard.rangeLabel;
   public readonly total = computed(() => this.dashboard.yardBreakdown().total);
+
+  public readonly hover = signal('');
+  public readonly hovered = computed(() => {
+    const s = this.slices().find((x) => x.label === this.hover());
+    return s ? { ...s, pct: Math.round(s.dash) } : null;
+  });
 
   public readonly slices = computed<InventorySlice[]>(() => {
     const k = this.dashboard.yardBreakdown();

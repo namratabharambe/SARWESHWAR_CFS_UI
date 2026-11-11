@@ -347,3 +347,41 @@
     animation: none !important;
   }
 }
+
+/* Hover tooltip shared by the chart cards (same look as Container Movement Trend) */
+:host ::ng-deep .dashboard-page .chart-tip {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  min-width: 130px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--db-line);
+  border-radius: 10px;
+  background: var(--db-surface);
+  box-shadow: var(--db-shadow-hover);
+  font-size: 11px;
+  color: var(--db-text-2);
+  pointer-events: none;
+
+  b {
+    color: var(--db-text);
+  }
+
+  span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    b {
+      margin-left: auto;
+    }
+  }
+
+  i {
+    height: 7px;
+    width: 7px;
+    border-radius: 2px;
+  }
+}

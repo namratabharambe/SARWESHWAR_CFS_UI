@@ -25,6 +25,8 @@ import {
 import { AuthService } from 'core/auth/auth.service';
 import { AdminRepository } from 'core/data/admin.repository';
 import * as L from 'leaflet';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { LocationMasterComponent } from './Components/location-master/location-master.component';
 import { LocationMasterRecord } from './Components/location-master/location-master.models';
@@ -52,6 +54,12 @@ interface BlockCluster {
   occupiedSlots: number;
 }
 
+/** Tab id -> its ?tab= value in the address ('' = the overview, no parameter). The top bar links use the same values. */
+const YARD_TAB_SLUGS: Record<string, string> = {
+  'Yard Map Overview': '', 'Location Master': 'locations', 'Zone & Category': 'zones', 'Gate Master': 'gates',
+  'Equipment Master': 'equipment', 'Assignment Rules': 'assignment-rules', 'Utilization & Heatmap': 'heatmap', Setting: 'settings',
+};
+
 @Component({
   selector: 'app-yard-map',
   standalone: true,
@@ -73,6 +81,13 @@ interface BlockCluster {
 })
 export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly hostElement = inject(ElementRef);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  /** The tab named in the address (?tab=...) is the one shown; no tab means the overview. */
+  private readonly tabFromUrl = this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
+    const slug = q.get('tab') ?? '';
+    this.showTab(Object.keys(YARD_TAB_SLUGS).find((id) => YARD_TAB_SLUGS[id] === slug) ?? 'Yard Map Overview');
+  });
   public readonly yardService = inject(YardMapService);
   public readonly auth = inject(AuthService);
   public readonly repository = inject(AdminRepository);
@@ -716,7 +731,14 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.viewDropdownOpen.set(false);
   }
 
+  /** Opens a tab by putting it in the address (?tab=...), so the top-bar tabs stay in step. */
   public selectTab(tab: string): void {
+    const slug = YARD_TAB_SLUGS[tab];
+    if (slug === undefined) return void this.showTab(tab);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { tab: slug || null }, queryParamsHandling: 'merge' });
+  }
+
+  private showTab(tab: string): void {
     this.activeTab.set(tab);
     if (tab === 'Yard Map Overview') {
       setTimeout(() => {

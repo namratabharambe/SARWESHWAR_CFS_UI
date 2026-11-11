@@ -32,6 +32,28 @@ const KIND_PATTERNS: [string, RegExp][] = [
 /** Container kind from the size/type text; anything not recognised (GP, HC, plain boxes) is Dry. */
 export const kindOf = (c: ContainerInventoryItem): string => KIND_PATTERNS.find(([, re]) => re.test(c.sizeType))?.[0] ?? 'Dry';
 
+/** Where the container is in its journey, shown in the Status column. */
+export type Lifecycle = 'Gate In' | 'In Yard' | 'Location Updated' | 'Gate Out';
+export function lifecycleOf(c: ContainerInventoryItem): Lifecycle {
+  if (isGateOut(c)) return 'Gate Out';
+  if (/moved|relocat|location|restack|shift/i.test(c.lastAction)) return 'Location Updated';
+  return c.block ? 'In Yard' : 'Gate In';
+}
+
+/** "40' HC" -> "40 FT"; "20' Reefer" -> "20 FT". */
+export const sizeLabel = (c: ContainerInventoryItem): string => (sizeOf(c) ? `${sizeOf(c)} FT` : '—');
+
+/** Full container type name: HC -> High Cube, GP / Dry / nothing -> Standard Dry, and so on. */
+export function typeLabel(c: ContainerInventoryItem): string {
+  const t = typeOf(c);
+  const map: [RegExp, string][] = [
+    [/^(hc|hq|high\s*cube)/i, 'High Cube'], [/reefer|^rf|^re$/i, 'Reefer'], [/open\s*top|^ot$/i, 'Open Top'], [/flat|^fr$/i, 'Flat Rack'],
+    [/tank/i, 'Tank'], [/platform/i, 'Platform'], [/vent/i, 'Ventilated'], [/insul/i, 'Insulated'], [/bulk|hopper/i, 'Bulk'],
+    [/^(dry|dc|gp|st|std|standard)/i, 'Standard Dry'],
+  ];
+  return map.find(([re]) => re.test(t))?.[1] ?? t;
+}
+
 export const conditionOf = (c: ContainerInventoryItem): 'Good' | 'Damaged' => (c.hasWarning ? 'Damaged' : 'Good');
 
 /** Yard slot as Block-Row-Bay (A-12-03), falling back to the free-text location. */

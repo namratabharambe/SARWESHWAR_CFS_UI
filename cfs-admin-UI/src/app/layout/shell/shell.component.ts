@@ -13,6 +13,64 @@ import { DashboardService } from 'app/features/dashboard/services/dashboard.serv
 import { DropdownComponent, DropdownOption } from 'shared/components/molecules/dropdown/dropdown.component';
 import { TranslatePipe } from 'shared/pipes';
 
+/** Top-bar tabs per module. `show`: the screens that carry the tabs; `match`: when a tab is the active one. */
+const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: string; match: RegExp; q?: string }[] }[] = [
+  {
+    // Yard Map tabs are one page; the tab is the ?tab= value ('' = overview).
+    label: 'Yard Map pages', show: /^\/yard-map$/,
+    tabs: [
+      { label: 'Overview', link: '/yard-map', match: /^\/yard-map$/, q: '' },
+      { label: 'Location Master', link: '/yard-map', match: /^\/yard-map$/, q: 'locations' },
+      { label: 'Zone & Category', link: '/yard-map', match: /^\/yard-map$/, q: 'zones' },
+      { label: 'Gate Master', link: '/yard-map', match: /^\/yard-map$/, q: 'gates' },
+      { label: 'Equipment Master', link: '/yard-map', match: /^\/yard-map$/, q: 'equipment' },
+      { label: 'Assignment Rules', link: '/yard-map', match: /^\/yard-map$/, q: 'assignment-rules' },
+      { label: 'Heatmap', link: '/yard-map', match: /^\/yard-map$/, q: 'heatmap' },
+      { label: 'Settings', link: '/yard-map', match: /^\/yard-map$/, q: 'settings' },
+    ],
+  },
+  {
+    label: 'Task views', show: /^\/tasks(\/(list|board|rules))?$/,
+    tabs: [
+      { label: 'Tasks', link: '/tasks', match: /^\/tasks(\/(list|board))?$/ },
+      { label: 'Rules', link: '/tasks/rules', match: /^\/tasks\/rules/ },
+    ],
+  },
+  {
+    label: 'Inventory views', show: /^\/inventory(\/dwell)?$/,
+    tabs: [
+      { label: 'Containers', link: '/inventory', match: /^\/inventory$/ },
+      { label: 'Dwell Monitoring', link: '/inventory/dwell', match: /^\/inventory\/dwell/ },
+    ],
+  },
+  {
+    label: 'Gate Events sections', show: /^\/gate-events(?!\/manual)(\/|$)/,
+    tabs: [
+      { label: 'All', link: '/gate-events', match: /^\/gate-events$/ },
+      { label: 'Inbound', link: '/gate-events/in', match: /^\/gate-events\/in(\/|$)/ },
+      { label: 'Outbound', link: '/gate-events/out', match: /^\/gate-events\/out(\/|$)/ },
+    ],
+  },
+  {
+    label: 'Alert Center pages', show: /^\/alerts(\/|$)/,
+    tabs: [
+      { label: 'Alerts', link: '/alerts/list', match: /^\/alerts(\/(list|grid|dashboard))?$/ },
+      { label: 'Incidents', link: '/alerts/incident', match: /^\/alerts\/incident/ },
+      { label: 'Alarms', link: '/alerts/alarms', match: /^\/alerts\/alarm/ },
+      { label: 'Inbox', link: '/alerts/inbox', match: /^\/alerts\/(inbox|notification-inbox)/ },
+      { label: 'Escalation', link: '/alerts/escalation', match: /^\/alerts\/escalation/ },
+    ],
+  },
+  {
+    label: 'Report pages', show: /^\/reports(\/(builder|scheduled))?$/,
+    tabs: [
+      { label: 'All Reports', link: '/reports', match: /^\/reports$/ },
+      { label: 'Report Builder', link: '/reports/builder', match: /^\/reports\/builder/ },
+      { label: 'Scheduled', link: '/reports/scheduled', match: /^\/reports\/scheduled/ },
+    ],
+  },
+];
+
 @Component({
   selector: 'app-shell',
   standalone: true,
@@ -29,10 +87,23 @@ export class ShellComponent {
   public readonly dashboardService = inject(DashboardService);
   private readonly router = inject(Router);
 
-  public readonly collapsed = signal<boolean>(false);
+  /** Tablets (landscape or wide portrait) start with the slim sidebar so the dashboard keeps its desktop layout. */
+  public readonly collapsed = signal<boolean>(typeof window !== 'undefined' && window.innerWidth > 900 && window.innerWidth <= 1180);
   public readonly mobileOpen = signal<boolean>(false);
   public readonly gateEventsExpanded = signal<boolean>(true);
   public readonly currentUrl = signal<string>(this.router.url);
+  /** Tasks | Rules tabs show in the top bar on the Task tab screens. */
+  /** Tabs of the open module for the top bar, or null on screens that have none (Dashboard, Yard Map, full-page forms). */
+  public readonly moduleTabs = computed(() => {
+    const path = this.currentUrl().split(/[?#]/)[0];
+    const mod = MODULE_TABS.find((m) => m.show.test(path));
+    const tab = new URLSearchParams(this.currentUrl().split('?')[1]?.split('#')[0] ?? '').get('tab') ?? '';
+    return mod
+      ? { label: mod.label, tabs: mod.tabs.map((t) => ({ label: t.label, link: t.link, query: t.q === undefined ? null : { tab: t.q || null }, on: t.match.test(path) && (t.q === undefined || t.q === tab) })) }
+      : null;
+  });
+  /** On those screens the top bar shows only the tabs (no map button, no client / site badge). */
+  public readonly tabsOnly = computed(() => !!this.moduleTabs());
 
   public readonly sitesForSelectedClient = this.repository.sitesForSelectedClient;
 

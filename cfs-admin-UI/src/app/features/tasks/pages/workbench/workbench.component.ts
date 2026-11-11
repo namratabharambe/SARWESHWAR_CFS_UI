@@ -55,10 +55,9 @@ interface Slice {
   ],
   template: `
     <div class="task-page flex flex-col gap-4">
-      <app-page-header title="Task Workbench Dashboard" [back]="false"><app-task-actions /></app-page-header>
+      <app-page-header title="Task Workbench Dashboard" [back]="false"><app-task-actions /><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></app-page-header>
 
       <!-- Row 1: KPI tiles -->
-      <div class="flex justify-end"><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></div>
       @if (shows('kpis')) {
       <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Key metrics">
         @for (k of kpis(); track k.label) {

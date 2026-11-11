@@ -7,7 +7,7 @@ import { AddInventoryFormData, ContainerInventoryItem } from 'shared/types/inven
 import { AddInventoryModalComponent } from './components/add-inventory-modal/add-inventory-modal.component';
 import { InventoryDwellService } from './inventory-dwell.service';
 import { InventoryStoreService } from './inventory-store.service';
-import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, locationCode, statusOf, RowStatus } from 'shared/types/inventory/inventory-view';
+import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, lifecycleOf, locationCode, sizeLabel, statusOf, typeLabel, Lifecycle, RowStatus } from 'shared/types/inventory/inventory-view';
 import { MoveContainerModalComponent } from './components/move-container-modal/move-container-modal.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
@@ -45,6 +45,21 @@ export class InventoryComponent {
   public readonly hasHold = hasHold;
   public readonly conditionOf = conditionOf;
   public readonly locationCode = locationCode;
+  /** Eye icon in the title row: show or hide the analytics cards. */
+  public readonly showCards = signal(true);
+  public readonly lifecycleOf = lifecycleOf;
+  public readonly sizeLabel = sizeLabel;
+  public readonly typeLabel = typeLabel;
+
+  public lifecycleClass(s: Lifecycle): string {
+    const tone: Record<Lifecycle, string> = {
+      'Gate In': 'border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-300',
+      'In Yard': 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300',
+      'Location Updated': 'border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300',
+      'Gate Out': 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-900 dark:bg-purple-950/60 dark:text-purple-300',
+    };
+    return tone[s];
+  }
   public readonly gateIn = (c: ContainerInventoryItem): string => fmtDateTime(c.arrivalDate || c.lastUpdated);
 
   public readonly searchFocus = signal<boolean>(false);

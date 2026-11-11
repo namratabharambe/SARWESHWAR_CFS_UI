@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { GateEventsComponent } from './gate-events.component';
 import { GateEventsLayoutComponent } from './gate-events-layout/gate-events-layout.component';
+import { ManualEntryComponent } from './manual-entry/manual-entry.component';
 import { GatePlaceholderComponent } from './gate-placeholder/gate-placeholder.component';
 
 const toTruckQueue = { label: 'Back to Truck Queue', link: '/gate-events/in' };
@@ -10,6 +11,8 @@ const toTruckQueue = { label: 'Back to Truck Queue', link: '/gate-events/in' };
  * and each section's sub-options. Placeholder routes are replaced by real pages later (route data `when`).
  */
 export const GATE_EVENTS_ROUTES: Routes = [
+  // Manual Entry: add a gate-in / gate-out the gate missed (full page, no section tabs).
+  { path: 'manual', component: ManualEntryComponent },
   {
     path: '',
     component: GateEventsLayoutComponent,

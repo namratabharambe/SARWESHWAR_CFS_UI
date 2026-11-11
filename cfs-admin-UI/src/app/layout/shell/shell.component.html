@@ -82,6 +82,7 @@
 
       <!-- Left Header: Map Location Logo & Quick Context -->
       <div class="topbar-left-controls relative z-40 flex items-center gap-2">
+        @if (!tabsOnly()) {
         <!-- Map / Location Icon Button with Tooltip and Selection Popover -->
         <div class="relative">
           <button type="button" class="action-btn location-map-btn group relative" [class.active]="locationMenuOpen()"
@@ -207,17 +208,31 @@
             </div>
           </div>
         </div>
+        }
 
 
+
+      </div>
+
+      <!-- Module tabs first, then the context message ("Syncing Site..." / "✓ Context updated successfully") -->
+      <div class="topbar-mid">
+        <!-- Module tabs: the sections of the open module. A section's own sub-options stay lower, on the page. -->
+        @if (moduleTabs(); as m) {
+          <nav class="topbar-tabs" [attr.aria-label]="m.label">
+            @for (t of m.tabs; track t.label) {
+              <a [routerLink]="t.link" [queryParams]="t.query" [queryParamsHandling]="t.query ? 'merge' : ''" class="topbar-tab" [class.on]="t.on" [attr.aria-current]="t.on ? 'page' : null">{{ t.label }}</a>
+            }
+          </nav>
+        }
 
         <!-- Context Sync Indicator -->
         @if (switchingContext() || auth.contextLoading()) {
-        <div class="context-sync-badge">
+        <div class="context-sync-badge shrink-0">
           <span class="sync-spinner"></span>
           <span>Syncing Site...</span>
         </div>
         } @else if (contextToast()) {
-        <div class="context-toast-badge">
+        <div class="context-toast-badge shrink-0">
           <span>✓ {{ contextToast() }}</span>
         </div>
         }

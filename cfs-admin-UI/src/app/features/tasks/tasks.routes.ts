@@ -10,14 +10,22 @@ import { DependencyTreeComponent } from './pages/dependency-tree/dependency-tree
 import { DialogsGalleryComponent } from './pages/dialogs-gallery/dialogs-gallery.component';
 import { DropLocationsComponent } from './pages/drop-locations/drop-locations.component';
 import { TaskListComponent } from './pages/task-list/task-list.component';
+import { RulesComponent } from './pages/rules/rules.component';
 
 export const TASKS_ROUTES: Routes = [
-  { path: '', component: TaskWorkbenchComponent }, // Screen 01
-  { path: 'list', component: TaskListComponent }, // Screen 02
+  {
+    path: '',
+    // Tasks | Rules tabs live in the app top bar (shell.component)
+    children: [
+      { path: '', component: TaskWorkbenchComponent }, // Screen 01
+      { path: 'list', component: TaskListComponent }, // Screen 02
+      { path: 'board', component: TaskListComponent, data: { view: 'board' } }, // Screen 08
+      { path: 'rules', component: RulesComponent },
+    ],
+  },
   { path: 'create', component: CreateTaskComponent }, // Screen 03
   { path: 'cascading', component: CascadingPlannerComponent }, // Screen 06
   { path: 'manual', component: ManualMoveComponent }, // Screen 07
-  { path: 'board', component: TaskListComponent, data: { view: 'board' } }, // Screen 08
   { path: 'settings', component: RehandleSettingsComponent }, // Screen 09
   { path: 'tree', component: DependencyTreeComponent }, // Screen 10
   { path: 'drop-locations', component: DropLocationsComponent },

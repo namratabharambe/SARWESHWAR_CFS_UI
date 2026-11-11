@@ -45,12 +45,6 @@ const SUB_TABS: Record<Section, SubTab[]> = {
   ],
 };
 
-const MAIN_TABS: { section: Section; label: string; link: string }[] = [
-  { section: 'all', label: 'All', link: '/gate-events' },
-  { section: 'in', label: 'Inbound', link: '/gate-events/in' },
-  { section: 'out', label: 'Outbound', link: '/gate-events/out' },
-];
-
 /**
  * Gate Events frame: main titles (All | Inbound | Outbound) on top, the section's sub-options below,
  * then the selected page. Each page brings its own filter bar.
@@ -64,32 +58,14 @@ const MAIN_TABS: { section: Section; label: string; link: string }[] = [
   template: `
     <div class="flex flex-col gap-4">
       <header class="flex flex-col gap-3">
-        <!-- Title left, main titles centered on the page (1fr | auto | 1fr) -->
-        <div class="flex flex-col gap-3 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
+        <!-- Title left, Manual Entry right. All | Inbound | Outbound are in the app top bar. -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-[28px] md:text-3xl font-black tracking-tight leading-tight text-[#0f2851] dark:text-white">Gate Events</h1>
 
-        <nav class="inline-flex items-center self-start rounded-xl border border-slate-200/60 bg-slate-100 p-1 shadow-2xs dark:border-slate-700/60 dark:bg-slate-800"
-          aria-label="Gate Events sections">
-          @for (t of mainTabs; track t.section) {
-            <a [routerLink]="t.link" [attr.aria-current]="section() === t.section ? 'page' : null"
-              class="flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold transition-all"
-              [class.bg-brand]="section() === t.section" [class.text-white]="section() === t.section"
-              [class.shadow-xs]="section() === t.section"
-              [class.text-slate-600]="section() !== t.section" [class.dark:text-slate-300]="section() !== t.section"
-              [class.hover:text-brand]="section() !== t.section">
-              <span>{{ t.label }}</span>
-              @if (counts()[t.section] !== null) {
-                <span class="rounded-full px-1.5 text-[10px] font-extrabold"
-                  [class.bg-white/25]="section() === t.section"
-                  [class.bg-slate-200/90]="section() !== t.section" [class.text-slate-700]="section() !== t.section"
-                  [class.dark:bg-slate-700]="section() !== t.section" [class.dark:text-slate-300]="section() !== t.section">
-                  {{ counts()[t.section] }}
-                </span>
-              }
-            </a>
-          }
-        </nav>
-        <span class="hidden md:block" aria-hidden="true"></span>
+        <a routerLink="/gate-events/manual" title="Add a gate movement that was missed"
+          class="flex items-center gap-2 self-start rounded-xl bg-brand-accent px-4 py-2 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 md:justify-self-end">
+          <span class="material-icons text-base">edit_note</span><span>Manual Entry</span>
+        </a>
         </div>
 
         <!-- Sub-options of the selected section, page actions on the right -->
@@ -141,7 +117,6 @@ const MAIN_TABS: { section: Section; label: string; link: string }[] = [
 })
 export class GateEventsLayoutComponent {
   private readonly router = inject(Router);
-  public readonly mainTabs = MAIN_TABS;
   public readonly actions = inject(GateEventsActions);
 
   private readonly url = toSignal(
@@ -172,7 +147,7 @@ export class GateEventsLayoutComponent {
     return `/gate-events/${this.section()}${t.path ? '/' + t.path : ''}`;
   }
 
-  /** Totals for the main titles from GET /gate/counts, reloaded when the site or client changes. */
+  /** Totals from GET /gate/counts, reloaded when the site or client changes. Not shown on screen at present. */
   private readonly gateService = inject(GateEventService);
   private readonly auth = inject(AuthService);
   private readonly context = computed(() => ({ site: this.auth.selectedSiteId(), client: this.auth.selectedClientId() }));
@@ -180,7 +155,7 @@ export class GateEventsLayoutComponent {
     toObservable(this.context).pipe(switchMap((c) => this.gateService.getGateCounts(c.site || undefined, c.client || undefined))),
     { initialValue: null },
   );
-  /** null hides the badge when the API has no number. */
+  /** null hides the number when the API has none. */
   public readonly counts = computed<Record<Section, number | null>>(() => {
     const c = this.gateCounts();
     const num = (v: unknown) => (typeof v === 'number' ? v : null);

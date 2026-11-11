@@ -8,11 +8,43 @@
     </div>
   }
 
+  <!-- Title row: label on the left, actions (Advanced Search, Add Container, Export) on the right -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h1 class="text-[28px] md:text-3xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ 'INVENTORY.TITLE' | translate }}</h1>
+    <div class="flex flex-wrap items-center gap-2.5">
+      <a routerLink="/inventory/search"
+        class="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-[#111a2e] dark:text-white">
+        <span class="material-icons-outlined text-base">manage_search</span><span>Advanced Search</span>
+      </a>
+      <button type="button" (click)="inventoryService.isAddModalOpen.set(true)"
+        class="flex h-9 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
+        <span class="material-icons text-sm">add</span><span>{{ 'INVENTORY.ADD_CONTAINER' | translate }}</span>
+      </button>
+        <!-- Export Button (Single smart button with checkbox count) -->
+        <button type="button"
+          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
+          (click)="exportCsv()"
+          [title]="selectedIds().size > 0 ? ('Export ' + selectedIds().size + ' selected container(s) as CSV') : 'Export container inventory as CSV'">
+          <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd"
+              d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
+              clip-rule="evenodd" />
+          </svg>
+          <span>{{ selectedIds().size > 0 ? 'Export (' + selectedIds().size + ')' : 'Export' }}</span>
+        </button>
+      <button type="button" (click)="showCards.set(!showCards())" [title]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'"
+        class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-all hover:bg-slate-50 hover:text-brand dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-300">
+        <span class="material-icons text-xl">{{ showCards() ? 'visibility' : 'visibility_off' }}</span>
+      </button>
+    </div>
+  </div>
+
   @if (inventoryService.isDemo()) {
     <span class="w-fit rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-700" title="Live loading is off: showing sample containers">Sample data</span>
   }
 
   <!-- Analytics Row: Inventory by Type (LEFT) + Dwell Time (RIGHT) -->
+  @if (showCards()) {
   <section class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     <div class="inventory-analytics-card flex flex-col rounded-[14px] p-4 shadow-xs">
       <div class="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
@@ -90,6 +122,7 @@
       </div>
     </div>
   </section>
+  }
 
 
   <!-- Main Table Card Container (Follows Gate Events Module Structure) -->
@@ -160,18 +193,6 @@
         </button>
         }
 
-        <!-- Export Button (Single smart button with checkbox count) -->
-        <button type="button"
-          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
-          (click)="exportCsv()"
-          [title]="selectedIds().size > 0 ? ('Export ' + selectedIds().size + ' selected container(s) as CSV') : 'Export container inventory as CSV'">
-          <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <path fill-rule="evenodd"
-              d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
-              clip-rule="evenodd" />
-          </svg>
-          <span>{{ selectedIds().size > 0 ? 'Export (' + selectedIds().size + ')' : 'Export' }}</span>
-        </button>
       </div>
     </div>
 
@@ -232,7 +253,8 @@
                 [checked]="isAllSelected()" (change)="toggleSelectAll()" title="Select all" />
             </th>
             <th class="px-4 py-3.5 whitespace-nowrap">Container No.</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Size / Type</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">Size</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">Type</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Status</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Shipping Line</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Customer / CHA</th>
@@ -247,7 +269,7 @@
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
           @if (inventoryService.isLoading()) {
             <tr>
-              <td colspan="12" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+              <td colspan="13" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 <div class="flex flex-col items-center justify-center gap-2">
                   <span class="material-icons animate-spin text-2xl text-brand">refresh</span>
                   <p>Loading live container inventory data...</p>
@@ -276,10 +298,11 @@
                   </div>
                 </td>
 
-                <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-400">{{ c.sizeType }}</td>
+                <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-400">{{ sizeLabel(c) }}</td>
+                <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-400">{{ typeLabel(c) }}</td>
 
                 <td class="whitespace-nowrap px-4 py-3">
-                  <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold" [ngClass]="statusClass(statusOf(c))">{{ statusOf(c) }}</span>
+                  <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold" [ngClass]="lifecycleClass(lifecycleOf(c))">{{ lifecycleOf(c) }}</span>
                 </td>
 
                 <td class="whitespace-nowrap px-4 py-3 font-medium">{{ c.line }}</td>
@@ -318,7 +341,7 @@
               </tr>
             } @empty {
               <tr>
-                <td colspan="12" class="empty-state-cell p-8 text-center">
+                <td colspan="13" class="empty-state-cell p-8 text-center">
                   <div class="empty-message-box flex flex-col items-center justify-center gap-2">
                     <span class="empty-icon text-3xl">🔍</span>
                     <strong class="text-sm font-semibold text-slate-900 dark:text-white">No containers match your filter criteria</strong>

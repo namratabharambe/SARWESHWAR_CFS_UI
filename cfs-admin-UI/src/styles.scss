@@ -2200,3 +2200,16 @@ tr.capacity-row {
     animation: none !important;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Screen title position: the same on every screen as on Alert Center. The page canvases add no
+// padding of their own, so each title starts at the page's own top-left corner.
+// ---------------------------------------------------------------------------
+.page .task-page,
+.page .rp-page,
+.page .rules-page,
+.page .dashboard-page {
+  padding: 0 0 16px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}

@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { DashboardService } from './services/dashboard.service';
 import { AuthService, ContextClient } from 'core/auth/auth.service';
 import { AdminRepository, matchIds } from 'core/data/admin.repository';
@@ -8,7 +7,8 @@ import { Site } from 'shared/types/admin/admin.interface';
 import { KpiMetricCardComponent } from './components/kpi-metric-card/kpi-metric-card.component';
 import { YardCapacityUtilizationComponent } from './components/yard-capacity-utilization/yard-capacity-utilization.component';
 import { YardOverviewComponent } from './components/yard-overview/yard-overview.component';
-import { NeedsAttentionComponent } from './components/needs-attention/needs-attention.component';
+import { ShippingLineInventoryComponent } from './components/shipping-line-inventory/shipping-line-inventory.component';
+import { BlockInventoryComponent } from './components/block-inventory/block-inventory.component';
 import { GatePerformanceComponent } from './components/gate-performance/gate-performance.component';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
@@ -17,11 +17,11 @@ import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
   selector: 'app-dashboard',
   standalone: true,
   imports: [
-    RouterLink,
     KpiMetricCardComponent,
     YardOverviewComponent,
     YardCapacityUtilizationComponent,
-    NeedsAttentionComponent,
+    BlockInventoryComponent,
+    ShippingLineInventoryComponent,
     GatePerformanceComponent,
     DateRangePresetPickerComponent,
   ],
