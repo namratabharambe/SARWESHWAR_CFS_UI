@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { GateEventCaptureRequest } from 'shared/types/gate-event/gate-event.interface';
 import { TaskNotifier } from 'app/features/tasks/task-notifier';
+import { TaskApi } from 'app/features/tasks/task-api';
 
 type Direction = 'IN' | 'OUT';
 /** Only fields the Gate Events list shows (Date / Time, Direction, Truck No., Container No., Size, Damage), plus the driver. */
@@ -132,9 +133,10 @@ const blank = (): Form => ({
           </section>
 
           <section class="border-t border-slate-100 p-6">
-            <div class="flex items-start justify-between"><div><div class="step">Step 3</div><h2 class="text-lg font-extrabold text-[#0f2851]">Truck &amp; trailer details</h2></div><span class="text-[11px] text-slate-400">Optional</span></div>
+            <div class="flex items-start justify-between"><div><div class="step">Step 3</div><h2 class="text-lg font-extrabold text-[#0f2851]">Truck &amp; trailer details</h2></div></div>
             <div class="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-              <div><label class="lbl" for="tr">Truck no.</label><input id="tr" name="truck" class="inp uppercase" [(ngModel)]="f.truck" placeholder="Enter truck number" /></div>
+              <div><label class="lbl" for="tr">Truck no. <span class="req">*</span></label><input id="tr" name="truck" class="inp uppercase" [class.bad]="errors().truck" [(ngModel)]="f.truck" placeholder="Enter truck number" />
+                @if (errors().truck) {<p class="err">{{ errors().truck }}</p>}</div>
               <div><label class="lbl" for="dr">Driver name</label><input id="dr" name="driver" class="inp" [(ngModel)]="f.driver" placeholder="Enter driver name" /></div>
               <div><label class="lbl" for="tl">Trailer number</label><input id="tl" name="trailer" class="inp uppercase" [(ngModel)]="f.trailer" placeholder="Enter trailer number" /></div>
             </div>
@@ -154,13 +156,34 @@ export class ManualEntryComponent {
   private readonly gate = inject(GateEventService);
   private readonly toast = inject(TaskNotifier);
 
+  private readonly taskApi = inject(TaskApi);
+
   readonly sizes = ['20', '40', '45'];
-  readonly types = ['DC', 'HC', 'RF', 'OT', 'FR', 'TK', 'PL', 'VT', 'IN', 'BK'];
-  readonly machines = ['RS-01', 'RS-05', 'RS-07', 'RTG-01', 'RTG-02', 'RTG-03', 'FLT-01', 'FLT-02'];
-  readonly gateTypes = computed(() => (this.dir() === 'IN' ? ['DROP IMPORT', 'DROP EXPORT', 'DROP EMPTY'] : ['PICKUP IMPORT', 'PICKUP EXPORT', 'PICKUP EMPTY']));
+  // Dropdown lists: loaded from the API, these fixed lists stay when a call fails or returns nothing.
+  private readonly typeList = signal(['DC', 'HC', 'RF', 'OT', 'FR', 'TK', 'PL', 'VT', 'IN', 'BK']);
+  private readonly machineList = signal(['RS-01', 'RS-05', 'RS-07', 'RTG-01', 'RTG-02', 'RTG-03', 'FLT-01', 'FLT-02']);
+  private readonly movementList = signal<{ code: string; direction?: string }[]>(
+    ['DROP IMPORT', 'DROP EXPORT', 'DROP EMPTY', 'PICKUP IMPORT', 'PICKUP EXPORT', 'PICKUP EMPTY'].map((code) => ({ code })),
+  );
+  get types(): string[] { return this.typeList(); }
+  get machines(): string[] { return this.machineList(); }
+  /** Gate-in types for IN, gate-out types for OUT: by the API's `direction`, else DROP = in and PICKUP = out. */
+  readonly gateTypes = computed(() => {
+    const want = this.dir();
+    const dirOf = (m: { code: string; direction?: string }) => m.direction ?? (/^PICK|OUT/i.test(m.code) ? 'OUT' : /^DROP|IN/i.test(m.code) ? 'IN' : '');
+    const list = this.movementList().filter((m) => !dirOf(m) || dirOf(m) === want).map((m) => m.code);
+    return list.length ? list : this.movementList().map((m) => m.code);
+  });
   readonly dir = signal<Direction>('IN');
+
+  constructor() {
+    this.gate.getReferenceList('movement-types').subscribe({ next: (l) => { if (l.length) this.movementList.set(l); }, error: () => undefined });
+    this.gate.getReferenceList('container-types').subscribe({ next: (l) => { if (l.length) this.typeList.set(l.map((x) => x.code)); }, error: () => undefined });
+    // Machine: the equipment master on the yard-ops API.
+    this.taskApi.equipment().subscribe({ next: (l) => { const codes = l.map((e) => e.code).filter(Boolean); if (codes.length) this.machineList.set(codes); }, error: () => undefined });
+  }
   readonly saving = signal(false);
-  readonly errors = signal<Partial<Record<'containerNo' | 'time', string>>>({});
+  readonly errors = signal<Partial<Record<'containerNo' | 'time' | 'truck', string>>>({});
   f: Form = blank();
   get maxTime(): string { return localNow(); }
 
@@ -187,6 +210,7 @@ export class ManualEntryComponent {
     if (!CONTAINER_NO.test(no)) e.containerNo = 'Use 4 letters and 7 digits, e.g. ABCD1234567.';
     if (!f.time) e.time = 'Enter the date and time.';
     else if (new Date(f.time).getTime() > Date.now()) e.time = 'Time cannot be in the future.';
+    if (!f.truck.trim()) e.truck = 'Truck number is required.'; // the gate API refuses an event without one (400)
     this.errors.set(e);
     if (Object.keys(e).length) return void this.toast.show('Please fix the highlighted fields.', 'error');
 
@@ -211,7 +235,8 @@ export class ManualEntryComponent {
       },
       error: (err) => {
         this.saving.set(false);
-        const why = err?.error?.message ?? err?.error?.title ?? (err?.status ? `Server returned ${err.status}.` : '');
+        // The gate API puts the reason in `detail` (e.g. "Truck number is required."); `title` is only "Bad request".
+        const why = err?.error?.detail ?? err?.error?.message ?? err?.error?.title ?? (err?.status ? `Server returned ${err.status}.` : '');
         this.toast.show(`The entry could not be saved. ${why}`.trim(), 'error');
       },
     });

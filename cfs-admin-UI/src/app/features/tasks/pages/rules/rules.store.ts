@@ -1,7 +1,13 @@
-import { Injectable, signal } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
+import { ApiUrlService } from 'core/services/api.url.service';
+import { asList, pick } from '../../task-api';
+import { apiError } from '../../task-store';
 
 export type RuleCategory = 'Container Types' | 'Movement Categories' | 'Special Handling';
-export type RulePriority = 'Critical' | 'High' | 'Medium' | 'Low';
+/** Critical / Urgent, High, Medium, Low: the list comes from GET /rules/options. */
+export type RulePriority = string;
 
 export interface Rule {
   id: string;
@@ -81,13 +87,148 @@ const SEED: Rule[] = [
   ], 18),
 ];
 
-/** Mock rule store. Lives for the browser session; no API is called. */
+export interface RuleOptions { containerTypes: string[]; sizes: string[]; movements: string[]; handling: string[]; priorities: string[] }
+const DEFAULT_OPTIONS: RuleOptions = { containerTypes: CONTAINER_TYPES, sizes: CONTAINER_SIZES, movements: MOVEMENTS, handling: HANDLING, priorities: PRIORITIES };
+
+const TONES: Rule['tone'][] = ['blue', 'aqua', 'orange', 'purple', 'green', 'red', 'amber'];
+/** Icon names the API documents (snowflake, flame, box) -> the Material icon the card draws. */
+const ICONS: Record<string, string> = { snowflake: 'ac_unit', flame: 'whatshot', box: 'inventory_2' };
+const CATEGORY_ICON: Record<string, string> = { 'Container Types': 'inventory_2', 'Movement Categories': 'sync_alt', 'Special Handling': 'warning' };
+const names = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? String(pick(x, 'name', 'label', 'value', 'code') ?? '') : String(x ?? ''))).filter(Boolean) : []);
+
+/** A rule as the API returns it -> the screen's Rule. The PDF gives request fields only, so alternates are read too. */
+export function mapRule(x: any): Rule {
+  const category = String(pick(x, 'category') ?? 'Container Types') as RuleCategory;
+  const icon = String(pick(x, 'icon') ?? '');
+  const tone = String(pick(x, 'tone') ?? '') as Rule['tone'];
+  const slots = pick(x, 'slots', 'grids');
+  const grids = slots && typeof slots === 'object' && !Array.isArray(slots) ? Object.fromEntries(Object.entries(slots).map(([b, v]) => [b.toUpperCase(), names(v).map((n) => n.toUpperCase())])) : {};
+  return {
+    id: String(pick(x, 'id', 'ruleId') ?? ''),
+    name: String(pick(x, 'name') ?? ''),
+    category,
+    description: String(pick(x, 'description') ?? ''),
+    icon: ICONS[icon] ?? (/^[a-z0-9_]+$/.test(icon) && icon.includes('_') ? icon : CATEGORY_ICON[category] ?? 'rule'),
+    tone: TONES.includes(tone) ? tone : 'blue',
+    containerTypes: names(pick(x, 'containerTypes')),
+    sizes: names(pick(x, 'containerSizes', 'sizes')),
+    movements: names(pick(x, 'movementCategories', 'movements')),
+    handling: names(pick(x, 'specialHandling', 'handling')),
+    areas: names(pick(x, 'blocks', 'areas')).map((b) => b.toUpperCase()),
+    grids,
+    slots: Number(pick(x, 'groundSlots', 'slotCount') ?? Object.values(grids).reduce((n, v) => n + v.length, 0)),
+    priority: String(pick(x, 'priority') ?? 'Medium'),
+    active: pick(x, 'active', 'isActive') !== false && String(pick(x, 'status') ?? '').toLowerCase() !== 'inactive',
+    created: String(pick(x, 'createdAt', 'created') ?? ''),
+    updated: String(pick(x, 'updatedAt', 'updated', 'createdAt') ?? ''),
+  };
+}
+
+/** The request body of POST /rules and PUT /rules/{id} (field names as in the YardOps API document). */
+export function ruleBody(r: Omit<Rule, 'id' | 'created' | 'updated'>): Record<string, unknown> {
+  return {
+    name: r.name, category: r.category, description: r.description || null,
+    containerTypes: r.containerTypes, containerSizes: r.sizes, movementCategories: r.movements, specialHandling: r.handling,
+    blocks: r.areas, slots: r.grids ?? {}, groundSlots: r.slots, priority: r.priority, active: r.active, icon: r.icon, tone: r.tone,
+  };
+}
+
+/**
+ * Rules, loaded from and saved to the YardOps API (/rules, /rules/options, /rules/slot-allocations, /yard/blocks).
+ * When the list cannot be loaded the screen shows the sample rules with a "Sample data" tag instead of an empty page.
+ */
 @Injectable({ providedIn: 'root' })
 export class RulesStore {
-  readonly rules = signal<Rule[]>(SEED);
-  private seq = 100;
+  private readonly http = inject(HttpClient);
+  private readonly base = inject(ApiUrlService).yardOpsApiUrl;
+  private readonly url = (p: string) => `${this.base}${p}`;
 
-  nextId(): string {
-    return `RL-${++this.seq}`;
+  readonly rules = signal<Rule[]>([]);
+  readonly loading = signal(false);
+  /** True when the API could not be read and the sample rules are on screen. */
+  readonly demo = signal(false);
+  readonly error = signal('');
+  readonly options = signal<RuleOptions>(DEFAULT_OPTIONS);
+  readonly blocks = signal<string[]>(YARD_AREAS);
+  /** Slot name -> the rule it is already allotted to (GET /rules/slot-allocations). */
+  readonly allotted = signal<Record<string, { ruleId: string; ruleName: string }>>({});
+
+  /** GET /rules: every page (the API serves at most 100 a page; the gateway needs both paging values). */
+  load(): void {
+    const SIZE = 100;
+    const page = (n: number) => this.http.get<any>(this.url('/rules'), { params: new HttpParams().set('page', n).set('pageSize', SIZE) }).pipe(map((r) => ({ n, rows: asList(r).map(mapRule) })));
+    this.loading.set(true);
+    page(1).pipe(
+      expand((p) => (p.rows.length >= SIZE && p.n < 20 ? page(p.n + 1) : EMPTY)),
+      reduce((all, p) => all.concat(p.rows), [] as Rule[]),
+    ).subscribe({
+      next: (rows) => { this.rules.set(rows); this.demo.set(false); this.error.set(''); this.loading.set(false); },
+      error: (e) => { this.rules.set(SEED); this.demo.set(true); this.error.set(apiError(e, 'Rules could not be loaded.')); this.loading.set(false); },
+    });
+  }
+
+  /** GET /rules/options: the dropdown lists. The built-in lists stay when a list is missing. */
+  loadOptions(): void {
+    this.http.get<any>(this.url('/rules/options')).subscribe({
+      next: (res) => {
+        const o = res?.data ?? res?.result ?? res ?? {};
+        const or = (v: string[], fallback: string[]) => (v.length ? v : fallback);
+        this.options.set({
+          containerTypes: or(names(pick(o, 'containerTypes')), CONTAINER_TYPES),
+          sizes: or(names(pick(o, 'containerSizes', 'sizes')), CONTAINER_SIZES),
+          movements: or(names(pick(o, 'movementCategories', 'movements')), MOVEMENTS),
+          handling: or(names(pick(o, 'specialHandling', 'handling')), HANDLING),
+          priorities: or(names(pick(o, 'priorities', 'priority')), PRIORITIES),
+        });
+      },
+      error: () => undefined, // keep the built-in lists
+    });
+  }
+
+  /** GET /yard/blocks: the block letters for the dropdown. */
+  loadBlocks(): void {
+    this.http.get<any>(this.url('/yard/blocks')).subscribe({
+      next: (res) => {
+        const list = asList(res).map((b) => String(typeof b === 'object' ? pick(b, 'block', 'code', 'name', 'id') ?? '' : b).toUpperCase()).filter(Boolean);
+        if (list.length) this.blocks.set(list);
+      },
+      error: () => undefined,
+    });
+  }
+
+  /** GET /rules/slot-allocations: which slots active rules already hold. */
+  loadAllocations(): void {
+    this.http.get<any>(this.url('/rules/slot-allocations')).subscribe({
+      next: (res) => {
+        const out: Record<string, { ruleId: string; ruleName: string }> = {};
+        for (const a of asList(res)) {
+          const rule = { ruleId: String(pick(a, 'ruleId', 'id') ?? ''), ruleName: String(pick(a, 'ruleName', 'name') ?? '') };
+          const one = pick(a, 'slot', 'slotName', 'slotCode', 'slotId');
+          for (const n of one ? [String(one)] : names(pick(a, 'slots'))) out[n.toUpperCase()] = rule;
+        }
+        this.allotted.set(out);
+      },
+      error: () => this.allotted.set({}),
+    });
+  }
+
+  /** GET /rules/{id}: the full rule, with its slots. */
+  get(id: string): Observable<Rule> {
+    return this.http.get<any>(this.url(`/rules/${encodeURIComponent(id)}`)).pipe(map((r) => mapRule(r?.data ?? r?.result ?? r)));
+  }
+  create(r: Omit<Rule, 'id' | 'created' | 'updated'>): Observable<unknown> {
+    return this.http.post(this.url('/rules'), ruleBody(r));
+  }
+  update(id: string, r: Omit<Rule, 'id' | 'created' | 'updated'>): Observable<unknown> {
+    return this.http.put(this.url(`/rules/${encodeURIComponent(id)}`), ruleBody(r));
+  }
+  setActive(id: string, active: boolean): Observable<unknown> {
+    return this.http.patch(this.url(`/rules/${encodeURIComponent(id)}/status`), { active });
+  }
+  duplicate(id: string): Observable<unknown> {
+    return this.http.post(this.url(`/rules/${encodeURIComponent(id)}/duplicate`), {});
+  }
+  remove(id: string): Observable<unknown> {
+    return this.http.delete(this.url(`/rules/${encodeURIComponent(id)}`));
   }
 }

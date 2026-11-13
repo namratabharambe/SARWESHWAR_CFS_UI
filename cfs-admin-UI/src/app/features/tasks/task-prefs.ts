@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { ApiUrlService } from 'core/services/api.url.service';
 
 export interface PrefItem { key: string; label: string; locked?: boolean }
 
@@ -26,10 +28,39 @@ type Group = 'visuals' | 'columns' | 'fields';
 const KEY = 'task-display-prefs';
 const HIDDEN_DEFAULT: Record<Group, string[]> = { visuals: [], columns: ['created', 'updated'], fields: [] };
 
-/** Per-browser display choices for the Task module. Stored as the list of HIDDEN keys, so new items default to shown. */
+/**
+ * Display choices for the Task module, stored as the list of HIDDEN keys so new items default to shown. Kept in the
+ * browser for an instant start, and saved per user on the server (GET / PUT /tasks/display-settings) so they follow the
+ * user to another device. The server copy wins when it arrives; if the server cannot be reached the browser copy is used.
+ */
 @Injectable({ providedIn: 'root' })
 export class TaskPrefs {
+  private readonly http = inject(HttpClient);
+  private readonly api = `${inject(ApiUrlService).yardOpsApiUrl}/tasks/display-settings`;
   private readonly hidden = signal<Record<Group, string[]>>(this.load());
+
+  constructor() {
+    this.http.get<any>(this.api).subscribe({
+      next: (res) => {
+        const h = (res?.data ?? res?.result ?? res)?.hidden;
+        if (!h || typeof h !== 'object') return; // nothing saved for this user yet
+        const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
+        this.hidden.set({ visuals: list(h.visuals) ?? this.hidden().visuals, columns: list(h.columns) ?? this.hidden().columns, fields: list(h.fields) ?? this.hidden().fields });
+        this.keep();
+      },
+      error: () => undefined, // the browser copy stays
+    });
+  }
+
+  private keep(): void {
+    try { localStorage.setItem(KEY, JSON.stringify(this.hidden())); } catch { /* private mode: keeps for this session only */ }
+  }
+  /** `hidden` is this screen's own key; `columns` and `visibleCards` are the API's documented lists of what is shown. */
+  private push(): void {
+    const h = this.hidden();
+    const shown = (items: PrefItem[], off: string[]) => items.map((i) => i.key).filter((k) => !off.includes(k));
+    this.http.put(this.api, { hidden: h, columns: shown(COLUMNS, h.columns), visibleCards: shown(VISUALS, h.visuals) }).subscribe({ error: () => undefined });
+  }
 
   private load(): Record<Group, string[]> {
     try {
@@ -45,10 +76,12 @@ export class TaskPrefs {
   set(g: Group, k: string, on: boolean): void {
     const rest = this.hidden()[g].filter((x) => x !== k);
     this.hidden.update((h) => ({ ...h, [g]: on ? rest : [...rest, k] }));
-    try { localStorage.setItem(KEY, JSON.stringify(this.hidden())); } catch { /* private mode: keeps for this session only */ }
+    this.keep();
+    this.push();
   }
   reset(): void {
     this.hidden.set({ ...HIDDEN_DEFAULT });
     try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    this.push();
   }
 }

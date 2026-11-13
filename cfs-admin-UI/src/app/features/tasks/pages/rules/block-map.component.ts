@@ -60,6 +60,8 @@ export class BlockMapComponent implements AfterViewInit, OnDestroy {
   /** Selected ground-slot ids per block. */
   readonly selected = input<Record<string, string[]>>({});
   readonly readonly = input(false);
+  /** Slot name -> name of another rule that already holds it; drawn dashed and named in the tooltip. */
+  readonly taken = input<Record<string, string>>({});
   readonly toggled = output<{ block: string; id: string }>();
 
   private readonly el = viewChild.required<ElementRef<HTMLDivElement>>('map');
@@ -69,7 +71,7 @@ export class BlockMapComponent implements AfterViewInit, OnDestroy {
 
   constructor() {
     // Redraw whenever the slots, the chosen blocks or the selection change.
-    effect(() => this.draw(this.slots(), this.blocks(), this.selected(), this.readonly()));
+    effect(() => { this.taken(); this.draw(this.slots(), this.blocks(), this.selected(), this.readonly()); });
   }
 
   ngAfterViewInit(): void {
@@ -114,10 +116,11 @@ export class BlockMapComponent implements AfterViewInit, OnDestroy {
       }
       focus.push(...pts);
       const sel = picked.has(id);
+      const other = this.taken()[id];
       const poly = L.polygon(pts, sel
         ? { color: SELECTED, weight: 3, opacity: 1, fillColor: SELECTED, fillOpacity: occ ? 0.55 : 0.8 }
-        : { color, weight: 2.4, opacity: 1, fillColor: color, fillOpacity: occ ? 0.7 : 0.15 }).addTo(this.layer);
-      poly.bindTooltip(`${id} · ${occ ? 'occupied' : 'empty'}${sel ? ' · selected' : ''}`, { sticky: true, direction: 'top' });
+        : { color: other ? '#ffffff' : color, weight: 2.4, opacity: 1, dashArray: other ? '4 3' : undefined, fillColor: color, fillOpacity: occ ? 0.7 : other ? 0.4 : 0.15 }).addTo(this.layer);
+      poly.bindTooltip(`${id} · ${occ ? 'occupied' : 'empty'}${sel ? ' · selected' : ''}${other ? ` · allotted to ${other}` : ''}`, { sticky: true, direction: 'top' });
       if (!readonly) poly.on('click', () => this.toggled.emit({ block, id }));
     }
 

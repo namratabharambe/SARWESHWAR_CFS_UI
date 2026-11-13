@@ -5,9 +5,8 @@ import { MultiSelectComponent } from './multi-select.component';
 import { BlockMapComponent, GridCell, blockCells } from './block-map.component';
 import { YardMapService } from 'app/features/yard-map/yard-map.service';
 import { TaskNotifier } from '../../task-notifier';
-import {
-  CATEGORIES, CONTAINER_SIZES, CONTAINER_TYPES, HANDLING, MOVEMENTS, PRIORITIES, Rule, RuleCategory, RulePriority, RulesStore, YARD_AREAS,
-} from './rules.store';
+import { apiError } from '../../task-store';
+import { CATEGORIES, Rule, RuleCategory, RulesStore } from './rules.store';
 
 type Tab = 'all' | 'types' | 'movements' | 'handling';
 type Draft = Omit<Rule, 'id' | 'created' | 'updated'>;
@@ -17,9 +16,8 @@ const blank = (): Draft => ({
   name: '', category: 'Container Types', description: '', icon: 'inventory_2', tone: 'blue',
   containerTypes: [], sizes: [], movements: [], handling: [], areas: [], slots: 0, priority: 'Medium', active: true,
 });
-const today = () => new Date().toISOString().slice(0, 10);
 
-/** Task > Rules: container allocation and yard-planning rules (frontend only, mock data). */
+/** Task > Rules: container allocation and yard-planning rules, read from and saved to the YardOps API (RulesStore). */
 @Component({
   selector: 'app-rules',
   standalone: true,
@@ -78,7 +76,14 @@ const today = () => new Date().toISOString().slice(0, 10);
     <div class="rules-page flex flex-col gap-5">
       <!-- Title row: title left; search, filters, layout toggle and Add Rule right -->
       <header class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-black tracking-tight text-[#062746]">Rules</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-2xl font-black tracking-tight text-[#062746]">Rules</h1>
+          @if (store.loading()) {<span class="text-xs font-semibold text-[#5a758d]">Loading…</span>}
+          @if (store.demo()) {
+            <span class="rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700" [title]="store.error()">Sample data</span>
+            <button type="button" class="text-xs font-bold text-[#0d477e] hover:underline" (click)="store.load()">Retry</button>
+          }
+        </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <div class="relative w-[240px] max-w-full">
             <span class="material-icons-outlined pointer-events-none absolute left-3 top-2 text-xl text-[#5a758d]">search</span>
@@ -218,7 +223,7 @@ const today = () => new Date().toISOString().slice(0, 10);
             </div>
             <footer class="flex justify-end gap-2 border-t border-[#d6e0eb] p-4">
               <button type="button" class="btn-ghost h-10 cursor-pointer rounded-xl px-4 text-sm" (click)="closeDrawer()">Cancel</button>
-              <button type="submit" class="btn-yellow h-10 cursor-pointer rounded-xl px-5 text-sm">Save Rule</button>
+              <button type="submit" class="btn-yellow h-10 cursor-pointer rounded-xl px-5 text-sm disabled:opacity-60" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save Rule' }}</button>
             </footer>
           </section>
 
@@ -234,7 +239,7 @@ const today = () => new Date().toISOString().slice(0, 10);
                       <button type="button" class="btn-ghost h-8 cursor-pointer rounded-lg px-3 text-xs" (click)="autoPick()">Auto-select</button>
                     </div>
                   </div>
-                  <app-block-map style="--map-h: min(62vh, 620px)" [slots]="yardSlots()" [blocks]="draft.areas" [selected]="draft.grids ?? {}" (toggled)="toggleCell($event.block, $event.id)" />
+                  <app-block-map style="--map-h: min(62vh, 620px)" [slots]="yardSlots()" [blocks]="draft.areas" [selected]="draft.grids ?? {}" [taken]="takenByOthers()" (toggled)="toggleCell($event.block, $event.id)" />
                   <div class="mt-2 flex flex-wrap gap-2">
                     @for (b of draft.areas; track b) {
                       <span class="inline-flex items-center gap-2 rounded-lg border border-[#d6e0eb] bg-[#f6f9fc] px-2.5 py-1 text-xs text-[#3d5670]">
@@ -325,25 +330,36 @@ const today = () => new Date().toISOString().slice(0, 10);
   `,
 })
 export class RulesComponent {
-  private readonly store = inject(RulesStore);
+  readonly store = inject(RulesStore);
   private readonly toast = inject(TaskNotifier);
   private readonly yard = inject(YardMapService);
+
+  constructor() {
+    this.store.load();
+    this.store.loadOptions();
+    this.store.loadBlocks();
+  }
 
   readonly yardSlots = this.yard.slots;
   emptyIn = (b: string) => (this.cellsOf()[b] ?? []).filter((c) => !c.occupied).length;
 
   /** Ground slots of every block, from the yard map (with which ones hold a container now). */
-  readonly cellsOf = computed(() => Object.fromEntries(YARD_AREAS.map((b) => [b, blockCells(this.yard.slots(), b)])) as Record<string, GridCell[]>);
+  readonly cellsOf = computed(() => Object.fromEntries(this.store.blocks().map((b) => [b, blockCells(this.yard.slots(), b)])) as Record<string, GridCell[]>);
+  /** Slots that another rule already holds (the rule being edited does not count). */
+  readonly takenByOthers = computed(() => {
+    const self = this.drawer()?.id;
+    return Object.fromEntries(Object.entries(this.store.allotted()).filter(([, a]) => a.ruleId !== self).map(([slot, a]) => [slot, a.ruleName || a.ruleId]));
+  });
 
   readonly categoryOptions = CATEGORIES.map((c) => ({ value: c, label: c }));
-  readonly priorityOptions = PRIORITIES.map((p) => ({ value: p, label: p }));
   readonly categories = CATEGORIES;
-  readonly priorities = PRIORITIES;
-  readonly areas = YARD_AREAS;
-  readonly containerTypes = CONTAINER_TYPES;
-  readonly sizes = CONTAINER_SIZES;
-  readonly movements = MOVEMENTS;
-  readonly handling = HANDLING;
+  // Dropdown lists: GET /rules/options and GET /yard/blocks (the built-in lists until those answer).
+  get priorityOptions() { return this.store.options().priorities.map((p) => ({ value: p, label: p })); }
+  get areas() { return this.store.blocks(); }
+  get containerTypes() { return this.store.options().containerTypes; }
+  get sizes() { return this.store.options().sizes; }
+  get movements() { return this.store.options().movements; }
+  get handling() { return this.store.options().handling; }
   readonly tabs: { id: Tab; label: string }[] = [
     { id: 'all', label: 'All Rules' }, { id: 'types', label: 'Container Types' }, { id: 'movements', label: 'Movement Categories' },
     { id: 'handling', label: 'Special Handling' },
@@ -358,6 +374,7 @@ export class RulesComponent {
   readonly drawer = signal<{ mode: 'add' | 'edit' | 'view'; id?: string } | null>(null);
   readonly deleting = signal<Rule | null>(null);
   readonly errors = signal<Partial<Record<'name' | 'areas' | 'slots', string>>>({});
+  readonly saving = signal(false);
   draft: Draft = blank();
 
   /** 'add' | 'edit' while the form page is open; the list is hidden then. */
@@ -394,7 +411,8 @@ export class RulesComponent {
   }
 
   fmt(iso: string): string {
-    return new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+    const d = new Date(iso && iso.length <= 10 ? iso + 'T00:00:00' : iso);
+    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
   }
 
   conditions(r: Rule): { label: string; values: string[] }[] {
@@ -411,21 +429,42 @@ export class RulesComponent {
   // ---- drawer ----
   openAdd(): void {
     this.yard.loadDrops(); // fresh occupancy for the block map
+    this.store.loadAllocations();
     this.draft = blank();
     this.errors.set({});
     this.drawer.set({ mode: 'add' });
   }
+  private toDraft(r: Rule): Draft {
+    const { id, created, updated, ...rest } = r;
+    return { ...rest, containerTypes: [...r.containerTypes], sizes: [...r.sizes], movements: [...r.movements], handling: [...r.handling], areas: [...r.areas], grids: structuredClone(r.grids ?? {}) };
+  }
   openEdit(r: Rule): void {
     this.menuId.set('');
-    const { id, created, updated, ...rest } = r;
     this.yard.loadDrops();
-    this.draft = { ...rest, containerTypes: [...r.containerTypes], sizes: [...r.sizes], movements: [...r.movements], handling: [...r.handling], areas: [...r.areas], grids: structuredClone(r.grids ?? {}) };
+    this.store.loadAllocations();
+    this.draft = this.toDraft(r);
     this.errors.set({});
-    this.drawer.set({ mode: 'edit', id });
+    this.drawer.set({ mode: 'edit', id: r.id });
+    // The card may not carry the slots: read the full rule, unless the user already started changing the form.
+    if (!this.store.demo()) {
+      const before = JSON.stringify(this.draft);
+      this.store.get(r.id).subscribe({
+        next: (full) => {
+          this.patchRule(full);
+          if (this.drawer()?.mode === 'edit' && this.drawer()?.id === r.id && JSON.stringify(this.draft) === before) this.draft = this.toDraft(full);
+        },
+        error: () => undefined, // the card's data stays
+      });
+    }
   }
   openView(r: Rule): void {
     this.menuId.set('');
     this.drawer.set({ mode: 'view', id: r.id });
+    if (!this.store.demo()) this.store.get(r.id).subscribe({ next: (full) => this.patchRule(full), error: () => undefined });
+  }
+  /** Puts a freshly read rule into the list (the details popup reads it from there). */
+  private patchRule(full: Rule): void {
+    if (full.id) this.store.rules.update((l) => l.map((x) => (x.id === full.id ? full : x)));
   }
   closeDrawer(): void { this.drawer.set(null); }
 
@@ -446,7 +485,9 @@ export class RulesComponent {
     blocks.forEach((b, i) => {
       const cells = this.cellsOf()[b] ?? [];
       const want = Math.min(cells.length, Math.ceil(left / (blocks.length - i)));
-      grids[b] = [...cells.filter((c) => !c.occupied), ...cells.filter((c) => c.occupied)].slice(0, want).map((c) => c.id);
+      const free = cells.filter((c) => !this.takenByOthers()[c.id]); // slots another rule holds are left for the user to pick by hand
+      const take = Math.min(want, free.length);
+      grids[b] = [...free.filter((c) => !c.occupied), ...free.filter((c) => c.occupied)].slice(0, take).map((c) => c.id);
       left -= grids[b].length;
     });
     this.draft.grids = grids;
@@ -480,30 +521,39 @@ export class RulesComponent {
     if (Object.keys(e).length) return void this.toast.show('Please fix the highlighted fields.', 'error');
 
     const grids = Object.fromEntries(d.areas.map((b) => [b, d.grids?.[b] ?? []]));
-    const clean: Draft = { ...d, name, description: d.description.trim(), slots, grids, priority: d.priority as RulePriority };
-    if (editId) {
-      this.store.rules.update((l) => l.map((r) => (r.id === editId ? { ...r, ...clean, updated: today() } : r)));
-      this.toast.show(`Rule “${name}” updated.`);
-    } else {
-      this.store.rules.update((l) => [{ ...clean, id: this.store.nextId(), created: today(), updated: today() }, ...l]);
-      this.toast.show(`Rule “${name}” created.`);
-    }
-    this.closeDrawer();
+    const clean: Draft = { ...d, name, description: d.description.trim(), slots, grids };
+    this.saving.set(true);
+    (editId ? this.store.update(editId, clean) : this.store.create(clean)).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.toast.show(`Rule “${name}” ${editId ? 'updated' : 'created'}.`);
+        this.closeDrawer();
+        this.store.load();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        const why = apiError(err, 'The rule could not be saved.');
+        if (err?.status === 409) this.errors.update((x) => ({ ...x, name: why }));
+        this.toast.show(why, 'error');
+      },
+    });
   }
 
   // ---- card actions ----
+  /** Runs one API call for a card action, then reloads the list. */
+  private act(call: ReturnType<RulesStore['remove']>, done: string, kind: 'success' | 'info' = 'success', after?: () => void): void {
+    call.subscribe({
+      next: () => { this.toast.show(done, kind); after?.(); this.store.load(); },
+      error: (err) => this.toast.show(apiError(err, 'The change could not be saved.'), 'error'),
+    });
+  }
   duplicate(r: Rule): void {
     this.menuId.set('');
-    const names = new Set(this.store.rules().map((x) => x.name.toLowerCase()));
-    let name = `${r.name} (Copy)`;
-    for (let n = 2; names.has(name.toLowerCase()); n++) name = `${r.name} (Copy ${n})`;
-    this.store.rules.update((l) => [{ ...r, name, id: this.store.nextId(), active: false, created: today(), updated: today(), containerTypes: [...r.containerTypes], sizes: [...r.sizes], movements: [...r.movements], handling: [...r.handling], areas: [...r.areas] }, ...l]);
-    this.toast.show(`Duplicated as “${name}” (inactive).`);
+    this.act(this.store.duplicate(r.id), `“${r.name}” duplicated (the copy is inactive).`);
   }
   toggleActive(r: Rule): void {
     this.menuId.set('');
-    this.store.rules.update((l) => l.map((x) => (x.id === r.id ? { ...x, active: !x.active, updated: today() } : x)));
-    this.toast.show(`“${r.name}” ${r.active ? 'deactivated' : 'activated'}.`, r.active ? 'info' : 'success');
+    this.act(this.store.setActive(r.id, !r.active), `“${r.name}” ${r.active ? 'deactivated' : 'activated'}.`, r.active ? 'info' : 'success');
   }
   askDelete(r: Rule): void {
     this.menuId.set('');
@@ -512,9 +562,7 @@ export class RulesComponent {
   confirmDelete(): void {
     const r = this.deleting();
     if (!r) return;
-    this.store.rules.update((l) => l.filter((x) => x.id !== r.id));
     this.deleting.set(null);
-    if (this.drawer()?.id === r.id) this.closeDrawer();
-    this.toast.show(`Rule “${r.name}” deleted.`);
+    this.act(this.store.remove(r.id), `Rule “${r.name}” deleted.`, 'success', () => { if (this.drawer()?.id === r.id) this.closeDrawer(); });
   }
 }

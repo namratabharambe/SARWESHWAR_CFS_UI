@@ -206,6 +206,27 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
   }
 
   /**
+   * Manual Entry dropdowns: GET /gate/reference/movement-types and /gate/reference/container-types.
+   * Each item may be a string or an object; `direction` (IN / OUT) is kept when the API gives it.
+   */
+  public getReferenceList(kind: 'movement-types' | 'container-types'): Observable<{ code: string; label: string; direction?: string }[]> {
+    return this.http.get<any>(`${this.gateBaseUrl}/gate/reference/${kind}`).pipe(
+      map((res) => {
+        const r = res?.data ?? res?.result ?? res;
+        const list: any[] = Array.isArray(r) ? r : Array.isArray(r?.items) ? r.items : [];
+        return list
+          .map((x) => {
+            if (typeof x !== 'object' || x === null) return { code: String(x ?? ''), label: String(x ?? '') };
+            const code = String(x.code ?? x.value ?? x.name ?? x.id ?? '');
+            const dir = String(x.direction ?? x.eventType ?? '').toUpperCase();
+            return { code, label: String(x.label ?? x.name ?? x.description ?? code), direction: dir === 'IN' || dir === 'OUT' ? dir : undefined };
+          })
+          .filter((x) => x.code);
+      }),
+    );
+  }
+
+  /**
    * Fetches gate activity counts from GET /gate/counts
    * Headers: X-Site-Id, X-Client-Id
    */
