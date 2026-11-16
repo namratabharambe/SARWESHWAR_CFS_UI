@@ -45,6 +45,8 @@ export class InventoryComponent {
   public readonly hasHold = hasHold;
   public readonly conditionOf = conditionOf;
   public readonly locationCode = locationCode;
+  /** Customer and CHA from the inventory API; '—' when neither is recorded (never the truck driver). */
+  public readonly customerCha = (c: ContainerInventoryItem): string => [c.customerName, c.cha].filter((v) => !!v).join(' / ') || '—';
   /** Eye icon in the title row: show or hide the analytics cards. */
   public readonly showCards = signal(true);
   public readonly lifecycleOf = lifecycleOf;
@@ -99,10 +101,11 @@ export class InventoryComponent {
       ['All', ...[...new Set([...list.map(f), ...extra].filter((v): v is string => !!v && v !== '-'))].sort()];
     return [
       { key: 'status' as const, label: 'Status', options: ['All', 'Import', 'Export', 'Gate-Out', 'Outbound', 'Special Hold'] },
+      { key: 'cargo' as const, label: 'By Cargo', options: ['All', 'Import', 'Export', 'Empty', 'Hazardous'] },
       { key: 'size' as const, label: 'Size', options: ['All', '20', '40', '45'] },
       { key: 'type' as const, label: 'Type', options: ['All', 'Dry', 'HC', 'Reefer', 'Tank'] },
       { key: 'line' as const, label: 'Shipping Line', options: uniq((c) => c.line, lookups.lines) },
-      { key: 'block' as const, label: 'Yard Block (Demo)', options: uniq((c) => c.block, lookups.blocks) },
+      { key: 'block' as const, label: 'Yard Block', options: uniq((c) => c.block, lookups.blocks) },
       { key: 'hold' as const, label: 'Hold Status', options: ['All', 'Yes', 'No'] },
     ];
   });
@@ -248,7 +251,7 @@ export class InventoryComponent {
     const s = this.inventoryService;
     const q = s.quick();
     return {
-      q_status: q.status, q_size: q.size, q_type: q.type, q_line: q.line, q_block: q.block, q_hold: q.hold,
+      q_status: q.status, q_size: q.size, q_type: q.type, q_line: q.line, q_block: q.block, q_hold: q.hold, q_cargo: q.cargo ?? 'All',
       containerNo: s.containerFilter(),
       location: s.locationFilter(),
       date: s.dateFilter(),
@@ -299,7 +302,7 @@ export class InventoryComponent {
     const v = e.values;
     s.containerFilter.set(v['containerNo'] ?? '');
     s.sizeFilter.set('');
-    for (const k of ['status', 'size', 'type', 'line', 'block', 'hold'] as const) s.setQuick(k, v['q_' + k] || 'All');
+    for (const k of ['status', 'size', 'type', 'line', 'block', 'hold', 'cargo'] as const) s.setQuick(k, v['q_' + k] || 'All');
     s.locationFilter.set(v['location'] ?? '');
     s.sortBy.set(e.sort || 'date-desc');
     if (!v['date'] && (v['rangeFrom'] || v['rangeTo'])) {

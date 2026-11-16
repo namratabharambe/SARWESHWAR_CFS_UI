@@ -43,6 +43,13 @@ export class InventoryService {
   /** Containers from GET /inventory/containers, merged over the gate-visit list when they arrive. */
   private apiItems: ContainerInventoryItem[] = [];
   private loadSeq = 0;
+  /** The list stays in its loading state until BOTH the gate visits and the inventory API rows are in, so rows never
+   *  show first with blank Customer / CHA and Yard Location and fill in a moment later. */
+  private visitsPending = false;
+  private apiPending = false;
+  private settleLoading(): void {
+    if (!this.visitsPending && !this.apiPending) this.isLoading.set(false);
+  }
 
   // Active Gate Mode ('ALL' | 'GATE_IN' | 'GATE_OUT')
   public readonly activeGateMode = signal<'ALL' | 'GATE_IN' | 'GATE_OUT'>('ALL');
@@ -252,6 +259,8 @@ export class InventoryService {
     if (!LIVE_DATA_ENABLED) return;
     this.isLoading.set(true);
     const seq = ++this.loadSeq;
+    this.visitsPending = true;
+    this.apiPending = true;
     this.apiItems = [];
     this.summary.set(null);
     const siteId = this.authService.getActiveSiteId() || undefined;
@@ -266,8 +275,14 @@ export class InventoryService {
         if (seq !== this.loadSeq) return;
         this.apiItems = rows.map(toInventoryItem);
         this.applyApi();
+        this.apiPending = false;
+        this.settleLoading();
       },
-      error: () => {},
+      error: () => {
+        if (seq !== this.loadSeq) return;
+        this.apiPending = false;
+        this.settleLoading();
+      },
     });
 
     // Fetch database gate counts directly from GET /gate/counts
@@ -338,7 +353,9 @@ export class InventoryService {
       )
       .subscribe({
         next: ({ items }) => {
-          this.isLoading.set(false);
+          if (seq !== this.loadSeq) return;
+          this.visitsPending = false;
+          this.settleLoading();
           items = uniqueVisits(items);
           if (items && items.length > 0) {
             const mapped = this.mapVisitsToInventoryItems(items, 'ALL');
@@ -399,7 +416,9 @@ export class InventoryService {
           }
         },
         error: () => {
-          this.isLoading.set(false);
+          if (seq !== this.loadSeq) return;
+          this.visitsPending = false;
+          this.settleLoading();
           this.containers.set([]);
           this.applyApi();
           const counts = this.gateCounts();
@@ -421,29 +440,42 @@ export class InventoryService {
       });
   }
 
-  /** Merges the inventory-API containers into the list. Matching rows (same container, same Gate In/Out side) gain the yard slot, holds and details; the rest are added. */
+  /**
+   * Merges the inventory-API containers into the list. Container details (customer, CHA, line, booking, BOE, seal,
+   * cargo) are filled by container number from the API row, whichever side it is on: a container that came in and
+   * left has a Gate In row here but only a Gate Out row in the API. The yard slot, holds and yard status come only
+   * from the API row on the same side (a departed container has no slot). API containers not in the list are added.
+   */
   private applyApi(): void {
     const api = this.apiItems;
     if (!api.length) return;
     const key = (c: ContainerInventoryItem) => `${c.containerNo}|${c.currentLocation}`;
     const byKey = new Map(api.map((a) => [key(a), a]));
+    const byNo = new Map(api.map((a) => [a.containerNo, a]));
     const real = (v?: string) => (v && v !== '-' ? v : undefined);
     this.containers.update((list) => {
       const seen = new Set<string>();
       const merged = list.map((c) => {
-        const a = byKey.get(key(c));
+        const same = byKey.get(key(c));
+        const a = same ?? byNo.get(c.containerNo);
         if (!a) return c;
-        seen.add(key(c));
+        if (same) seen.add(key(c));
         return {
           ...c,
-          block: real(a.block) ?? c.block, row: real(a.row) ?? c.row, bay: real(a.bay) ?? c.bay, tier: real(a.tier) ?? c.tier,
-          holds: real(a.holds) ?? c.holds,
-          yardStatus: a.yardStatus === 'Hold' || a.yardStatus === 'Ready Out' ? a.yardStatus : c.yardStatus,
-          line: a.line || c.line,
-          customerName: a.customerName ?? c.customerName, bookingNo: a.bookingNo ?? c.bookingNo, blNumber: a.blNumber ?? c.blNumber,
+          ...(same
+            ? {
+                block: real(same.block) ?? c.block, row: real(same.row) ?? c.row, bay: real(same.bay) ?? c.bay, tier: real(same.tier) ?? c.tier,
+                holds: real(same.holds) ?? c.holds,
+                yardStatus: same.yardStatus === 'Hold' || same.yardStatus === 'Ready Out' ? same.yardStatus : c.yardStatus,
+                isStarred: c.isStarred || same.isStarred,
+              }
+            : {}),
+          line: real(a.line) ?? c.line,
+          customerName: a.customerName ?? c.customerName, cha: a.cha ?? c.cha, bookingNo: a.bookingNo ?? c.bookingNo, blNumber: a.blNumber ?? c.blNumber,
           cargoDescription: a.cargoDescription ?? c.cargoDescription, grossWeightKg: a.grossWeightKg ?? c.grossWeightKg,
           sealNo: a.sealNo ?? c.sealNo, isoCode: a.isoCode ?? c.isoCode, tareWeight: a.tareWeight ?? c.tareWeight,
-          isStarred: c.isStarred || a.isStarred,
+          cargoType: a.cargoType ?? c.cargoType,
+          hazardous: a.hazardous ?? c.hazardous,
         };
       });
       const extra = api.filter((a) => !seen.has(key(a))).map((a) => ({ ...a, id: `api-${a.containerNo}-${a.currentLocation}` }));
@@ -512,7 +544,7 @@ export class InventoryService {
               v.containerNumber ||
               v.ContainerNumber ||
               '-';
-            const cSize = cItem.size || cItem.Size || v.containerSize || v.ContainerSize || "40' HC";
+            const cSize = cItem.size || cItem.Size || v.containerSize || v.ContainerSize || '-';
             const rawFullEmpty = cItem.fullOrEmpty || cItem.FullOrEmpty;
             const fullEmpty = rawFullEmpty?.toLowerCase().includes('empty') ? 'Empty' : 'Full';
 
@@ -533,7 +565,7 @@ export class InventoryService {
               id: `${v.visitId || v.VisitId || index}-${dir.toLowerCase()}-${cIdx}`,
               containerNo: String(cNumber).toUpperCase(),
               sizeType: String(cSize),
-              line: String(cNumber).slice(0, 3).toUpperCase() || 'MSK',
+              line: '-', // the gate does not report the shipping line
               fullEmpty,
               cargoType,
               currentLocation: isOut ? 'Gate Out' : 'In Yard',
@@ -553,7 +585,7 @@ export class InventoryService {
               gateLocation: cItem.location || cItem.Location || undefined,
               hasWarning: damaged,
               warningText: damaged ? conditionText || 'Damage reported at the gate' : undefined,
-              customerName: v.driverName || v.DriverName || undefined,
+              customerName: undefined,
               bookingNo: undefined,
             });
           });
@@ -569,7 +601,7 @@ export class InventoryService {
             v.ContainerSize ||
             primaryEvent?.detectedContainerSize ||
             primaryEvent?.DetectedContainerSize ||
-            "40' HC";
+            '-';
 
           const isOut = dir === 'OUT';
           const fullEmpty = 'Full';
@@ -579,7 +611,7 @@ export class InventoryService {
             id: `${v.visitId || v.VisitId || `live-${index}`}-${dir.toLowerCase()}`,
             containerNo: String(cNumber).toUpperCase(),
             sizeType: String(cSize),
-            line: String(cNumber).slice(0, 3).toUpperCase() || 'MSK',
+            line: '-', // the gate does not report the shipping line
             fullEmpty,
             cargoType,
             currentLocation: isOut ? 'Gate Out' : 'In Yard',
@@ -594,7 +626,7 @@ export class InventoryService {
             daysInYard,
             holds: '-',
             isoCode: primaryEvent?.detectedContainerIsoCode || primaryEvent?.DetectedContainerIsoCode || undefined,
-            customerName: v.driverName || v.DriverName || undefined,
+            customerName: undefined,
             bookingNo: undefined,
           });
         }
@@ -730,8 +762,9 @@ export class InventoryService {
     const total = mode === 'GATE_IN' ? gateIn : (mode === 'GATE_OUT' ? gateOut : (totalFromApi || (gateIn + gateOut) || list.length));
 
     const sm = this.summary();
+    // GET /inventory/summary: { total, byCargo: { import, export, empty, hazardous }, overstay: { count, thresholdDays }, ... }
     const fromSummary = (...keys: string[]): number | undefined => {
-      const v = pick(sm, ...keys);
+      const v = pick(pick(sm, 'byCargo') ?? sm, ...keys) ?? (keys.includes('overstay') ? pick(pick(sm, 'overstay'), 'count') : undefined);
       return v === undefined || isNaN(Number(v)) ? undefined : Number(v);
     };
     const imports = fromSummary('importCount', 'imports', 'import') ?? list.filter((c) => c.cargoType === 'Import').length;

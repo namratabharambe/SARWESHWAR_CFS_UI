@@ -57,7 +57,8 @@ export function typeLabel(c: ContainerInventoryItem): string {
 export const conditionOf = (c: ContainerInventoryItem): 'Good' | 'Damaged' => (c.hasWarning ? 'Damaged' : 'Good');
 
 /** Yard slot as Block-Row-Bay (A-12-03), falling back to the free-text location. */
-export const locationCode = (c: ContainerInventoryItem): string => [c.block, c.row, c.bay].filter(Boolean).join('-') || c.currentLocation;
+/** Yard slot as Block-Row-Bay (A-12-03); '—' when no slot is recorded (gate-only containers carry '-' placeholders). */
+export const locationCode = (c: ContainerInventoryItem): string => [c.block, c.row, c.bay].filter((v) => v && v !== '-').join('-') || '—';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function fmtDateTime(raw?: string): string {
@@ -75,8 +76,10 @@ export interface QuickFilters {
   line: string;
   block: string;
   hold: string;
+  /** By Cargo: Import, Export, Empty or Hazardous. Optional so saved filters made before it still load. */
+  cargo?: string;
 }
-export const NO_QUICK: QuickFilters = { status: 'All', size: 'All', type: 'All', line: 'All', block: 'All', hold: 'All' };
+export const NO_QUICK: QuickFilters = { status: 'All', size: 'All', type: 'All', line: 'All', block: 'All', hold: 'All', cargo: 'All' };
 
 export function matchesQuick(c: ContainerInventoryItem, q: QuickFilters): boolean {
   return (
@@ -85,7 +88,8 @@ export function matchesQuick(c: ContainerInventoryItem, q: QuickFilters): boolea
     (q.type === 'All' || typeOf(c).toLowerCase() === q.type.toLowerCase()) &&
     (q.line === 'All' || c.line === q.line) &&
     (q.block === 'All' || c.block === q.block) &&
-    (q.hold === 'All' || hasHold(c) === (q.hold === 'Yes'))
+    (q.hold === 'All' || hasHold(c) === (q.hold === 'Yes')) &&
+    (!q.cargo || q.cargo === 'All' || (q.cargo === 'Hazardous' ? !!c.hazardous : c.cargoType === q.cargo))
   );
 }
 

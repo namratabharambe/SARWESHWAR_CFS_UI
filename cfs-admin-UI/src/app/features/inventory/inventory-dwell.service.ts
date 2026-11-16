@@ -56,7 +56,7 @@ export class InventoryDwellService {
     this.api.dwellSummary().subscribe({
       next: (s) => {
         const c = counts(pick(s, 'tiers', 'distribution', 'buckets'));
-        this.apiTiers.set(c ? { counts: c, total: Number(pick(s, 'total', 'totalContainers', 'totalInYard') ?? c.reduce((a, b) => a + b, 0)) } : null);
+        this.apiTiers.set(c ? { counts: c, total: Number(pick(s, 'inYard', 'total', 'totalContainers', 'totalInYard') ?? c.reduce((a, b) => a + b, 0)) } : null);
       },
       error: () => {},
     });
@@ -71,8 +71,11 @@ export class InventoryDwellService {
       next: (a) => {
         const rows = rowsOf(a).map((r) => ({
           containerNo: String(pick(r, 'containerNo', 'containerNumber') ?? ''),
-          days: Number(pick(r, 'dwellDays', 'days') ?? 0),
-          location: String(pick(r, 'location', 'yardLocation') ?? '—'),
+          days: Number(pick(r, 'daysInYard', 'dwellDays', 'days') ?? 0),
+          location: (() => {
+            const s = pick(r, 'yardSlot');
+            return s ? [s.block, s.row, s.bay].filter(Boolean).join('-') || '—' : String(pick(r, 'location', 'yardLocation') ?? '—');
+          })(),
           status: String(pick(r, 'status') ?? 'In Yard'),
         }));
         this.apiAging.set(rows.length ? rows : null);

@@ -44,6 +44,7 @@ export class YardCapacityUtilizationComponent {
       { label: 'Import', count: k.importCount, color: '#16aa69' },
       { label: 'Export', count: k.exportCount, color: '#29a3e8' },
       { label: 'Empty', count: k.emptyCount, color: '#94a3b8' },
+      { label: 'Hazardous', count: k.hazardousCount, color: '#d93025' },
     ].map((s) => {
       const dash = (s.count / total) * 100;
       const slice = { ...s, dash, offset: -offset };

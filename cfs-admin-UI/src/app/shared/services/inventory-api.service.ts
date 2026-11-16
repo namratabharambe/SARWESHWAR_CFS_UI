@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, expand, reduce, EMPTY } from 'rxjs';
+import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
 import { environment } from 'environment/environment';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { fmtDateTime } from 'shared/types/inventory/inventory-view';
@@ -55,16 +55,19 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
   const gateIn = str(r, 'gateInAt', 'gateIn', 'gateInTime', 'arrivalDate');
   const gateOut = str(r, 'gateOutAt', 'gateOut', 'gateOutTime');
   const days = Number(pick(r, 'dwellDays', 'daysInYard', 'dwell') ?? 0) || 0;
-  const h = pick(r, 'holds', 'holdType', 'hold');
+  const activeHolds = Number(pick(r, 'activeHolds') ?? 0);
+  const h = pick(r, 'holds', 'holdType', 'hold') ?? (activeHolds > 0 ? `${activeHolds} active` : undefined);
   const holds = Array.isArray(h) ? h.map((x) => x?.type ?? x).join(', ') || '-' : typeof h === 'boolean' ? (h ? 'Hold' : '-') : h ? String(h) : '-';
   const held = /special hold/i.test(status) || (holds !== '-' && !/^(none|no|n\/a)$/i.test(holds));
-  const cargoType = /export/i.test(status) ? 'Export' : fullEmpty === 'Empty' ? 'Empty' : /export/i.test(str(r, 'cargoType') ?? '') ? 'Export' : 'Import';
-  const damage = str(r, 'condition');
+  const rawCargo = str(r, 'cargoType') ?? status;
+  const cargoType = /export/i.test(rawCargo) ? 'Export' : /empty/i.test(rawCargo) || fullEmpty === 'Empty' ? 'Empty' : 'Import';
+  const damaged = pick(r, 'damageFlag') === true || /damag/i.test(str(r, 'condition') ?? '');
+  const damage = damaged ? (str(r, 'conditionNote') ?? str(r, 'condition') ?? 'Damaged') : undefined;
   return {
     id: str(r, 'id') ?? containerNo,
     containerNo,
-    sizeType: str(r, 'sizeType', 'size') ?? "40' HC",
-    line: str(r, 'line', 'shippingLine') ?? containerNo.slice(0, 3),
+    sizeType: str(r, 'sizeType', 'size') ?? '-',
+    line: str(r, 'line', 'shippingLine') ?? '-',
     fullEmpty,
     cargoType,
     currentLocation: out ? 'Gate Out' : 'In Yard',
@@ -79,9 +82,11 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
     daysInYard: days,
     holds: held && holds === '-' ? 'Hold' : holds,
     isStarred: !!pick(r, 'starred', 'isStarred'),
-    hasWarning: /damag/i.test(damage ?? ''),
-    warningText: /damag/i.test(damage ?? '') ? damage : undefined,
+    hasWarning: damaged,
+    warningText: damage,
+    hazardous: pick(r, 'hazardous') === true,
     customerName: str(r, 'customerName', 'customer'),
+    cha: str(r, 'cha'),
     bookingNo: str(r, 'bookingNo'),
     blNumber: str(r, 'boeNo', 'blNumber'),
     cargoDescription: str(r, 'cargoDescription'),
@@ -123,13 +128,15 @@ export class InventoryApiService {
   /** Every page of /containers (the server caps pageSize at 200). */
   public allContainers(q: ContainerQuery = {}): Observable<any[]> {
     const pageSize = 200;
+    // The response carries `items` and `total` (no page number), so the page count comes from the first page.
     return this.containers({ ...q, page: 1, pageSize }).pipe(
-      expand((res: any) => {
-        const page = Number(pick(res, 'page') ?? 1);
-        const total = Number(pick(res, 'totalCount', 'total') ?? 0);
-        return rowsOf(res).length && page * pageSize < total ? this.containers({ ...q, page: page + 1, pageSize }) : EMPTY;
+      switchMap((first: any) => {
+        const rows = rowsOf(first);
+        const pages = Math.ceil(Number(pick(first, 'totalCount', 'total') ?? rows.length) / pageSize);
+        if (!rows.length || pages <= 1) return of(rows);
+        const rest = Array.from({ length: pages - 1 }, (_, i) => this.containers({ ...q, page: i + 2, pageSize }));
+        return forkJoin(rest).pipe(map((more) => rows.concat(...more.map(rowsOf))));
       }),
-      reduce((all: any[], res: any) => all.concat(rowsOf(res)), []),
     );
   }
   public containerDetail(no: string): Observable<any> {

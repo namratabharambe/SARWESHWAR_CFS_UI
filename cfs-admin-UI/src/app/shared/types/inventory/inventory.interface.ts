@@ -22,6 +22,8 @@ export interface ContainerInventoryItem {
   hasWarning?: boolean;
   warningText?: string;
   customerName?: string;
+  /** Customs House Agent (inventory API). */
+  cha?: string;
   bookingNo?: string;
   blNumber?: string;
   cargoDescription?: string;
@@ -33,6 +35,8 @@ export interface ContainerInventoryItem {
   gateLocation?: string;
   arrivalDate?: string;
   cargoType?: 'Export' | 'Import' | 'Empty';
+  /** Hazardous cargo (inventory API). */
+  hazardous?: boolean;
 }
 
 export interface InventoryKpiMetrics {

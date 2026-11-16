@@ -19,6 +19,8 @@ import { DateRangeValue, presetRange } from 'shared/components/molecules/date-pi
 import { GateEventService } from 'shared/services/gate-event.service';
 import { TaskService } from 'shared/services/task.service';
 import { InventoryService } from 'shared/services/inventory.service';
+import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
+import { catchError } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { AlertService } from 'shared/services/alert.service';
 import { VisitListItemDto, VisitsPagedResponse, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
@@ -78,6 +80,15 @@ export class DashboardService {
   private readonly taskService = inject(TaskService, { optional: true });
   private readonly inventoryService = inject(InventoryService, { optional: true });
   private readonly alertService = inject(AlertService, { optional: true });
+  private readonly inventoryApi = inject(InventoryApiService, { optional: true });
+
+  /**
+   * In-yard split from GET /inventory/summary `byCargo` (the same source as the Inventory page). The API only knows
+   * "now", so it is used while the selected range ends now (every preset); a custom range in the past keeps the
+   * gate-visit count for that moment.
+   */
+  private readonly cargoNow = signal<{ importCount: number; exportCount: number; emptyCount: number; hazardousCount: number; total: number } | null>(null);
+  private readonly useCargoNow = computed(() => !!this.cargoNow() && this.rangeBounds().end >= Date.now() - HOUR_MS);
 
   // Live Database Gate Counts
   public readonly gateCounts = signal<GateCountsResponse | null>(null);
@@ -173,13 +184,14 @@ export class DashboardService {
   private readonly snapshotAt = computed<number>(() => Math.min(this.rangeBounds().end, Date.now()));
 
   /** In Yard KPI: containers in the yard at the end of the selected range. */
-  public readonly inYardCount = computed<number>(() => this.inYardAt(this.snapshotAt()));
+  public readonly inYardCount = computed<number>(() => (this.useCargoNow() ? this.cargoNow()!.total : this.inYardAt(this.snapshotAt())));
 
-  /** Yard Inventory donut: the same in-yard set, split by Import / Export / Empty. */
+  /** Yard Inventory donut: the in-yard set split by Import / Export / Empty / Hazardous (hazardous ones counted only once). */
   public readonly yardBreakdown = computed(() => {
+    if (this.useCargoNow()) return this.cargoNow()!;
     const rows = this.inYardContainersAt(this.snapshotAt());
     const n = (c: YardCargo) => rows.filter((r) => r.cargo === c).length;
-    return { importCount: n('Import'), exportCount: n('Export'), emptyCount: n('Empty'), total: rows.length };
+    return { importCount: n('Import'), exportCount: n('Export'), emptyCount: n('Empty'), hazardousCount: 0, total: rows.length };
   });
 
   /** Avg Dwell Time: the mean days in the yard of the containers in the yard at the snapshot. Null when the yard is empty. */
@@ -212,15 +224,13 @@ export class DashboardService {
 
   /** The six KPI tiles of the PN120 board (M06, screen 2). */
   public readonly kpiMetrics = computed<DashboardKpiMetric[]>(() => {
-    const counts = this.gateCounts();
-    const total = counts?.totalCount ?? this._allGateActivities().length;
     const gateIn = this.trend('IN');
     const gateOut = this.trend('OUT');
     const dwell = this.avgDwell();
     const alerts = this.activeAlertCount();
     const fmt = (n: number) => n.toLocaleString('en-US');
     return [
-      { id: 'total-containers', label: 'Total Containers', value: fmt(total), trendText: 'All gate visits', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
+      { id: 'total-containers', label: 'Total Gate Events', value: fmt(this.rangeGateIn() + this.rangeGateOut()), trendText: 'Gate in + gate out in range', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
       { id: 'in-yard', label: 'In Yard', value: fmt(this.inYardCount()), trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
       { id: 'gate-in', label: 'Gate In', value: fmt(this.rangeGateIn()), trendText: gateIn.text, trendDirection: gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
       { id: 'gate-out', label: 'Gate Out', value: fmt(this.rangeGateOut()), trendText: gateOut.text, trendDirection: gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
@@ -565,6 +575,33 @@ export class DashboardService {
     const gateService = this.gateEventService;
     const activeSiteId = siteId || this.auth?.getActiveSiteId() || undefined;
     const activeClientId = clientId || this.auth?.getActiveClientId() || undefined;
+
+    // byCargo's `hazardous` overlaps import / export / empty (it is a flag, not a cargo type). The in-yard hazardous
+    // containers are listed so each one moves out of its cargo slice into the Hazardous slice: the slices still add up.
+    const api = this.inventoryApi;
+    if (api) {
+      forkJoin({
+        s: api.summary(),
+        haz: api.containers({ hazardous: 'Yes', location: 'In Yard', page: 1, pageSize: 200 }).pipe(catchError(() => of(null))),
+      }).subscribe({
+        next: ({ s, haz }) => {
+          const c = pick(s, 'byCargo');
+          if (!c) return this.cargoNow.set(null);
+          const n = (k: string) => Number(pick(c, k) ?? 0) || 0;
+          const hazRows = haz ? rowsOf(haz) : [];
+          const hazOf = (cargo: string) => hazRows.filter((r) => String(pick(r, 'cargoType') ?? '').toLowerCase() === cargo).length;
+          const total = n('import') + n('export') + n('empty');
+          this.cargoNow.set({
+            importCount: n('import') - hazOf('import'),
+            exportCount: n('export') - hazOf('export'),
+            emptyCount: n('empty') - hazOf('empty'),
+            hazardousCount: hazOf('import') + hazOf('export') + hazOf('empty'),
+            total,
+          });
+        },
+        error: () => this.cargoNow.set(null),
+      });
+    }
 
     // Fetch database gate counts directly from GET /gate/counts
     gateService.getGateCounts(activeSiteId, activeClientId).subscribe({

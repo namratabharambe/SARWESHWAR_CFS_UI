@@ -59,7 +59,7 @@ describe('DashboardService (real gate data, selected date range)', () => {
 
   it('In Yard = containers whose latest event at the end of the range is a Gate In (unread numbers ignored)', () => {
     expect(service.inYardCount()).toBe(3); // A (came back), B, C
-    expect(service.yardBreakdown()).toEqual({ importCount: 3, exportCount: 0, emptyCount: 0, total: 3 });
+    expect(service.yardBreakdown()).toEqual({ importCount: 3, exportCount: 0, emptyCount: 0, hazardousCount: 0, total: 3 });
     expect(service.inYardAt(base + 6 * HOUR)).toBe(2); // at 6h: A has left (5h) and not yet returned (7h); B and C remain
   });
 

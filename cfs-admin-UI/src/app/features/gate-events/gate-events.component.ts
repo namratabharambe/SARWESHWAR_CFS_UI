@@ -629,8 +629,74 @@ export class GateEventsComponent implements OnInit {
     return { siteId, clientId, from, to, containerNumber };
   }
 
+  /**
+   * KPI cards of the All tab: counts over the applied date or range, or the last 24 hours when none is applied.
+   * GET /gate/counts ignores dates (it always returns all-time totals), so the cards are counted here from the
+   * gate visits in that window. Null while loading or when the visits could not be read (the cards then fall back
+   * to the all-time /gate/counts totals).
+   */
+  public readonly cardStats = signal<{ in: number; out: number; verified: number; review: number } | null>(null);
+  /** True while the cards' visits are loading; the cards show a dash meanwhile. */
+  public readonly cardsLoading = signal(false);
+  private cardSeq = 0;
+  private cardKey = '';
+  private cardAt = 0;
+
+  /** The window the KPI cards count, as shown on them: "last 24 hrs", "on 15 Nov 2026" or "15 Nov 2026 – 16 Nov 2026". */
+  public readonly cardWindowLabel = computed(() => {
+    const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+    const from = day(this.fromDate());
+    const to = day(this.toDate());
+    if (!from && !to) return 'last 24 hrs';
+    if (from && from === to) return `on ${from}`;
+    if (from && to) return `${from} – ${to}`;
+    return from ? `since ${from}` : `until ${to}`;
+  });
+
+  private loadCardStats(): void {
+    if (this.gateMode() !== 'all') return;
+    const { siteId, clientId } = this.visitQuery();
+    const applied = !!(this.fromDate() || this.toDate());
+    const key = `${this.fromDate()}|${this.toDate()}|${siteId}|${clientId}`;
+    // Paging and table-only filters reload the list but not the cards; the rolling 24 hours refresh after 30 s.
+    if (key === this.cardKey && (applied || Date.now() - this.cardAt < 30_000)) return;
+    this.cardKey = key;
+    this.cardAt = Date.now();
+
+    const DAY = 86_400_000;
+    const lo = this.fromDate() ? Date.parse(this.fromDate()!) : applied ? -Infinity : Date.now() - DAY;
+    const hi = this.toDate() ? Date.parse(this.toDate()!) : Date.now();
+    // Ask one day earlier than the window, so a truck that arrived before it and left inside it is still counted;
+    // each gate-in and gate-out is then kept only when its own time falls in the window.
+    const from = Number.isFinite(lo) ? new Date(lo - DAY).toISOString() : undefined;
+    const seq = ++this.cardSeq;
+    this.cardStats.set(null);
+    this.cardsLoading.set(true);
+    this.fetchAllVisits({ siteId, clientId, from, to: this.toDate(), containerNumber: undefined }).subscribe({
+      next: ({ items }) => {
+        if (seq !== this.cardSeq) return;
+        this.cardsLoading.set(false);
+        const events = uniqueVisits(items)
+          .flatMap((v) => this.mapVisitToGateEventItems(v, 'all'))
+          .filter((e) => e.timestamp >= lo && e.timestamp <= hi);
+        this.cardStats.set({
+          in: events.filter((e) => e.direction === 'IN').length,
+          out: events.filter((e) => e.direction === 'OUT').length,
+          verified: events.filter((e) => e.status === 'Verified').length,
+          review: events.filter((e) => e.status === 'Review').length,
+        });
+      },
+      error: () => {
+        if (seq !== this.cardSeq) return;
+        this.cardsLoading.set(false);
+        this.cardKey = '';
+      },
+    });
+  }
+
   public loadGateEvents(): void {
     this.isLoading.set(true);
+    this.loadCardStats();
     const query$ = this.visitQuery();
     const { siteId, clientId } = query$;
 
@@ -1272,7 +1338,7 @@ export class GateEventsComponent implements OnInit {
 
     const modeDenominator = mode === 'out' ? outCount : (mode === 'in' ? inCount : totalCurrentMode);
 
-    return {
+    const base = {
       todayArrivals: todayIn,
       arrivalsTrend: todayIn > 0 ? `${todayIn} arrivals today` : '0 arrivals today',
       todayDepartures: todayOut,
@@ -1289,6 +1355,25 @@ export class GateEventsComponent implements OnInit {
       pendingReviewTrend: pendingReview > 0 ? `${pendingReview} pending review` : '0 pending',
       damagedCaptures: damagedCaptures,
       damagedTrend: damagedCaptures > 0 ? `${damagedCaptures} flagged` : '0 detected',
+    };
+
+    // All tab: the four cards count the applied date / range, or the last 24 hours (see loadCardStats).
+    const s = mode === 'all' ? this.cardStats() : null;
+    if (!s) return base;
+    const w = this.cardWindowLabel();
+    const all = s.in + s.out;
+    return {
+      ...base,
+      totalCheckin: s.in,
+      totalCheckinTrend: `${s.in} gate in · ${w}`,
+      totalCheckout: s.out,
+      totalCheckoutTrend: `${s.out} gate out · ${w}`,
+      totalAll: all,
+      totalAllTrend: `${all} total operations · ${w}`,
+      ocrVerified: s.verified,
+      ocrVerifiedPercent: all > 0 ? `${Math.round((s.verified / all) * 100)}% verified · ${w}` : `0% verified · ${w}`,
+      pendingReview: s.review,
+      pendingReviewTrend: `${s.review} pending review · ${w}`,
     };
   });
 
