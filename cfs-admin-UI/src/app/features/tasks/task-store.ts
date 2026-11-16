@@ -153,7 +153,15 @@ export class TaskRef {
   }
 
   operatorId(name: string): string | undefined {
-    return this.operatorItems().find((o) => o.name === name)?.id;
+    return this.operatorItems().find((o) => o.name === name)?.id || undefined;
+  }
+  /**
+   * Adds an operator typed on Create Task to the drop-down list for this session. The API has no endpoint to create
+   * operators, so it has no id: tasks send the name (taskBody falls back to `operator` when there is no id).
+   */
+  addOperator(name: string): void {
+    const n = name.trim();
+    if (n && !this.operatorItems().some((o) => o.name.toLowerCase() === n.toLowerCase())) this.operatorItems.update((l) => [...l, { id: '', name: n }]);
   }
   equipmentId(name: string): string | undefined {
     return this.equipmentStore.equipmentList().find((e) => e.equipmentId === name)?.id;

@@ -7,7 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Container, SettingsStore, TaskStore, TPriority, apiError } from '../../task-store';
 import { TaskApi, asList, pick } from '../../task-api';
-import { ContainerSearch, Found } from '../../container-search';
+import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 
 interface Planned {
   seq: number;
@@ -147,7 +147,7 @@ export class CascadingPlannerComponent {
       .pipe(
         debounceTime(250),
         distinctUntilChanged(),
-        switchMap((q) => (q.length < 2 ? of([] as Found[]) : this.search.search(q))),
+        switchMap((q) => (q.length < 2 ? of([] as Found[]) : this.search.searchInYard(q))),
         takeUntilDestroyed(inject(DestroyRef)),
       )
       .subscribe((hits) => this.all.set(hits));
@@ -191,6 +191,7 @@ export class CascadingPlannerComponent {
       .pipe(
         switchMap((hits) => {
           const hit = hits.find((h) => h.no === q);
+          if (hit && isGatedOut(hit)) throw new Error(`Container ${q} has gated out and is not in the yard. A task can be created only for a container that is gated in and not gated out.`);
           return hit ? this.search.load(hit) : of(undefined);
         }),
         switchMap((c) =>
@@ -206,7 +207,7 @@ export class CascadingPlannerComponent {
         error: (err) => {
           this.loading.set(false);
           this.target.set(undefined);
-          this.error.set(apiError(err, `Container ${q} could not be loaded.`));
+          this.error.set(err instanceof Error ? err.message : apiError(err, `Container ${q} could not be loaded.`));
         },
       });
   }

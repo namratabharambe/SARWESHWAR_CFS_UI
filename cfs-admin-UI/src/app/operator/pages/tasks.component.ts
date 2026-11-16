@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PRIORITIES, STATUSES, Task, TYPES } from 'app/features/tasks/task-store';
 import { OperatorStore, STATUS_ICON, hhmm } from '../operator.store';
 
@@ -11,6 +12,15 @@ const SELECT =
   selector: 'op-tasks',
   imports: [RouterLink],
   template: `
+    <!-- Tabs: Assigned (everything not completed), Completed, All (?tab=completed|all) -->
+    <nav class="tabs" role="tablist">
+      @for (b of tabs; track b.key) {
+        <a role="tab" [class.on]="tab() === b.key" [attr.aria-selected]="tab() === b.key" routerLink="." [queryParams]="{ tab: b.key === 'assigned' ? null : b.key }">
+          <span class="material-icons">{{ b.icon }}</span>{{ b.label }}<b>{{ counts()[b.key] }}</b>
+        </a>
+      }
+    </nav>
+
     <!-- Filter bar (same pattern as the Tasks page) -->
     <section class="op-card fbar">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
@@ -57,7 +67,7 @@ const SELECT =
       </div>
     </section>
 
-    <p class="op-sub count">{{ shown().length }} of {{ s.tasks().length }} tasks{{ s.loading() ? ' · loading...' : '' }}</p>
+    <p class="op-sub count">{{ shown().length }} of {{ inTab().length }} tasks{{ s.loading() ? ' · loading...' : '' }}</p>
 
     @if (view() === 'kanban') {
       <div class="op-grid m2 d3">
@@ -114,6 +124,10 @@ const SELECT =
     }
   `,
   styles: `
+    .tabs { display: flex; gap: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+    .tabs a { display: flex; align-items: center; gap: 6px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+    .tabs a .material-icons { font-size: 18px; } .tabs a b { background: var(--inset); color: var(--head); border-radius: 999px; padding: 0 8px; font-size: 11px; }
+    .tabs a.on { color: var(--blue); border-bottom-color: var(--blue); } .tabs a.on b { background: var(--blue); color: #fff; }
     .fbar { padding: 12px; margin-bottom: 10px; position: relative; z-index: 5; } .count { margin: 0 0 10px; }
     .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
     .seg button { display: grid; place-items: center; width: 40px; height: 36px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
@@ -157,9 +171,28 @@ export class TasksComponent {
   readonly status = signal('');
   readonly type = signal('');
   readonly activeCount = computed(() => [this.search(), this.priority(), this.status(), this.type()].filter(Boolean).length);
+  readonly tabs = [
+    { key: 'assigned', label: 'Assigned', icon: 'assignment' },
+    { key: 'completed', label: 'Completed', icon: 'task_alt' },
+    { key: 'all', label: 'All Tasks', icon: 'format_list_numbered' },
+  ] as const;
+  private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
+  readonly tab = computed(() => {
+    const t = this.query()?.get('tab');
+    return t === 'completed' || t === 'all' ? t : 'assigned';
+  });
+  readonly counts = computed(() => {
+    const done = this.s.tasks().filter((t) => t.status === 'Completed').length;
+    return { assigned: this.s.tasks().length - done, completed: done, all: this.s.tasks().length };
+  });
+  /** Assigned = every status except Completed; Completed = only completed; All = everything. */
+  readonly inTab = computed(() => {
+    const tab = this.tab();
+    return tab === 'all' ? this.s.tasks() : this.s.tasks().filter((t) => (t.status === 'Completed') === (tab === 'completed'));
+  });
   readonly shown = computed(() => {
     const q = this.search().trim().toLowerCase();
-    return this.s.tasks().filter(
+    return this.inTab().filter(
       (t) =>
         (!q || [t.id, t.container, t.source, t.dest, t.operator, t.equipment].some((v) => (v ?? '').toLowerCase().includes(q))) &&
         (!this.priority() || t.priority === this.priority()) &&

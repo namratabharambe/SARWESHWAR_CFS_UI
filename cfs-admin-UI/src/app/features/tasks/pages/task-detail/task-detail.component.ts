@@ -6,9 +6,10 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskHistoryListComponent } from '../../dialogs/task-history';
 import { CancelDialogComponent, HoldDialogComponent, OptimizeDialogComponent } from '../../dialogs/task-dialogs';
-import { NEW_ENTRY, orderChain, PRIORITIES, Task, TaskRef, TaskStore, TPriority, apiError } from '../../task-store';
+import { NEW_ENTRY, orderChain, PRIORITIES, Task, TaskRef, TaskStore, TPriority, TStatus, apiError } from '../../task-store';
 import { AuditEntry, TaskApi } from '../../task-api';
 import { ContainerSearch } from '../../container-search';
+import { TaskPrefs } from '../../task-prefs';
 import { ComboComponent } from '../../dialogs/task-combo';
 import { StackViewComponent } from '../../dialogs/task-stack';
 
@@ -100,28 +101,57 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
             <!-- Basic information -->
             <section class="panel lg:row-span-2">
               <h2 class="h">Basic Information</h2>
+              @if (prefs.shows('columns', 'type')) {
               <div class="row"><span>Task Type</span><b class="font-normal">{{ t.type }} Move</b></div>
+              }
+              @if (editing() || prefs.shows('columns', 'priority')) {
               <div class="row"><span>Priority</span>
                 @if (editing()) {
                   <select class="ctl w-32" [(ngModel)]="editPriority">@for (p of priorities; track p) {<option>{{ p }}</option>}</select>
                 } @else {
                   <span class="chip w-fit border" [class]="pCls[t.priority]">{{ t.priority }}</span>
                 }</div>
-              <div class="row"><span>Status</span><span class="chip w-fit bg-sky-100 text-sky-800">{{ t.status }}</span></div>
+              }
+              @if (editing() || prefs.shows('columns', 'status')) {
+              <div class="row"><span>Status</span>
+                @if (editing()) {
+                  <select class="ctl w-40" [(ngModel)]="editStatus" aria-label="Status">@for (s of editStatuses; track s) {<option>{{ s }}</option>}</select>
+                } @else {
+                  <span class="chip w-fit bg-sky-100 text-sky-800">{{ t.status }}</span>
+                }</div>
+              }
+              @if (prefs.shows('columns', 'container')) {
               <div class="row"><span>Container No.</span><span>{{ t.container }} ({{ cInfo() }})</span></div>
+              }
+              @if (prefs.shows('columns', 'source')) {
               <div class="row"><span>Location Slot</span><span>{{ t.source }} ({{ detail(t.source) }})</span></div>
+              }
+              @if (prefs.shows('columns', 'dest')) {
               <div class="row"><span>Destination</span><span>{{ t.dest }} ({{ detail(t.dest) }})</span></div>
+              }
+              @if (prefs.shows('columns', 'equipment')) {
               <div class="row"><span>Assigned Equipment</span><span>{{ equip(t.equipment) }}</span></div>
+              }
+              @if (editing() || prefs.shows('columns', 'operator')) {
               <div class="row"><span>Assigned Operator</span>
                 @if (editing()) {
                   <app-combo class="w-52" [value]="editOperator" (valueChange)="onEditOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
                 } @else {<span>{{ t.operator }}</span>}</div>
+              }
+              @if (prefs.shows('columns', 'due')) {
               <div class="row"><span>ETA</span><span>{{ fullDate(t.due) }}{{ t.status === 'In Progress' ? ' (25 mins)' : '' }}</span></div>
+              }
+              @if (prefs.shows('columns', 'sla')) {
               <div class="row"><span>SLA</span>
                 <span class="chip flex w-fit items-center gap-1" [class]="t.sla === 'Overdue' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'">
                   <span class="material-icons text-base">schedule</span>{{ t.sla === 'Overdue' ? 'Overdue' : 'On Time' }}</span></div>
+              }
+              @if (prefs.shows('columns', 'created')) {
               <div class="row"><span>Created</span><span>{{ fullDate(t.created) }}{{ createdBy() ? ' by ' + createdBy() : '' }}</span></div>
+              }
+              @if (prefs.shows('columns', 'updated')) {
               <div class="row"><span>Last Updated</span><span>{{ fullDate(t.updated ?? t.created) }}</span></div>
+              }
             </section>
 
             <!-- Steps -->
@@ -234,6 +264,8 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
 export class TaskDetailComponent {
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
+  /** Task Settings > List columns: Basic Information shows only the fields switched on there. */
+  readonly prefs = inject(TaskPrefs);
   private readonly router = inject(Router);
   readonly dlg = signal<'' | 'cancel' | 'optimize'>('');
   readonly holdOpen = signal(false);
@@ -278,7 +310,7 @@ export class TaskDetailComponent {
         this.served.set(t);
         this.notes = t.notes ?? '';
         this.loading.set(false);
-        this.search.load({ no: t.container } as never).subscribe({ next: (c) => this.container.set({ sizeType: c.sizeType, hold: c.hold }), error: () => this.container.set(undefined) });
+        this.search.lookup(t.container).subscribe({ next: (c) => this.container.set({ sizeType: c.sizeType, hold: c.hold }), error: () => this.container.set(undefined) });
         if (t.groupId) this.api.group(t.groupId).subscribe({ next: (g) => this.group.set(g), error: () => this.group.set([]) });
       },
       error: () => this.loading.set(false),
@@ -312,6 +344,9 @@ export class TaskDetailComponent {
     (this.t()?.dependsOn ?? []).map((id) => this.store.tasks().find((x) => x.id === id)).filter((x): x is Task => !!x && x.status !== 'Completed'),
   );
   editPriority: TPriority = 'Medium';
+  editStatus: TStatus = 'Assigned';
+  /** Statuses a task can be set to from Edit (Completed and Cancelled go through their own endpoints). */
+  readonly editStatuses: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold', 'Completed', 'Cancelled'];
   editOperator = 'Unassigned';
   notes = this.t()?.notes ?? '';
 
@@ -361,13 +396,26 @@ export class TaskDetailComponent {
   }
   startEdit(t: Task): void {
     this.editPriority = t.priority;
+    this.editStatus = t.status;
     this.editOperator = t.operator === 'Unassigned' ? '' : t.operator;
     this.editing.set(true);
   }
   saveEdit(t: Task): void {
     const calls = [];
+    const status = this.editStatus;
+    const operatorChanged = !!this.editOperator && this.editOperator !== t.operator;
+    if (status !== t.status && (status === 'Assigned' || status === 'In Progress') && !this.editOperator) {
+      return void this.say(`Select an operator for a task that is ${status}.`, 'error');
+    }
     if (this.editPriority !== t.priority) calls.push(this.store.update([t.id], { priority: this.editPriority }));
-    if (this.editOperator && this.editOperator !== t.operator) calls.push(this.store.assign([t.id], this.editOperator));
+    if (status !== t.status) {
+      // Completing unlocks the tasks waiting for this one and cancelling has its own reason flow, so both keep their endpoints.
+      if (status === 'Completed') calls.push(this.store.complete(t.id));
+      else if (status === 'Cancelled') calls.push(this.store.remove([t.id]));
+      else calls.push(this.store.setStatus(t.id, status, this.editOperator || undefined)); // also assigns the operator
+    } else if (operatorChanged) {
+      calls.push(this.store.assign([t.id], this.editOperator));
+    }
     if (!calls.length) return void this.editing.set(false);
     forkJoin(calls).subscribe({
       next: () => {

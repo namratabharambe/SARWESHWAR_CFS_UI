@@ -10,7 +10,11 @@ import { OperatorStore } from '../operator.store';
   template: `
     <div class="kpis">
       @for (k of kpis(); track k[0]) {
-        <div class="op-card kpi"><span class="material-icons" [style.color]="k[3]">{{ k[2] }}</span><div><span class="op-label">{{ k[0] }}</span><b>{{ k[1] }}</b></div></div>
+        @if (k[4]) {
+          <a class="op-card kpi link" routerLink="/stacker-operator/tasks" [queryParams]="k[4]"><span class="material-icons" [style.color]="k[3]">{{ k[2] }}</span><div><span class="op-label">{{ k[0] }}</span><b>{{ k[1] }}</b></div></a>
+        } @else {
+          <div class="op-card kpi"><span class="material-icons" [style.color]="k[3]">{{ k[2] }}</span><div><span class="op-label">{{ k[0] }}</span><b>{{ k[1] }}</b></div></div>
+        }
       }
     </div>
     <section class="op-card banner">
@@ -31,6 +35,7 @@ import { OperatorStore } from '../operator.store';
   styles: `
     .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
     .kpi { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 10px 6px; min-width: 0; }
+    .kpi.link { text-decoration: none; color: inherit; cursor: pointer; } .kpi.link:hover { border-color: var(--blue); }
     .kpi .material-icons { font-size: 24px; } .kpi b { display: block; font-size: 20px; color: var(--head); } .kpi .op-label { font-size: 10px; line-height: 1.2; }
     @media (min-width: 900px) { .kpis { gap: 14px; } .kpi { flex-direction: row; text-align: left; gap: 12px; padding: 14px; } .kpi .material-icons { font-size: 30px; } .kpi b { font-size: 24px; } .kpi .op-label { font-size: 12px; } }
     .banner { margin-bottom: 14px; background: linear-gradient(120deg, #0f2851, #0066ff); color: #fff; display: grid; gap: 4px; justify-items: start; }
@@ -47,9 +52,10 @@ import { OperatorStore } from '../operator.store';
 export class HomeComponent {
   readonly s = inject(OperatorStore);
   readonly op = OPERATOR;
-  readonly kpis = () => [
-    ['Total Tasks', this.s.tasks().length, 'format_list_numbered', '#7c3aed'],
-    ['Pending Tasks', this.s.pending().length, 'assignment', '#0066ff'],
+  /** [label, value, icon, colour, tasks-page query params when the card opens the task list] */
+  readonly kpis = (): [string, number, string, string, Record<string, string | null>?][] => [
+    ['Total Tasks', this.s.tasks().length, 'format_list_numbered', '#7c3aed', { tab: 'all' }],
+    ['Pending Tasks', this.s.pending().length, 'assignment', '#0066ff', { tab: null }],
     ['Completed Today', this.s.scans().filter((r) => r.action === 'Drop').length, 'task_alt', '#12a150'],
     ['Alerts', this.s.alerts.length, 'notifications_active', '#e5322d'],
     ['Sync Pending', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],

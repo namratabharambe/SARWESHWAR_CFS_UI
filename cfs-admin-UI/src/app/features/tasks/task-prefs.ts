@@ -18,7 +18,7 @@ export const COLUMNS: PrefItem[] = [
   { key: 'sla', label: 'SLA' }, { key: 'created', label: 'Created' }, { key: 'updated', label: 'Updated' },
 ];
 export const FIELDS: PrefItem[] = [
-  { key: 'type', label: 'Task Type' }, { key: 'priority', label: 'Priority' }, { key: 'status', label: 'Status' },
+  { key: 'type', label: 'Task Type' }, { key: 'priority', label: 'Priority' }, // Status is always shown on Create Task, so it has no switch here
   { key: 'operator', label: 'Operator' },
   { key: 'due', label: 'Due Date & Time' },
   { key: 'equipment', label: 'Equipment' },

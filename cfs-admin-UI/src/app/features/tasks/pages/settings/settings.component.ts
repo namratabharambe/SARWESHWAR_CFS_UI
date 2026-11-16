@@ -61,7 +61,7 @@ export class RehandleSettingsComponent {
   readonly prefs = inject(TaskPrefs);
   readonly groups = [
     { id: 'visuals' as const, icon: 'dashboard', title: 'Dashboard visuals', hint: 'Cards and charts on the Task Workbench', items: VISUALS },
-    { id: 'columns' as const, icon: 'table_chart', title: 'List columns', hint: 'Columns in the task list (Task ID and Actions always show)', items: COLUMNS },
+    { id: 'columns' as const, icon: 'table_chart', title: 'List columns', hint: 'Columns in the task list and fields on Task Detail (Task ID and Actions always show)', items: COLUMNS },
     { id: 'fields' as const, icon: 'edit_note', title: 'Create Task form', hint: 'Fields on the Create Task screen', items: FIELDS },
   ];
   flip(g: 'visuals' | 'columns' | 'fields', i: PrefItem): void {

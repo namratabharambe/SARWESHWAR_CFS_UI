@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, switchMap, tap } from 'rxjs';
 import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
-import { ContainerSearch, Found } from '../../container-search';
+import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 import { BASE, slotDetail } from '../optimize/optimize.component';
 import { PageHeaderComponent } from '../../dialogs/task-header';
 import {
@@ -92,14 +92,14 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                     <select class="ctl !pl-8" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select>
                   </div></div>
                 }
-                @if (prefs.shows('fields', 'status')) {
+                <!-- Status is always shown (defaults to Assigned) so the creator can see and change it. -->
                 <div><label class="lbl">Status</label>
                   @if (blockers().length) {
                     <input class="ctl" value="Waiting (after dig-out moves)" readonly aria-label="Status" />
                   } @else {
-                    <select class="ctl" [(ngModel)]="status">@for (o of statuses; track o) {<option>{{ o }}</option>}</select>
+                    <select class="ctl" [(ngModel)]="status">@for (o of statuses(); track o) {<option>{{ o }}</option>}</select>
+                    @if (!prefs.shows('fields', 'operator')) {<p class="mt-1 text-xs text-slate-500">Assigned and In Progress need an operator. Switch on the Operator field in Task Settings to use them.</p>}
                   }</div>
-                }
                 @if (prefs.shows('fields', 'due')) {
                 <div><label class="lbl">Due Date &amp; Time</label>
                   <input class="ctl" type="datetime-local" [(ngModel)]="due" [min]="nowLocal()" aria-label="Due date and time" /></div>
@@ -110,7 +110,13 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                 }
                 @if (prefs.shows('fields', 'operator')) {
                 <div><label class="lbl">Operator</label>
-                  <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
+                  <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
+                  @if (addingOperator()) {
+                    <div class="mt-2 flex gap-2">
+                      <input #newOp class="ctl" placeholder="New operator name" aria-label="New operator name" (keydown.enter)="addOperator(newOp.value)" (keydown.escape)="addingOperator.set(false)" autofocus />
+                      <button type="button" class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#0069bc] text-white hover:bg-[#00589e]" title="Create operator" aria-label="Create operator" (click)="addOperator(newOp.value)"><span class="material-icons text-xl">arrow_forward</span></button>
+                    </div>
+                  }</div>
                 }
               </div>
 
@@ -306,7 +312,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
           <div class="kv"><span>Task ID</span><b>{{ nextId() }}</b></div>
           @if (prefs.shows('fields', 'type')) {<div class="kv"><span>Type</span><b>{{ type }}</b></div>}
           @if (prefs.shows('fields', 'priority')) {<div class="kv"><span>Priority</span><b>{{ priority }}</b></div>}
-          @if (prefs.shows('fields', 'status')) {<div class="kv"><span>Status</span><b>{{ blockers().length ? 'Waiting' : status }}</b></div>}
+          <div class="kv"><span>Status</span><b>{{ blockers().length ? 'Waiting' : status }}</b></div>
           <div class="kv"><span>Container No.</span><b>{{ c()?.no ?? '—' }}</b></div>
           <div class="kv"><span>Source</span><b>{{ finalSource() || '—' }}</b></div>
           <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
@@ -411,7 +417,13 @@ export class CreateTaskComponent {
   private readonly api = inject(TaskApi);
   readonly slots = this.ref.slots;
   readonly dot = DOT;
-  readonly statuses: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold'];
+  /**
+   * The API refuses ASSIGNED / IN_PROGRESS without an operator (OPERATOR_REQUIRED). With the Operator field switched
+   * off in Task Settings there is no way to pick one, so those two statuses are not offered.
+   */
+  readonly statuses = computed<TStatus[]>(() =>
+    this.prefs.shows('fields', 'operator') ? ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold'] : ['Unassigned', 'Waiting', 'On Hold'],
+  );
   private readonly registered = inject(EquipmentStore);
   readonly equipmentList = this.registered.registered; // everything registered in Admin > Equipment
   readonly operatorList = this.ref.operators;
@@ -538,13 +550,17 @@ export class CreateTaskComponent {
   }
 
   constructor() {
+    // Default status: Assigned when an operator can be picked, Unassigned when the Operator field is switched off.
+    effect(() => {
+      if (!this.statuses().includes(this.status)) this.status = 'Unassigned';
+    });
     // Typeahead: gate events (API) matched by container number, plus yard containers; debounced while typing.
     this.typed
       .pipe(
         debounceTime(250),
         distinctUntilChanged(),
         tap(() => this.searching.set(true)),
-        switchMap((q) => this.search.search(q)),
+        switchMap((q) => this.search.searchInYard(q)),
         takeUntilDestroyed(inject(DestroyRef)),
       )
       .subscribe((hits) => {
@@ -582,25 +598,33 @@ export class CreateTaskComponent {
   onEquipment(v: string): void {
     this.equipment = v.trim();
   }
-  /** "Create new equipment" opens a small form here and selects the new equipment; "Create new operator" opens Roles. */
+  /** "Create new equipment" opens a small form here and selects the new equipment; "Create new operator" opens a name box here. */
   readonly prefs = inject(TaskPrefs);
   readonly newEq = signal(false);
   newEquipment(): void {
     this.newEq.set(true);
   }
+  /** "Create new operator": a name box and an arrow button under the field, no page change. */
+  readonly addingOperator = signal(false);
   newOperator(): void {
-    this.router.navigate(['/roles']);
+    this.addingOperator.set(true);
   }
-  /** Picking an operator moves Unassigned -> Assigned (and clearing it moves Assigned -> Unassigned). */
+  addOperator(name: string): void {
+    const n = name.trim();
+    if (!n) return;
+    this.ref.addOperator(n);
+    this.onOperator(n);
+    this.addingOperator.set(false);
+  }
+  /** Picking an operator moves Unassigned -> Assigned. Clearing it leaves the chosen status as it is. */
   onOperator(v: string): void {
     this.operator = v.trim();
     if (this.operator && this.status === 'Unassigned') this.status = 'Assigned';
-    if (!this.operator && this.status === 'Assigned') this.status = 'Unassigned';
   }
 
   /** A container that has gated out is not in the yard any more: no task can be created for it. */
   private gatedOut(h: Found): boolean {
-    return /\b(out|exit|exited|departed|left)\b/i.test(h.gate?.status ?? '');
+    return isGatedOut(h);
   }
 
   select(h: Found): void {
@@ -624,7 +648,8 @@ export class CreateTaskComponent {
     this.search.load(h).subscribe({
       next: (full) => {
         this.loadingContainer.set(false);
-        if (full.sizeType.includes('Reefer')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
+        // Reefer from the size text or the gate's ISO code (type letter R, e.g. 45R1).
+        if (full.sizeType.includes('Reefer') || /^\w{2}R/i.test(full.isoCode ?? '')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
         this.c.set(full);
         this.popTab.set('optimize');
         this.scoring.set(true);
@@ -699,7 +724,7 @@ export class CreateTaskComponent {
     const dueMs = this.prefs.shows('fields', 'due') && this.due ? new Date(this.due).getTime() : NaN;
     if (!Number.isNaN(dueMs) && dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
     const bl = this.blockers();
-    const status: TStatus = !this.prefs.shows('fields', 'operator') && this.status === 'Assigned' ? 'Unassigned' : this.status;
+    const status: TStatus = this.status;
     if (this.pending().length) return void this.fail(`Create the cascading tasks first for: ${this.pendingNames()}.`);
     if (!bl.length && (status === 'Assigned' || status === 'In Progress') && !this.operator) {
       return void this.fail(`Select an operator for a task that is ${status}.`);

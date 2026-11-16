@@ -53,7 +53,7 @@ import { ContainerSearch, Found } from '../../container-search';
                 <datalist id="manual-containers">@for (c of all(); track c.no) {<option [value]="c.no">{{ c.sizeType }} · {{ c.location }}</option>}</datalist>
                 <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
               </div>
-              @if (containerNo() && looked() && !c()) {<p class="mt-1 text-xs font-semibold text-red-600">Container not found.</p>}
+              @if (containerNo() && looked() && !c()) {<p class="mt-1 text-xs font-semibold text-red-600">Container not found in the yard. A move can be created only for a container that is gated in and not gated out.</p>}
             </div>
 
             @if (c()?.hold; as hold) {
@@ -146,7 +146,7 @@ export class ManualMoveComponent {
         debounceTime(250),
         distinctUntilChanged(),
         tap(() => this.looked.set(false)),
-        switchMap((q) => (q.length < 2 ? of([] as Found[]) : this.search.search(q))),
+        switchMap((q) => (q.length < 2 ? of([] as Found[]) : this.search.searchInYard(q))),
         switchMap((hits) => {
           this.all.set(hits);
           const exact = hits.find((h) => h.no === this.containerNo());
