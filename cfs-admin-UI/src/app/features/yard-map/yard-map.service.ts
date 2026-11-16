@@ -33,6 +33,66 @@ export function dropSlots(location: string): { names: string[]; size: 20 | 40; t
     : { names: [`${bay}-${stack}-${row}`], size: 20, tier };
 }
 
+/** Slot name without a tier suffix: the offline survey data says B-23-F-1, the parking-spots API says B-23-F. */
+const slotKey = (name: string): string => name.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
+
+/** Convex hull (monotone chain) of GPS points: the outline of two neighbouring slots drawn as one block. */
+function hull(points: GpsPoint[]): GpsPoint[] {
+  const p = [...points].sort((a, b) => a.lng - b.lng || a.lat - b.lat);
+  if (p.length < 3) return p;
+  const cross = (o: GpsPoint, a: GpsPoint, b: GpsPoint) => (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng);
+  const half = (list: GpsPoint[]) => {
+    const out: GpsPoint[] = [];
+    for (const q of list) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop();
+      out.push(q);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(p), ...half([...p].reverse())];
+}
+
+/**
+ * 20 / 40 ft rule (docs "logic of 20-40ft"): every slot on the map is a 20 ft slot on an ODD stack (B-23-F, B-25-F).
+ * A 40 ft container sits on the EVEN stack between two of them, takes both 20 ft slots, and is drawn as ONE block
+ * labelled with the even name (B-23-F + B-25-F = B-24-F). A pair whose two slots are not both on the map is left as is.
+ */
+export function mergeFortyFootSlots(slots: ParkingSlot[]): ParkingSlot[] {
+  const byName = new Map(slots.map((s) => [slotKey(s.name), s]));
+  const blockOf = new Map<ParkingSlot, ParkingSlot | null>(); // first slot of a pair -> merged block; second -> null (dropped)
+  for (const s of slots) {
+    const top = s.tiers?.[s.tiers.length - 1];
+    if (top?.size !== 40 || blockOf.has(s)) continue;
+    const at = dropSlots(top.location);
+    const m = /^([A-Z0-9]+)-(\d+)-([A-Z])/i.exec(top.location.trim());
+    if (!at || at.names.length !== 2 || !m) continue;
+    const [a, b] = at.names.map((n) => byName.get(slotKey(n)));
+    if (!a || !b || blockOf.has(a) || blockOf.has(b)) continue;
+    const name = `${m[1].toUpperCase()}-${m[2]}-${m[3].toUpperCase()}`;
+    const tiers = [...(a.tiers ?? []), ...(b.tiers ?? []).filter((t) => !(a.tiers ?? []).some((x) => x.containerNo === t.containerNo && x.tier === t.tier))].sort((x, y) => x.tier - y.tier);
+    blockOf.set(a, {
+      ...a,
+      id: `${a.id}+${b.id}`,
+      name,
+      code: name,
+      stack: Number(m[2]),
+      stackNumber: Number(m[2]),
+      lat: (a.lat + b.lat) / 2,
+      lng: (a.lng + b.lng) / 2,
+      polygonPoints: a.polygonPoints?.length && b.polygonPoints?.length ? hull([...a.polygonPoints, ...b.polygonPoints]) : a.polygonPoints,
+      tiers,
+      status: 'occupied',
+      containerNumber: top.containerNo,
+      tierLevel: tiers[tiers.length - 1]?.tier ?? top.tier,
+      isoCode: '40FT',
+    });
+    blockOf.set(b, null);
+  }
+  if (!blockOf.size) return slots;
+  return slots.flatMap((s) => (blockOf.has(s) ? (blockOf.get(s) ? [blockOf.get(s)!] : []) : [s]));
+}
+
 function projectGpsToCanvas(lat: number, lng: number): { x: number; y: number } {
   const minLat = 18.9016;
   const maxLat = 18.904;
@@ -427,6 +487,11 @@ export class YardMapService {
   private readonly taskApi = inject(TaskApi);
   /** Containers and their locations (GET /tasks/drop-locations). */
   public readonly drops = signal<DropLocation[]>([]);
+  /**
+   * Containers put down by COMPLETED tasks (GET /tasks?status=COMPLETED): each container at the destination of its
+   * latest completed task. drop-locations lists only open drop tasks, so without these a finished move vanished from the map.
+   */
+  public readonly completedDrops = signal<DropLocation[]>([]);
 
   // Live Equipment Tracking (Empty by default until real hardware connects)
   public readonly equipment = signal<YardEquipmentItem[]>([]);
@@ -439,7 +504,7 @@ export class YardMapService {
   public readonly slots = computed<ParkingSlot[]>(() => {
     const base = this._slots();
     const byName = new Map<string, import('./yard-map.models').SlotTier[]>();
-    for (const d of this.drops()) {
+    for (const d of [...this.drops(), ...this.completedDrops()]) {
       if (!d.containerNo || /cancel|fail/i.test(d.status)) continue;
       const at = dropSlots(d.location);
       if (!at) continue;
@@ -448,7 +513,7 @@ export class YardMapService {
     }
     if (!byName.size) return base;
     return base.map((s) => {
-      const tiers = byName.get(s.name.trim().toLowerCase());
+      const tiers = byName.get(slotKey(s.name).toLowerCase());
       if (!tiers) return s;
       tiers.sort((a, b) => a.tier - b.tier);
       const top = tiers[tiers.length - 1];
@@ -603,6 +668,24 @@ export class YardMapService {
   /** Reloads the containers placed in the yard. */
   public loadDrops(): void {
     this.taskApi.dropLocations().subscribe({ next: (r) => this.drops.set(r), error: (e) => console.error('Failed to load drop locations:', e) });
+    this.taskApi.listTasks({ status: 'COMPLETED' }).subscribe({
+      next: (tasks) => {
+        const latest = new Map<string, (typeof tasks)[number]>();
+        const at = (t: (typeof tasks)[number]) => t.completedAt ?? t.updated ?? t.created ?? 0;
+        for (const t of tasks) {
+          if (!t.container || !t.dest) continue;
+          const seen = latest.get(t.container);
+          if (!seen || at(t) > at(seen)) latest.set(t.container, t);
+        }
+        this.completedDrops.set(
+          [...latest.values()].map((t) => ({
+            taskId: t.id, containerNo: t.container, cycle: '', location: t.dest, taskType: t.type, status: 'Completed', priority: t.priority,
+            source: t.source, equipmentId: t.equipmentId ?? '', operatorName: t.operator, due: t.due, createdAt: t.created,
+          })),
+        );
+      },
+      error: (e) => console.error('Failed to load completed tasks:', e),
+    });
   }
 
   public startSimulationLoop(): void {

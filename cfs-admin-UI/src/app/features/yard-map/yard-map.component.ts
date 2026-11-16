@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { YardMapService } from './yard-map.service';
+import { mergeFortyFootSlots, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
   ParkingSlotStatus,
@@ -457,8 +457,16 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   // Filtered slots based on active dropdowns & search
+  /** The slots as drawn: a 40 ft container's two 20 ft slots become one block named by the even stack (B-23-F + B-25-F = B-24-F). */
+  public readonly mappedSlots = computed<ParkingSlot[]>(() => mergeFortyFootSlots(this.allSlots()));
+
+  /** Finds a slot as drawn (so B-24-F and 40 ft containers resolve to their block), else in the raw 20 ft list. */
+  private findSlot(match: (s: ParkingSlot) => unknown): ParkingSlot | undefined {
+    return this.mappedSlots().find(match) ?? this.allSlots().find(match);
+  }
+
   public readonly displayedSlots = computed<ParkingSlot[]>(() => {
-    let list = this.allSlots();
+    let list = this.mappedSlots();
 
     const cycle = this.filterCycle();
     if (cycle && cycle !== 'all') {
@@ -559,6 +567,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public ngOnInit(): void {
+    this.yardService.loadDrops(); // fresh placements, including tasks completed since the map was last opened
     this.yardService.loadYardSummary().subscribe({
       next: () => {
         if (this.map) {
@@ -754,7 +763,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.renderGpsPolygons();
       return;
     }
-    const match = this.allSlots().find(
+    const match = this.findSlot(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         (s.containerNumber && s.containerNumber.toLowerCase().includes(q)),
@@ -1323,7 +1332,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         this.renderSlotLabelMarker(currentSelected, true, isVert);
       }
     } else if (currentLoc) {
-      const searchedSlot = this.allSlots().find((s) => s.name === currentLoc);
+      const searchedSlot = this.findSlot((s) => s.name === currentLoc);
       if (searchedSlot) {
         this.renderSingleSlotBeacon(searchedSlot);
         if (!showCoordinates) {
@@ -1332,7 +1341,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
     } else if (currentCont) {
-      const contSlot = this.allSlots().find((s) => s.containerNumber === currentCont);
+      const contSlot = this.findSlot((s) => s.containerNumber === currentCont);
       if (contSlot) {
         this.renderSingleSlotBeacon(contSlot);
         if (!showCoordinates) {
@@ -1453,7 +1462,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const term = this.draftSearchQuery().trim().toLowerCase();
 
     if (loc) {
-      const found = this.allSlots().find(
+      const found = this.findSlot(
         (s) => s.name === loc || s.name.replace(/\s+/g, ' ') === loc.replace(/\s+/g, ' ')
       );
       if (found) {
@@ -1463,7 +1472,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         return;
       }
     } else if (cont) {
-      const found = this.allSlots().find((s) => s.containerNumber === cont);
+      const found = this.findSlot((s) => s.containerNumber === cont);
       if (found) {
         this.selectAndHighlightSlot(found);
         this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
@@ -1471,7 +1480,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         return;
       }
     } else if (term) {
-      const match = this.allSlots().find(
+      const match = this.findSlot(
         (s) =>
           s.name.toLowerCase().includes(term) ||
           (s.containerNumber && s.containerNumber.toLowerCase().includes(term))
@@ -1598,7 +1607,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public openLocationOnMap(record: LocationMasterRecord): void {
     this.selectTab('Yard Map Overview');
-    const match = this.allSlots().find(
+    const match = this.findSlot(
       (s) =>
         s.name.toLowerCase() === record.location.toLowerCase() ||
         s.id === record.id ||
@@ -1638,7 +1647,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.selectTab('Yard Map Overview');
     this.layerEquipment.set(true);
     const loc = equip.currentLocation.trim().toLowerCase();
-    const match = this.allSlots().find(
+    const match = this.findSlot(
       (s) => s.name.toLowerCase().includes(loc) || (!!s.block && loc.includes(s.block.toLowerCase())),
     );
     if (match) {
