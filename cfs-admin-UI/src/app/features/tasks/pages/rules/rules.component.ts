@@ -209,9 +209,25 @@ const blank = (): Draft => ({
                 <p class="mt-1.5 text-xs text-[#5a758d]">Attributes combine — e.g. 40 FT + High Cube + Reefer + Import Loaded.</p></div>
               <div><span class="lbl">Applicable Yard Blocks *</span><app-multi-select [options]="areas" prefix="Block " [(value)]="draft.areas" (valueChange)="onBlocksChange()" [invalid]="!!errors().areas" placeholder="Select blocks" />
                 @if (errors().areas) {<p class="err">{{ errors().areas }}</p>}</div>
+              <!-- Ground slots per block: one number per selected block; the total is their sum -->
+              @if (draft.areas.length) {
+                <div>
+                  <span class="lbl" title="How many ground positions (squares on the map) this rule reserves in each block">Ground Slots per Block *</span>
+                  <div class="flex flex-col gap-2">
+                    @for (b of draft.areas; track b) {
+                      <div class="flex items-center gap-3 rounded-xl border border-[#d6e0eb] bg-[#f6f9fc] px-3 py-2">
+                        <label class="w-20 shrink-0 text-sm font-bold text-[#062746]" [for]="'bs-' + b">Block {{ b }}</label>
+                        <input [id]="'bs-' + b" [name]="'bs-' + b" type="number" min="0" step="1" class="field !h-9 !w-24" [ngModel]="(draft.grids?.[b] ?? []).length" (ngModelChange)="pickBlock(b, $event)" />
+                        <span class="text-xs text-[#5a758d]">of {{ freeIn(b) }} available</span>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
               <div class="grid grid-cols-2 gap-3">
-                <div><label class="lbl" for="rs" title="How many ground positions (squares on the map) this rule reserves in the chosen blocks">Ground Slots Allotted *</label>
-                  <input id="rs" name="slots" type="number" min="0" step="1" class="field" [class.bad]="errors().slots" [(ngModel)]="draft.slots" (ngModelChange)="autoPick()" />
+                <div><span class="lbl">Ground Slots Allotted</span>
+                  <div class="field flex items-center bg-[#f6f9fc] font-bold" [class.bad]="errors().slots" aria-live="polite">{{ draft.slots }}</div>
+                  <p class="mt-1 text-[11px] text-[#5a758d]">Total of all blocks</p>
                   @if (errors().slots) {<p class="err">{{ errors().slots }}</p>}</div>
                 <div><label class="lbl" for="rp">Priority</label>
                   <app-dropdown [options]="priorityOptions" [value]="draft.priority" (valueChange)="draft.priority = $event" [fullWidth]="true" /></div>
@@ -231,7 +247,7 @@ const blank = (): Draft => ({
           <section class="card p-5 md:sticky md:top-20">
                   <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div><div class="lbl !mb-0">Ground slots on the yard map</div>
-                      <p class="text-xs text-[#5a758d]">Choose a block on the left to highlight it here. Empty slots are picked from the Ground Slots number; click a square to add or remove it yourself.</p></div>
+                      <p class="text-xs text-[#5a758d]">Choose a block on the left to highlight it here. Each block gets the number of slots you enter for it, empty ones first; click a square to add or remove it yourself.</p></div>
                     <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5a758d]">
                       <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#0072B2] bg-[#0072B2]/15"></i>Empty</span>
                       <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#0072B2] bg-[#0072B2]/70"></i>Occupied</span>
@@ -471,26 +487,27 @@ export class RulesComponent {
   // ---- block map ----
   gridBlocks(r: Rule): string[] { return r.areas.filter((b) => r.grids?.[b]?.length); }
 
+  /** Blocks added start at 0 slots; a removed block drops its slots. */
   onBlocksChange(): void {
     this.errors.update((e) => ({ ...e, areas: undefined }));
-    this.autoPick();
+    this.draft.grids = Object.fromEntries(this.draft.areas.map((b) => [b, this.draft.grids?.[b] ?? []]));
+    this.syncSlots();
   }
 
-  /** Spreads the Ground Slots number over the selected blocks and picks that many squares in each, empty ones first. */
+  /** Squares this rule can take in a block: those no other rule already holds. */
+  freeIn = (b: string) => (this.cellsOf()[b] ?? []).filter((c) => !this.takenByOthers()[c.id]).length;
+
+  /** Sets one block's slot count: picks that many squares in that block only, empty ones first. */
+  pickBlock(b: string, value: unknown): void {
+    const cells = (this.cellsOf()[b] ?? []).filter((c) => !this.takenByOthers()[c.id]); // slots another rule holds are left for the user to pick by hand
+    const n = Math.min(cells.length, Math.max(0, Math.floor(Number(value) || 0)));
+    this.draft.grids = { ...this.draft.grids, [b]: [...cells.filter((c) => !c.occupied), ...cells.filter((c) => c.occupied)].slice(0, n).map((c) => c.id) };
+    this.syncSlots();
+  }
+
+  /** Auto-select: re-picks every block with its current count, empty squares first (undoes hand picks). */
   autoPick(): void {
-    const blocks = this.draft.areas;
-    const total = Math.max(0, Math.floor(Number(this.draft.slots) || 0));
-    const grids: Record<string, string[]> = {};
-    let left = total;
-    blocks.forEach((b, i) => {
-      const cells = this.cellsOf()[b] ?? [];
-      const want = Math.min(cells.length, Math.ceil(left / (blocks.length - i)));
-      const free = cells.filter((c) => !this.takenByOthers()[c.id]); // slots another rule holds are left for the user to pick by hand
-      const take = Math.min(want, free.length);
-      grids[b] = [...free.filter((c) => !c.occupied), ...free.filter((c) => c.occupied)].slice(0, take).map((c) => c.id);
-      left -= grids[b].length;
-    });
-    this.draft.grids = grids;
+    for (const b of this.draft.areas) this.pickBlock(b, (this.draft.grids?.[b] ?? []).length);
   }
 
   /** Manual pick on the map; the Ground Slots number follows what is selected. */

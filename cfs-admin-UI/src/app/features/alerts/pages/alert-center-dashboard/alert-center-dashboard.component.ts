@@ -1,5 +1,5 @@
 import { CommonModule, Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -59,6 +59,11 @@ export class AlertCenterDashboardComponent implements OnInit {
   ];
 
   public readonly activeNavId = signal<string>('alerts-grid');
+  /** Page title: the name of the open page, the same names as the top-bar tabs. */
+  private readonly titles: Record<string, string> = {
+    'alerts-grid': 'Alerts', 'incident-detail': 'Incidents', 'alarm-center': 'Alarms', 'notification-inbox': 'Inbox', 'escalation-workflow': 'Escalation',
+  };
+  public readonly pageTitle = computed(() => this.titles[this.activeNavId()] ?? 'Alert Center');
 
   // KPI Summary
   public readonly kpis = signal<AlertKpiSummary>({

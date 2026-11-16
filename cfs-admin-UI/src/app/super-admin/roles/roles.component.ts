@@ -201,6 +201,23 @@ export class RolesComponent {
     this.toast.show(`Exported ${file}${this.dirty() ? ' (includes unsaved changes)' : ''}.`);
   }
 
+  /** Hand-off for the backend team: the exact POST /roles and PUT /roles/{id}/permissions bodies for the selected role, including unsaved ticks. */
+  exportSpec(): void {
+    const r = this.selected();
+    const spec = {
+      createRole: { displayName: r.name, description: r.description, scope: this.isConsoleRole() ? 'Admin' : 'Site' },
+      savePermissions: { permissions: this.allIds().filter((id) => this.isOn(id)) },
+    };
+    const file = `role-spec-${r.name.toLowerCase().replace(/\s+/g, '-')}.json`;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.toast.show(`Exported ${file}.`);
+  }
+
   @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {
     if (this.menu()) this.menu.set(null);
   }
