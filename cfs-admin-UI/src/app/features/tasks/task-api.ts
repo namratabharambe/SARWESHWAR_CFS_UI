@@ -14,6 +14,8 @@ import { Alt, Container, Settings, StatusEvent, Task, TaskCheck, TaskStep, TPrio
 export interface DropLocation {
   taskId: string; containerNo: string; cycle: string; location: string; taskType: string; tierNo?: number; status: string; priority: string;
   source: string; equipmentId: string; operatorName: string; due: number; createdAt: number;
+  /** Size as drop-locations reports it ("20FT" / "40FT"); not always right, the container's own size wins. */
+  containerSize?: string;
 }
 
 // ---------------------------------------------------------------- reading helpers
@@ -371,6 +373,7 @@ export class TaskApi {
     return list.map((x: any): DropLocation => {
         const label = (v: any) => String(v ?? '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
         return {
+          containerSize: pick(x, 'containerSize') ?? undefined,
           taskId: String(pick(x, 'taskId', 'id') ?? ''), containerNo: String(pick(x, 'containerNo') ?? ''), cycle: label(pick(x, 'cycle')),
           location: String(pick(x, 'location') ?? ''), taskType: label(pick(x, 'taskType')), tierNo: pick(x, 'tierNo'),
           status: label(pick(x, 'status')), priority: label(pick(x, 'priority')), source: String(pick(x, 'source') ?? ''),

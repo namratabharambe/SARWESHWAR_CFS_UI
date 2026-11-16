@@ -18,19 +18,27 @@ import {
 import { CFS_GPS_SLOTS, CFS_GEO_BOUNDS, CfsGpsSlot, GpsCoordinate, RAW_CFS_GEOFENCES } from './yard-map-data';
 import { AuthService } from 'core/auth/auth.service';
 import { DropLocation, TaskApi } from '../tasks/task-api';
+import { forkJoin } from 'rxjs';
+import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
+
+/** 40 for a 40 / 45 ft size text ("40", "40FT", "45' HC"), 20 for a 20 ft one, undefined when unknown. */
+export const footOf = (size: unknown): 20 | 40 | undefined => (/^\s*4[05]/.test(String(size ?? '')) ? 40 : /^\s*20/.test(String(size ?? '')) ? 20 : undefined);
 
 /**
  * Location = Bay-Stack-Row-Tier (e.g. A-2-A-1). Slots exist for odd stacks (20 ft). An even stack is a 40 ft container
  * lying across the two odd stacks beside it (A-2-A covers A-1-A and A-3-A). Returns the slot names a drop occupies.
  */
-export function dropSlots(location: string): { names: string[]; size: 20 | 40; tier?: number } | null {
+export function dropSlots(location: string, containerSize?: 20 | 40): { names: string[]; size: 20 | 40; tier?: number; block: string } | null {
   const m = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(\d+))?$/i.exec(location.trim());
   if (!m) return null;
   const [bay, stack, row] = [m[1].toUpperCase(), Number(m[2]), m[3].toUpperCase()];
   const tier = m[4] ? Number(m[4]) : undefined;
-  return stack % 2 === 0
-    ? { names: [`${bay}-${stack - 1}-${row}`, `${bay}-${stack + 1}-${row}`], size: 40, tier }
-    : { names: [`${bay}-${stack}-${row}`], size: 20, tier };
+  const name = (n: number) => `${bay}-${n}-${row}`;
+  // An even stack is a 40 ft position: the two 20 ft slots either side (B-24-F = B-23-F + B-25-F).
+  if (stack % 2 === 0) return { names: [name(stack - 1), name(stack + 1)], size: 40, tier, block: name(stack) };
+  // A 40 ft container given an odd slot takes that slot and the next one (B-23-F + B-25-F, shown as B-24-F).
+  if (containerSize === 40) return { names: [name(stack), name(stack + 2)], size: 40, tier, block: name(stack + 1) };
+  return { names: [name(stack)], size: 20, tier, block: name(stack) };
 }
 
 /** Slot name without a tier suffix: the offline survey data says B-23-F-1, the parking-spots API says B-23-F. */
@@ -485,6 +493,28 @@ export class YardMapService {
   // Master Parking & Yard Slots projected from real survey GPS coordinates
   private readonly _slots = signal<ParkingSlot[]>(CFS_GPS_SLOTS.map(mapGpsSlotToParkingSlot));
   private readonly taskApi = inject(TaskApi);
+  private readonly inventoryApi = inject(InventoryApiService);
+  /** Real size of each placed container (inventory API, i.e. what the gate recorded), by container number. */
+  private readonly sizes = signal<Map<string, 20 | 40>>(new Map());
+
+  /** Looks up, once each, the size of placed containers not known yet (one small search per container). */
+  private loadSizes(containerNos: string[]): void {
+    const known = this.sizes();
+    const todo = [...new Set(containerNos.filter((n) => n && !known.has(n)))];
+    if (!todo.length) return;
+    forkJoin(
+      todo.map((no) =>
+        this.inventoryApi.containers({ search: no, page: 1, pageSize: 5 }).pipe(
+          map((r) => [no, footOf(rowsOf(r).find((x: any) => String(x.containerNo ?? '').toUpperCase() === no)?.sizeType)] as const),
+          catchError(() => of([no, undefined] as const)),
+        ),
+      ),
+    ).subscribe((pairs) => {
+      const next = new Map(this.sizes());
+      for (const [no, ft] of pairs) if (ft) next.set(no, ft);
+      this.sizes.set(next);
+    });
+  }
   /** Containers and their locations (GET /tasks/drop-locations). */
   public readonly drops = signal<DropLocation[]>([]);
   /**
@@ -506,9 +536,10 @@ export class YardMapService {
     const byName = new Map<string, import('./yard-map.models').SlotTier[]>();
     for (const d of [...this.drops(), ...this.completedDrops()]) {
       if (!d.containerNo || /cancel|fail/i.test(d.status)) continue;
-      const at = dropSlots(d.location);
+      // Size: the container's own (inventory / gate), else what drop-locations says, else the slot number decides.
+      const at = dropSlots(d.location, this.sizes().get(d.containerNo) ?? footOf(d.containerSize));
       if (!at) continue;
-      const entry = { tier: d.tierNo ?? at.tier ?? 1, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: d.location };
+      const entry = { tier: d.tierNo ?? at.tier ?? 1, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: at.block };
       for (const n of at.names) byName.set(n.toLowerCase(), [...(byName.get(n.toLowerCase()) ?? []), entry]);
     }
     if (!byName.size) return base;
@@ -667,7 +698,7 @@ export class YardMapService {
 
   /** Reloads the containers placed in the yard. */
   public loadDrops(): void {
-    this.taskApi.dropLocations().subscribe({ next: (r) => this.drops.set(r), error: (e) => console.error('Failed to load drop locations:', e) });
+    this.taskApi.dropLocations().subscribe({ next: (r) => { this.drops.set(r); this.loadSizes(r.map((d) => d.containerNo)); }, error: (e) => console.error('Failed to load drop locations:', e) });
     this.taskApi.listTasks({ status: 'COMPLETED' }).subscribe({
       next: (tasks) => {
         const latest = new Map<string, (typeof tasks)[number]>();
@@ -683,6 +714,7 @@ export class YardMapService {
             source: t.source, equipmentId: t.equipmentId ?? '', operatorName: t.operator, due: t.due, createdAt: t.created,
           })),
         );
+        this.loadSizes(this.completedDrops().map((d) => d.containerNo));
       },
       error: (e) => console.error('Failed to load completed tasks:', e),
     });
