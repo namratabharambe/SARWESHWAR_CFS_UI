@@ -8,6 +8,7 @@ import { pick, rowsOf } from '../shared/services/inventory-api.service';
 import { ChaApiService, apiMessage } from './cha-api.service';
 import { CHA_DEMO, ChaSession } from './cha-session.service';
 import { ContainerInventoryItem } from '../shared/types/inventory/inventory.interface';
+import { DateRangeValue, presetRange } from '../shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ToastService } from '../super-admin/shared/toast.service';
 import {
   ALERTS, APPOINTMENTS, AUDIT, Alert, Appointment, AuditEntry, CHARGES, CONTAINERS, Charge, ChaRequest, Container, DOCS, Doc, HOLDS, Hold,
@@ -32,13 +33,45 @@ const shortDate = (v: unknown) => (v ? new Date(String(v)).toLocaleDateString('e
 const toRequest = (r: any): ChaRequest => ({
   id: text(r, 'number', 'id'), container: text(r, 'containerNo'), type: text(r, 'type', 'requestType'), date: shortDate(pick(r, 'requestDate', 'createdAt')),
   status: text(r, 'status'), boe: text(r, 'boeNo'), slot: text(r, 'preferredSlot'), remarks: text(r, 'remarks'), approvedBy: text(r, 'reviewedBy'),
+  at: text(r, 'requestDate', 'createdAt'),
 });
+
+/** "12 mins ago" style text for an ISO time. */
+export const ago = (iso?: string): string => {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (isNaN(t)) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
+  if (m < 1) return 'Just now';
+  if (m < 60) return `${m} min${m === 1 ? '' : 's'} ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'} ago`;
+};
+
+const H = 3_600_000;
+const D = 24 * H;
+/**
+ * Chart buckets for a range: hourly up to 2 days, otherwise daily (wider than a day once there would be more than 62 bars).
+ * Labels are "HH:mm" or "dd Mon".
+ */
+export const rangeBuckets = (r: { start: number; end: number }) => {
+  const span = Math.max(H, r.end - r.start);
+  const size = span <= 2 * D ? H : D * Math.max(1, Math.ceil(span / D / 62));
+  const starts = Array.from({ length: Math.ceil(span / size) }, (_, k) => r.start + k * size);
+  const hourly = size === H;
+  const labels = starts.map((t) => (hourly
+    ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    : new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })));
+  return { size, starts, labels, hourly };
+};
 
 const boxKey = (no: string) => no.replace(/\s+/g, '').toUpperCase();
 /** One /inventory/holds row as the portal shows it. */
 const toHold = (r: any, boe: string): Hold => ({
   id: text(r, 'id'), ref: text(r, 'ref'), container: text(r, 'containerNo'), boe, type: text(r, 'type'), reason: text(r, 'reason'),
   date: shortDate(pick(r, 'createdOn', 'createdAt')), status: /release/i.test(text(r, 'status')) ? 'Resolved' : 'Active',
+  at: text(r, 'createdOn', 'createdAt'),
 });
 const dash = (v: unknown) => (v === undefined || v === null || v === '' ? '—' : String(v));
 
@@ -131,40 +164,53 @@ export class ChaStore {
   readonly activeHolds = computed(() => this.holds().filter((h) => h.status === 'Active').length);
   readonly dueTotal = computed(() => this.charges().reduce((s, c) => s + c.amount, 0));
   readonly unpaid = computed(() => this.charges().filter((c) => c.status === 'Unpaid').reduce((s, c) => s + c.amount, 0));
-  /** Dashboard numbers counted from the real container list (used on a live session only). */
+  /** The dashboard's date filter (date and time range). Defaults to the last 24 hours, as on the board. */
+  readonly dashRange = signal<DateRangeValue>(presetRange('Last 24 Hours'));
+  private inRange(iso?: string): boolean {
+    const t = iso ? new Date(iso).getTime() : NaN;
+    const r = this.dashRange();
+    return t >= r.start && t < r.end;
+  }
+  /** Containers that arrived inside the selected range. */
+  private readonly rangeItems = computed(() => this.items().filter((c) => this.inRange(c.arrivalDate)));
+
+  /** Live dashboard figures for the selected range. Holds count when placed in the range and still active. */
   readonly liveStats = computed(() => {
-    const list = this.items();
+    const list = this.rangeItems();
     const gone = (c: ContainerInventoryItem) => c.yardStatus === 'Gate Out' || c.yardStatus === 'Ready Out';
     return {
       total: list.length,
-      held: this.heldNos().size,
+      held: new Set(this.holds().filter((h) => h.status === 'Active' && this.inRange(h.at)).map((h) => boxKey(h.container))).size,
       overstay: list.filter((c) => !gone(c) && c.daysInYard > 7).length,
       released: list.filter(gone).length,
     };
   });
 
-  /** Gate-in arrivals per 4-hour slot over the last 24 hours, from the real list. */
+  /** Live requests raised in the selected range, in one status (or "All"). Counted from the loaded list (first 100). */
+  rangeRequestCount(status: string): number {
+    return this.requests().filter((r) => this.inRange(r.at) && (status === 'All' || r.status === status)).length;
+  }
+
+  /** Gate-in arrivals per bucket of the selected range (see rangeBuckets). Raw counts; the chart scales them. */
   readonly liveMovement = computed(() => {
-    const H = 3_600_000;
-    const end = Date.now();
-    const start = end - 24 * H;
-    const n = Array<number>(6).fill(0);
-    for (const c of this.items()) {
-      const t = c.arrivalDate ? new Date(c.arrivalDate).getTime() : NaN;
-      if (t >= start && t <= end) n[Math.min(5, Math.floor((t - start) / (4 * H)))]++;
-    }
-    const max = Math.max(1, ...n);
-    return {
-      hours: n.map((_, k) => new Date(start + k * 4 * H).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })),
-      series: [{ k: 'Gate In', c: '#0069bc', v: n.map((x) => Math.round((x / max) * 100)), n }],
-    };
+    const r = this.dashRange();
+    const b = rangeBuckets(r);
+    const n = Array<number>(b.starts.length).fill(0);
+    for (const c of this.rangeItems()) n[Math.min(n.length - 1, Math.floor((new Date(c.arrivalDate!).getTime() - r.start) / b.size))]++;
+    return { hours: b.labels, series: [{ k: 'Gate In', c: '#0069bc', v: n }] };
   });
 
-  /** Latest activity: the portal user's own actions first, then the newest gate movements on a live session. */
-  readonly recent = computed<AuditEntry[]>(() =>
-    this.live()
-      ? [...this.audit(), ...this.items().slice(0, 10).map((c) => ({ at: c.lastUpdated, user: '', action: c.lastAction, details: c.containerNo }))].slice(0, 5)
-      : this.audit().slice(0, 5));
+  /** Actions the portal user took this session (newest first): the sample audit rows are not included. */
+  readonly sessionLog = computed(() => (this.live() ? this.audit() : this.audit().slice(0, Math.max(0, this.audit().length - AUDIT.length))));
+
+  /** Newest gate movements inside the selected range, for the dashboard's activity list. */
+  readonly liveActivity = computed(() =>
+    this.rangeItems().slice(0, 10).map((c) => ({
+      icon: c.lastAction === 'Gated Out' ? 'logout' : 'login',
+      tone: c.lastAction === 'Gated Out' ? 'success' : 'info',
+      text: `Container ${c.containerNo} ${c.lastAction === 'Gated Out' ? 'gated out' : 'gated in'}`,
+      when: ago(c.arrivalDate),
+    })));
 
   constructor() {
     // Per-container detail (holds, documents, movements, photos, audit) is fetched once per container by the inventory store.

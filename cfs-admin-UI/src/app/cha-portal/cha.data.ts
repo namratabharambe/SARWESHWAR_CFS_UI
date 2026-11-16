@@ -76,6 +76,8 @@ export const REQUEST_TYPES = [
 export interface ChaRequest {
   id: string; container: string; type: string; date: string; status: string; boe: string; slot: string; remarks: string;
   approvedBy: string;
+  /** ISO time it was raised (live rows), used by the dashboard's date filter. */
+  at?: string;
 }
 export const REQUESTS: ChaRequest[] = [
   ['REQ0003241', 'GESU1234567', 'Examination Request', '22 Apr 2024', 'Approved'],
@@ -90,7 +92,7 @@ export const REQUESTS: ChaRequest[] = [
   approvedBy: status === 'Approved' ? 'Customs Officer' : '',
 }));
 
-export interface Hold { id: string; container: string; boe: string; type: string; reason: string; date: string; status: string; ref?: string }
+export interface Hold { id: string; container: string; boe: string; type: string; reason: string; date: string; status: string; ref?: string; /** ISO time placed (live rows). */ at?: string }
 export const HOLDS: Hold[] = [
   ['MSMU7854321', 'BOE7654321', 'Customs Hold', 'Document Pending', '22 Apr 2024', 'Active'],
   ['TCLU9876543', 'BOE9876543', 'Exam Hold', 'Examination Required', '21 Apr 2024', 'Active'],
