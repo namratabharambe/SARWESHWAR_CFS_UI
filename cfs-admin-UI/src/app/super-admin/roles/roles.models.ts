@@ -10,6 +10,9 @@ export interface Role {
   type: RoleType;
   users: number;
   perms: PermMap;
+  /** Id and internal name on the API (live only). */
+  apiId?: string | number;
+  apiName?: string;
   /** Every permission is on, including ones added later (Super Admin). */
   fullAccess?: boolean;
 }
