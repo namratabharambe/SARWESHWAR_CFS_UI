@@ -403,7 +403,8 @@ function mapApiParkingSpotToParkingSlot(dto: any): ParkingSlot {
     tierLevel: activeContainers,
     maxTiers: Number(dto.maxTier ?? dto.MaxTier ?? 3),
     cargoType,
-    containerNumber: activeContainers > 0 ? (dto.containerNumber || `${activeContainers} Tier Active`) : undefined,
+    // The API sends only a COUNT of containers per slot (activeContainers); a number appears only when it sends one.
+    containerNumber: dto.containerNumber || undefined,
   };
 }
 

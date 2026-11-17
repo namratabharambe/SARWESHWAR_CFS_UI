@@ -67,5 +67,12 @@ describe('yard map tiers', () => {
     svc.completedDrops.set([{ ...svc.drops()[2], status: 'Completed' }]); // BETU5738290's drop task completed
     expect(mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length).map((s) => [s.name, s.containerNumber])).toEqual([['F-2-A', 'BETU5738290']]);
   });
+
+  it('never invents container numbers for slots the API only counts (no "N Tier Active")', () => {
+    const http = TestBed.inject(HttpTestingController);
+    svc.loadParkingSpots().subscribe();
+    for (const r of http.match((r) => r.url.includes('parking-spots'))) r.flush([{ ...spot('C-7-A', 18.9), activeContainers: 3 }]);
+    expect(svc.slots().find((s) => s.name === 'C-7-A')!.containerNumber).toBeUndefined();
+  });
 });
 

@@ -347,9 +347,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (loc) {
       slots = slots.filter((s) => s.name === loc || s.name.replace(/\s+/g, ' ') === loc.replace(/\s+/g, ' '));
     }
-    const containers = slots
-      .map((s) => s.containerNumber)
-      .filter((c): c is string => !!c);
+    const containers = slots.flatMap((s) => this.containersOn(s));
     return Array.from(new Set(containers)).sort();
   });
 
@@ -458,6 +456,61 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   // Filtered slots based on active dropdowns & search
+  /** Every container on a slot, all tiers, top first (the slot's own number when it has no tier list). */
+  private containersOn(s: ParkingSlot): string[] {
+    const onTiers = (s.tiers ?? []).slice().sort((a, b) => b.tier - a.tier).map((t) => t.containerNo);
+    return onTiers.length ? [...new Set(onTiers)] : s.containerNumber ? [s.containerNumber] : [];
+  }
+  /** True when the container is on this slot, on any tier. */
+  private holdsContainer(s: ParkingSlot, no: string): boolean {
+    return this.containersOn(s).includes(no);
+  }
+  private readonly norm = (v: string): string => v.replace(/[\s-]+/g, '').toUpperCase();
+
+  // ---- Quick search (magnifier next to the filter): containers on any tier and slot names, with suggestions
+  public readonly searchOpen = signal(false);
+  public readonly quickSearch = signal('');
+  public readonly searchSuggestions = computed(() => {
+    const q = this.norm(this.quickSearch());
+    if (!q) return [] as { kind: 'container' | 'slot'; no: string; slot: ParkingSlot; tier?: number; size?: number }[];
+    const containers: { kind: 'container'; no: string; slot: ParkingSlot; tier?: number; size?: number }[] = [];
+    const slots: { kind: 'slot'; no: string; slot: ParkingSlot }[] = [];
+    for (const s of this.mappedSlots()) {
+      for (const t of (s.tiers ?? []).slice().sort((a, b) => b.tier - a.tier)) {
+        if (this.norm(t.containerNo).includes(q)) containers.push({ kind: 'container', no: t.containerNo, slot: s, tier: t.tier, size: t.size });
+      }
+      if (!s.tiers?.length && s.containerNumber && this.norm(s.containerNumber).includes(q)) containers.push({ kind: 'container', no: s.containerNumber, slot: s });
+      if (this.norm(s.name).includes(q)) slots.push({ kind: 'slot', no: s.name, slot: s });
+    }
+    // Exact / starts-with matches first, then the rest; containers before slots.
+    const rank = (v: string) => (this.norm(v) === q ? 0 : this.norm(v).startsWith(q) ? 1 : 2);
+    containers.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no));
+    slots.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no, undefined, { numeric: true }));
+    return [...containers, ...slots].slice(0, 12);
+  });
+
+  public toggleSearch(event?: Event): void {
+    event?.stopPropagation();
+    this.searchOpen.update((v) => !v);
+    if (this.searchOpen()) setTimeout(() => document.getElementById('yard-quick-search')?.focus(), 0);
+  }
+
+  /** Enter picks the first suggestion. */
+  public searchEnter(): void {
+    const first = this.searchSuggestions()[0];
+    if (first) this.pickSuggestion(first);
+    else if (this.quickSearch().trim()) this.triggerToast(`Nothing on the map matches "${this.quickSearch().trim()}".`);
+  }
+
+  public pickSuggestion(s: { kind: 'container' | 'slot'; no: string; slot: ParkingSlot; tier?: number }): void {
+    this.selectAndHighlightSlot(s.slot);
+    if (s.tier) this.selectedTier.set(s.tier); // open the tier the container is on
+    this.map?.flyTo([s.slot.lat, s.slot.lng], 20.5, { duration: 1.0 });
+    this.triggerToast(s.kind === 'container' ? `Container ${s.no} at ${s.slot.name}${s.tier ? ', tier ' + s.tier : ''}` : `Locked onto ${s.no}`);
+    this.quickSearch.set(s.no);
+    this.searchOpen.set(false);
+  }
+
   /**
    * Level / Tier panel of the selected slot, top level first, from its real tiers. A 40 ft container fills a whole
    * level of its block; 20 ft containers on a 40 ft block share a level, each on its own half (e.g. B-23-F, B-25-F).
@@ -505,7 +558,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         (s) =>
           s.name.toLowerCase().includes(q) ||
           s.code.toLowerCase().includes(q) ||
-          (s.containerNumber && s.containerNumber.toLowerCase().includes(q)) ||
+          this.containersOn(s).some((c) => c.toLowerCase().includes(q)) ||
           (s.block && s.block.toLowerCase().includes(q)) ||
           (s.zoneLabel && s.zoneLabel.toLowerCase().includes(q)),
       );
@@ -719,6 +772,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!target.closest('.filter-dropdown-container')) {
       this.filterDropdownOpen.set(false);
     }
+    if (!target.closest('.yard-quick-search')) {
+      this.searchOpen.set(false);
+    }
     if (!target.closest('.filter-location-dropdown')) {
       this.filterLocationOpen.set(false);
     }
@@ -792,7 +848,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const match = this.findSlot(
       (s) =>
         s.name.toLowerCase().includes(q) ||
-        (s.containerNumber && s.containerNumber.toLowerCase().includes(q)),
+        this.containersOn(s).some((c) => c.toLowerCase().includes(q)),
     );
     if (match) {
       this.selectAndHighlightSlot(match);
@@ -1343,7 +1399,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         const isSelected =
           currentSelected?.id === slot.id ||
           (currentLoc && slot.name === currentLoc) ||
-          (currentCont && slot.containerNumber === currentCont);
+          (currentCont && this.holdsContainer(slot, currentCont));
 
         // Ensure slot is large enough on screen so coordinates do not collide with neighboring rows
         if (!isSelected) {
@@ -1375,7 +1431,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
     } else if (currentCont) {
-      const contSlot = this.findSlot((s) => s.containerNumber === currentCont);
+      const contSlot = this.findSlot((s) => this.holdsContainer(s, currentCont));
       if (contSlot) {
         this.renderSingleSlotBeacon(contSlot);
         if (!showCoordinates) {
@@ -1506,18 +1562,20 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         return;
       }
     } else if (cont) {
-      const found = this.findSlot((s) => s.containerNumber === cont);
+      const found = this.findSlot((s) => this.holdsContainer(s, cont));
       if (found) {
         this.selectAndHighlightSlot(found);
+        const tier = found.tiers?.find((t) => t.containerNo === cont)?.tier;
+        if (tier) this.selectedTier.set(tier);
         this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
-        this.triggerToast(`Container ${found.containerNumber} located at ${found.name}`);
+        this.triggerToast(`Container ${cont} located at ${found.name}${tier ? ', tier ' + tier : ''}`);
         return;
       }
     } else if (term) {
       const match = this.findSlot(
         (s) =>
           s.name.toLowerCase().includes(term) ||
-          (s.containerNumber && s.containerNumber.toLowerCase().includes(term))
+          this.containersOn(s).some((c) => c.toLowerCase().includes(term))
       );
       if (match) {
         this.selectAndHighlightSlot(match);

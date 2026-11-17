@@ -83,4 +83,19 @@ describe('YardMapComponent', () => {
     expect(component.selectedSlot()?.id).toBe(slot.id);
     expect(component.selectedSlot()?.code).toBe(slot.code);
   });
+
+  it('quick search finds a container on a LOWER tier, with its block and tier, and Enter locates it', () => {
+    const d = (containerNo: string, at: number) => ({ taskId: 'T' + at, containerNo, cycle: '', location: 'F-1-A', taskType: 'Drop', tierNo: 1, status: 'Completed', priority: 'Medium', source: 'GATE', equipmentId: '', operatorName: '', due: 0, createdAt: at, containerSize: '40FT' });
+    TestBed.inject(YardMapService).completedDrops.set([d('BETU5738290', 1), d('FINU1858126', 2), d('IAAU2756959', 3)]);
+
+    component.quickSearch.set('finu 1858');
+    expect(component.searchSuggestions()[0]).toMatchObject({ kind: 'container', no: 'FINU1858126', tier: 2, size: 40 });
+    expect(component.searchSuggestions()[0].slot.name).toBe('F-2-A');
+
+    component.searchEnter();
+    expect(component.selectedSlot()?.name).toBe('F-2-A');
+    expect(component.selectedTier()).toBe(2);
+    expect(component.containerOptions()).toEqual(['BETU5738290', 'FINU1858126', 'IAAU2756959']); // every tier, not just the top
+  });
 });
+
