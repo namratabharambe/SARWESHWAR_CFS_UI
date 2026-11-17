@@ -793,86 +793,34 @@
                 LEVEL / TIER ELEVATION
               </span>
               <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 font-mono text-[9.5px] font-black text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300">
-                Level {{ selectedSlot()?.status === 'occupied' ? (selectedSlot()?.tierLevel || 2) : 0 }} / 4
+                Level {{ topTier() }} / {{ tierRows().length }}
               </span>
             </div>
 
-            <div class="mt-2 flex flex-col-reverse gap-1.5 font-mono text-xs">
-              <!-- Tier 4 -->
-              <button
-                type="button"
-                (click)="selectTier(4)"
-                class="yard-tier-btn flex items-center justify-between rounded-lg border px-3 py-1.5 text-left cursor-pointer"
-                [class.active-tier]="selectedTier() === 4"
-                [class.bg-brand]="selectedTier() === 4"
-                [class.text-white]="selectedTier() === 4"
-                [class.border-brand]="selectedTier() === 4"
-                [class.bg-white]="selectedTier() !== 4"
-                [class.text-slate-700]="selectedTier() !== 4"
-                [class.border-slate-200]="selectedTier() !== 4"
-                [class.dark:bg-slate-800]="selectedTier() !== 4"
-                [class.dark:text-slate-300]="selectedTier() !== 4"
-                [class.dark:border-slate-700]="selectedTier() !== 4">
-                <span class="font-bold text-xs">Tier 4 (Top Stack)</span>
-                <span class="text-[9.5px] font-bold">{{ (selectedSlot()?.tierLevel || 0) >= 4 ? selectedSlot()?.containerNumber : 'Empty Level' }}</span>
-              </button>
-
-              <!-- Tier 3 -->
-              <button
-                type="button"
-                (click)="selectTier(3)"
-                class="yard-tier-btn flex items-center justify-between rounded-lg border px-3 py-1.5 text-left cursor-pointer"
-                [class.active-tier]="selectedTier() === 3"
-                [class.bg-brand]="selectedTier() === 3"
-                [class.text-white]="selectedTier() === 3"
-                [class.border-brand]="selectedTier() === 3"
-                [class.bg-white]="selectedTier() !== 3"
-                [class.text-slate-700]="selectedTier() !== 3"
-                [class.border-slate-200]="selectedTier() !== 3"
-                [class.dark:bg-slate-800]="selectedTier() !== 3"
-                [class.dark:text-slate-300]="selectedTier() !== 3"
-                [class.dark:border-slate-700]="selectedTier() !== 3">
-                <span class="font-bold text-xs">Tier 3 (Upper)</span>
-                <span class="text-[9.5px] font-bold">{{ (selectedSlot()?.tierLevel || 0) >= 3 ? selectedSlot()?.containerNumber : 'Empty Level' }}</span>
-              </button>
-
-              <!-- Tier 2 -->
-              <button
-                type="button"
-                (click)="selectTier(2)"
-                class="yard-tier-btn flex items-center justify-between rounded-lg border px-3 py-1.5 text-left cursor-pointer"
-                [class.active-tier]="selectedTier() === 2"
-                [class.bg-brand]="selectedTier() === 2"
-                [class.text-white]="selectedTier() === 2"
-                [class.border-brand]="selectedTier() === 2"
-                [class.bg-white]="selectedTier() !== 2"
-                [class.text-slate-700]="selectedTier() !== 2"
-                [class.border-slate-200]="selectedTier() !== 2"
-                [class.dark:bg-slate-800]="selectedTier() !== 2"
-                [class.dark:text-slate-300]="selectedTier() !== 2"
-                [class.dark:border-slate-700]="selectedTier() !== 2">
-                <span class="font-bold text-xs">Tier 2 (Mid Stack)</span>
-                <span class="text-[9.5px] font-bold">{{ selectedSlot()?.status === 'occupied' ? (selectedSlot()?.containerNumber || 'EVERU7008077') : 'Empty Level' }}</span>
-              </button>
-
-              <!-- Tier 1 -->
-              <button
-                type="button"
-                (click)="selectTier(1)"
-                class="yard-tier-btn flex items-center justify-between rounded-lg border px-3 py-1.5 text-left cursor-pointer"
-                [class.active-tier]="selectedTier() === 1"
-                [class.bg-brand]="selectedTier() === 1"
-                [class.text-white]="selectedTier() === 1"
-                [class.border-brand]="selectedTier() === 1"
-                [class.bg-white]="selectedTier() !== 1"
-                [class.text-slate-700]="selectedTier() !== 1"
-                [class.border-slate-200]="selectedTier() !== 1"
-                [class.dark:bg-slate-800]="selectedTier() !== 1"
-                [class.dark:text-slate-300]="selectedTier() !== 1"
-                [class.dark:border-slate-700]="selectedTier() !== 1">
-                <span class="font-bold text-xs">Tier 1 (Ground Slot)</span>
-                <span class="text-[9.5px] font-bold">{{ selectedSlot()?.status === 'occupied' ? (selectedSlot()?.containerNumber || 'EVERU7008077') : 'Empty Level' }}</span>
-              </button>
+            <div class="mt-2 flex flex-col gap-1.5 font-mono text-xs">
+              @for (r of tierRows(); track r.level) {
+                <button type="button" (click)="selectTier(r.level)"
+                  class="yard-tier-btn flex flex-col gap-1 rounded-lg border px-3 py-1.5 text-left cursor-pointer"
+                  [class.active-tier]="selectedTier() === r.level"
+                  [class.bg-brand]="selectedTier() === r.level" [class.text-white]="selectedTier() === r.level" [class.border-brand]="selectedTier() === r.level"
+                  [class.bg-white]="selectedTier() !== r.level" [class.text-slate-700]="selectedTier() !== r.level" [class.border-slate-200]="selectedTier() !== r.level"
+                  [class.dark:bg-slate-800]="selectedTier() !== r.level" [class.dark:text-slate-300]="selectedTier() !== r.level" [class.dark:border-slate-700]="selectedTier() !== r.level">
+                  <span class="flex w-full items-center justify-between gap-2">
+                    <span class="font-bold text-xs">Tier {{ r.level }} ({{ r.label }})</span>
+                    @if (r.halves.length) {
+                      <span class="rounded bg-amber-100 px-1.5 text-[9px] font-black uppercase text-amber-800">Shared</span>
+                    } @else if (!r.items.length) {
+                      <span class="text-[9.5px] font-bold">Empty Level</span>
+                    }
+                  </span>
+                  @for (c of r.items; track c.no) {
+                    <span class="text-[9.5px] font-bold">{{ c.no }} · {{ c.size }} ft{{ c.size === 40 && selectedSlot()?.isoCode === '40FT' ? ' (full block)' : '' }}</span>
+                  }
+                  @for (half of r.halves; track half.name) {
+                    <span class="text-[9.5px] font-bold">{{ half.name }}: {{ half.no }}{{ half.no !== '—' ? ' · 20 ft' : '' }}</span>
+                  }
+                </button>
+              }
             </div>
           </div>
         </div>

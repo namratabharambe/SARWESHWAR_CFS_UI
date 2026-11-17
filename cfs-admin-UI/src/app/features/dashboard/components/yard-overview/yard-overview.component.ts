@@ -65,7 +65,7 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
   constructor() {
     // Reactively re-render slots whenever yardService.slots updates from the endpoint
     effect(() => {
-      const slots = this.yardService.slots();
+      const slots = this.yardService.placedSlots();
       if (this.map && slots && slots.length > 0) {
         this.renderSlots(slots);
       }
@@ -128,7 +128,7 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
       this.map.fitBounds(this.YARD_VIEW_BOUNDS, { padding: [2, 2] });
 
       // Initial render from current yardService slots
-      const currentSlots = this.yardService.slots();
+      const currentSlots = this.yardService.placedSlots();
       if (currentSlots && currentSlots.length > 0) {
         this.renderSlots(currentSlots);
       }

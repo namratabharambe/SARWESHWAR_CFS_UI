@@ -70,10 +70,10 @@ export function mergeFortyFootSlots(slots: ParkingSlot[]): ParkingSlot[] {
   const byName = new Map(slots.map((s) => [slotKey(s.name), s]));
   const blockOf = new Map<ParkingSlot, ParkingSlot | null>(); // first slot of a pair -> merged block; second -> null (dropped)
   for (const s of slots) {
-    const top = s.tiers?.[s.tiers.length - 1];
-    if (top?.size !== 40 || blockOf.has(s)) continue;
-    const at = dropSlots(top.location);
-    const m = /^([A-Z0-9]+)-(\d+)-([A-Z])/i.exec(top.location.trim());
+    const forty = s.tiers?.find((x) => x.size === 40);
+    if (!forty || blockOf.has(s)) continue;
+    const at = dropSlots(forty.location);
+    const m = /^([A-Z0-9]+)-(\d+)-([A-Z])/i.exec(forty.location.trim());
     if (!at || at.names.length !== 2 || !m) continue;
     const [a, b] = at.names.map((n) => byName.get(slotKey(n)));
     if (!a || !b || blockOf.has(a) || blockOf.has(b)) continue;
@@ -91,8 +91,8 @@ export function mergeFortyFootSlots(slots: ParkingSlot[]): ParkingSlot[] {
       polygonPoints: a.polygonPoints?.length && b.polygonPoints?.length ? hull([...a.polygonPoints, ...b.polygonPoints]) : a.polygonPoints,
       tiers,
       status: 'occupied',
-      containerNumber: top.containerNo,
-      tierLevel: tiers[tiers.length - 1]?.tier ?? top.tier,
+      containerNumber: tiers[tiers.length - 1]?.containerNo ?? forty.containerNo,
+      tierLevel: tiers[tiers.length - 1]?.tier ?? forty.tier,
       isoCode: '40FT',
     });
     blockOf.set(b, null);
@@ -530,17 +530,41 @@ export class YardMapService {
   public readonly movingVehicles = signal<MovingVehicle[]>([]);
 
   // Read-only accessors
-  /** The yard slots with the containers from drop-locations placed on them (40 ft ones on both odd slots). */
-  public readonly slots = computed<ParkingSlot[]>(() => {
+  /**
+   * The yard slots with containers placed on them, in stacking order (40 ft ones on both odd slots).
+   * Planning view: what is IN the yard (completed tasks) plus what open drop tasks have reserved, so Create Task and
+   * Rules never offer a slot that is already promised.
+   */
+  public readonly slots = computed<ParkingSlot[]>(() => this.place([...this.drops(), ...this.completedDrops()]));
+
+  /**
+   * Map view: only containers whose task is COMPLETED, at its destination. An open drop task (Unassigned, Assigned,
+   * In Progress) shows nothing on the map until it is completed. Used by the Yard Map, the dashboard yard overview and
+   * the Location Master.
+   */
+  public readonly placedSlots = computed<ParkingSlot[]>(() => this.place(this.completedDrops()));
+
+  private place(drops: DropLocation[]): ParkingSlot[] {
     const base = this._slots();
     const byName = new Map<string, import('./yard-map.models').SlotTier[]>();
-    for (const d of [...this.drops(), ...this.completedDrops()]) {
-      if (!d.containerNo || /cancel|fail/i.test(d.status)) continue;
+    // Stack in the order containers were put down: each lands on top of what is already under it. A 40 ft container
+    // rests on the higher of its two 20 ft slots and covers both. (The API sends tierNo 1 for every drop, so its
+    // tier cannot be trusted: three containers at F-1-A would all sit on tier 1.)
+    const placements = drops
+      .filter((d) => d.containerNo && !/cancel|fail/i.test(d.status))
       // Size: the container's own (inventory / gate), else what drop-locations says, else the slot number decides.
-      const at = dropSlots(d.location, this.sizes().get(d.containerNo) ?? footOf(d.containerSize));
-      if (!at) continue;
-      const entry = { tier: d.tierNo ?? at.tier ?? 1, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: at.block };
-      for (const n of at.names) byName.set(n.toLowerCase(), [...(byName.get(n.toLowerCase()) ?? []), entry]);
+      .map((d) => ({ d, at: dropSlots(d.location, this.sizes().get(d.containerNo) ?? footOf(d.containerSize)) }))
+      .filter((p): p is { d: DropLocation; at: NonNullable<ReturnType<typeof dropSlots>> } => !!p.at)
+      .sort((a, b) => (a.d.createdAt || 0) - (b.d.createdAt || 0));
+    const height = new Map<string, number>();
+    for (const { d, at } of placements) {
+      const keys = at.names.map((n) => slotKey(n).toLowerCase());
+      const tier = Math.max(0, ...keys.map((k) => height.get(k) ?? 0)) + 1;
+      const entry = { tier, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: at.block };
+      for (const k of keys) {
+        height.set(k, tier);
+        byName.set(k, [...(byName.get(k) ?? []), entry]);
+      }
     }
     if (!byName.size) return base;
     return base.map((s) => {
@@ -548,13 +572,13 @@ export class YardMapService {
       if (!tiers) return s;
       tiers.sort((a, b) => a.tier - b.tier);
       const top = tiers[tiers.length - 1];
-      return { ...s, tiers, status: 'occupied', containerNumber: top.containerNo, tierLevel: top.tier, isoCode: top.size === 40 ? '40FT' : '20FT', cycle: top.cycle || s.cycle };
+      return { ...s, tiers, status: 'occupied', containerNumber: top.containerNo, tierLevel: top.tier, isoCode: tiers.some((x) => x.size === 40) ? '40FT' : '20FT', cycle: top.cycle || s.cycle };
     });
-  });
+  }
 
   // Zone Summaries
   public readonly zoneSummaries = computed<YardZoneSummary[]>(() => {
-    const all = this.slots();
+    const all = this.placedSlots();
     const zones: {
       id: YardZoneType;
       name: string;
@@ -634,7 +658,7 @@ export class YardMapService {
 
   // Telemetry KPIs
   public readonly telemetry = computed<YardMapTelemetry>(() => {
-    const all = this.slots();
+    const all = this.placedSlots();
     const occupiedSlots = all.filter((s) => s.status === 'occupied' || s.status === 'incoming').length;
     const totalSlots = all.length;
     const reeferOccupied = all.filter(
@@ -659,7 +683,7 @@ export class YardMapService {
 
   // Filtered Slots
   public readonly filteredSlots = computed<ParkingSlot[]>(() => {
-    let result = this.slots();
+    let result = this.placedSlots();
     const zone = this.selectedZoneFilter();
     const status = this.selectedStatusFilter();
     const q = this.searchQuery().trim().toLowerCase();
@@ -711,7 +735,7 @@ export class YardMapService {
         this.completedDrops.set(
           [...latest.values()].map((t) => ({
             taskId: t.id, containerNo: t.container, cycle: '', location: t.dest, taskType: t.type, status: 'Completed', priority: t.priority,
-            source: t.source, equipmentId: t.equipmentId ?? '', operatorName: t.operator, due: t.due, createdAt: t.created,
+            source: t.source, equipmentId: t.equipmentId ?? '', operatorName: t.operator, due: t.due, createdAt: t.completedAt ?? t.updated ?? t.created,
           })),
         );
         this.loadSizes(this.completedDrops().map((d) => d.containerNo));
@@ -777,7 +801,7 @@ export class YardMapService {
 
     const current = this.selectedSlot();
     if (current && current.id === slotId) {
-      this.selectedSlot.set(this.slots().find((s) => s.id === slotId) || null);
+      this.selectedSlot.set(this.placedSlots().find((s) => s.id === slotId) || null);
     }
   }
 

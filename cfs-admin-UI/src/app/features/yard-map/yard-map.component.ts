@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { mergeFortyFootSlots, YardMapService } from './yard-map.service';
+import { dropSlots, mergeFortyFootSlots, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
   ParkingSlotStatus,
@@ -190,7 +190,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly selectedBlockCluster = signal<BlockCluster | null>(null);
 
   // Master slots from service
-  public readonly allSlots = this.yardService.slots;
+  /** Only containers of completed tasks are drawn (open drop tasks appear once completed). */
+  public readonly allSlots = this.yardService.placedSlots;
   public readonly selectedSlot = this.yardService.selectedSlot;
 
   // Yard Summary KPI metrics bound strictly to API endpoint response (no dummy data)
@@ -457,6 +458,31 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   // Filtered slots based on active dropdowns & search
+  /**
+   * Level / Tier panel of the selected slot, top level first, from its real tiers. A 40 ft container fills a whole
+   * level of its block; 20 ft containers on a 40 ft block share a level, each on its own half (e.g. B-23-F, B-25-F).
+   */
+  public readonly tierRows = computed(() => {
+    const s = this.selectedSlot();
+    if (!s) return [] as { level: number; label: string; items: { no: string; size: 20 | 40 }[]; halves: { name: string; no: string }[] }[];
+    const tiers = s.tiers ?? [];
+    const halves = s.isoCode === '40FT' ? (dropSlots(s.name)?.names ?? []) : [];
+    const max = Math.max(s.maxTiers ?? 4, ...tiers.map((t) => t.tier), 1);
+    return Array.from({ length: max }, (_, i) => max - i).map((level) => {
+      const at = tiers.filter((t) => t.tier === level);
+      const twenty = at.filter((t) => t.size === 20);
+      return {
+        level,
+        label: level === 1 ? 'Ground' : level === max ? 'Top' : 'Stack',
+        items: at.filter((t) => t.size === 40).map((t) => ({ no: t.containerNo, size: t.size })),
+        // Shared level: each half of the 40 ft block with the 20 ft container on it (— when that half is empty).
+        halves: twenty.length && halves.length ? halves.map((name) => ({ name, no: twenty.find((t) => t.location === name)?.containerNo ?? '—' })) : [],
+        ...(twenty.length && !halves.length ? { items: twenty.map((t) => ({ no: t.containerNo, size: t.size })) } : {}),
+      };
+    });
+  });
+  public readonly topTier = computed(() => Math.max(0, ...(this.selectedSlot()?.tiers ?? []).map((t) => t.tier)));
+
   /** The slots as drawn: a 40 ft container's two 20 ft slots become one block named by the even stack (B-23-F + B-25-F = B-24-F). */
   public readonly mappedSlots = computed<ParkingSlot[]>(() => mergeFortyFootSlots(this.allSlots()));
 
@@ -971,7 +997,15 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
           <div class="cfs-tip-sub" style="font-size:11px;color:#475569;font-weight:600;">
             ${slot.zoneLabel}
           </div>
-          ${slot.containerNumber ? `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 ${slot.containerNumber}</div>` : ''}
+          ${slot.tiers?.length
+            ? slot.tiers
+                .slice()
+                .sort((x, y) => y.tier - x.tier)
+                .map((x) => `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 T${x.tier} · ${x.containerNo} · ${x.size} ft${x.size === 20 && slot.isoCode === '40FT' ? ' (' + x.location + ')' : ''}</div>`)
+                .join('')
+            : slot.containerNumber
+              ? `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 ${slot.containerNumber}</div>`
+              : ''}
         </div>`,
         {
           sticky: true,

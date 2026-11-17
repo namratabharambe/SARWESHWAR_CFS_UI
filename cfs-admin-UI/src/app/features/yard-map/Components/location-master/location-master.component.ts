@@ -303,7 +303,7 @@ export class LocationMasterComponent {
   });
 
   constructor() {
-    const existing = this.yardService.slots();
+    const existing = this.yardService.placedSlots();
     if (existing && existing.length > 0) {
       this.populateDataFromSlots(existing);
     } else {
@@ -322,7 +322,7 @@ export class LocationMasterComponent {
 
     // Reactively update whenever yardService.slots() emits
     effect(() => {
-      const slots = this.yardService.slots();
+      const slots = this.yardService.placedSlots();
       if (slots && slots.length > 0) {
         this.populateDataFromSlots(slots);
       }

@@ -1,0 +1,71 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { of } from 'rxjs';
+import { mergeFortyFootSlots, YardMapService } from './yard-map.service';
+import { DropLocation, TaskApi } from '../tasks/task-api';
+import { InventoryApiService } from 'shared/services/inventory-api.service';
+
+const spot = (name: string, lat: number) => {
+  const [bay, stack, row] = name.split('-');
+  return { id: name, name, bay, stackNumber: Number(stack), row, maxTier: 4, activeContainers: 0, centerLatitude: lat, centerLongitude: 73.046 };
+};
+const drop = (containerNo: string, location: string, at: number): DropLocation => ({
+  taskId: 'T-' + containerNo, containerNo, cycle: '', location, taskType: 'Drop', tierNo: 1, status: 'Unassigned', priority: 'Medium',
+  source: 'GATE', equipmentId: '', operatorName: '', due: 0, createdAt: at, containerSize: '20FT', // drop-locations' size is not trusted
+});
+const SIZES: Record<string, string> = { BETU5738290: '40', TAHU5180168: '40', FINU1858126: '40', MSCU1111111: '40', AAAU2222222: '20', BBBU3333333: '20' };
+
+describe('yard map tiers', () => {
+  let svc: YardMapService;
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: InventoryApiService, useValue: { containers: (q: any) => of({ items: [{ containerNo: q.search, sizeType: SIZES[q.search] }] }) } },
+        {
+          provide: TaskApi,
+          useValue: {
+            listTasks: () => of([]),
+            dropLocations: () => of([
+              // live case: three 40 ft containers all sent to F-1-A, all with tierNo 1
+              drop('FINU1858126', 'F-1-A', 3), drop('TAHU5180168', 'F-1-A', 2), drop('BETU5738290', 'F-1-A', 1),
+              // a 40 ft at B-24-F, then two 20 ft on top, one on each half
+              drop('MSCU1111111', 'B-24-F', 4), drop('AAAU2222222', 'B-23-F', 5), drop('BBBU3333333', 'B-25-F', 6),
+            ]),
+          },
+        },
+      ],
+    });
+    svc = TestBed.inject(YardMapService);
+    const http = TestBed.inject(HttpTestingController);
+    for (const r of http.match((r) => r.url.includes('parking-spots'))) r.flush(['F-1-A', 'F-3-A', 'B-23-F', 'B-25-F'].map((n, i) => spot(n, 18.902 + i * 0.0001)));
+    for (const r of http.match(() => true)) r.flush({});
+  });
+  afterEach(() => clearInterval((svc as any).animationInterval));
+
+  const block = (name: string) => mergeFortyFootSlots(svc.slots()).find((s) => s.name === name)!;
+
+  it('stacks the three 40 ft containers of F-1-A on tiers 1, 2, 3 of block F-2-A, in placement order', () => {
+    expect(block('F-2-A').tiers!.map((t) => [t.tier, t.containerNo, t.size])).toEqual([
+      [1, 'BETU5738290', 40], [2, 'TAHU5180168', 40], [3, 'FINU1858126', 40],
+    ]);
+    expect(block('F-2-A').containerNumber).toBe('FINU1858126'); // the top one
+  });
+
+  it('puts two 20 ft containers on top of a 40 ft one as a shared tier, each on its own half', () => {
+    expect(block('B-24-F').tiers!.map((t) => [t.tier, t.containerNo, t.size, t.location])).toEqual([
+      [1, 'MSCU1111111', 40, 'B-24-F'], [2, 'AAAU2222222', 20, 'B-23-F'], [2, 'BBBU3333333', 20, 'B-25-F'],
+    ]);
+  });
+
+  it('the map (placedSlots) shows only containers of COMPLETED tasks; open drops only reserve the slot for planning', () => {
+    const onMap = mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length);
+    expect(onMap).toEqual([]); // every drop above is still open (Unassigned)
+    expect(svc.slots().some((s) => s.tiers?.length)).toBe(true); // ...but Create Task / Rules still see them as taken
+
+    svc.completedDrops.set([{ ...svc.drops()[2], status: 'Completed' }]); // BETU5738290's drop task completed
+    expect(mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length).map((s) => [s.name, s.containerNumber])).toEqual([['F-2-A', 'BETU5738290']]);
+  });
+});
+
