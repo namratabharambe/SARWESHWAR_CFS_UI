@@ -27,6 +27,10 @@ export interface Task {
   priority: TPriority;
   status: TStatus;
   container: string;
+  /** Container size sent on create ("20FT" / "40FT"), as the gate recorded it. */
+  containerSize?: string;
+  /** ISO type code of the container (45G1, 22R1...); its type (Dry / Reefer...) is derived from it on create. */
+  containerIso?: string;
   source: string;
   dest: string;
   equipment: string;

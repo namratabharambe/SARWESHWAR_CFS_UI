@@ -107,6 +107,8 @@ export class ContainerSearch {
             // Size, most trusted first: what the gate recorded (as on the Gate Events page), then the inventory API, then the
             // yard record. The yard record can disagree (BSIU2885666: gate and inventory say 20, the yard record says 40' Dry).
             sizeType: (base.gate && base.sizeType) || (inv?.sizeType ? String(inv.sizeType) : '') || c?.sizeType || base.sizeType,
+            // ISO type code (gives the container type): the gate's, else the inventory record's.
+            isoCode: base.isoCode || (inv?.isoCode ? String(inv.isoCode) : undefined),
             hold: holds[0]?.type || rec?.hold || c?.hold || base.hold,
             suggested: rec?.suggested ?? base.suggested,
             alternatives: rec?.alternatives ?? base.alternatives,

@@ -87,3 +87,18 @@ describe('ContainerSearch: size without a gate visit', () => {
   });
 });
 
+
+import { taskBody } from './task-api';
+describe('Create Task sends the size the UI shows', () => {
+  it('normalises the shown size to the API form, and sends none when unknown', () => {
+    expect(taskBody({ container: 'YMLU9000350', containerSize: "40' HC" })['containerSize']).toBe('40');
+    expect(taskBody({ container: 'X', containerSize: '20' })['containerSize']).toBe('20');
+    expect(taskBody({ container: 'X', containerSize: '-' })['containerSize']).toBeUndefined();
+  });
+  it('sends the type from the ISO code, else from the size text', () => {
+    expect(taskBody({ container: 'X', containerSize: '40', containerIso: '45r1' })).toMatchObject({ containerType: 'REEFER', isoCode: '45R1' });
+    expect(taskBody({ container: 'X', containerSize: '20', containerIso: '22G1' })['containerType']).toBe('DRY');
+    expect(taskBody({ container: 'X', containerSize: "40' Dry" })['containerType']).toBe('DRY');
+    expect(taskBody({ container: 'X', containerSize: '20' })['containerType']).toBeUndefined();
+  });
+});

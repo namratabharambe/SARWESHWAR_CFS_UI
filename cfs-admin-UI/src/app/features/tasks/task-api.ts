@@ -219,12 +219,30 @@ export function mapSettings(r0: any): Partial<Settings> {
 const MODE_OUT: Record<string, string> = { 'Minimize Rehandles': 'MINIMIZE_REHANDLES', 'Balance Distance vs Rehandles': 'BALANCE', 'Custom Rules': 'CUSTOM' };
 const iso = (t?: number) => (t ? new Date(t).toISOString() : undefined);
 
+/**
+ * Container type for the API: from the ISO type code's group letter (ISO 6346, e.g. 45R1 = Reefer), else from the
+ * type word in the size text ("40' Dry"). Undefined when neither says.
+ */
+export function containerTypeOf(iso?: string, sizeText?: string): string | undefined {
+  const byIso: Record<string, string> = { G: 'DRY', V: 'DRY', R: 'REEFER', H: 'REEFER', U: 'OPEN_TOP', P: 'FLAT_RACK', T: 'TANK', B: 'BULK', S: 'NAMED_CARGO' };
+  const letter = /^\w{2}([A-Z])/i.exec(iso ?? '')?.[1]?.toUpperCase();
+  if (letter && byIso[letter]) return byIso[letter];
+  const t = sizeText ?? '';
+  return /reefer/i.test(t) ? 'REEFER' : /open\s*top/i.test(t) ? 'OPEN_TOP' : /flat/i.test(t) ? 'FLAT_RACK' : /tank/i.test(t) ? 'TANK' : /dry|gp|general/i.test(t) ? 'DRY' : undefined;
+}
+
 /** Fields of a task that a create / edit call sends (only the ones given). */
 export function taskBody(t: Partial<Task>): Record<string, unknown> {
   const b: Record<string, unknown> = {};
   if (t.type) b['type'] = t.type.toUpperCase();
   if (t.priority) b['priority'] = t.priority.toUpperCase();
   if (t.container) b['containerNo'] = t.container;
+  // The server otherwise fills the size from its own record, which says 20FT for some 40 ft containers.
+  const ft = /^\D*(20|40|45)/.exec(t.containerSize ?? '')?.[1];
+  if (ft) b['containerSize'] = ft; // just the number, as Postman sends it ("40"); the API answers "40FT". Sending "40FT" ended up stored as 20FT.
+  const type = containerTypeOf(t.containerIso, t.containerSize);
+  if (type) b['containerType'] = type;
+  if (t.containerIso) b['isoCode'] = t.containerIso.toUpperCase();
   if (t.source) b['source'] = t.source;
   if (t.dest) b['destination'] = t.dest;
   // An id when the name is in the registered lists, else the typed name itself.

@@ -195,7 +195,7 @@ export class ManualMoveComponent {
     this.busy.set(true);
     this.store
       .add({
-        type: this.type, priority: this.priority, status: held ? 'On Hold' : 'Unassigned', container: c.no, source: c.location, dest: this.dest,
+        type: this.type, priority: this.priority, status: held ? 'On Hold' : 'Unassigned', container: c.no, containerSize: c.sizeType, containerIso: c.isoCode, source: c.location, dest: this.dest,
         equipment: this.equipmentSel, equipmentId: this.ref.equipmentId(this.equipmentSel), due: Date.now() + 4 * 3_600_000,
         notes: held ? `Approval requested (${c.hold} hold): ${reason}` : reason,
       })

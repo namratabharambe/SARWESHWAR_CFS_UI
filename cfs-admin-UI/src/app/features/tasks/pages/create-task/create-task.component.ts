@@ -736,7 +736,7 @@ export class CreateTaskComponent {
     this.creating.set(true);
     this.store
       .add({
-        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : status, container: cn.no, source, dest: destination,
+        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : status, container: cn.no, containerSize: cn.sizeType, containerIso: cn.isoCode, source, dest: destination,
         equipment: this.prefs.shows('fields', 'equipment') ? this.equipment : '', equipmentId: this.prefs.shows('fields', 'equipment') ? this.ref.equipmentId(this.equipment) : undefined,
         operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: Number.isNaN(dueMs) ? undefined : dueMs,
         ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),
