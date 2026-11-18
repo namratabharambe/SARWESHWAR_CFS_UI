@@ -206,7 +206,7 @@ export class TasksComponent {
   /** Finished or cancelled tasks are greyed out but can still be opened for their scans and history. */
   closed = (t: Task) => ['Completed', 'Failed', 'Cancelled'].includes(t.status);
   link = (t: Task) => ['/stacker-operator', t.status === 'On Hold' ? 'blocked' : 'task', t.id];
-  tone = (st: Task['status']) => ({ Unassigned: 'gray', Assigned: 'blue', 'In Progress': 'amber', Waiting: 'gray', 'On Hold': 'red', Completed: 'green', Failed: 'red', Cancelled: 'gray' })[st];
+  tone = (st: Task['status']) => ({ Unassigned: 'gray', Assigned: 'blue', 'In Progress': 'amber', 'Arrived at Pickup': 'amber', 'Pickup Done': 'blue', Waiting: 'gray', 'On Hold': 'red', Completed: 'green', Failed: 'red', Cancelled: 'gray' })[st];
 
   clear(): void {
     this.search.set('');

@@ -37,8 +37,9 @@ export class TaskStore {
   }
 
   /** Loads (or reloads) the lists from the server. */
-  refresh(): void {
-    this.loading.set(true);
+  /** Reloads the tasks; `quiet` keeps the current rows on screen (no loading state), for background polling. */
+  refresh(quiet = false): void {
+    if (!quiet) this.loading.set(true);
     forkJoin({ all: this.api.listTasks(), latest: this.api.listTasks({ view: 'latest', sort: '-updatedAt' }) }).subscribe({
       next: ({ all, latest }) => {
         this.everyTask.set(all);
@@ -156,12 +157,12 @@ export class TaskRef {
     return this.operatorItems().find((o) => o.name === name)?.id || undefined;
   }
   /**
-   * Adds an operator typed on Create Task to the drop-down list for this session. The API has no endpoint to create
-   * operators, so it has no id: tasks send the name (taskBody falls back to `operator` when there is no id).
+   * Adds an operator created on Create Task (a new Operator user) to the drop-down list, so every task screen offers it
+   * at once. With no id, tasks send the name (taskBody falls back to `operator`).
    */
-  addOperator(name: string): void {
+  addOperator(name: string, id = ''): void {
     const n = name.trim();
-    if (n && !this.operatorItems().some((o) => o.name.toLowerCase() === n.toLowerCase())) this.operatorItems.update((l) => [...l, { id: '', name: n }]);
+    if (n && !this.operatorItems().some((o) => o.name.toLowerCase() === n.toLowerCase())) this.operatorItems.update((l) => [...l, { id, name: n }]);
   }
   equipmentId(name: string): string | undefined {
     return this.equipmentStore.equipmentList().find((e) => e.equipmentId === name)?.id;

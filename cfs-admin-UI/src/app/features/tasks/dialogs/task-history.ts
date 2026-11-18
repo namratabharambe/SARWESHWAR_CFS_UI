@@ -8,6 +8,8 @@ const STATUS_CLS: Record<TStatus, string> = {
   Unassigned: 'bg-slate-200 text-slate-800',
   Assigned: 'bg-sky-100 text-sky-800',
   'In Progress': 'bg-blue-100 text-blue-800',
+  'Arrived at Pickup': 'bg-indigo-100 text-indigo-800',
+  'Pickup Done': 'bg-teal-100 text-teal-800',
   Waiting: 'bg-violet-100 text-violet-800',
   'On Hold': 'bg-amber-100 text-amber-800',
   Completed: 'bg-emerald-100 text-emerald-800',

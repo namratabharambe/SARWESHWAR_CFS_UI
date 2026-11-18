@@ -113,20 +113,11 @@
 
   <!-- The Yard Map tabs (Overview, Location Master, ...) are in the app top bar; they set ?tab= -->
 
-  <!-- ROW 2: MAP CONTROLS & TOOLBAR (DEDICATED ROW WITH GENEROUS BREATHING SPACE) -->
-  @if (activeTab() === 'Yard Map Overview') {
+  <!-- ROW 2: MAP CONTROLS & TOOLBAR (hidden in full screen, where only the map shows) -->
+  @if (activeTab() === 'Yard Map Overview' && !isMapMaximized()) {
     <div class="relative z-20 flex items-center justify-between gap-3 w-full shrink-0 my-1.5 py-0.5">
       <!-- Left side: Site, View, and Maximized Banner if active -->
       <div class="flex items-center gap-3">
-        @if (isMapMaximized()) {
-          <div class="flex items-center gap-2 py-0.5">
-            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-white shadow-2xs">
-              <span class="material-icons text-sm text-white">fullscreen</span>
-            </span>
-            <span class="text-xs font-black text-slate-900 dark:text-white tracking-tight">Yard Map Maximized View</span>
-            <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Esc to restore</span>
-          </div>
-        }
 
         <!-- Site Dropdown -->
         <div class="site-dropdown-container relative flex items-center gap-1.5">
@@ -213,7 +204,7 @@
                       <span class="flex items-center gap-1.5 truncate font-bold">
                         <span class="material-icons text-sm text-slate-400">{{ s.kind === 'container' ? 'inventory_2' : 'place' }}</span>{{ s.no }}
                       </span>
-                      <span class="shrink-0 text-[10px] font-semibold text-slate-500">{{ s.kind === 'container' ? s.slot.name + (s.tier ? ' · Tier ' + s.tier : '') + (s.size ? ' · ' + s.size + ' ft' : '') : 'Slot' }}</span>
+                      <span class="shrink-0 text-[10px] font-semibold text-slate-500">{{ s.kind === 'container' ? s.slot.name + (s.tier != null ? ' · Tier ' + tierName(s.tier) : '') + (s.size ? ' · ' + s.size + ' ft' : '') : 'Slot' }}</span>
                     </button>
                   } @empty {
                     <div class="px-2.5 py-3 text-center text-xs text-slate-400">No container or slot matches "{{ quickSearch().trim() }}"</div>
@@ -473,13 +464,8 @@
           type="button"
           (click)="toggleFullscreen()"
           class="yard-control-btn flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-600 shadow-2xs dark:border-slate-800 dark:bg-[#111a2e] dark:text-slate-300 cursor-pointer"
-          [class.bg-brand/10]="isMapMaximized()"
-          [class.text-brand]="isMapMaximized()"
-          [class.border-brand/40]="isMapMaximized()"
-          [title]="isMapMaximized() ? 'Restore Map View (Esc)' : 'Maximize Map View'">
-          <span class="material-icons text-base">
-            {{ isMapMaximized() ? 'fullscreen_exit' : 'fullscreen' }}
-          </span>
+          title="Full screen map">
+          <span class="material-icons text-base">fullscreen</span>
         </button>
       </div>
     </div>
@@ -488,9 +474,23 @@
   <!-- EXPANDED MAP CONTAINER (MAXIMIZED VIEWPORT) -->
   <div
     [class.hidden]="activeTab() !== 'Yard Map Overview'"
-    class="yard-map-main-card relative z-10 w-full min-h-[620px] h-[calc(100vh-200px)] rounded-2xl overflow-hidden bg-slate-950">
+    [class.hover-info-off]="!layerHover()"
+    [class]="isMapMaximized()
+      ? 'yard-map-main-card fixed inset-0 z-[2000] overflow-hidden bg-slate-950'
+      : 'yard-map-main-card relative z-10 w-full min-h-[620px] h-[calc(100vh-200px)] rounded-2xl overflow-hidden bg-slate-950'">
     <!-- Leaflet map canvas -->
     <div #leafletMapContainer class="h-full w-full"></div>
+
+    <!-- Full screen: covers the sidebar and top bar; this button (or Esc) restores the normal view -->
+    @if (isMapMaximized()) {
+      <button
+        type="button"
+        (click)="toggleFullscreen()"
+        class="yard-control-btn absolute right-3 top-3 z-[500] flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-600 shadow-lg dark:border-slate-800 dark:bg-[#111a2e] dark:text-slate-300 cursor-pointer"
+        title="Restore map view (Esc)">
+        <span class="material-icons text-base">fullscreen_exit</span>
+      </button>
+    }
 
     <!-- LEFT ZOOM & GPS TARGET CONTROLS (POSITIONED EXACTLY IN CENTER OF LEFT SIDE) -->
     <div
@@ -514,6 +514,25 @@
         <span class="material-icons text-lg font-bold">remove</span>
       </button>
 
+      <!-- Rotate the whole map 15° clockwise -->
+      <button
+        type="button"
+        (click)="rotateMap(15)"
+        class="yard-zoom-btn flex h-8 w-8 items-center justify-center rounded-xl text-slate-700 dark:text-slate-300 cursor-pointer"
+        title="Rotate map (Shift + drag to rotate freely)">
+        <span class="material-icons text-base">rotate_right</span>
+      </button>
+
+      <!-- Compass: needle points north; click to turn the map back to north up -->
+      <button
+        type="button"
+        (click)="rotateMap()"
+        class="yard-zoom-btn flex h-8 w-8 items-center justify-center rounded-xl text-slate-700 dark:text-slate-300 cursor-pointer"
+        [title]="bearing() ? 'Reset to north (' + bearing() + '°)' : 'North up'">
+        <span class="material-icons text-base transition-transform duration-200" [style.transform]="'rotate(' + -bearing() + 'deg)'"
+          [class.text-brand]="bearing() !== 0">navigation</span>
+      </button>
+
       <!-- Thin Horizontal Divider Line -->
       <div class="my-0.5 h-px w-5 bg-slate-200 dark:bg-slate-700"></div>
 
@@ -528,9 +547,15 @@
     </div>
 
     <!-- Right Floating Overlays: Map Layers & Legend -->
-    <div class="overlay-scroll absolute right-3 top-3 z-[400] flex flex-col gap-2.5 w-52 max-h-[calc(100%-24px)] overflow-y-auto">
+    <div [class.top-14]="isMapMaximized()" [class.top-3]="!isMapMaximized()" class="overlay-scroll absolute right-3 z-[400] flex flex-col items-end gap-2.5 max-h-[calc(100%-24px)] overflow-y-auto">
       <!-- Map Layers Card -->
-      <div class="yard-floating-card rounded-xl border border-slate-200/90 bg-white/95 p-3 shadow-lg backdrop-blur-md dark:border-slate-800 dark:bg-[#111a2e]/95">
+      @if (!mapLayersExpanded()) {
+        <button type="button" (click)="mapLayersExpanded.set(true)" title="Map Layers"
+          class="yard-control-btn flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-600 shadow-lg dark:border-slate-800 dark:bg-[#111a2e] dark:text-slate-300 cursor-pointer">
+          <span class="material-icons text-base">layers</span>
+        </button>
+      } @else {
+      <div class="yard-floating-card w-52 rounded-xl border border-slate-200/90 bg-white/95 p-3 shadow-lg backdrop-blur-md dark:border-slate-800 dark:bg-[#111a2e]/95">
         <div class="flex items-center justify-between">
           <span class="text-xs font-black text-slate-900 dark:text-white">Map Layers</span>
           <button
@@ -630,12 +655,30 @@
               <span class="material-icons text-xs text-blue-600 shrink-0">gps_fixed</span>
               <span>GPS / Live</span>
             </label>
+
+            <!-- Hover info: off hides the tooltip shown when hovering blocks and slots -->
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                [checked]="layerHover()"
+                (change)="toggleLayer('hover')"
+                class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+              <span class="material-icons text-xs text-slate-500 shrink-0">ads_click</span>
+              <span>Hover Info</span>
+            </label>
           </div>
         }
       </div>
+      }
 
       <!-- Legend Card -->
-      <div class="yard-floating-card rounded-xl border border-slate-200/90 bg-white/95 p-3 shadow-lg backdrop-blur-md dark:border-slate-800 dark:bg-[#111a2e]/95">
+      @if (!legendExpanded()) {
+        <button type="button" (click)="legendExpanded.set(true)" title="Legend"
+          class="yard-control-btn flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-600 shadow-lg dark:border-slate-800 dark:bg-[#111a2e] dark:text-slate-300 cursor-pointer">
+          <span class="material-icons text-base">info</span>
+        </button>
+      } @else {
+      <div class="yard-floating-card w-52 rounded-xl border border-slate-200/90 bg-white/95 p-3 shadow-lg backdrop-blur-md dark:border-slate-800 dark:bg-[#111a2e]/95">
         <div class="flex items-center justify-between">
           <span class="text-xs font-black text-slate-900 dark:text-white">Legend</span>
           <button
@@ -671,6 +714,7 @@
           </div>
         }
       </div>
+      }
     </div>
 
     <!-- Map Coordinate Telemetry (Bottom Left) - Clean, professional interactive white & dark theme -->
@@ -775,7 +819,7 @@
             <div class="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-400">
               <span class="flex items-center gap-1.5 truncate">
                 <span class="material-icons text-xs">inventory_2</span>
-                CONTAINER (TIER {{ activeTierInfo().tier }})
+                CONTAINER (TIER {{ tierName(activeTierInfo().tier) }})
               </span>
               <span class="rounded-md bg-blue-100 px-1.5 py-0.5 font-mono text-[9.5px] font-black text-blue-800 border border-blue-200 dark:bg-blue-950/60 dark:border-blue-800 dark:text-blue-300 shrink-0">
                 {{ activeTierInfo().shippingLine || (selectedSlot()?.status === 'occupied' ? 'OCCUPIED' : 'VACANT') }}
@@ -827,7 +871,7 @@
                 LEVEL / TIER ELEVATION
               </span>
               <span class="rounded-md bg-emerald-100 px-1.5 py-0.5 font-mono text-[9.5px] font-black text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-300">
-                Level {{ topTier() }} / {{ tierRows().length }}
+                Level {{ tierName(topTier()) }} / {{ tierName(tierRows().length - 1) }}
               </span>
             </div>
 
@@ -840,7 +884,7 @@
                   [class.bg-white]="selectedTier() !== r.level" [class.text-slate-700]="selectedTier() !== r.level" [class.border-slate-200]="selectedTier() !== r.level"
                   [class.dark:bg-slate-800]="selectedTier() !== r.level" [class.dark:text-slate-300]="selectedTier() !== r.level" [class.dark:border-slate-700]="selectedTier() !== r.level">
                   <span class="flex w-full items-center justify-between gap-2">
-                    <span class="font-bold text-xs">Tier {{ r.level }} ({{ r.label }})</span>
+                    <span class="font-bold text-xs">Tier {{ r.name }} ({{ r.label }})</span>
                     @if (r.halves.length) {
                       <span class="rounded bg-amber-100 px-1.5 text-[9px] font-black uppercase text-amber-800">Shared</span>
                     } @else if (!r.items.length) {

@@ -1,6 +1,6 @@
 export type TType = 'Pickup' | 'Drop' | 'Rehandle' | 'Cascading' | 'Empty';
 export type TPriority = 'High' | 'Medium' | 'Low';
-export type TStatus = 'Unassigned' | 'Assigned' | 'In Progress' | 'Waiting' | 'On Hold' | 'Completed' | 'Failed' | 'Cancelled';
+export type TStatus = 'Unassigned' | 'Assigned' | 'In Progress' | 'Arrived at Pickup' | 'Pickup Done' | 'Waiting' | 'On Hold' | 'Completed' | 'Failed' | 'Cancelled';
 export type TSla = 'On Track' | 'In Time' | 'Overdue';
 
 export interface StatusEvent {
@@ -63,7 +63,7 @@ export interface Task {
 
 export const TYPES: TType[] = ['Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'];
 export const PRIORITIES: TPriority[] = ['High', 'Medium', 'Low'];
-export const STATUSES: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold', 'Completed', 'Failed', 'Cancelled'];
+export const STATUSES: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done', 'Waiting', 'On Hold', 'Completed', 'Failed', 'Cancelled'];
 /** Dropdown value for the "+ Create new ..." entry in operator / equipment lists. */
 export const NEW_ENTRY = '__new__';
 

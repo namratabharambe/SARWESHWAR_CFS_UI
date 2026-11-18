@@ -80,7 +80,7 @@ export interface ParkingSlot {
   assignedTask?: string;
   cycle?: string;
   tiers?: SlotTier[]; // containers placed here, by tier (from drop-locations)
-  tierLevel?: number; // 1-4 for stacking bays
+  tierLevel?: number; // top occupied level: 0 = G (ground), then 1, 2, 3
   maxTiers?: number;
   priority?: boolean;
   orientationAngle?: number;

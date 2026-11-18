@@ -870,3 +870,8 @@ body.dark .yard-dropdown-option:hover {
     border-radius: 4px;
   }
 }
+
+/* Map Layers › Hover Info unchecked: no hover tooltips on blocks and slots */
+.hover-info-off .leaflet-tooltip {
+  display: none !important;
+}

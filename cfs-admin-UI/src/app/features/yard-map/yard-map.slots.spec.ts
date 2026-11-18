@@ -30,6 +30,8 @@ describe('20 / 40 ft slots on the yard map', () => {
     expect(dropSlots('F-1-A', 40)).toMatchObject({ names: ['F-1-A', 'F-3-A'], size: 40, block: 'F-2-A' });
     expect(dropSlots('F-1-A', 20)).toMatchObject({ names: ['F-1-A'], size: 20, block: 'F-1-A' });
     expect(dropSlots('B-24-F')).toMatchObject({ names: ['B-23-F', 'B-25-F'], size: 40, block: 'B-24-F' }); // even = 40 whatever the size says
+    expect(dropSlots('A-1-A-G', 20)).toMatchObject({ names: ['A-1-A'], tier: 0 }); // G = ground, below tier 1
+    expect(dropSlots('A-1-A-3', 20)).toMatchObject({ names: ['A-1-A'], tier: 3 });
     const t40odd: SlotTier = { ...t40, location: dropSlots('B-23-F', 40)!.block };
     expect(mergeFortyFootSlots([slot('B-23-F', 0, [t40odd]), slot('B-25-F', 0.0001, [t40odd])]).map((s) => s.name)).toEqual(['B-24-F']);
   });

@@ -86,7 +86,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
                 </ul>
                 <div class="op-grid c2">
                   <button class="op-btn ghost" (click)="scan()">{{ verified() ? 'Re-scan' : 'Scan Container' }}</button>
-                  <button class="op-btn green" [disabled]="!verified()" (click)="stage.set(2)">Confirm Pickup</button>
+                  <button class="op-btn green" [disabled]="!verified()" (click)="confirmPickup()">Confirm Pickup</button>
                 </div>
               }
               @case (3) {
@@ -107,7 +107,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
                 <div class="guide">
                   <span>Follow route to {{ stage() === 0 ? 'pickup' : 'destination' }} location<br /><b>{{ stage() === 0 ? '120 m ahead' : '80 m ahead' }}</b></span>
                 </div>
-                <button class="op-btn green block" (click)="stage.set(stage() + 1)">{{ stage() === 0 ? 'Arrived at Pickup' : 'Arrived at Destination' }}</button>
+                <button class="op-btn green block" (click)="arrived()">{{ stage() === 0 ? 'Arrived at Pickup' : 'Arrived at Destination' }}</button>
               }
             }
           </div>
@@ -178,7 +178,8 @@ export class TaskExecComponent {
     return ev.sort((a, b) => b.at - a.at);
   });
   readonly time = hhmm;
-  readonly stage = signal(0);
+  /** Step to resume at: a task already Arrived at Pickup opens on the scan, Pickup Done on the move. */
+  readonly stage = signal(({ 'Arrived at Pickup': 1, 'Pickup Done': 2 } as Record<string, number>)[this.task()?.status ?? ''] ?? 0);
   readonly verified = signal(false);
   readonly gps = signal(0.4);
   readonly index = computed(() => Math.max(0, this.s.pending().findIndex((t) => t.id === this.task()?.id)));
@@ -192,6 +193,17 @@ export class TaskExecComponent {
     const direct = this.route.snapshot.queryParamMap.has('tab');
     if (t?.status === 'On Hold' && !direct) void this.router.navigate(['/stacker-operator/blocked', t.id], { replaceUrl: true });
     else if (t && STARTABLE.includes(t.status) && !direct) this.s.start(t);
+  }
+
+  /** Go to Pickup / Move to Destination done. Reaching the pickup sets the task to Arrived at Pickup. */
+  arrived(): void {
+    if (this.stage() === 0) this.s.step(this.task()!, 'Arrived at Pickup');
+    this.stage.update((n) => n + 1);
+  }
+  /** Container scanned and confirmed: the task becomes Pickup Done. */
+  confirmPickup(): void {
+    this.s.step(this.task()!, 'Pickup Done');
+    this.stage.set(2);
   }
 
   scan(): void {

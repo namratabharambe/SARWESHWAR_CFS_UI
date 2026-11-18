@@ -1,3 +1,4 @@
+import { NewOperatorComponent } from '../../dialogs/task-new-operator';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { forkJoin } from 'rxjs';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
@@ -15,10 +16,12 @@ import { StackViewComponent } from '../../dialogs/task-stack';
 
 type StepState = 'done' | 'active' | 'pending';
 
-/** "B-04-01" -> "Block B, Row 4, Tier 1" */
+/** "F-1-A-2" -> "Block F, Bay 1, Row A, Tier 2" (G = ground); "B-04-01" -> "Block B, Row 4, Tier 1". */
 const slotDetail = (slot: string) => {
+  const y = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(G|\d+))?$/i.exec(slot.trim());
+  if (y) return `Block ${y[1].toUpperCase()}, Bay ${+y[2]}, Row ${y[3].toUpperCase()}${y[4] ? `, Tier ${y[4].toUpperCase()}` : ''}`;
   const [b, r, t] = slot.split('-');
-  return /^[A-Z]$/.test(b) && r && t ? `Block ${b}, Row ${+r}, Tier ${+t}` : slot;
+  return /^[A-Z]$/.test(b) && /^\d+$/.test(r ?? '') && /^\d+$/.test(t ?? '') ? `Block ${b}, Row ${+r}, Tier ${+t}` : slot;
 };
 const EQUIP_NAME = (e: string) =>
   e.startsWith('TY') ? `Yard Truck ${e}` : e.startsWith('RTG') ? `RTG ${e}` : e.startsWith('RS') ? `Reach Stacker ${e}` : e.startsWith('EH') ? `Empty Handler ${e}` : e;
@@ -28,7 +31,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
 @Component({
   selector: 'app-task-detail',
   standalone: true,
-  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent, StackViewComponent],
+  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent, StackViewComponent, NewOperatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -258,6 +261,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
           }
         </div>
       }
+      @if (creatingOperator()) {<app-new-operator (closed)="creatingOperator.set(false)" (created)="operatorCreated($event)" />}
     </div>
   `,
 })
@@ -346,7 +350,7 @@ export class TaskDetailComponent {
   editPriority: TPriority = 'Medium';
   editStatus: TStatus = 'Assigned';
   /** Statuses a task can be set to from Edit (Completed and Cancelled go through their own endpoints). */
-  readonly editStatuses: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold', 'Completed', 'Cancelled'];
+  readonly editStatuses: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done', 'Waiting', 'On Hold', 'Completed', 'Cancelled'];
   editOperator = 'Unassigned';
   notes = this.t()?.notes ?? '';
 
@@ -361,7 +365,8 @@ export class TaskDetailComponent {
     if (t.steps?.length) return t.steps.map((s) => ({ n: s.no, label: s.label, state: s.state, at: s.at ? time(s.at) : '' }));
     const st: StepState[] =
       t.status === 'Completed' ? ['done', 'done', 'done']
-      : t.status === 'In Progress' ? ['done', 'active', 'pending']
+      : t.status === 'In Progress' || t.status === 'Arrived at Pickup' ? ['active', 'pending', 'pending']
+      : t.status === 'Pickup Done' ? ['done', 'active', 'pending']
       : t.status === 'Failed' || t.status === 'Cancelled' ? ['pending', 'pending', 'pending']
       : t.status === 'On Hold' ? ['done', 'pending', 'pending']
       : ['pending', 'pending', 'pending'];
@@ -391,8 +396,14 @@ export class TaskDetailComponent {
   onEditOperator(v: string): void {
     this.editOperator = v.trim();
   }
+  /** "Create new operator" opens the Create New Operator popup and selects the new operator. */
+  readonly creatingOperator = signal(false);
   newOperator(): void {
-    this.router.navigate(['/roles']); // create the operator in Roles
+    this.creatingOperator.set(true);
+  }
+  operatorCreated(op: { id: string; name: string }): void {
+    this.ref.addOperator(op.name, op.id);
+    this.onEditOperator(op.name);
   }
   startEdit(t: Task): void {
     this.editPriority = t.priority;

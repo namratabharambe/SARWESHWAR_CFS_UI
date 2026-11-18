@@ -89,12 +89,12 @@ describe('YardMapComponent', () => {
     TestBed.inject(YardMapService).completedDrops.set([d('BETU5738290', 1), d('FINU1858126', 2), d('IAAU2756959', 3)]);
 
     component.quickSearch.set('finu 1858');
-    expect(component.searchSuggestions()[0]).toMatchObject({ kind: 'container', no: 'FINU1858126', tier: 2, size: 40 });
+    expect(component.searchSuggestions()[0]).toMatchObject({ kind: 'container', no: 'FINU1858126', tier: 1, size: 40 }); // G, 1, 2: the middle one is tier 1
     expect(component.searchSuggestions()[0].slot.name).toBe('F-2-A');
 
     component.searchEnter();
     expect(component.selectedSlot()?.name).toBe('F-2-A');
-    expect(component.selectedTier()).toBe(2);
+    expect(component.selectedTier()).toBe(1);
     expect(component.containerOptions()).toEqual(['BETU5738290', 'FINU1858126', 'IAAU2756959']); // every tier, not just the top
   });
 });

@@ -124,12 +124,21 @@ export function mapRule(x: any): Rule {
   };
 }
 
+/** A selected slot as a parking location, e.g. F-1-A (survey names carry a tier: F-1-A-1 -> F-1-A). */
+export const parkingLocation = (slot: string): string => slot.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
+/** Parking locations of one block's selected slots, without repeats, in yard order (F-1-A, F-3-A ... F-1-B). */
+export const parkingLocations = (slots: string[] = []): string[] =>
+  [...new Set(slots.map(parkingLocation))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
 /** The request body of POST /rules and PUT /rules/{id} (field names as in the YardOps API document). */
 export function ruleBody(r: Omit<Rule, 'id' | 'created' | 'updated'>): Record<string, unknown> {
   return {
     name: r.name, category: r.category, description: r.description || null,
     containerTypes: r.containerTypes, containerSizes: r.sizes, movementCategories: r.movements, specialHandling: r.handling,
-    blocks: r.areas, slots: r.grids ?? {}, groundSlots: r.slots, priority: r.priority, active: r.active, icon: r.icon, tone: r.tone,
+    blocks: r.areas, slots: r.grids ?? {}, groundSlots: r.slots,
+    // Parking locations of the selected slots (F-1-A), per block and as one list.
+    parkingLocationsByBlock: Object.fromEntries(Object.entries(r.grids ?? {}).map(([b, v]) => [b, parkingLocations(v)])),
+    parkingLocations: Object.values(r.grids ?? {}).flatMap((v) => parkingLocations(v)), priority: r.priority, active: r.active, icon: r.icon, tone: r.tone,
   };
 }
 

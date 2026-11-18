@@ -20,6 +20,8 @@ export const STATUS_ICON: Record<TStatus, string> = {
   Unassigned: 'person_off',
   Assigned: 'pending_actions',
   'In Progress': 'play_circle',
+  'Arrived at Pickup': 'place',
+  'Pickup Done': 'inventory',
   Waiting: 'lock_clock',
   'On Hold': 'block',
   Completed: 'task_alt',
@@ -27,9 +29,11 @@ export const STATUS_ICON: Record<TStatus, string> = {
   Cancelled: 'cancel',
 };
 /** Statuses the operator can still work on (or see blocked). */
-const OPEN: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Waiting', 'On Hold'];
+const OPEN: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done', 'Waiting', 'On Hold'];
 /** Statuses the operator can start from. */
-export const STARTABLE: TStatus[] = ['Unassigned', 'Assigned', 'In Progress'];
+export const STARTABLE: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done'];
+/** Statuses once the operator has opened the task, in step order. */
+const WORKING: TStatus[] = ['In Progress', 'Arrived at Pickup', 'Pickup Done'];
 
 export const hhmm = (ms?: number): string => (ms ? new Date(ms).toTimeString().slice(0, 5) : '--');
 export const stamp = (ms?: number): string => (ms ? new Date(ms).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '--');
@@ -75,7 +79,14 @@ export class OperatorStore {
   }
   /** Cancelling from the execution screen puts the task back to Assigned. */
   release(t: Task): void {
-    if (t.status === 'In Progress') this.store.setStatus(t.id, 'Assigned').subscribe({ error: (e) => this.fail(e) });
+    if (WORKING.includes(t.status)) this.store.setStatus(t.id, 'Assigned').subscribe({ error: (e) => this.fail(e) });
+  }
+  /**
+   * An operator step done, shown at once in the Task List: "Arrived at Pickup" after Go to Pickup, "Pickup Done" after
+   * the scan and Confirm Pickup. Never moves a task backwards.
+   */
+  step(t: Task, status: 'Arrived at Pickup' | 'Pickup Done'): void {
+    if (WORKING.indexOf(t.status) < WORKING.indexOf(status)) this.store.setStatus(t.id, status).subscribe({ error: (e) => this.fail(e) });
   }
 
   /** Completes the task in the main module and logs the pick + drop; counts them as queued if offline. */

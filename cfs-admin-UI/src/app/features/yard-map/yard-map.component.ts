@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { dropSlots, mergeFortyFootSlots, YardMapService } from './yard-map.service';
+import { dropSlots, mergeFortyFootSlots, tierName, TOP_TIER, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
   ParkingSlotStatus,
@@ -25,6 +25,7 @@ import {
 import { AuthService } from 'core/auth/auth.service';
 import { AdminRepository } from 'core/data/admin.repository';
 import * as L from 'leaflet';
+import 'leaflet-rotate'; // adds map rotation (setBearing) to Leaflet; must load after leaflet
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -42,6 +43,8 @@ import {
 import { UtilizationHeatmapComponent } from './Components/utilization-heatmap/utilization-heatmap.component';
 import { GateMasterComponent } from './Components/gate-master/gate-master.component';
 import { GateMasterRecord } from './Components/gate-master/gate-master.models';
+
+type RotatableMap = L.Map & { setBearing(degrees: number): void; getBearing(): number };
 
 interface BlockCluster {
   block: string;
@@ -143,6 +146,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly mapLayersExpanded = signal<boolean>(true);
   public readonly legendExpanded = signal<boolean>(true);
   public readonly isMapMaximized = signal<boolean>(false);
+  /** Map rotation in degrees clockwise from north (0 = north up). */
+  public readonly bearing = signal(0);
 
   // Layer Visibility Toggles
   public readonly layerBlocks = signal<boolean>(true);
@@ -152,6 +157,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly layerEquipment = signal<boolean>(false);
   public readonly layerGate = signal<boolean>(true);
   public readonly layerRoutes = signal<boolean>(false);
+  /** Show the info tooltip when hovering blocks and slots. */
+  public readonly layerHover = signal<boolean>(true);
   public readonly layerGpsLive = signal<boolean>(true);
 
   // Map layer state (Default to Pure High-Resolution Satellite)
@@ -166,6 +173,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly filterContainerNo = signal<string>('');
   public readonly filterCycle = signal<string>('all');
   public readonly selectedTier = signal<number>(1);
+  /** Tier as shown: 0 = G (ground). */
+  protected readonly tierName = tierName;
 
   // Draft filter signals (staged inside the popover until user clicks 'Apply & Close')
   public readonly draftSearchQuery = signal<string>('');
@@ -280,7 +289,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const span = real.size === 40 ? ` • 40 ft across ${this.spanNames(slot.tiers, real, slot)}` : ' • 20 ft';
       return {
         tier,
-        tierLabel: tier === 1 ? 'Ground (Tier 1)' : `Tier ${tier}`,
+        tierLabel: tier === 0 ? 'Ground (G)' : `Tier ${tier}`,
         containerNumber: real.containerNo,
         cycle: `${real.cycle || 'Yard'} • ${real.location}${span}`,
         isOccupied: true,
@@ -288,13 +297,12 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       };
     }
     if (slot.tiers?.length) {
-      return { tier, tierLabel: tier === 1 ? 'Ground (Tier 1)' : `Tier ${tier}`, containerNumber: 'Available / Vacant Level', cycle: 'No container at this tier', isOccupied: false };
+      return { tier, tierLabel: tier === 0 ? 'Ground (G)' : `Tier ${tier}`, containerNumber: 'Available / Vacant Level', cycle: 'No container at this tier', isOccupied: false };
     }
 
     const maxOccupiedTier = slot.status === 'occupied' ? (slot.tierLevel || 1) : 0;
-    const isOccupied = tier <= maxOccupiedTier;
-    const tierLabels = ['Ground (Tier 1)', 'Tier 2 (Mid Stack)', 'Tier 3 (Upper)', 'Tier 4 (Top Stack)'];
-    const tierLabel = tierLabels[tier - 1] || `Tier ${tier}`;
+    const isOccupied = tier >= 1 && tier <= maxOccupiedTier; // no per-tier data here: G is shown empty
+    const tierLabel = tier === 0 ? 'Ground (G)' : `Tier ${tier}`;
 
     if (isOccupied) {
       const containerNo =
@@ -499,9 +507,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public pickSuggestion(s: { kind: 'container' | 'slot'; no: string; slot: ParkingSlot; tier?: number }): void {
     this.selectAndHighlightSlot(s.slot);
-    if (s.tier) this.selectedTier.set(s.tier); // open the tier the container is on
+    if (s.tier != null) this.selectedTier.set(s.tier); // open the tier the container is on (0 = G)
     this.map?.flyTo([s.slot.lat, s.slot.lng], 20.5, { duration: 1.0 });
-    this.triggerToast(s.kind === 'container' ? `Container ${s.no} at ${s.slot.name}${s.tier ? ', tier ' + s.tier : ''}` : `Locked onto ${s.no}`);
+    this.triggerToast(s.kind === 'container' ? `Container ${s.no} at ${s.slot.name}${s.tier != null ? ', tier ' + tierName(s.tier) : ''}` : `Locked onto ${s.no}`);
     this.quickSearch.set(s.no);
     this.searchOpen.set(false);
   }
@@ -512,16 +520,18 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   public readonly tierRows = computed(() => {
     const s = this.selectedSlot();
-    if (!s) return [] as { level: number; label: string; items: { no: string; size: 20 | 40 }[]; halves: { name: string; no: string }[] }[];
+    if (!s) return [] as { level: number; name: string; label: string; items: { no: string; size: 20 | 40 }[]; halves: { name: string; no: string }[] }[];
     const tiers = s.tiers ?? [];
     const halves = s.isoCode === '40FT' ? (dropSlots(s.name)?.names ?? []) : [];
-    const max = Math.max(s.maxTiers ?? 4, ...tiers.map((t) => t.tier), 1);
-    return Array.from({ length: max }, (_, i) => max - i).map((level) => {
+    // Levels G, 1, 2, 3 (more when a container sits higher), top first.
+    const max = Math.max(TOP_TIER, ...tiers.map((t) => t.tier));
+    return Array.from({ length: max + 1 }, (_, i) => max - i).map((level) => {
       const at = tiers.filter((t) => t.tier === level);
       const twenty = at.filter((t) => t.size === 20);
       return {
         level,
-        label: level === 1 ? 'Ground' : level === max ? 'Top' : 'Stack',
+        name: tierName(level),
+        label: level === 0 ? 'Ground' : level === max ? 'Top' : 'Stack',
         items: at.filter((t) => t.size === 40).map((t) => ({ no: t.containerNo, size: t.size })),
         // Shared level: each half of the 40 ft block with the 20 ft container on it (— when that half is empty).
         halves: twenty.length && halves.length ? halves.map((name) => ({ name, no: twenty.find((t) => t.location === name)?.containerNo ?? '—' })) : [],
@@ -694,7 +704,12 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       maxZoom: 22,
       zoomControl: false,
       scrollWheelZoom: true,
-    });
+      // leaflet-rotate: our own buttons rotate the map; two-finger twist and Shift+drag also work
+      rotate: true,
+      rotateControl: false,
+      touchRotate: true,
+    } as L.MapOptions);
+    this.map.on('rotate', () => this.bearing.set(Math.round((this.map as RotatableMap).getBearing())));
 
     this.setTileLayer('google-satellite');
 
@@ -868,7 +883,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       | 'equipment'
       | 'gate'
       | 'routes'
-      | 'gpsLive',
+      | 'gpsLive'
+      | 'hover',
   ): void {
     switch (layer) {
       case 'blocks':
@@ -908,6 +924,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         break;
       case 'gpsLive':
         this.layerGpsLive.update((v) => !v);
+        break;
+      case 'hover':
+        this.layerHover.update((v) => !v);
         break;
     }
   }
@@ -1058,7 +1077,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
             ? slot.tiers
                 .slice()
                 .sort((x, y) => y.tier - x.tier)
-                .map((x) => `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 T${x.tier} · ${x.containerNo} · ${x.size} ft${x.size === 20 && slot.isoCode === '40FT' ? ' (' + x.location + ')' : ''}</div>`)
+                .map((x) => `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 T${tierName(x.tier)} · ${x.containerNo} · ${x.size} ft${x.size === 20 && slot.isoCode === '40FT' ? ' (' + x.location + ')' : ''}</div>`)
                 .join('')
             : slot.containerNumber
               ? `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 ${slot.containerNumber}</div>`
@@ -1077,7 +1096,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       });
 
       polygon.on('mouseover', () => {
-        this.hoveredSlot.set(slot);
+        if (this.layerHover()) this.hoveredSlot.set(slot);
       });
 
       polygon.on('mouseout', () => {
@@ -1335,7 +1354,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         iconAnchor: [0, 0],
       });
 
-      const marker = L.marker([slot.lat, slot.lng], { icon, zIndexOffset: 3000 });
+      const marker = L.marker([slot.lat, slot.lng], { icon, zIndexOffset: 3000, rotateWithView: true } as L.MarkerOptions);
       marker.on('click', () => {
         this.selectAndHighlightSlot(slot);
       });
@@ -1361,7 +1380,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       iconAnchor: [0, 0],
     });
 
-    const marker = L.marker([slot.lat, slot.lng], { icon });
+    const marker = L.marker([slot.lat, slot.lng], { icon, rotateWithView: true } as L.MarkerOptions);
     marker.on('click', () => {
       this.selectAndHighlightSlot(slot);
     });
@@ -1567,9 +1586,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       if (found) {
         this.selectAndHighlightSlot(found);
         const tier = found.tiers?.find((t) => t.containerNo === cont)?.tier;
-        if (tier) this.selectedTier.set(tier);
+        if (tier != null) this.selectedTier.set(tier);
         this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
-        this.triggerToast(`Container ${cont} located at ${found.name}${tier ? ', tier ' + tier : ''}`);
+        this.triggerToast(`Container ${cont} located at ${found.name}${tier != null ? ', tier ' + tierName(tier) : ''}`);
         return;
       }
     } else if (term) {
@@ -1636,7 +1655,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public selectAndHighlightSlot(slot: ParkingSlot): void {
     this.filterDropdownOpen.set(false);
-    this.selectedTier.set(slot.tierLevel || 1);
+    this.selectedTier.set(slot.tierLevel ?? 1);
     this.yardService.selectSlot(slot);
     this.renderGpsPolygons();
     this.map?.panTo([slot.lat, slot.lng], { animate: true, duration: 0.5 });
@@ -1659,6 +1678,12 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public zoomOut(): void {
     this.map?.zoomOut();
+  }
+
+  /** Turns the map by `step` degrees; with no step, back to north up. */
+  public rotateMap(step?: number): void {
+    const map = this.map as RotatableMap | undefined;
+    map?.setBearing(step === undefined ? 0 : (map.getBearing() + step + 360) % 360);
   }
 
   public resetZoom(): void {

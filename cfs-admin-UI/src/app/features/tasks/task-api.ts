@@ -51,11 +51,13 @@ const total = (res: any): number => {
 // ---------------------------------------------------------------- enum mapping (API UPPER_SNAKE <-> screen labels)
 const STATUS_IN: Record<string, TStatus> = {
   UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned', IN_PROGRESS: 'In Progress', INPROGRESS: 'In Progress',
+  // Operator steps: Go to Pickup done -> ARRIVED_AT_PICKUP; scan + Confirm Pickup -> PICKUP_DONE.
+  ARRIVED_AT_PICKUP: 'Arrived at Pickup', ARRIVED: 'Arrived at Pickup', PICKUP_DONE: 'Pickup Done', PICKED_UP: 'Pickup Done',
   WAITING: 'Waiting', BLOCKED: 'Waiting', PENDING: 'Waiting', ON_HOLD: 'On Hold', HOLD: 'On Hold',
   COMPLETED: 'Completed', DONE: 'Completed', FAILED: 'Failed', CANCELLED: 'Cancelled', CANCELED: 'Cancelled',
 };
 const STATUS_OUT: Record<TStatus, string> = {
-  Unassigned: 'UNASSIGNED', Assigned: 'ASSIGNED', 'In Progress': 'IN_PROGRESS', Waiting: 'WAITING', 'On Hold': 'ON_HOLD',
+  Unassigned: 'UNASSIGNED', Assigned: 'ASSIGNED', 'In Progress': 'IN_PROGRESS', 'Arrived at Pickup': 'ARRIVED_AT_PICKUP', 'Pickup Done': 'PICKUP_DONE', Waiting: 'WAITING', 'On Hold': 'ON_HOLD',
   Completed: 'COMPLETED', Failed: 'FAILED', Cancelled: 'CANCELLED',
 };
 export const statusIn = (s: any): TStatus => STATUS_IN[key(s)] ?? 'Unassigned';

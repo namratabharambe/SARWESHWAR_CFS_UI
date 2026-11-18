@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { TaskApi } from './task-api';
+import { TaskApi, containerTypeOf } from './task-api';
 import { InventoryApiService } from 'shared/services/inventory-api.service';
 import { Container } from './task-models';
 
@@ -17,6 +17,8 @@ export interface Found extends Container {
   gatedOut?: boolean;
   /** ISO type code read at the gate (22G1, 45R1...). */
   isoCode?: string;
+  /** Container type from the inventory record (Dry, Reefer, Tank...), else from the ISO code. */
+  containerType?: string;
 }
 
 /**
@@ -31,6 +33,10 @@ function gateSize(v: any, no: string): { size: string; iso?: string } {
   const iso = c?.isoCode ?? c?.IsoCode ?? ev?.detectedContainerIsoCode ?? ev?.DetectedContainerIsoCode;
   return { size: String(size), iso: iso ? String(iso) : undefined };
 }
+
+/** DRY / OPEN_TOP / reefer -> Dry / Open Top / Reefer. */
+const typeLabel = (t: unknown): string | undefined =>
+  t ? String(t).replace(/_/g, ' ').toLowerCase().replace(/\w/g, (ch) => ch.toUpperCase()) : undefined;
 
 const OUT_STATUS = /depart|exit|gate.?out|left/i;
 const evTime = (e: any): number => Date.parse(e?.capturedAt ?? e?.CapturedAt ?? '') || 0;
@@ -109,6 +115,7 @@ export class ContainerSearch {
             sizeType: (base.gate && base.sizeType) || (inv?.sizeType ? String(inv.sizeType) : '') || c?.sizeType || base.sizeType,
             // ISO type code (gives the container type): the gate's, else the inventory record's.
             isoCode: base.isoCode || (inv?.isoCode ? String(inv.isoCode) : undefined),
+            containerType: typeLabel(inv?.containerType ?? inv?.type ?? containerTypeOf(base.isoCode || inv?.isoCode, inv?.sizeType || c?.sizeType || base.sizeType)),
             hold: holds[0]?.type || rec?.hold || c?.hold || base.hold,
             suggested: rec?.suggested ?? base.suggested,
             alternatives: rec?.alternatives ?? base.alternatives,

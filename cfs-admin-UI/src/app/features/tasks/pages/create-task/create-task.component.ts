@@ -13,10 +13,11 @@ import {
 } from '../../task-store';
 import { TaskApi } from '../../task-api';
 import { ComboComponent } from '../../dialogs/task-combo';
-import { YardMapService } from 'app/features/yard-map/yard-map.service';
+import { dropSlots, footOf, tierName, TOP_TIER, YardMapService } from 'app/features/yard-map/yard-map.service';
 import { slotLabel, usable } from 'app/operator/yard-routing';
 import { StackViewComponent } from '../../dialogs/task-stack';
 import { NewEquipmentComponent } from '../../dialogs/task-new-equipment';
+import { NewOperatorComponent } from '../../dialogs/task-new-operator';
 import { Alt } from '../../task-models';
 import { TaskPrefs } from '../../task-prefs';
 
@@ -37,7 +38,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent, StackViewComponent, NewEquipmentComponent],
+  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent, StackViewComponent, NewEquipmentComponent, NewOperatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -81,6 +82,38 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                   <input class="ctl font-semibold" [value]="nextId()" readonly aria-label="Task ID" /></div>
                 <div><label class="lbl">Created <span class="font-normal text-slate-500">(auto)</span></label>
                   <input class="ctl" value="Captured when the task is created" readonly aria-label="Created" /></div>
+              </div>
+
+              <!-- Source Container comes right after the auto fields -->
+              <div>
+                <label class="lbl">Source Container</label>
+                <div class="flex">
+                  <div class="relative flex-1">
+                    <span class="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
+                    <input class="ctl !rounded-r-none !pl-10 !pr-9 uppercase" [ngModel]="query" (ngModelChange)="onType($event)" (focus)="open.set(true)" (blur)="closeSuggestions()"
+                      (keyup.enter)="lookup()" (keydown.escape)="open.set(false)" placeholder="Type container no. e.g. GESU1234567" autocomplete="off" role="combobox" [attr.aria-expanded]="open()" />
+                    <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
+
+                    @if (open() && query.trim()) {
+                      <ul class="absolute left-0 right-0 top-11 z-30 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" role="listbox">
+                        @if (searching()) {<li class="px-3 py-2 text-xs text-slate-500">Searching gate events…</li>}
+                        @for (h of hits(); track h.no) {
+                          <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="select(h)" (keydown.enter)="select(h)">
+                            <span><b>{{ h.no }}</b><span class="ml-2 text-xs text-slate-500">{{ h.sizeType }}{{ h.hint ? ' · ' + h.hint : '' }}</span></span>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate ? 'Gate event' : 'Yard' }}</span>
+                          </li>
+                        } @empty {
+                          @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">No containers match "{{ query.trim() }}" in gate events or the yard.</li>}
+                        }
+                      </ul>
+                    }
+                  </div>
+                  <button class="h-10 rounded-r-lg bg-blue-600 px-4 text-white" (click)="lookup()" aria-label="Lookup container"><span class="material-icons text-lg">search</span></button>
+                </div>
+                @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
                 @if (prefs.shows('fields', 'type')) {
                 <div><label class="lbl">Task Type</label>
                   <select class="ctl" [(ngModel)]="type">@for (o of types; track o) {<option>{{ o }}</option>}</select></div>
@@ -111,48 +144,15 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                 @if (prefs.shows('fields', 'operator')) {
                 <div><label class="lbl">Operator</label>
                   <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
-                  @if (addingOperator()) {
-                    <div class="mt-2 flex gap-2">
-                      <input #newOp class="ctl" placeholder="New operator name" aria-label="New operator name" (keydown.enter)="addOperator(newOp.value)" (keydown.escape)="addingOperator.set(false)" autofocus />
-                      <button type="button" class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#0069bc] text-white hover:bg-[#00589e]" title="Create operator" aria-label="Create operator" (click)="addOperator(newOp.value)"><span class="material-icons text-xl">arrow_forward</span></button>
-                    </div>
-                  }</div>
-                }
-              </div>
-
-              <div>
-                <label class="lbl">Source Container</label>
-                <div class="flex">
-                  <div class="relative flex-1">
-                    <span class="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
-                    <input class="ctl !rounded-r-none !pl-10 !pr-9 uppercase" [ngModel]="query" (ngModelChange)="onType($event)" (focus)="open.set(true)" (blur)="closeSuggestions()"
-                      (keyup.enter)="lookup()" (keydown.escape)="open.set(false)" placeholder="Type container no. e.g. GESU1234567" autocomplete="off" role="combobox" [attr.aria-expanded]="open()" />
-                    <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
-
-                    @if (open() && query.trim()) {
-                      <ul class="absolute left-0 right-0 top-11 z-30 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" role="listbox">
-                        @if (searching()) {<li class="px-3 py-2 text-xs text-slate-500">Searching gate events…</li>}
-                        @for (h of hits(); track h.no) {
-                          <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="select(h)" (keydown.enter)="select(h)">
-                            <span><b>{{ h.no }}</b><span class="ml-2 text-xs text-slate-500">{{ h.sizeType }}{{ h.hint ? ' · ' + h.hint : '' }}</span></span>
-                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate ? 'Gate event' : 'Yard' }}</span>
-                          </li>
-                        } @empty {
-                          @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">No containers match "{{ query.trim() }}" in gate events or the yard.</li>}
-                        }
-                      </ul>
-                    }
                   </div>
-                  <button class="h-10 rounded-r-lg bg-blue-600 px-4 text-white" (click)="lookup()" aria-label="Lookup container"><span class="material-icons text-lg">search</span></button>
-                </div>
-                @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
+                }
               </div>
 
               @if (c(); as cn) {
                 <div class="flex items-center justify-between rounded-xl bg-slate-100 p-4 dark:bg-slate-800/60">
                   <div>
                     <div class="text-xl font-black text-slate-900 dark:text-white">{{ cn.no }}</div>
-                    <div class="text-base text-slate-700 dark:text-slate-300">{{ cn.sizeType }}</div>
+                    <div class="text-base text-slate-700 dark:text-slate-300">{{ cn.sizeType }}{{ cn.containerType ? ' · ' + cn.containerType : '' }}{{ cn.isoCode ? ' (' + cn.isoCode + ')' : '' }}</div>
                     <div class="text-base text-slate-700 dark:text-slate-300">{{ cn.location }}</div>
                     @if (cn.gate; as g) {
                       <div class="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -335,6 +335,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
     </div>
 
       @if (newEq()) {<app-new-equipment (closed)="newEq.set(false)" (created)="onEquipment($event)" />}
+      @if (addingOperator()) {<app-new-operator (closed)="addingOperator.set(false)" (created)="addOperator($event)" />}
 
       @if (scoring()) {
         <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" (click)="scoring.set(false)">
@@ -452,11 +453,35 @@ export class CreateTaskComponent {
     return [...new Set(list.map(slotName).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); // A-1-A, A-2-A ... E-21-E
   });
   readonly yardOptions = computed(() => this.yardLabels().map((value) => ({ value })));
-  /** The yard slot label a typed location means (exact label or slot code), or '' when it is not a Yard Map slot. */
+  /**
+   * The yard slot label a typed location means (exact label or slot code), or '' when it is not a Yard Map slot.
+   * A tier may follow the slot: A-1-A-G (ground), A-1-A-1, A-1-A-2 ... is kept as typed, tier included.
+   */
   private yardSlot(text: string): string {
     const t = text.trim().toUpperCase();
-    const s = this.yard.slots().find((x) => slotName(x).toUpperCase() === t || x.code?.toUpperCase() === t || slotLabel(x) === t);
-    return s ? slotName(s) : '';
+    const find = (v: string) => this.yard.slots().find((x) => slotName(x).toUpperCase() === v || x.code?.toUpperCase() === v || slotLabel(x) === v);
+    const s = find(t);
+    if (s) return slotName(s);
+    const m = /^(.+)-(G|[1-9])$/.exec(t);
+    const base = m && find(m[1]);
+    return base ? `${slotName(base)}-${m![2]}` : '';
+  }
+  /**
+   * When the destination names a tier (F-1-A-2), why that tier cannot take the container: above the top tier, or already
+   * holding (or promised by an open task to) another container. '' when it is free or no tier is given.
+   */
+  private tierProblem(dest: string, cn: { no: string; sizeType: string }): string {
+    const at = dropSlots(dest, footOf(cn.sizeType));
+    if (!at || at.tier == null) return '';
+    if (at.tier > TOP_TIER) return `${dest}: the stack has levels G, 1, 2 and ${TOP_TIER} only.`;
+    const key = (n: string) => n.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
+    const names = new Set(at.names.map(key));
+    const other = this.yard
+      .slots()
+      .filter((s) => names.has(key(s.name)))
+      .flatMap((s) => s.tiers ?? [])
+      .find((t) => t.tier === at.tier && t.containerNo !== cn.no);
+    return other ? `Tier ${tierName(at.tier)} of ${at.block} already holds ${other.containerNo}. Pick a free tier or leave the tier off to use the next free one.` : '';
   }
   reason = '';
 
@@ -598,23 +623,20 @@ export class CreateTaskComponent {
   onEquipment(v: string): void {
     this.equipment = v.trim();
   }
-  /** "Create new equipment" opens a small form here and selects the new equipment; "Create new operator" opens a name box here. */
+  /** "Create new equipment" / "Create new operator" open a small form here and select what was just created. */
   readonly prefs = inject(TaskPrefs);
   readonly newEq = signal(false);
   newEquipment(): void {
     this.newEq.set(true);
   }
-  /** "Create new operator": a name box and an arrow button under the field, no page change. */
+  /** "Create new operator": a popup that creates the operator as a user (Operator role), no page change. */
   readonly addingOperator = signal(false);
   newOperator(): void {
     this.addingOperator.set(true);
   }
-  addOperator(name: string): void {
-    const n = name.trim();
-    if (!n) return;
-    this.ref.addOperator(n);
-    this.onOperator(n);
-    this.addingOperator.set(false);
+  addOperator(op: { id: string; name: string }): void {
+    this.ref.addOperator(op.name, op.id);
+    this.onOperator(op.name);
   }
   /** Picking an operator moves Unassigned -> Assigned. Clearing it leaves the chosen status as it is. */
   onOperator(v: string): void {
@@ -711,9 +733,11 @@ export class CreateTaskComponent {
     let source = this.finalSource().toUpperCase();
     // A typed source / destination has to be a Yard Map slot (checked once the Yard Map slots are loaded).
     if (this.yardLabels().length) {
-      if (this.srcText.trim()) { source = this.yardSlot(this.srcText); if (!source) return void this.fail('Source must be a Yard Map slot, e.g. C-27-A. Pick one from the list.'); }
-      if (this.destText.trim()) { destination = this.yardSlot(this.destText); if (!destination) return void this.fail('Destination must be a Yard Map slot, e.g. C-27-A. Pick one from the list.'); }
+      if (this.srcText.trim()) { source = this.yardSlot(this.srcText); if (!source) return void this.fail('Source must be a Yard Map slot, e.g. C-27-A, with an optional tier: C-27-A-G, C-27-A-1, C-27-A-2 ...'); }
+      if (this.destText.trim()) { destination = this.yardSlot(this.destText); if (!destination) return void this.fail('Destination must be a Yard Map slot, e.g. C-27-A, with an optional tier: C-27-A-G, C-27-A-1, C-27-A-2 ...'); }
     }
+    const busy = this.tierProblem(destination, cn);
+    if (busy) return void this.fail(busy);
     if (this.overriding) {
       const slot = this.overrideSlot.trim().toUpperCase();
       if (!this.slots().includes(slot)) return void this.fail('Select a valid override location.');

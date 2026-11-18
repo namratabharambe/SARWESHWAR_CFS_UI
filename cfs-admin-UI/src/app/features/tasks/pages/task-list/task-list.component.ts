@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
+import { Subject, debounceTime, distinctUntilChanged, interval, switchMap } from 'rxjs';
 import { ContainerSearch, Found } from '../../container-search';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -36,7 +36,7 @@ const BLOCKS = ['A', 'B', 'C', 'E'];
 
 const PRIORITY_CLS: Record<string, string> = { High: 'bg-red-400 text-white', Medium: 'bg-amber-400 text-white', Low: 'bg-sky-400 text-white' };
 const STATUS_CLS: Record<string, string> = {
-  'In Progress': 'bg-sky-400 text-white', Assigned: 'bg-emerald-500 text-white', Waiting: 'bg-orange-400 text-white', 'On Hold': 'bg-yellow-300 text-slate-800',
+  'In Progress': 'bg-sky-400 text-white', 'Arrived at Pickup': 'bg-indigo-400 text-white', 'Pickup Done': 'bg-teal-500 text-white', Assigned: 'bg-emerald-500 text-white', Waiting: 'bg-orange-400 text-white', 'On Hold': 'bg-yellow-300 text-slate-800',
   Completed: 'bg-slate-400 text-white', Failed: 'bg-red-400 text-white', Unassigned: 'bg-slate-200 text-slate-700', Cancelled: 'bg-slate-300 text-slate-600',
 };
 const SLA_CLS: Record<string, string> = { 'On Track': 'bg-emerald-200 text-emerald-800', 'In Time': 'bg-emerald-200 text-emerald-800', Overdue: 'bg-red-400 text-white' };
@@ -443,6 +443,9 @@ export class TaskListComponent {
   });
 
   constructor() {
+    // Status changes made on the operator tablet (Arrived at Pickup, Pickup Done, Completed) show here without a reload.
+    // ponytail: polling every 20 s; switch to a push channel (SignalR) if the backend gets one.
+    interval(20_000).pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(() => this.store.refresh(true));
     this.cTyped
       .pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => this.containers.search(q)), takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((hits) => this.cHits.set(hits));

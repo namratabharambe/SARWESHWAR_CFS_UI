@@ -29,10 +29,11 @@ export const footOf = (size: unknown): 20 | 40 | undefined => (/^\s*4[05]/.test(
  * lying across the two odd stacks beside it (A-2-A covers A-1-A and A-3-A). Returns the slot names a drop occupies.
  */
 export function dropSlots(location: string, containerSize?: 20 | 40): { names: string[]; size: 20 | 40; tier?: number; block: string } | null {
-  const m = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(\d+))?$/i.exec(location.trim());
+  const m = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(G|\d+))?$/i.exec(location.trim());
   if (!m) return null;
   const [bay, stack, row] = [m[1].toUpperCase(), Number(m[2]), m[3].toUpperCase()];
-  const tier = m[4] ? Number(m[4]) : undefined;
+  // Tier typed after the slot: G = ground (0), else the number (A-1-A-2 = tier 2).
+  const tier = !m[4] ? undefined : /^g$/i.test(m[4]) ? 0 : Number(m[4]);
   const name = (n: number) => `${bay}-${n}-${row}`;
   // An even stack is a 40 ft position: the two 20 ft slots either side (B-24-F = B-23-F + B-25-F).
   if (stack % 2 === 0) return { names: [name(stack - 1), name(stack + 1)], size: 40, tier, block: name(stack) };
@@ -40,6 +41,11 @@ export function dropSlots(location: string, containerSize?: 20 | 40): { names: s
   if (containerSize === 40) return { names: [name(stack), name(stack + 2)], size: 40, tier, block: name(stack + 1) };
   return { names: [name(stack)], size: 20, tier, block: name(stack) };
 }
+
+/** Stack levels shown, bottom up: G (ground, 0), then tiers 1, 2, 3. */
+export const TOP_TIER = 3;
+/** A tier as shown: 0 is the ground level "G", the rest their number. */
+export const tierName = (tier: number): string => (tier === 0 ? 'G' : String(tier));
 
 /** Slot name without a tier suffix: the offline survey data says B-23-F-1, the parking-spots API says B-23-F. */
 const slotKey = (name: string): string => name.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
@@ -536,7 +542,14 @@ export class YardMapService {
    * Planning view: what is IN the yard (completed tasks) plus what open drop tasks have reserved, so Create Task and
    * Rules never offer a slot that is already promised.
    */
-  public readonly slots = computed<ParkingSlot[]>(() => this.place([...this.drops(), ...this.completedDrops()]));
+  public readonly slots = computed<ParkingSlot[]>(() => {
+    // One place per container. drop-locations also lists COMPLETED drops, which completedDrops already holds: adding both
+    // stacked every finished container twice (a ghost copy higher up made free tiers look taken). A container with an
+    // open drop is on its way somewhere else, so its reservation replaces where it was.
+    const open = this.drops().filter((d) => !/complet|cancel|fail/i.test(d.status));
+    const moving = new Set(open.map((d) => d.containerNo));
+    return this.place([...this.completedDrops().filter((d) => !moving.has(d.containerNo)), ...open]);
+  });
 
   /**
    * Map view: only containers whose task is COMPLETED, at its destination. An open drop task (Unassigned, Assigned,
@@ -556,14 +569,18 @@ export class YardMapService {
       // Size: the container's own (inventory / gate), else what drop-locations says, else the slot number decides.
       .map((d) => ({ d, at: dropSlots(d.location, this.sizes().get(d.containerNo) ?? footOf(d.containerSize)) }))
       .filter((p): p is { d: DropLocation; at: NonNullable<ReturnType<typeof dropSlots>> } => !!p.at)
-      .sort((a, b) => (a.d.createdAt || 0) - (b.d.createdAt || 0));
+      // Containers already in the yard first, in the order they were put down; drops still to happen go on top of them
+      // (an old open task must not slide under containers that have since been placed).
+      .sort((a, b) => Number(!/complet/i.test(a.d.status)) - Number(!/complet/i.test(b.d.status)) || (a.d.createdAt || 0) - (b.d.createdAt || 0));
     const height = new Map<string, number>();
     for (const { d, at } of placements) {
       const keys = at.names.map((n) => slotKey(n).toLowerCase());
-      const tier = Math.max(0, ...keys.map((k) => height.get(k) ?? 0)) + 1;
+      // The tier given in the destination (A-1-A-2) wins; without one the container goes on the lowest free level:
+      // G (ground) when the slot is empty, else the first free tier above the highest container.
+      const tier = at.tier ?? Math.max(-1, ...keys.map((k) => height.get(k) ?? -1)) + 1;
       const entry = { tier, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: at.block };
       for (const k of keys) {
-        height.set(k, tier);
+        height.set(k, Math.max(height.get(k) ?? -1, tier));
         byName.set(k, [...(byName.get(k) ?? []), entry]);
       }
     }

@@ -6,7 +6,7 @@ import { Task, TaskStore, apiError } from '../../task-store';
 import { TaskApi } from '../../task-api';
 
 const CHIP: Record<string, string> = {
-  Completed: 'border-emerald-500 text-emerald-700 bg-white', Assigned: 'border-sky-500 text-sky-700 bg-sky-50', 'In Progress': 'border-sky-500 text-sky-700 bg-sky-50',
+  Completed: 'border-emerald-500 text-emerald-700 bg-white', Assigned: 'border-sky-500 text-sky-700 bg-sky-50', 'In Progress': 'border-sky-500 text-sky-700 bg-sky-50', 'Arrived at Pickup': 'border-indigo-500 text-indigo-700 bg-indigo-50', 'Pickup Done': 'border-teal-500 text-teal-700 bg-teal-50',
   Unassigned: 'border-slate-300 text-slate-700 bg-slate-100', Pending: 'border-transparent text-slate-600 bg-slate-200', Waiting: 'border-transparent text-slate-600 bg-slate-200', 'On Hold': 'border-amber-400 text-amber-800 bg-amber-50',
   Failed: 'border-red-400 text-red-700 bg-red-50', Cancelled: 'border-slate-300 text-slate-500 bg-slate-100',
 };

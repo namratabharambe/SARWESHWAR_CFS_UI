@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { RulesStore, mapRule, ruleBody } from './rules.store';
+import { RulesStore, mapRule, parkingLocations, ruleBody } from './rules.store';
 
 /** The sample rule of the YardOps API document (section 1.3), as the API would return it. */
 const API_RULE = {
@@ -87,5 +87,11 @@ describe('RulesStore (YardOps rules API)', () => {
     store.loadAllocations();
     http.expectOne(at('/rules/slot-allocations')).flush([{ slot: 'A-1-A-1', ruleId: 'RULE-001', ruleName: 'Reefer Priority Stacking' }]);
     expect(store.allotted()).toEqual({ 'A-1-A-1': { ruleId: 'RULE-001', ruleName: 'Reefer Priority Stacking' } });
+  });
+});
+
+describe('parkingLocations', () => {
+  it('turns selected slots into parking locations: tier dropped, no repeats, yard order', () => {
+    expect(parkingLocations(['F-3-A-1', 'f-1-a', 'F-1-A-1', 'F-10-B'])).toEqual(['F-1-A', 'F-3-A', 'F-10-B']);
   });
 });

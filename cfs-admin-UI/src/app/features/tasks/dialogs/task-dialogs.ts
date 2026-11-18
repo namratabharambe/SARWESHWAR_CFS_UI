@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { NewOperatorComponent } from './task-new-operator';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { ComboComponent } from './task-combo';
-import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NEW_ENTRY, TaskRef } from '../task-store';
 
@@ -16,7 +16,7 @@ const PRIMARY = 'rounded-md bg-amber-400 px-5 py-2 font-semibold text-slate-900 
 @Component({
   selector: 'app-assign-dialog',
   standalone: true,
-  imports: [FormsModule, ComboComponent],
+  imports: [FormsModule, ComboComponent, NewOperatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="${CARD}" role="dialog" [attr.aria-label]="count() ? 'Bulk Assign Tasks' : 'Reassign Task'">
@@ -34,6 +34,7 @@ const PRIMARY = 'rounded-md bg-amber-400 px-5 py-2 font-semibold text-slate-900 
         <button class="${PRIMARY}" (click)="confirmed.emit(operator)" [disabled]="!operator">{{ count() ? 'Assign' : 'Reassign' }}</button>
       </div>
     </div>
+    @if (creatingOperator()) {<app-new-operator (closed)="creatingOperator.set(false)" (created)="operatorCreated($event)" />}
   `,
 })
 export class AssignDialogComponent {
@@ -43,17 +44,19 @@ export class AssignDialogComponent {
   readonly closed = output<void>();
   private readonly ref = inject(TaskRef);
   readonly operators = this.ref.operators;
-  private readonly router = inject(Router);
   operator = '';
-  /** "+ Create new operator" opens the Roles section. */
   readonly operatorOptions = computed(() => this.operators().map((o) => ({ value: o })));
   onOperator(v: string): void {
     this.operator = v.trim();
   }
-  /** "+ Create new operator" opens the Roles section. */
+  /** "Create new operator" opens the Create New Operator popup and selects the new operator. */
+  readonly creatingOperator = signal(false);
   newOperator(): void {
-    this.closed.emit();
-    this.router.navigate(['/roles']);
+    this.creatingOperator.set(true);
+  }
+  operatorCreated(op: { id: string; name: string }): void {
+    this.ref.addOperator(op.name, op.id);
+    this.onOperator(op.name);
   }
   ngOnInit(): void {
     this.operator = this.initial() && this.operators().includes(this.initial()) ? this.initial() : '';

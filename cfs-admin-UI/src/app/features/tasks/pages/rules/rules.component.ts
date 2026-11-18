@@ -6,7 +6,7 @@ import { BlockMapComponent, GridCell, blockCells } from './block-map.component';
 import { YardMapService } from 'app/features/yard-map/yard-map.service';
 import { TaskNotifier } from '../../task-notifier';
 import { apiError } from '../../task-store';
-import { CATEGORIES, Rule, RuleCategory, RulesStore } from './rules.store';
+import { CATEGORIES, parkingLocations, Rule, RuleCategory, RulesStore } from './rules.store';
 
 type Tab = 'all' | 'types' | 'movements' | 'handling';
 type Draft = Omit<Rule, 'id' | 'created' | 'updated'>;
@@ -256,13 +256,23 @@ const blank = (): Draft => ({
                     </div>
                   </div>
                   <app-block-map style="--map-h: min(62vh, 620px)" [slots]="yardSlots()" [blocks]="draft.areas" [selected]="draft.grids ?? {}" [taken]="takenByOthers()" (toggled)="toggleCell($event.block, $event.id)" />
-                  <div class="mt-2 flex flex-wrap gap-2">
+                  <div class="mt-2 flex flex-col gap-2">
                     @for (b of draft.areas; track b) {
-                      <span class="inline-flex items-center gap-2 rounded-lg border border-[#d6e0eb] bg-[#f6f9fc] px-2.5 py-1 text-xs text-[#3d5670]">
-                        <b class="text-[#062746]">Block {{ b }}</b>
-                        {{ (draft.grids?.[b] ?? []).length }} selected · {{ emptyIn(b) }} empty · {{ cellsOf()[b].length - emptyIn(b) }} occupied
-                        <button type="button" class="font-bold text-[#0d477e] hover:underline" (click)="clearBlock(b)">Clear</button>
-                      </span>
+                      <div class="rounded-lg border border-[#d6e0eb] bg-[#f6f9fc] px-2.5 py-1.5 text-xs text-[#3d5670]">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <b class="text-[#062746]">Block {{ b }}</b>
+                          {{ (draft.grids?.[b] ?? []).length }} selected · {{ emptyIn(b) }} empty · {{ cellsOf()[b].length - emptyIn(b) }} occupied
+                          <button type="button" class="font-bold text-[#0d477e] hover:underline" (click)="clearBlock(b)">Clear</button>
+                        </div>
+                        <!-- Parking locations of the selected slots (sent to the backend with the rule) -->
+                        @if (locations(draft.grids?.[b]); as locs) {
+                          @if (locs.length) {
+                            <div class="mt-1.5 flex flex-wrap gap-1" aria-label="Parking locations">
+                              @for (l of locs; track l) {<span class="rounded bg-[#facc15]/30 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#062746]">{{ l }}</span>}
+                            </div>
+                          }
+                        }
+                      </div>
                     }
                   </div>
           </section>
@@ -307,6 +317,15 @@ const blank = (): Draft => ({
             @if (gridBlocks(r).length) {
               <section><h4 class="lbl">Ground slots on the block map</h4>
                 <app-block-map [slots]="yardSlots()" [blocks]="r.areas" [selected]="r.grids ?? {}" [readonly]="true" />
+              </section>
+              <section><h4 class="lbl">Parking locations</h4>
+                <div class="space-y-2 text-sm">
+                  @for (b of gridBlocks(r); track b) {
+                    <div class="flex flex-wrap items-center gap-1.5"><span class="w-16 text-xs font-bold text-[#062746]">Block {{ b }}</span>
+                      @for (l of locations(r.grids?.[b]); track l) {<span class="tag font-mono">{{ l }}</span>}
+                    </div>
+                  }
+                </div>
               </section>
             }
             <section><h4 class="lbl">Slot allocation</h4>
@@ -486,6 +505,8 @@ export class RulesComponent {
 
   // ---- block map ----
   gridBlocks(r: Rule): string[] { return r.areas.filter((b) => r.grids?.[b]?.length); }
+  /** Parking locations (F-1-A) of a block's selected slots. */
+  readonly locations = parkingLocations;
 
   /** Blocks added start at 0 slots; a removed block drops its slots. */
   onBlocksChange(): void {

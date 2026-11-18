@@ -2,12 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { Router } from '@angular/router';
 import { ContainerSearch, Found } from '../container-search';
 import { SettingsStore } from '../task-store';
+import { tierName, TOP_TIER } from 'app/features/yard-map/yard-map.service';
 
 const COLORS = ['#2f9e5a', '#2f6fd6', '#d33b32'];
-const MIN_TIERS = 3;
 
 /**
- * Stack Details: the container's stack drawn as a real stack, 3 tiers high by default. A tier with no container (or none
+ * Stack Details: the container's stack drawn as a real stack, levels G (ground), 1, 2, 3 by default. A tier with no container (or none
  * known) is drawn empty. Shown in the Create Task popup, the task detail page and the stacker operator's task screen.
  * Give it a container number (`no`), or an already loaded container (`found`).
  */
@@ -22,7 +22,7 @@ const MIN_TIERS = 3;
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div class="flex items-stretch justify-center gap-3 rounded-xl bg-slate-100 p-4 dark:bg-slate-900">
           <div class="flex w-16 flex-col gap-1 text-right text-xs font-semibold text-slate-600 dark:text-slate-400">
-            @for (r of rows(); track r.tier) {<span class="flex h-16 items-center justify-end rounded bg-slate-300 px-2 dark:bg-slate-700">Tier {{ r.tier }}</span>}
+            @for (r of rows(); track r.tier) {<span class="flex h-16 items-center justify-end rounded bg-slate-300 px-2 dark:bg-slate-700">Tier {{ r.name }}</span>}
           </div>
           <div class="flex w-full max-w-[260px] flex-col gap-1">
             @for (r of rows(); track r.tier) {
@@ -43,7 +43,7 @@ const MIN_TIERS = 3;
             @for (r of rows(); track r.tier) {
               <div class="flex items-center justify-between gap-2 border-t border-slate-200 px-4 py-2.5 text-sm dark:border-slate-700">
                 <b class="text-slate-900 dark:text-white">{{ r.no || 'Empty' }}</b>
-                <span class="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Tier {{ r.tier }}</span>
+                <span class="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Tier {{ r.name }}</span>
                 @if (r.no) {<span class="rounded px-2 py-0.5 text-xs font-bold" [class]="r.hold ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'">{{ r.hold ? 'HOLD' : 'OK' }}</span>}
                 @else {<span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 dark:bg-slate-800">—</span>}
               </div>
@@ -112,20 +112,21 @@ export class StackViewComponent {
     });
   });
 
-  /** Tiers top to bottom: the containers above, the container itself, the rest empty. At least 3 tiers. */
+  /** Levels top to bottom: the containers above, the container itself, the rest empty. At least G, 1, 2, 3. */
   readonly rows = computed(() => {
     const cn = this.c();
     if (!cn) return [];
     const above = cn.aboveDetail ?? (cn.above ?? []).map((no) => ({ no, hold: undefined as string | undefined }));
-    const own = Number(/Tier\s*(\d+)/i.exec(cn.detail)?.[1]) || 1;
-    const top = Math.max(MIN_TIERS, own + above.length);
+    const t = /Tier\s*(G|\d+)/i.exec(cn.detail)?.[1];
+    const own = !t ? 1 : /^g$/i.test(t) ? 0 : Number(t); // G = ground (0)
+    const top = Math.max(TOP_TIER, own + above.length);
     const at = new Map<number, { no: string; hold?: string }>();
     at.set(own, { no: cn.no, hold: cn.hold });
     above.forEach((b, i) => at.set(own + above.length - i, { no: b.no, hold: b.hold })); // dig-out order: first = top
-    return Array.from({ length: top }, (_, i) => {
+    return Array.from({ length: top + 1 }, (_, i) => {
       const tier = top - i;
       const o = at.get(tier);
-      return { tier, no: o?.no ?? '', hold: o?.hold, color: COLORS[(tier - 1) % COLORS.length] };
+      return { tier, name: tierName(tier), no: o?.no ?? '', hold: o?.hold, color: COLORS[tier % COLORS.length] };
     });
   });
 

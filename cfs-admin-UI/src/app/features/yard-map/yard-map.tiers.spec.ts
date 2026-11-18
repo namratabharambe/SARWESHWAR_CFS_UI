@@ -46,16 +46,16 @@ describe('yard map tiers', () => {
 
   const block = (name: string) => mergeFortyFootSlots(svc.slots()).find((s) => s.name === name)!;
 
-  it('stacks the three 40 ft containers of F-1-A on tiers 1, 2, 3 of block F-2-A, in placement order', () => {
+  it('stacks the three 40 ft containers of F-1-A on levels G, 1, 2 of block F-2-A (ground first), in placement order', () => {
     expect(block('F-2-A').tiers!.map((t) => [t.tier, t.containerNo, t.size])).toEqual([
-      [1, 'BETU5738290', 40], [2, 'TAHU5180168', 40], [3, 'FINU1858126', 40],
+      [0, 'BETU5738290', 40], [1, 'TAHU5180168', 40], [2, 'FINU1858126', 40],
     ]);
     expect(block('F-2-A').containerNumber).toBe('FINU1858126'); // the top one
   });
 
   it('puts two 20 ft containers on top of a 40 ft one as a shared tier, each on its own half', () => {
     expect(block('B-24-F').tiers!.map((t) => [t.tier, t.containerNo, t.size, t.location])).toEqual([
-      [1, 'MSCU1111111', 40, 'B-24-F'], [2, 'AAAU2222222', 20, 'B-23-F'], [2, 'BBBU3333333', 20, 'B-25-F'],
+      [0, 'MSCU1111111', 40, 'B-24-F'], [1, 'AAAU2222222', 20, 'B-23-F'], [1, 'BBBU3333333', 20, 'B-25-F'],
     ]);
   });
 

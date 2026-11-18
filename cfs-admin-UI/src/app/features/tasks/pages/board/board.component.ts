@@ -1,3 +1,4 @@
+import { NewOperatorComponent } from '../../dialogs/task-new-operator';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { FormsModule } from '@angular/forms';
@@ -9,7 +10,7 @@ import { ComboComponent } from '../../dialogs/task-combo';
 
 type GroupBy = 'Status' | 'Priority' | 'Type';
 const COLUMNS: Record<GroupBy, string[]> = {
-  Status: ['Unassigned', 'Assigned', 'In Progress'], // Fig 8.1 columns
+  Status: ['Unassigned', 'Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done'], // Fig 8.1 columns + operator steps
   Priority: ['High', 'Medium', 'Low'],
   Type: ['Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'],
 };
@@ -25,7 +26,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
 @Component({
   selector: 'app-task-board',
   standalone: true,
-  imports: [FormsModule, DropdownComponent, ComboComponent],
+  imports: [FormsModule, DropdownComponent, ComboComponent, NewOperatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -100,6 +101,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
           </div>
         </div>
       }
+      @if (creatingOperator()) {<app-new-operator (closed)="creatingOperator.set(false)" (created)="operatorCreated($event)" />}
     </div>
   `,
 })
@@ -114,7 +116,8 @@ export class TaskBoardComponent {
   readonly groupOptions = [{ value: 'Status', label: 'Status' }, { value: 'Priority', label: 'Priority' }, { value: 'Type', label: 'Type' }];
   readonly typeCls = TYPE_CLS;
   readonly pri = PRI;
-  readonly operators = inject(TaskRef).operators;
+  private readonly ref = inject(TaskRef);
+  readonly operators = this.ref.operators;
   readonly groupBy = signal<GroupBy>('Status');
   readonly compact = signal(false);
   readonly dragId = signal('');
@@ -155,9 +158,14 @@ export class TaskBoardComponent {
   onOperator(v: string): void {
     this.operator = v.trim();
   }
+  /** "Create new operator" opens the Create New Operator popup and selects the new operator. */
+  readonly creatingOperator = signal(false);
   newOperator(): void {
-    this.pending.set(null);
-    this.router.navigate(['/roles']);
+    this.creatingOperator.set(true);
+  }
+  operatorCreated(op: { id: string; name: string }): void {
+    this.ref.addOperator(op.name, op.id);
+    this.onOperator(op.name);
   }
 
   confirmPending(): void {
