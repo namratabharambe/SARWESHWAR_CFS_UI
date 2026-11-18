@@ -1,6 +1,7 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { SiteService } from 'shared/services/site.service';
+import { ClientService } from 'shared/services/client.service';
 import { SiteDetail as ApiSite, SiteFields } from 'shared/types/site/site.interface';
 import { apiError } from '../shared/api-error';
 import { ToastService } from '../shared/toast.service';
@@ -39,9 +40,23 @@ export class SitesComponent {
     this.loading.set(true);
     this.error.set('');
     this.api.listDetails().subscribe({
-      next: (p) => { this.fromApi.set(p.items ?? []); this.loading.set(false); },
+      next: (p) => (Array.isArray(p?.items) && p.items.length ? this.show(p.items) : this.loadFromTenants()),
+      // GET /sites refuses a system-admin token ("Token does not contain a valid client_id/client_ids claim"), so fall back.
+      error: () => this.loadFromTenants(),
+    });
+  }
+
+  /** Every tenant's sites, as GET /clients lists them (the same data the Tenants screen shows). */
+  private loadFromTenants(): void {
+    this.clients.listDetails().subscribe({
+      next: (p) => this.show((p.items ?? []).flatMap((c) => ((c as { sites?: Partial<ApiSite>[] }).sites ?? []).map((s) => ({ ...s, clientId: c.id, clientName: c.name }) as ApiSite))),
       error: () => { this.loading.set(false); this.error.set('Sites could not be loaded. Check your connection and try again.'); },
     });
+  }
+
+  private show(items: ApiSite[]): void {
+    this.fromApi.set(items);
+    this.loading.set(false);
   }
 
   private toSite(a: ApiSite, tenant: string, i: number): Site {
@@ -65,6 +80,7 @@ export class SitesComponent {
   readonly tone = SITE_TONE;
 
   private readonly api = inject(SiteService);
+  private readonly clients = inject(ClientService);
   private readonly tenantStore = inject(TenantStore);
   private readonly toast = inject(ToastService);
   readonly live = this.tenantStore.live;

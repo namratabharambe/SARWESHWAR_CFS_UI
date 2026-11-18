@@ -19,7 +19,7 @@ import { OperatorStore } from '../operator.store';
     </div>
     <section class="op-card banner">
       <p class="op-muted">Good Morning,</p>
-      <h1 class="op-title">{{ op.name }}</h1>
+      <p class="op-title">{{ s.name() }}</p>
       <p class="op-muted">{{ op.equipment }}</p>
       <span class="op-chip" [class.green]="s.online()" [class.red]="!s.online()"><i class="op-dot" [class.off]="!s.online()"></i>{{ s.online() ? 'Online' : 'Offline' }}</span>
     </section>
@@ -56,7 +56,7 @@ export class HomeComponent {
   readonly kpis = (): [string, number, string, string, Record<string, string | null>?][] => [
     ['Total Tasks', this.s.tasks().length, 'format_list_numbered', '#7c3aed', { tab: 'all' }],
     ['Pending Tasks', this.s.pending().length, 'assignment', '#0066ff', { tab: null }],
-    ['Completed Today', this.s.scans().filter((r) => r.action === 'Drop').length, 'task_alt', '#12a150'],
+    ['Completed Today', this.s.completedToday(), 'task_alt', '#12a150'],
     ['Alerts', this.s.alerts.length, 'notifications_active', '#e5322d'],
     ['Sync Pending', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],
   ];

@@ -83,11 +83,6 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly hostElement = inject(ElementRef);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  /** The tab named in the address (?tab=...) is the one shown; no tab means the overview. */
-  private readonly tabFromUrl = this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
-    const slug = q.get('tab') ?? '';
-    this.showTab(Object.keys(YARD_TAB_SLUGS).find((id) => YARD_TAB_SLUGS[id] === slug) ?? 'Yard Map Overview');
-  });
   public readonly yardService = inject(YardMapService);
   public readonly auth = inject(AuthService);
   public readonly repository = inject(AdminRepository);
@@ -634,6 +629,12 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   constructor() {
+    // The tab named in the address (?tab=...) is the one shown; no tab means the overview.
+    // Subscribed here, not as a field: the route emits at once, before later fields such as activeTab exist.
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
+      const slug = q.get('tab') ?? '';
+      this.showTab(Object.keys(YARD_TAB_SLUGS).find((id) => YARD_TAB_SLUGS[id] === slug) ?? 'Yard Map Overview');
+    });
     // Reactively refresh Leaflet layers when slots data updates from API
     effect(() => {
       const slots = this.allSlots();

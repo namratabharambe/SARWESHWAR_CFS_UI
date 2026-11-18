@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Task, TaskStore, TStatus, apiError } from 'app/features/tasks/task-store';
-import { ALERTS, OPERATOR, Scan, SCANS } from './operator.data';
+import { AuthService } from 'core/auth/auth.service';
+import { ALERTS, Scan, SCANS } from './operator.data';
 
 export interface ModalAction {
   label: string;
@@ -41,6 +42,13 @@ export const stamp = (ms?: number): string => (ms ? new Date(ms).toLocaleString(
 export class OperatorStore {
   private readonly store = inject(TaskStore);
   readonly tasks = computed(() => this.store.latest());
+  /** The signed-in user is the operator. */
+  readonly name = inject(AuthService).userName;
+  /** Tasks completed since midnight. */
+  readonly completedToday = computed(() => {
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    return this.tasks().filter((t) => t.status === 'Completed' && (t.completedAt ?? 0) >= midnight).length;
+  });
   readonly loading = this.store.loading;
   readonly error = this.store.error;
   readonly scans = signal<Scan[]>([...SCANS]);
@@ -63,7 +71,7 @@ export class OperatorStore {
 
   /** Opening a task moves it to In Progress in the main module. */
   start(t: Task): void {
-    if (t.status === 'Unassigned' || t.status === 'Assigned') this.store.setStatus(t.id, 'In Progress', t.operator === 'Unassigned' ? OPERATOR.name : undefined).subscribe({ error: (e) => this.fail(e) });
+    if (t.status === 'Unassigned' || t.status === 'Assigned') this.store.setStatus(t.id, 'In Progress', t.operator === 'Unassigned' ? this.name() : undefined).subscribe({ error: (e) => this.fail(e) });
   }
   /** Cancelling from the execution screen puts the task back to Assigned. */
   release(t: Task): void {

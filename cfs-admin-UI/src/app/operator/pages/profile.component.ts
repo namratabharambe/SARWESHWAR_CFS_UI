@@ -13,7 +13,7 @@ import { OperatorStore } from '../operator.store';
       <div class="who">
         <span class="op-label">Current status</span>
         <h1>{{ status().text }}</h1>
-        <span class="op-muted">{{ op.name }} · {{ op.badge }} · {{ op.equipment }}</span>
+        <span class="op-muted">{{ s.name() }} · {{ op.badge }} · {{ op.equipment }}</span>
       </div>
       <div class="ring" [style.--p]="pct + '%'"><b>{{ pct }}%</b><span>of shift</span></div>
     </section>

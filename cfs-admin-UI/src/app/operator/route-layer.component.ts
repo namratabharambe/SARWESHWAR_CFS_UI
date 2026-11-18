@@ -100,8 +100,10 @@ export class RouteLayerComponent {
     this.line = [];
     this.hot = new Set([a?.label, b?.label].filter((x): x is string => !!x));
     this.drawLabels();
-    if (a) L.marker(a.ll, { icon: pin('Pickup', a.label, '#12a150', 'my_location'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
-    if (b) L.marker(b.ll, { icon: pin('Destination', b.label, '#e5322d', 'flag'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
+    // A gate / truck-lane end is drawn at the nearest truck-parking spot; label it with the task's own text, not that spot's code.
+    const name = (s: { label: string }, text: string) => (/LANE|TRUCK|GATE|PARK|DOCK/i.test(text) ? text.trim().toUpperCase() : s.label);
+    if (a) L.marker(a.ll, { icon: pin('Pickup', name(a, this.source()), '#12a150', 'my_location'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
+    if (b) L.marker(b.ll, { icon: pin('Destination', name(b, this.dest()), '#e5322d', 'flag'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
     if (!a || !b) {
       if (a || b) this.map.flyTo((a ?? b)!.ll, 20.5, { duration: 1 });
       return;

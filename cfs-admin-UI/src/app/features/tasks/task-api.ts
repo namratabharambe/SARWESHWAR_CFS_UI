@@ -94,6 +94,7 @@ export function mapTask(r: any): Task {
     priority: prioIn(pick(r, 'priority')),
     status: statusIn(pick(r, 'status')),
     container: String(pick(r, 'containerNo', 'containerNumber', 'container') ?? ''),
+    containerSize: text(pick(r, 'containerSize')) || undefined,
     source: text(pick(r, 'source', 'sourceSlot', 'from', 'fromSlot', 'fromLocation')),
     dest: text(pick(r, 'destination', 'dest', 'destinationSlot', 'to', 'toSlot', 'toLocation')),
     equipment: text(eq) || text(pick(r, 'equipmentId')) || 'Unassigned',
@@ -282,13 +283,13 @@ export class TaskApi {
   // ---- 01-04 Task listing and dashboard metrics
   /** One page of tasks (`GET /tasks`, or `?view=latest` for one row per container). */
   listPage(q: TaskQuery = {}): Observable<{ items: Task[]; total: number }> {
-    return this.http.get<any>(this.url('/tasks'), { params: this.params({ pageSize: 200, ...q }) }).pipe(
+    return this.http.get<any>(this.url('/tasks'), { params: this.params({ page: 1, pageSize: 100, ...q }) }).pipe(
       map((res) => ({ items: asList(res).map(mapTask), total: total(res) })),
     );
   }
   /** Every page of a listing, joined. */
   listTasks(q: TaskQuery = {}): Observable<Task[]> {
-    const size = 200;
+    const size = 100; // the server caps pageSize at 100 (asking for 200 still returns 100)
     return this.listPage({ ...q, page: 1, pageSize: size }).pipe(
       expand((r, i) => (r.items.length >= size && (i + 1) * size < Math.max(r.total, 0) ? this.listPage({ ...q, page: i + 2, pageSize: size }) : EMPTY)),
       reduce((all, r) => [...all, ...r.items], [] as Task[]),
