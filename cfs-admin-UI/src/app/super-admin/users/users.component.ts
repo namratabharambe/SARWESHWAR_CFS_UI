@@ -1,5 +1,6 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, map } from 'rxjs';
+import { ClientService } from 'shared/services/client.service';
 import { RoleService } from 'shared/services/role.service';
 import { SiteService } from 'shared/services/site.service';
 import { UserService } from 'shared/services/user.service';
@@ -42,11 +43,19 @@ export class UsersComponent {
   private readonly api = inject(UserService);
   private readonly roleApi = inject(RoleService);
   private readonly siteApi = inject(SiteService);
+  private readonly clientApi = inject(ClientService);
   private readonly tenantStore = inject(TenantStore);
   readonly live = this.tenantStore.live;
   private readonly demo = signal<User[]>(USERS);
   private readonly fromApi = signal<ApiUser[]>([]);
   private readonly apiSites = signal<ApiSite[]>([]);
+  /** Every tenant's sites as GET /clients lists them (the Sites screen's data); GET /sites refuses a system-admin token. */
+  private realSites() {
+    return this.clientApi.listDetails().pipe(
+      map((p) => (p.items ?? []).flatMap((c: any) => ((c.sites ?? []) as any[]).map((s) => ({ ...s, clientId: s.clientId ?? c.id }) as ApiSite))),
+      catchError(() => this.siteApi.listSites()),
+    );
+  }
   private readonly apiRoles = signal<string[]>([]);
   private readonly activity = signal<Map<string, UserEvent[]>>(new Map());
   readonly loading = signal(false);
@@ -93,7 +102,7 @@ export class UsersComponent {
     if (!this.live) return;
     this.loading.set(true);
     this.error.set('');
-    forkJoin({ users: this.api.listDetails(), sites: this.siteApi.listSites(), roles: this.roleApi.listRoles() }).subscribe({
+    forkJoin({ users: this.api.listDetails(), sites: this.realSites(), roles: this.roleApi.listRoles() }).subscribe({
       next: ({ users, sites, roles }) => {
         this.fromApi.set(users.items ?? []);
         this.apiSites.set(sites ?? []);

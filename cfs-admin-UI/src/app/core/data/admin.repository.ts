@@ -495,21 +495,26 @@ export class AdminRepository {
     );
   }
 
+  /**
+   * Sites of a client, from real data only. GET /sites answers a site / client admin token with three sample sites
+   * (Nhava Sheva, Pune, Mundra) that have no client, so:
+   * - site / client admin: the sites of the login (token claims + GET /auth/me/sites), the ones they may hand out;
+   * - system admin: the sites embedded in GET /clients, the same data as the Sites screen.
+   */
   private listSites(clientId?: string): Observable<Site[]> {
     const cid = clientId || this.auth.getActiveClientId();
-    return this.siteService.listSites(cid).pipe(
-      map((response) => this.unwrap(response)),
-      map((items) =>
-        Array.isArray(items)
-          ? items.map((item) => {
-              const normalized = this.normalizeSite(item);
-              if (!normalized.clientId && cid) {
-                normalized.clientId = cid;
-              }
-              return normalized;
-            })
-          : [],
-      ),
+    const ofClient = (list: Site[]) => (cid ? list.filter((s) => !s.clientId || matchIds(s.clientId, cid)) : list);
+    if (!this.auth.isSystemAdmin()) {
+      const mine = this.auth
+        .tokenSites()
+        .filter((t) => t.id || t.siteId)
+        .map((t) => this.normalizeSite({ ...t, id: t.id || t.siteId, clientId: t.clientId || cid }));
+      return of(ofClient(mine));
+    }
+    return this.clientService.listDetails().pipe(
+      map((page) => (page.items ?? []).flatMap((c: any) => ((c.sites ?? []) as any[]).map((s) => this.normalizeSite({ ...s, clientId: s.clientId ?? c.id })))),
+      map(ofClient),
+      catchError(() => of([])),
     );
   }
 

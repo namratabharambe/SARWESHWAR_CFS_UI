@@ -118,7 +118,8 @@ export class UsersComponent implements OnInit {
   ]);
 
   public readonly availableSites = computed<Site[]>(() => {
-    return this.modalSites().length > 0 ? this.modalSites() : this.repo.sites();
+    // The login's sites (live) when the modal has not loaded a client's sites; never GET /sites' sample rows.
+    return this.modalSites().length > 0 ? this.modalSites() : this.repo.sites().length ? this.repo.sites() : this.repo.sitesForSelectedClient();
   });
 
   public readonly filteredAvailableSites = computed<Site[]>(() => {
