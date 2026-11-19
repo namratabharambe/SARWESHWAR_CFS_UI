@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, debounceTime, distinctUntilChanged, interval, switchMap } from 'rxjs';
+import { Subject, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
 import { ContainerSearch, Found } from '../../container-search';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -443,9 +443,6 @@ export class TaskListComponent {
   });
 
   constructor() {
-    // Status changes made on the operator tablet (Arrived at Pickup, Pickup Done, Completed) show here without a reload.
-    // ponytail: polling every 20 s; switch to a push channel (SignalR) if the backend gets one.
-    interval(20_000).pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe(() => this.store.refresh(true));
     this.cTyped
       .pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => this.containers.search(q)), takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((hits) => this.cHits.set(hits));

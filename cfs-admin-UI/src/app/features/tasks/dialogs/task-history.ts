@@ -84,10 +84,12 @@ export class TaskHistoryListComponent {
   /** Emitted with the number of tasks once loaded (tab badges). */
   readonly loaded = output<number>();
 
+  /** Loads on open and again whenever the task list reloads, so status changes show without reopening. */
   private readonly loader = effect(() => {
     const container = this.container();
+    this.store.everyTask();
     untracked(() => {
-      this.loading.set(true);
+      this.loading.set(!this.items().length);
       this.error.set('');
       this.store.historyOf(container).subscribe({
         next: (list) => {

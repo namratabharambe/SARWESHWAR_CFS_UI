@@ -12,6 +12,7 @@ const setup = (no = 'GESU1234567') => {
     providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ no }), queryParamMap: convertToParamMap({}) } } }],
   });
   // live loading is on; these tests run on the sample containers
+  TestBed.inject(InventoryService).ensureAll(); // as the screens do on open; then the sample rows replace the live load
   TestBed.inject(InventoryService).containers.set(demoContainers());
 };
 

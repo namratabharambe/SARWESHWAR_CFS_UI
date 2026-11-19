@@ -1,5 +1,5 @@
 import { NewOperatorComponent } from '../../dialogs/task-new-operator';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { forkJoin } from 'rxjs';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
@@ -201,7 +201,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                         @if (!s.unlocked && s.t.status !== 'Completed') {
                           <div class="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>Unlocks after step {{ s.blockedBy }} completes</div>
                         } @else if (s.unlocked) {
-                          <button class="mt-1 rounded-md bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-emerald-700" (click)="completeStep(s.t.id)">Mark Complete</button>
+                          <button class="mt-1 rounded-md bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-emerald-700" (click)="completeStep(s.t)">Mark Complete</button>
                         }
                       </div>
                     </li>
@@ -303,6 +303,13 @@ export class TaskDetailComponent {
   private readonly container = signal<{ sizeType: string; hold?: string } | undefined>(undefined);
   readonly hold = computed(() => this.container()?.hold);
 
+  /** The task list reloads every few seconds; when it shows this task changed (e.g. by the operator), reload the page's copy. */
+  private readonly follow = effect(() => {
+    const x = this.store.tasks().find((t) => t.id === this.id);
+    const s = untracked(this.served);
+    if (x && s && (x.status !== s.status || (x.updated ?? 0) > (s.updated ?? 0))) untracked(() => this.reload());
+  });
+
   constructor() {
     this.reload();
   }
@@ -335,8 +342,9 @@ export class TaskDetailComponent {
       };
     });
   });
-  completeStep(id: string): void {
-    this.store.complete(id).subscribe({
+  completeStep(t: Task): void {
+    const id = t.id;
+    this.store.completeThrough(t).subscribe({
       next: () => {
         this.say(`${id} completed`);
         this.reload();
@@ -415,13 +423,13 @@ export class TaskDetailComponent {
     const calls = [];
     const status = this.editStatus;
     const operatorChanged = !!this.editOperator && this.editOperator !== t.operator;
-    if (status !== t.status && (status === 'Assigned' || status === 'In Progress') && !this.editOperator) {
+    if (status !== t.status && (status === 'Assigned' || status === 'In Progress' || (status === 'Completed' && t.operator === 'Unassigned')) && !this.editOperator) {
       return void this.say(`Select an operator for a task that is ${status}.`, 'error');
     }
     if (this.editPriority !== t.priority) calls.push(this.store.update([t.id], { priority: this.editPriority }));
     if (status !== t.status) {
       // Completing unlocks the tasks waiting for this one and cancelling has its own reason flow, so both keep their endpoints.
-      if (status === 'Completed') calls.push(this.store.complete(t.id));
+      if (status === 'Completed') calls.push(this.store.completeThrough(t, this.editOperator || t.operator));
       else if (status === 'Cancelled') calls.push(this.store.remove([t.id]));
       else calls.push(this.store.setStatus(t.id, status, this.editOperator || undefined)); // also assigns the operator
     } else if (operatorChanged) {

@@ -91,7 +91,7 @@
             {{ card1Key }}
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
-            {{ cardsLoading() ? '—' : (gateMode() === 'all' ? metrics().totalCheckin : (gateMode() === 'out' ? metrics().todayDepartures :
+            {{ (gateMode() === 'all' ? metrics().totalCheckin : (gateMode() === 'out' ? metrics().todayDepartures :
             metrics().todayArrivals)) }}
           </strong>
         </div>
@@ -131,7 +131,7 @@
             {{ card2Key }}
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
-            {{ cardsLoading() ? '—' : (card2Key === 'Total Gate Out' ? metrics().totalCheckout : metrics().totalCheckin) }}
+            {{ (card2Key === 'Total Gate Out' ? metrics().totalCheckout : metrics().totalCheckin) }}
           </strong>
         </div>
       </div>
@@ -160,7 +160,7 @@
             OCR Verified
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
-            {{ cardsLoading() ? '—' : metrics().ocrVerified }}
+            {{ metrics().ocrVerified }}
           </strong>
         </div>
       </div>
@@ -188,7 +188,7 @@
             In Review
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
-            {{ cardsLoading() ? '—' : metrics().pendingReview }}
+            {{ metrics().pendingReview }}
           </strong>
         </div>
       </div>

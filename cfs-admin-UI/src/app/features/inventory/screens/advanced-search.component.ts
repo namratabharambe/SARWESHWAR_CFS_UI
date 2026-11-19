@@ -85,6 +85,10 @@ export class AdvancedSearchComponent {
   private readonly inventory = inject(InventoryService);
   private readonly router = inject(Router);
 
+  constructor() {
+    this.inventory.ensureAll();
+  }
+
   public readonly tab = signal<'search' | 'saved'>('search');
   public readonly q = signal<AdvancedQuery>({ ...EMPTY_ADVANCED, ...(this.inventory.advanced() ?? {}) });
 

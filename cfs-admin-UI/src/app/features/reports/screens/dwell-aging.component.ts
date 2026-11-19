@@ -57,6 +57,10 @@ import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-e
 export class DwellAgingComponent {
   public readonly data = inject(ReportsDataService);
   private readonly dwell = inject(InventoryDwellService);
+
+  constructor() {
+    this.dwell.ensureVisits();
+  }
   private readonly yard = computed(() => this.dwell.yardAt(Date.now()));
   /** Containers in the yard now per shared dwell tier. */
   public readonly buckets = computed(() => ({

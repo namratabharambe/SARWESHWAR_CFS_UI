@@ -38,7 +38,9 @@ function setup(cap = 1000) {
     const size = Math.min(o?.pageSize ?? 25, cap);
     return of({ items: ALL.slice((page - 1) * size, page * size), page, pageSize: size, totalCount: ALL.length } as any);
   });
-  return TestBed.inject(InventoryService);
+  const s = TestBed.inject(InventoryService);
+  s.ensureAll(); // the every-container load now starts on demand, not on creation
+  return s;
 }
 
 /** Walks every page and checks each holds exactly pageSize rows (last page: the remainder). */

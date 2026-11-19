@@ -1,5 +1,5 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { forkJoin, map, of, switchMap, Observable } from 'rxjs';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { forkJoin, map, of, Subscription } from 'rxjs';
 import {
   DashboardKpiMetric,
   DonutChartData,
@@ -18,12 +18,11 @@ import { DEMO_ACTIVE_ALERTS } from '../dashboard-demo.data';
 import { DateRangeValue, presetRange } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { TaskService } from 'shared/services/task.service';
-import { InventoryService } from 'shared/services/inventory.service';
 import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { catchError } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { AlertService } from 'shared/services/alert.service';
-import { VisitListItemDto, VisitsPagedResponse, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
+import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
   isVisitArrivalToday,
@@ -78,7 +77,6 @@ export class DashboardService {
   private readonly gateEventService = inject(GateEventService, { optional: true });
   private readonly auth = inject(AuthService, { optional: true });
   private readonly taskService = inject(TaskService, { optional: true });
-  private readonly inventoryService = inject(InventoryService, { optional: true });
   private readonly alertService = inject(AlertService, { optional: true });
   private readonly inventoryApi = inject(InventoryApiService, { optional: true });
 
@@ -502,14 +500,10 @@ export class DashboardService {
     this._selectedGateId.set(gateId);
   }
 
-  constructor() {
-    if (this.gateEventService && this.auth) {
-      effect(() => {
-        const siteId = this.auth?.selectedSiteId();
-        const clientId = this.auth?.selectedClientId();
-        this.loadGateActivities(siteId, clientId);
-      });
-    }
+  /** The Dashboard's every-visit load; started by the Dashboard page (not on login) and stopped when it is left. */
+  private visitsSub?: Subscription;
+  public stopGateActivities(): void {
+    this.visitsSub?.unsubscribe();
   }
 
   private applyGateCountsToDashboard(counts: GateCountsResponse): void {
@@ -616,22 +610,9 @@ export class DashboardService {
     // Load every visit, like the Gate Events page, so today's counts and the performance chart use the same full data.
     // ponytail: loads all visits; switch to a server-side hourly summary if the API adds one and volumes grow large.
     const query = { siteId: activeSiteId, clientId: activeClientId };
-    gateService
-      .getVisits({ ...query, page: 1, pageSize: 200 })
-      .pipe(
-        switchMap((res: VisitsPagedResponse) => {
-          const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
-          if (!first.length || total <= first.length) return of({ items: first, totalCount: total });
-          // Use the page size the server actually returned, in case it caps large requests.
-          const size = first.length;
-          const rest: Observable<VisitsPagedResponse>[] = [];
-          for (let p = 2; p <= Math.ceil(total / size); p++) {
-            rest.push(gateService.getVisits({ ...query, page: p, pageSize: size }));
-          }
-          return forkJoin(rest).pipe(map((more) => ({ items: [...first, ...more.flatMap((r) => r?.items ?? [])], totalCount: total })));
-        }),
-      )
+    this.visitsSub?.unsubscribe();
+    this.visitsSub = gateService
+      .getAllVisits(query)
       .subscribe({
         next: ({ items, totalCount }) => {
           if (items && items.length > 0) {

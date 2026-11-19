@@ -414,6 +414,8 @@ export class ContainerDetailComponent {
   public readonly photo = computed(() => this.shownPhotos()[this.photoIdx()] ?? this.shownPhotos()[0]);
 
   constructor() {
+    this.inventory.ensureAll();
+    this.dwell.ensureVisits();
     effect(() => {
       const c = this.c();
       if (c) this.store.loadDetail(c);

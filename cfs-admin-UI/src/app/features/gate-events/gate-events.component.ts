@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, HostL
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
-import { filter, forkJoin, map, of, skip, switchMap, Observable } from 'rxjs';
+import { filter, map, of, skip, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
 import { containerUnread, demoBookingNo, demoGatePass, demoTaskId, stableHash } from './gate-events.util';
@@ -410,10 +410,12 @@ export class GateEventsComponent implements OnInit {
         });
     }
 
+    let first = true;
     effect(() => {
-      // Track site or client selection changes and reload visits
+      // Track site or client selection changes and reload visits (not on the first run: ngOnInit already loaded)
       const siteId = this.authService.selectedSiteId();
       const clientId = this.authService.selectedClientId();
+      if (first) return void (first = false);
       if ((siteId || clientId) && this.isInitialized) {
         this.reload();
       }
@@ -629,92 +631,31 @@ export class GateEventsComponent implements OnInit {
     return { siteId, clientId, from, to, containerNumber };
   }
 
-  /**
-   * KPI cards of the All tab: counts over the applied date or range, or the last 24 hours when none is applied.
-   * GET /gate/counts ignores dates (it always returns all-time totals), so the cards are counted here from the
-   * gate visits in that window. Null while loading or when the visits could not be read (the cards then fall back
-   * to the all-time /gate/counts totals).
-   */
-  public readonly cardStats = signal<{ in: number; out: number; verified: number; review: number } | null>(null);
-  /** True while the cards' visits are loading; the cards show a dash meanwhile. */
-  public readonly cardsLoading = signal(false);
-  private cardSeq = 0;
-  private cardKey = '';
-  private cardAt = 0;
-
-  /** The window the KPI cards count, as shown on them: "last 24 hrs", "on 15 Nov 2026" or "15 Nov 2026 – 16 Nov 2026". */
-  public readonly cardWindowLabel = computed(() => {
-    const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
-    const from = day(this.fromDate());
-    const to = day(this.toDate());
-    if (!from && !to) return 'last 24 hrs';
-    if (from && from === to) return `on ${from}`;
-    if (from && to) return `${from} – ${to}`;
-    return from ? `since ${from}` : `until ${to}`;
-  });
-
-  private loadCardStats(): void {
-    if (this.gateMode() !== 'all') return;
-    const { siteId, clientId } = this.visitQuery();
-    const applied = !!(this.fromDate() || this.toDate());
-    const key = `${this.fromDate()}|${this.toDate()}|${siteId}|${clientId}`;
-    // Paging and table-only filters reload the list but not the cards; the rolling 24 hours refresh after 30 s.
-    if (key === this.cardKey && (applied || Date.now() - this.cardAt < 30_000)) return;
-    this.cardKey = key;
-    this.cardAt = Date.now();
-
-    const DAY = 86_400_000;
-    const lo = this.fromDate() ? Date.parse(this.fromDate()!) : applied ? -Infinity : Date.now() - DAY;
-    const hi = this.toDate() ? Date.parse(this.toDate()!) : Date.now();
-    // Ask one day earlier than the window, so a truck that arrived before it and left inside it is still counted;
-    // each gate-in and gate-out is then kept only when its own time falls in the window.
-    const from = Number.isFinite(lo) ? new Date(lo - DAY).toISOString() : undefined;
-    const seq = ++this.cardSeq;
-    this.cardStats.set(null);
-    this.cardsLoading.set(true);
-    this.fetchAllVisits({ siteId, clientId, from, to: this.toDate(), containerNumber: undefined }).subscribe({
-      next: ({ items }) => {
-        if (seq !== this.cardSeq) return;
-        this.cardsLoading.set(false);
-        const events = uniqueVisits(items)
-          .flatMap((v) => this.mapVisitToGateEventItems(v, 'all'))
-          .filter((e) => e.timestamp >= lo && e.timestamp <= hi);
-        this.cardStats.set({
-          in: events.filter((e) => e.direction === 'IN').length,
-          out: events.filter((e) => e.direction === 'OUT').length,
-          verified: events.filter((e) => e.status === 'Verified').length,
-          review: events.filter((e) => e.status === 'Review').length,
-        });
-      },
-      error: () => {
-        if (seq !== this.cardSeq) return;
-        this.cardsLoading.set(false);
-        this.cardKey = '';
-      },
-    });
-  }
-
+  private countsKey = '';
   public loadGateEvents(): void {
     this.isLoading.set(true);
-    this.loadCardStats();
     const query$ = this.visitQuery();
     const { siteId, clientId } = query$;
 
-    // Fetch summary counts for top KPI cards
-    this.gateEventService.getGateCounts(siteId, clientId).subscribe({
-      next: (counts) => {
-        if (counts) {
-          this.gateCounts.set(counts);
-          if (typeof counts.totalGateIn === 'number') this.totalCheckinCount.set(counts.totalGateIn);
-          if (typeof counts.totalGateOut === 'number') this.totalCheckoutCount.set(counts.totalGateOut);
-          if (typeof counts.todayArrivals === 'number') this.todayCheckinCount.set(counts.todayArrivals);
-          else if (typeof counts.todayGateIn === 'number') this.todayCheckinCount.set(counts.todayGateIn);
-          if (typeof counts.todayDepartures === 'number') this.todayCheckoutCount.set(counts.todayDepartures);
-          else if (typeof counts.todayGateOut === 'number') this.todayCheckoutCount.set(counts.todayGateOut);
-          if (typeof counts.totalCount === 'number') this.totalCount.set(counts.totalCount);
-        }
-      },
-    });
+    // KPI cards: GET /gate/counts, once per site / client (paging and filters don't change it).
+    const countsKey = `${siteId}|${clientId}`;
+    if (countsKey !== this.countsKey) {
+      this.countsKey = countsKey;
+      this.gateEventService.getGateCounts(siteId, clientId).subscribe({
+        next: (counts) => {
+          if (counts) {
+            this.gateCounts.set(counts);
+            if (typeof counts.totalGateIn === 'number') this.totalCheckinCount.set(counts.totalGateIn);
+            if (typeof counts.totalGateOut === 'number') this.totalCheckoutCount.set(counts.totalGateOut);
+            if (typeof counts.todayArrivals === 'number') this.todayCheckinCount.set(counts.todayArrivals);
+            else if (typeof counts.todayGateIn === 'number') this.todayCheckinCount.set(counts.todayGateIn);
+            if (typeof counts.todayDepartures === 'number') this.todayCheckoutCount.set(counts.todayDepartures);
+            else if (typeof counts.todayGateOut === 'number') this.todayCheckoutCount.set(counts.todayGateOut);
+            if (typeof counts.totalCount === 'number') this.totalCount.set(counts.totalCount);
+          }
+        },
+      });
+    }
 
     // Server paging: page / pageSize follow the pager ("rows per page"), so only one page of visits is loaded.
     // A browser-only filter (size, status, OCR confidence, sort, KPI card) needs every matching visit instead.
@@ -753,20 +694,7 @@ export class GateEventsComponent implements OnInit {
   private fetchAllVisits(
     query$: ReturnType<GateEventsComponent['visitQuery']>,
   ): Observable<{ items: VisitListItemDto[]; total: number }> {
-    return this.gateEventService.getVisits({ ...query$, page: 1, pageSize: 200 }).pipe(
-      switchMap((res: VisitsPagedResponse) => {
-        const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-        const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
-        if (!first.length || total <= first.length) return of({ items: first, total });
-        // Use the page size the server actually returned, in case it caps large requests.
-        const size = first.length;
-        const rest: Observable<VisitsPagedResponse>[] = [];
-        for (let p = 2; p <= Math.ceil(total / size); p++) {
-          rest.push(this.gateEventService.getVisits({ ...query$, page: p, pageSize: size }));
-        }
-        return forkJoin(rest).pipe(map((more) => ({ items: [...first, ...more.flatMap((r) => r?.items ?? [])], total })));
-      }),
-    );
+    return this.gateEventService.getAllVisits(query$).pipe(map((r) => ({ items: r.items, total: r.totalCount })));
   }
 
   private applyVisitsToTable(items: VisitListItemDto[], totalCount: number): void {
@@ -1356,25 +1284,7 @@ export class GateEventsComponent implements OnInit {
       damagedCaptures: damagedCaptures,
       damagedTrend: damagedCaptures > 0 ? `${damagedCaptures} flagged` : '0 detected',
     };
-
-    // All tab: the four cards count the applied date / range, or the last 24 hours (see loadCardStats).
-    const s = mode === 'all' ? this.cardStats() : null;
-    if (!s) return base;
-    const w = this.cardWindowLabel();
-    const all = s.in + s.out;
-    return {
-      ...base,
-      totalCheckin: s.in,
-      totalCheckinTrend: `${s.in} gate in · ${w}`,
-      totalCheckout: s.out,
-      totalCheckoutTrend: `${s.out} gate out · ${w}`,
-      totalAll: all,
-      totalAllTrend: `${all} total operations · ${w}`,
-      ocrVerified: s.verified,
-      ocrVerifiedPercent: all > 0 ? `${Math.round((s.verified / all) * 100)}% verified · ${w}` : `0% verified · ${w}`,
-      pendingReview: s.review,
-      pendingReviewTrend: `${s.review} pending review · ${w}`,
-    };
+    return base;
   });
 
   // Tab counts
@@ -2170,6 +2080,7 @@ export class GateEventsComponent implements OnInit {
 
     this.gateEventService.captureGateEvent(captureReq).subscribe({
       next: () => {
+        this.countsKey = ''; // a new gate event changes the counts
         this.loadGateEvents();
       },
       error: () => {

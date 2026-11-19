@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DashboardService } from './services/dashboard.service';
 import { AuthService, ContextClient } from 'core/auth/auth.service';
 import { AdminRepository, matchIds } from 'core/data/admin.repository';
@@ -34,6 +34,20 @@ export class DashboardComponent {
   public readonly auth = inject(AuthService);
   public readonly repository = inject(AdminRepository);
   public readonly inventoryService = inject(InventoryService);
+
+  constructor() {
+    this.inventoryService.ensureAll();
+    // Gate activity loads here, on the Dashboard only, and stops when the user leaves (e.g. to Gate Events).
+    effect(() => {
+      const siteId = this.auth.selectedSiteId();
+      const clientId = this.auth.selectedClientId();
+      untracked(() => this.dashboardService.loadGateActivities(siteId, clientId));
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.dashboardService.stopGateActivities();
+      this.inventoryService.stopLoading();
+    });
+  }
 
   /** Gate Summary card: event counts for the selected range and their average per hour (up to a day) or per day. */
   public readonly gateSummary = computed(() => {

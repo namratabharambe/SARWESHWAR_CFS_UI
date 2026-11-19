@@ -1,5 +1,5 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { map, Subscription } from 'rxjs';
 import {
   AddInventoryFormData,
   BlockUtilization,
@@ -11,11 +11,11 @@ import {
   LocationUtilizationItem,
 } from 'shared/types/inventory/inventory.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { InventoryApiService, pick, toInventoryItem } from 'shared/services/inventory-api.service';
+import { InventoryApiService, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
 import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, QuickFilters } from 'shared/types/inventory/inventory-view';
-import { VisitListItemDto, VisitsPagedResponse, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
+import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
   isVisitArrival,
@@ -42,6 +42,8 @@ export class InventoryService {
   public readonly lookups = signal<{ lines: string[]; blocks: string[] }>({ lines: [], blocks: [] });
   /** Containers from GET /inventory/containers, merged over the gate-visit list when they arrive. */
   private apiItems: ContainerInventoryItem[] = [];
+  /** GET /inventory/containers rows only (one per container record, the same rows the table pages through). */
+  public readonly apiContainers = signal<ContainerInventoryItem[]>([]);
   private loadSeq = 0;
   /** The list stays in its loading state until BOTH the gate visits and the inventory API rows are in, so rows never
    *  show first with blank Customer / CHA and Yard Location and fill in a moment later. */
@@ -50,6 +52,63 @@ export class InventoryService {
   private settleLoading(): void {
     if (!this.visitsPending && !this.apiPending) this.isLoading.set(false);
   }
+  private visitsSub?: Subscription;
+  /** True once the every-container load has started; false again if it was stopped half way. */
+  private loaded = false;
+  /** Stops an unfinished every-container load (the Dashboard calls it when left, so other screens are not slowed). */
+  public stopLoading(): void {
+    if (!this.visitsPending && !this.apiPending) return;
+    this.visitsSub?.unsubscribe();
+    this.loadSeq++;
+    this.visitsPending = this.apiPending = false;
+    this.isLoading.set(false);
+    this.loaded = false;
+  }
+  /**
+   * Every container (gate visits merged with GET /inventory/containers), loaded once, only for screens that need the
+   * whole list (filters the API can't apply, Type donut, CHA portal, dwell, search). Not loaded on creation.
+   */
+  public ensureAll(): void {
+    if (!this.loaded) this.loadLiveGateData(this.activeGateMode());
+  }
+
+  // ---- Inventory table, server paging: page N of GET /inventory/containers while only API-side filters are set.
+  /** Filters the API applies: search (container number), size, shipping line. Anything else needs every container. */
+  public readonly serverPaged = computed(() => {
+    const q = this.quick();
+    return (
+      this.activeGateMode() === 'ALL' && this.selectedKpiFilter() === 'All' && !this.advanced() &&
+      (['status', 'type', 'block', 'hold', 'cargo'] as const).every((k) => !q[k] || q[k] === 'All') &&
+      (this.filter().shippingLine ?? 'All') === 'All' && !this.dateFilter() && !this.sizeFilter() && !this.locationFilter() &&
+      !this.rangeFrom() && !this.rangeTo() && this.sortBy() === 'date-desc'
+    );
+  });
+  /** The table page from the server; null until loaded. */
+  public readonly serverPage = signal<{ items: ContainerInventoryItem[]; total: number } | null>(null);
+  public readonly pageLoading = signal(false);
+  private pageSub?: Subscription;
+  public loadPage(): void {
+    const q = this.quick();
+    const search = (this.containerFilter() || this.filter().searchQuery || '').trim() || undefined;
+    this.pageSub?.unsubscribe();
+    this.pageLoading.set(true);
+    this.pageSub = this.api
+      .containers({ page: this.currentPage(), pageSize: this.pageSize(), search, size: q.size !== 'All' ? q.size : undefined, line: q.line !== 'All' ? q.line : undefined })
+      .subscribe({
+        next: (r) => {
+          this.serverPage.set({ items: rowsOf(r).map(toInventoryItem), total: Number(pick(r, 'total', 'totalCount') ?? 0) });
+          this.pageLoading.set(false);
+        },
+        error: () => {
+          this.serverPage.set({ items: [], total: 0 });
+          this.pageLoading.set(false);
+        },
+      });
+  }
+  /** Rows matching the filters: the server's total while paging there, else the filtered list. */
+  public readonly listTotal = computed(() => (this.serverPaged() && this.serverPage() ? this.serverPage()!.total : this.filteredContainers().length));
+  /** Table spinner: the page request while paging on the server, else the every-container load. */
+  public readonly tableLoading = computed(() => (this.serverPaged() ? this.pageLoading() || !this.serverPage() : this.isLoading()));
 
   // Active Gate Mode ('ALL' | 'GATE_IN' | 'GATE_OUT')
   public readonly activeGateMode = signal<'ALL' | 'GATE_IN' | 'GATE_OUT'>('ALL');
@@ -209,8 +268,8 @@ export class InventoryService {
   public readonly toastMessage = signal<string | null>(null);
 
   constructor() {
-    // Automatically load live data on initialization (ALL by default)
-    this.loadLiveGateData('ALL');
+    // Nothing big loads here: the Inventory table asks for one page (loadPage) and screens that need every container
+    // call ensureAll().
     this.api.lookups().subscribe({
       next: (l) => {
         const names = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' ? x : String(x?.value ?? x?.name ?? x?.code ?? x?.label ?? ''))).filter(Boolean);
@@ -223,8 +282,8 @@ export class InventoryService {
     effect(() => {
       const sId = this.authService.selectedSiteId();
       const cId = this.authService.selectedClientId();
-      if (sId || cId) {
-        this.loadLiveGateData(this.activeGateMode());
+      if ((sId || cId) && untracked(() => this.loaded)) {
+        untracked(() => this.loadLiveGateData(this.activeGateMode()));
       }
     });
   }
@@ -250,6 +309,7 @@ export class InventoryService {
    * Fetches live data from backend Gate API with full counts and date filters matching Gate Events module
    */
   public loadLiveGateData(mode: 'ALL' | 'GATE_IN' | 'GATE_OUT' = this.activeGateMode()): void {
+    this.loaded = true;
     // ponytail: live loading is off while the API holds test data; set LIVE_DATA_ENABLED to true to bring it back.
     this.containers.set(LIVE_DATA_ENABLED ? [] : demoContainers());
     this.gateCounts.set(null);
@@ -262,6 +322,7 @@ export class InventoryService {
     this.visitsPending = true;
     this.apiPending = true;
     this.apiItems = [];
+    this.apiContainers.set([]);
     this.summary.set(null);
     const siteId = this.authService.getActiveSiteId() || undefined;
     const clientId = this.authService.getActiveClientId() || undefined;
@@ -274,6 +335,7 @@ export class InventoryService {
       next: (rows) => {
         if (seq !== this.loadSeq) return;
         this.apiItems = rows.map(toInventoryItem);
+        this.apiContainers.set(this.apiItems);
         this.applyApi();
         this.apiPending = false;
         this.settleLoading();
@@ -302,55 +364,9 @@ export class InventoryService {
       error: () => {},
     });
 
-    this.gateEventService
-      .getVisits({
-        page: 1,
-        pageSize: 200,
-        siteId,
-        clientId,
-        from,
-        to,
-      })
-      .pipe(
-        switchMap((res: VisitsPagedResponse) => {
-          const firstPageItems = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          const totalCount = res?.totalCount ?? firstPageItems.length;
-          const returnedCount = firstPageItems.length;
-
-          // If there are more items beyond page 1, fetch remaining pages in parallel
-          if (totalCount > returnedCount && returnedCount > 0) {
-            // Use the page size the server actually returned, in case it caps large requests.
-            const pageSize = returnedCount;
-            const totalPages = Math.ceil(totalCount / pageSize);
-            const remainingRequests$: Observable<VisitsPagedResponse>[] = [];
-            for (let p = 2; p <= totalPages; p++) {
-              remainingRequests$.push(
-                this.gateEventService.getVisits({
-                  page: p,
-                  pageSize,
-                  siteId,
-                  clientId,
-                  from,
-                  to,
-                }),
-              );
-            }
-            return forkJoin(remainingRequests$).pipe(
-              map((moreResponses) => {
-                const allItems = [...firstPageItems];
-                for (const r of moreResponses) {
-                  if (r?.items?.length) {
-                    allItems.push(...r.items);
-                  }
-                }
-                return { items: allItems, totalCount: Math.max(totalCount, allItems.length) };
-              }),
-            );
-          }
-
-          return of({ items: firstPageItems, totalCount });
-        }),
-      )
+    this.visitsSub?.unsubscribe();
+    this.visitsSub = this.gateEventService
+      .getAllVisits({ siteId, clientId, from, to })
       .subscribe({
         next: ({ items }) => {
           if (seq !== this.loadSeq) return;
@@ -848,6 +864,7 @@ export class InventoryService {
 
   // Paginated containers
   public readonly paginatedContainers = computed<ContainerInventoryItem[]>(() => {
+    if (this.serverPaged() && this.serverPage()) return this.serverPage()!.items;
     const list = this.filteredContainers();
     const page = this.displayPage();
     const size = this.pageSize();
@@ -860,21 +877,21 @@ export class InventoryService {
 
   // Total pages
   public readonly totalPages = computed<number>(() => {
-    const total = this.filteredContainers().length;
+    const total = this.listTotal();
     const size = this.pageSize();
     return Math.max(1, Math.ceil(total / size));
   });
 
   // 1-based start item index on current page
   public readonly pageStart = computed<number>(() => {
-    const total = this.filteredContainers().length;
+    const total = this.listTotal();
     if (total === 0) return 0;
     return (this.currentPage() - 1) * this.pageSize() + 1;
   });
 
   // 1-based end item index on current page
   public readonly pageEnd = computed<number>(() => {
-    const total = this.filteredContainers().length;
+    const total = this.listTotal();
     return Math.min(this.currentPage() * this.pageSize(), total);
   });
 
@@ -904,8 +921,9 @@ export class InventoryService {
 
   public toggleStar(id: string, event: MouseEvent): void {
     event.stopPropagation();
-    const target = this.containers().find((c) => c.id === id);
+    const target = this.containers().find((c) => c.id === id) ?? this.serverPage()?.items.find((c) => c.id === id);
     this.containers.update((items) => items.map((c) => (c.id === id ? { ...c, isStarred: !c.isStarred } : c)));
+    this.serverPage.update((p) => p && { ...p, items: p.items.map((c) => (c.id === id ? { ...c, isStarred: !c.isStarred } : c)) });
     if (target) this.api.star(target.containerNo, !target.isStarred).subscribe({ error: () => {} });
   }
 

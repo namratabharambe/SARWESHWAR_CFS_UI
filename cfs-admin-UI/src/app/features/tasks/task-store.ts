@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, forkJoin, map, of, tap } from 'rxjs';
+import { Observable, catchError, concat, defer, filter, forkJoin, fromEvent, interval, last, map, merge, of, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../yard-map/Components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
 import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-models';
@@ -8,6 +8,9 @@ import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-mod
 export * from './task-models';
 
 /** Readable message of a failed API call. */
+/** The steps a task goes through, in order, before Completed. */
+const FLOW: TStatus[] = ['Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done'];
+
 export function apiError(err: any, fallback = 'The request failed. Please try again.'): string {
   const e = err?.error;
   const first = Array.isArray(e?.errors) ? e.errors[0] : undefined;
@@ -34,6 +37,14 @@ export class TaskStore {
 
   constructor() {
     this.refresh();
+    // Status changes made elsewhere (operator tablet, Swagger) show on every task screen without a reload: every 10 s
+    // while the tab is visible, and at once when the user comes back to the tab.
+    // ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
+    if (typeof document !== 'undefined') {
+      merge(interval(10_000), fromEvent(document, 'visibilitychange'))
+        .pipe(filter(() => document.visibilityState === 'visible'))
+        .subscribe(() => this.refresh(true));
+    }
   }
 
   /** Loads (or reloads) the lists from the server. */
@@ -87,6 +98,9 @@ export class TaskStore {
 
   /** Board drag-and-drop and status menus: change the status (and the operator when one is picked). */
   setStatus(id: string, status: TStatus, operator?: string): Observable<unknown> {
+    // Completed from any screen (board drag, status menus) goes through the remaining steps, never straight from Unassigned.
+    const task = status === 'Completed' ? this.everyTask().find((t) => t.id === id) : undefined;
+    if (task) return this.completeThrough(task, operator || task.operator);
     const operatorId = operator ? this.ref.operatorId(operator) : undefined;
     return this.run(this.api.setStatus(id, status, operatorId, operator));
   }
@@ -94,6 +108,23 @@ export class TaskStore {
   /** Completes a task (the server unlocks the tasks that were waiting for it). */
   complete(id: string, stepNo?: number): Observable<unknown> {
     return this.run(this.api.complete(id, stepNo));
+  }
+
+  /**
+   * Completes a task from the admin screens through every step it has not been through yet (Assigned → In Progress →
+   * Arrived at Pickup → Pickup Done → Completed), one call at a time, so its history follows the operator flow instead of
+   * jumping from Unassigned to Completed. An unassigned task needs an operator first.
+   */
+  completeThrough(t: Task, operator = t.operator): Observable<unknown> {
+    const at = (['Unassigned', ...FLOW] as TStatus[]).indexOf(t.status); // -1: Waiting, On Hold … complete directly
+    const named = !!operator && operator !== 'Unassigned';
+    if (at === 0 && !named) return throwError(() => ({ error: { message: `Assign an operator to ${t.id} before completing it.` } }));
+    const steps = (at < 0 ? [] : FLOW.slice(at)).map((s) => {
+      const call = defer(() => this.api.setStatus(t.id, s, s === 'Assigned' ? this.ref.operatorId(operator) : undefined, s === 'Assigned' ? operator : undefined));
+      // ponytail: skips Arrived at Pickup / Pickup Done if the server refuses them (not yet confirmed live); drop the catch once it accepts both.
+      return s === 'Arrived at Pickup' || s === 'Pickup Done' ? call.pipe(catchError(() => of(null))) : call;
+    });
+    return this.run(concat(...steps, defer(() => this.api.complete(t.id))).pipe(last()));
   }
 
   assign(ids: string[], operator: string): Observable<unknown> {

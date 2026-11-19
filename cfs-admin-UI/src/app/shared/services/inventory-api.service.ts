@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 import { environment } from 'environment/environment';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { fmtDateTime } from 'shared/types/inventory/inventory-view';
@@ -134,8 +134,12 @@ export class InventoryApiService {
         const rows = rowsOf(first);
         const pages = Math.ceil(Number(pick(first, 'totalCount', 'total') ?? rows.length) / pageSize);
         if (!rows.length || pages <= 1) return of(rows);
-        const rest = Array.from({ length: pages - 1 }, (_, i) => this.containers({ ...q, page: i + 2, pageSize }));
-        return forkJoin(rest).pipe(map((more) => rows.concat(...more.map(rowsOf))));
+        // 2 pages at a time, so other screens' requests are not queued behind them; joined in page order.
+        return from(Array.from({ length: pages - 1 }, (_, i) => i + 2)).pipe(
+          mergeMap((p) => this.containers({ ...q, page: p, pageSize }).pipe(map((r) => ({ p, rows: rowsOf(r) }))), 2),
+          toArray(),
+          map((more) => rows.concat(...more.sort((a, b) => a.p - b.p).map((m) => m.rows))),
+        );
       }),
     );
   }

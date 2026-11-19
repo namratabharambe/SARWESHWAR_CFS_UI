@@ -71,6 +71,11 @@ export class DwellMonitoringComponent {
   public readonly inventory = inject(InventoryService);
   private readonly router = inject(Router);
 
+  constructor() {
+    this.inventory.ensureAll();
+    this.dwell.ensureVisits();
+  }
+
   public readonly tiers = TIERS;
   private readonly dwell = inject(InventoryDwellService);
 

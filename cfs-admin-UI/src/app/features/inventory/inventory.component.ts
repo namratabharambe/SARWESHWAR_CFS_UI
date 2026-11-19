@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { AuthService } from 'core/auth/auth.service';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
@@ -37,6 +38,7 @@ import { TranslatePipe } from 'shared/pipes';
 })
 export class InventoryComponent {
   public readonly inventoryService = inject(InventoryService);
+  private readonly auth = inject(AuthService);
   public readonly store = inject(InventoryStoreService);
   private readonly router = inject(Router);
 
@@ -70,6 +72,17 @@ export class InventoryComponent {
   public readonly rowMenuPos = signal<{ top?: number; bottom?: number; right: number }>({ right: 0 });
 
   constructor() {
+    const inv = this.inventoryService;
+    // Table: page N of 10 from the server whenever only API-side filters are set; else every container is needed.
+    effect(() => {
+      inv.serverPaged(); inv.currentPage(); inv.pageSize(); inv.quick(); inv.containerFilter(); inv.filter();
+      this.auth.selectedSiteId(); this.auth.selectedClientId();
+      untracked(() => (inv.serverPaged() ? inv.loadPage() : inv.ensureAll()));
+    });
+    // The Type donut needs every container: load it once the first table page is on screen.
+    effect(() => {
+      if (inv.serverPage()) untracked(() => inv.ensureAll());
+    });
     // Close the open row menu on an outside click, any scroll or a resize, since it no longer moves with its row.
     const close = () => this.rowMenu() && this.rowMenu.set('');
     document.addEventListener('scroll', close, true);
@@ -154,7 +167,9 @@ export class InventoryComponent {
 
   /** Inventory by Type: counts per container kind (types the data does not have show 0). */
   public readonly typeMix = computed(() => {
-    const list = this.inventoryService.containers();
+    // The inventory records, like the table (3,501), not the gate-visit merge (one row per gate event, ~4,500).
+    const api = this.inventoryService.apiContainers();
+    const list = api.length ? api : this.inventoryService.containers();
     const total = list.length;
     let offset = 0;
     const segments = Object.entries(KIND_COLORS).map(([type, color]) => {

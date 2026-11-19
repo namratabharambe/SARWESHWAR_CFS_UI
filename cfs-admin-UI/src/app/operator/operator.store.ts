@@ -93,7 +93,7 @@ export class OperatorStore {
   complete(t: Task): void {
     const time = hhmm(Date.now());
     const mk = (action: Scan['action']): Scan => ({ time, container: t.container, type: t.type, action, ok: true });
-    this.store.complete(t.id).subscribe({ error: (e) => this.fail(e) });
+    this.store.completeThrough(t, t.operator === 'Unassigned' ? this.name() : t.operator).subscribe({ error: (e) => this.fail(e) }); // sends any step the screen skipped
     this.scans.update((l) => [mk('Drop'), mk('Pick Up'), ...l]);
     if (!this.online()) this.queue.update((q) => ({ ...q, tasks: q.tasks + 1, scans: q.scans + 2 }));
   }

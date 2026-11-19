@@ -46,7 +46,7 @@ describe('DashboardService (real gate data, selected date range)', () => {
       providers: [
         {
           provide: GateEventService,
-          useValue: { getGateCounts: () => of(null), getVisits: () => of({ items: VISITS, totalCount: VISITS.length }) },
+          useValue: { getGateCounts: () => of(null), getVisits: () => of({ items: VISITS, totalCount: VISITS.length }), getAllVisits: () => of({ items: VISITS, totalCount: VISITS.length }) },
         },
       ],
     });

@@ -158,7 +158,7 @@ export class DependencyTreeComponent {
   }
 
   complete(t: Task): void {
-    this.store.complete(t.id).subscribe({
+    this.store.completeThrough(t).subscribe({
       next: () => {
         this.notifier.show(`${t.id} completed`);
         this.loadGroup();

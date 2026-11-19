@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, catchError, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 import { BaseApiService } from 'shared/services/base-api.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { environment } from 'environment/environment';
@@ -41,6 +41,27 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
 
   public override controllerName(): string {
     return 'gate/events';
+  }
+
+  /**
+   * Every visit matching the filters: page 1, then the other pages at most 2 at a time, so a screen's own small
+   * request (e.g. Gate Events page 1 of 10) is not queued behind dozens of 200-row pages. Pages are joined in order.
+   */
+  public getAllVisits(q: Omit<NonNullable<Parameters<GateEventService['getVisits']>[0]>, 'page' | 'pageSize'> = {}): Observable<{ items: VisitListItemDto[]; totalCount: number }> {
+    return this.getVisits({ ...q, page: 1, pageSize: 200 }).pipe(
+      switchMap((res) => {
+        const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+        const totalCount = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
+        if (!first.length || totalCount <= first.length) return of({ items: first, totalCount });
+        const size = first.length; // the server may cap the page size
+        const pages = Array.from({ length: Math.ceil(totalCount / size) - 1 }, (_, i) => i + 2);
+        return from(pages).pipe(
+          mergeMap((p) => this.getVisits({ ...q, page: p, pageSize: size }).pipe(map((r) => ({ p, items: r?.items ?? [] }))), 2),
+          toArray(),
+          map((rest) => ({ items: first.concat(...rest.sort((a, b) => a.p - b.p).map((r) => r.items)), totalCount })),
+        );
+      }),
+    );
   }
 
   /**

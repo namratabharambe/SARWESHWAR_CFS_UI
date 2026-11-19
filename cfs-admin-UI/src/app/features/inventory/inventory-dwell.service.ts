@@ -1,11 +1,10 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
-import { forkJoin, map, of, switchMap } from 'rxjs';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { map, of } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { DashboardService } from '../dashboard/services/dashboard.service';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { InventoryService } from 'shared/services/inventory.service';
-import { VisitsPagedResponse } from 'shared/types/gate-event/gate-event.interface';
 import { parseAnyDate, uniqueVisits } from 'shared/utils/date-filter.util';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { fmtDateTime } from 'shared/types/inventory/inventory-view';
@@ -43,8 +42,24 @@ export class InventoryDwellService {
   /** False until the gate visits have loaded (or failed), so a page can show a placeholder instead of zeros. */
   public readonly ready = signal(false);
 
+  /** True once a screen asked for the gate visits (container history, dwell monitoring, a picked date). */
+  private readonly wantVisits = signal(false);
+  /** Loads every gate visit (once per site / client): call from screens that read visits. */
+  public ensureVisits(): void {
+    this.wantVisits.set(true);
+  }
+
   constructor() {
-    effect(() => this.load(this.auth.selectedSiteId() || undefined, this.auth.selectedClientId() || undefined));
+    effect(() => {
+      const site = this.auth.selectedSiteId() || undefined;
+      const client = this.auth.selectedClientId() || undefined;
+      untracked(() => this.loadAnalytics());
+      if (this.wantVisits()) untracked(() => this.load(site, client));
+    });
+    // A date picked on the Inventory page needs the visits (the API summary is for now only).
+    effect(() => {
+      if (this.inventory.rangeTo() || this.inventory.dateFilter()) untracked(() => this.ensureVisits());
+    });
   }
 
   private loadAnalytics(): void {
@@ -85,20 +100,10 @@ export class InventoryDwellService {
   }
 
   private load(siteId?: string, clientId?: string): void {
-    this.loadAnalytics();
     const q = { siteId: siteId || this.auth.getActiveSiteId() || undefined, clientId: clientId || this.auth.getActiveClientId() || undefined };
     this.gate
-      .getVisits({ ...q, page: 1, pageSize: 200 })
-      .pipe(
-        switchMap((res: VisitsPagedResponse) => {
-          const first: any[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          const total = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
-          if (!first.length || total <= first.length) return of(first);
-          const size = first.length; // the server may cap the page size
-          const rest = Array.from({ length: Math.ceil(total / size) - 1 }, (_, i) => this.gate.getVisits({ ...q, page: i + 2, pageSize: size }));
-          return forkJoin(rest).pipe(map((pages) => first.concat(...pages.map((p) => p?.items ?? []))));
-        }),
-      )
+      .getAllVisits(q)
+      .pipe(map((r) => r.items))
       .subscribe({
         next: (items) => { this.visits.set(uniqueVisits(items)); this.ready.set(true); },
         error: () => { this.visits.set([]); this.ready.set(true); },
@@ -243,6 +248,12 @@ export class InventoryDwellService {
 
   /** In-yard total (Dashboard In Yard KPI logic) and the containers per dwell bucket. */
   public readonly dwell = computed(() => {
+    // Now (no date picked): GET /inventory/dwell/summary, one call. A picked date: counted from the gate visits.
+    const api = this.apiTiers();
+    if (api && !this.inventory.rangeTo() && !this.inventory.dateFilter()) {
+      const bars = DWELL_BUCKETS.map((b, i) => ({ ...b, count: api.counts[i], percent: api.total ? Math.min(100, +((api.counts[i] / api.total) * 100).toFixed(1)) : 0 }));
+      return { total: api.total, bars };
+    }
     const at = this.at();
     const total = this.totalAt(at);
     const counts: number[] = DWELL_BUCKETS.map(() => 0);

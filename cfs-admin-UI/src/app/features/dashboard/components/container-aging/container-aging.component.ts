@@ -53,6 +53,10 @@ const C = 2 * Math.PI * R;
 })
 export class ContainerAgingComponent {
   private readonly dwell = inject(InventoryDwellService);
+
+  constructor() {
+    this.dwell.ensureVisits();
+  }
   readonly r = R;
   readonly hover = signal('');
   readonly hovered = computed(() => this.slices().find((x) => x.label === this.hover()) ?? null);
