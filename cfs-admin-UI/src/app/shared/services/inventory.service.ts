@@ -53,12 +53,15 @@ export class InventoryService {
     if (!this.visitsPending && !this.apiPending) this.isLoading.set(false);
   }
   private visitsSub?: Subscription;
+  /** The GET /inventory/containers pages of the every-container load. */
+  private containersSub?: Subscription;
   /** True once the every-container load has started; false again if it was stopped half way. */
   private loaded = false;
   /** Stops an unfinished every-container load (the Dashboard calls it when left, so other screens are not slowed). */
   public stopLoading(): void {
     if (!this.visitsPending && !this.apiPending) return;
     this.visitsSub?.unsubscribe();
+    this.containersSub?.unsubscribe();
     this.loadSeq++;
     this.visitsPending = this.apiPending = false;
     this.isLoading.set(false);
@@ -331,7 +334,8 @@ export class InventoryService {
 
     // Inventory API (optional layer): KPI summary and the container list, merged over the gate-visit rows. Failures are ignored.
     this.api.summary(from, to).subscribe({ next: (s) => seq === this.loadSeq && this.summary.set(s), error: () => {} });
-    this.api.allContainers({ gateInFrom: from, gateInTo: to }).subscribe({
+    this.containersSub?.unsubscribe();
+    this.containersSub = this.api.allContainers({ gateInFrom: from, gateInTo: to }).subscribe({
       next: (rows) => {
         if (seq !== this.loadSeq) return;
         this.apiItems = rows.map(toInventoryItem);

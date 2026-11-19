@@ -41,7 +41,7 @@ function setup(cap = 1000) {
   const svc = TestBed.inject(GateEventService);
   vi.spyOn(svc, 'getGateCounts').mockReturnValue(of({ totalGateIn: 40, totalGateOut: 25, totalCount: 40 } as any));
   const getVisits = vi.spyOn(svc, 'getVisits').mockImplementation((o: any) => {
-    const list = ALL;
+    const list = o?.eventType ? ALL.filter((v) => v.events.some((e) => e.eventType === o.eventType)) : ALL;
     const page = o?.page ?? 1;
     const size = Math.min(o?.pageSize ?? 25, cap);
     const items = list.slice((page - 1) * size, page * size);
@@ -53,20 +53,21 @@ function setup(cap = 1000) {
 }
 
 describe('GateEventsComponent server paging', () => {
-  it('sends the same payload on All, Inbound and Outbound (no direction parameters)', () => {
+  it('sends the direction to the API: none on All, GATE_IN on Inbound, GATE_OUT on Outbound', () => {
     const { c, getVisits } = setup();
-    for (const mode of ['all', 'in', 'out'] as const) {
+    for (const [mode, type] of [['all', undefined], ['in', 'GATE_IN'], ['out', 'GATE_OUT']] as const) {
       c.setMode(mode);
       const sent = getVisits.mock.lastCall![0] as any;
-      expect(sent.eventType).toBeUndefined();
+      expect(sent.eventType).toBe(type);
     }
   });
 
   for (const [mode, dir, total] of [['in', 'IN', 40], ['out', 'OUT', 25]] as const) {
-    it(`${mode}: loads every visit and pages ${dir} rows in the browser, exact rows per page`, () => {
-      const { c } = setup(15);
+    it(`${mode}: pages ${dir} rows on the server (one page per request), exact rows per page`, () => {
+      const { c, getVisits } = setup();
       c.setMode(mode);
-      expect(c.needsAllRows()).toBe(true);
+      expect(c.needsAllRows()).toBe(false);
+      expect(getVisits).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 10, eventType: `GATE_${dir}` }));
       for (const size of [10, 25]) {
         c.onPageSizeChange(size);
         const pages = Math.ceil(total / size);
@@ -125,7 +126,7 @@ describe('GateEventsComponent server paging', () => {
     c.setMode('in');
     c.onPageSizeChange(10);
     const tabs = Object.fromEntries(c.queueTabs().map((t) => [t.id, t.count]));
-    expect(tabs).toEqual({ all: 40, queued: 0, processing: 0, review: 0, exceptions: 0 });
+    expect(tabs).toEqual({ all: 40, queued: 0, processing: null, review: null, exceptions: null }); // per-status: "—" until opened
     expect(c.queueRows().length).toBe(10);
     expect(c.queueRows()[0]).toMatchObject({ no: 1, status: 'Processed' });
     c.setPage(2);
@@ -142,7 +143,7 @@ describe('Outbound Departure Request List', () => {
     c.setMode('out');
     c.onPageSizeChange(10);
     const tabs = Object.fromEntries(c.sectionTabs().map((t) => [t.id, t.count]));
-    expect(tabs).toEqual({ all: 25, ready: 0, progress: 0, completed: 25, review: expect.any(Number) });
+    expect(tabs).toEqual({ all: 25, ready: 0, progress: 0, completed: 25, review: null });
     const rows = c.departureRows();
     expect(rows.length).toBe(10);
     expect(rows.every((r) => r.status === 'Completed' && r.e.direction === 'OUT')).toBe(true);

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { InventoryDwellService } from '../../../inventory/inventory-dwell.service';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 
@@ -56,6 +56,7 @@ export class ContainerAgingComponent {
 
   constructor() {
     this.dwell.ensureVisits();
+    inject(DestroyRef).onDestroy(() => this.dwell.stopVisits()); // don't keep loading visits after leaving the Dashboard
   }
   readonly r = R;
   readonly hover = signal('');

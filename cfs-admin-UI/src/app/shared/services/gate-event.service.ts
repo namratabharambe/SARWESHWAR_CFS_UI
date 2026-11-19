@@ -96,18 +96,8 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     // The gateway only routes GET /gate/visits when IncludeImages=true is sent (404 without it).
     let params = new HttpParams().set('page', options?.page ?? 1).set('pageSize', options?.pageSize ?? 25).set('IncludeImages', 'true');
 
-    if (options?.eventType) {
-      const dir = options.eventType.includes('OUT') ? 'OUT' : 'IN';
-      params = params
-        .set('eventType', options.eventType)
-        .set('EventType', options.eventType)
-        .set('type', options.eventType)
-        .set('Type', options.eventType)
-        .set('direction', dir)
-        .set('Direction', dir)
-        .set('cycle', dir)
-        .set('Cycle', dir);
-    }
+    // GATE_IN / GATE_OUT: the API filters by direction before paging (full pages, totalCount per direction).
+    if (options?.eventType) params = params.set('eventType', options.eventType);
 
     if (options?.visitNumber) {
       params = params.set('visitNumber', options.visitNumber);

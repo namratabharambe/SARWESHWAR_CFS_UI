@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { map, of } from 'rxjs';
+import { map, of, Subscription } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { DashboardService } from '../dashboard/services/dashboard.service';
 import { GateEventService } from 'shared/services/gate-event.service';
@@ -47,6 +47,13 @@ export class InventoryDwellService {
   /** Loads every gate visit (once per site / client): call from screens that read visits. */
   public ensureVisits(): void {
     this.wantVisits.set(true);
+  }
+  private visitsSub?: Subscription;
+  /** Stops an unfinished visit load (the Dashboard's aging widget calls it when left); the next ensureVisits() reloads. */
+  public stopVisits(): void {
+    if (this.ready() || !this.wantVisits()) return;
+    this.visitsSub?.unsubscribe();
+    this.wantVisits.set(false);
   }
 
   constructor() {
@@ -101,7 +108,8 @@ export class InventoryDwellService {
 
   private load(siteId?: string, clientId?: string): void {
     const q = { siteId: siteId || this.auth.getActiveSiteId() || undefined, clientId: clientId || this.auth.getActiveClientId() || undefined };
-    this.gate
+    this.visitsSub?.unsubscribe();
+    this.visitsSub = this.gate
       .getAllVisits(q)
       .pipe(map((r) => r.items))
       .subscribe({

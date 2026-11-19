@@ -363,14 +363,13 @@ export class GateEventsComponent implements OnInit {
 
   /**
    * Filters the API can't apply. While any is set, every matching visit is loaded and paged in the browser.
-   * Inbound / Outbound (and All with a direction filter) are among them: only visits with that section's event
-   * become rows, so a server page of visits can give fewer rows than "rows per page".
-   * ponytail: switch Inbound / Outbound back to server paging once the API applies eventType before paging.
+   * Direction (Inbound / Outbound, All's In / Out filter) is not one: it goes to the API as eventType (see visitQuery).
    */
   public readonly needsAllRows = computed<boolean>(
     () =>
-      this.gateMode() !== 'all' ||
-      this.cycleFilter() !== 'All' ||
+      this.view === 'exceptions' || // the Exceptions list is built from every row
+      (this.gateMode() === 'in' && this.queueTab() !== 'all') ||
+      (this.gateMode() === 'out' && this.departureTab() !== 'all') ||
       !!this.sizeFilter() ||
       !!this.statusFilter() ||
       this.confidenceFilter() !== 'All' ||
@@ -614,9 +613,8 @@ export class GateEventsComponent implements OnInit {
   }
 
   /**
-   * Filters sent to the API: site, client, date range and container / search text. Same payload on All, Inbound
-   * and Outbound: with eventType the API did not keep pages full (10 requested, only 4-5 visits matched), so
-   * direction is applied in the browser instead (see mapVisitToGateEventItems and needsAllRows).
+   * Filters sent to the API: site, client, date range, container / search text, and direction (eventType GATE_IN on
+   * Inbound, GATE_OUT on Outbound, or All's In / Out filter), which the API applies before paging.
    */
   private visitQuery() {
     const siteId = this.authService.getActiveSiteId() || undefined;
@@ -628,7 +626,10 @@ export class GateEventsComponent implements OnInit {
     const query = this.searchQuery().trim();
     const containerNumber = this.containerFilter().trim() || query || undefined;
 
-    return { siteId, clientId, from, to, containerNumber };
+    const cycle = this.cycleFilter();
+    const eventType = cycle === 'IN' ? 'GATE_IN' : cycle === 'OUT' ? 'GATE_OUT' : undefined;
+
+    return { siteId, clientId, from, to, containerNumber, eventType };
   }
 
   private countsKey = '';
@@ -1313,11 +1314,16 @@ export class GateEventsComponent implements OnInit {
   public readonly filteredEvents = computed<GateEventItem[]>(() => this.filterRows(this.events()));
 
   /** Truck Queue tabs with counts over the filtered rows (before the tab itself is applied). */
+  /**
+   * Inbound status tabs. Server-paged (only one page loaded): All is the server's total and the per-status counts show
+   * as null ("—") until a status tab is opened, which loads every visit of the direction and counts them.
+   */
   public readonly queueTabs = computed(() => {
+    const paged = this.serverTotal();
     const rows = this.filterRows(this.events(), true);
-    const count = (s: QueueStatus) => rows.filter((r) => queueStatus(r) === s).length;
+    const count = (s: QueueStatus) => (paged === null ? rows.filter((r) => queueStatus(r) === s).length : null);
     return [
-      { id: 'all' as QueueTab, label: 'All', count: rows.length, demo: false },
+      { id: 'all' as QueueTab, label: 'All', count: paged ?? rows.length, demo: false },
       { id: 'queued' as QueueTab, label: 'Queued', count: 0, demo: true },
       { id: 'processing' as QueueTab, label: 'Processing', count: count('Processed'), demo: false },
       { id: 'review' as QueueTab, label: 'OCR Review', count: count('OCR Review'), demo: false },
@@ -1345,14 +1351,17 @@ export class GateEventsComponent implements OnInit {
    * Departure Request List tabs. Outbound rows are visits that already passed gate-out, so every real row is
    * Completed; Ready / In Progress need departure requests the API doesn't send yet.
    */
+  /** Outbound status tabs; server-paged, All and Completed (every departure) are the server's total, OCR Review shows "—". */
   public readonly departureTabs = computed(() => {
+    const paged = this.serverTotal();
     const rows = this.filterRows(this.events(), true);
+    const total = paged ?? rows.length;
     return [
-      { id: 'all', label: 'All', count: rows.length, demo: false },
+      { id: 'all', label: 'All', count: total, demo: false },
       { id: 'ready', label: 'Ready', count: 0, demo: true },
       { id: 'progress', label: 'In Progress', count: 0, demo: true },
-      { id: 'completed', label: 'Completed', count: rows.length, demo: false },
-      { id: 'review', label: 'OCR Review', count: rows.filter((e) => queueStatus(e) === 'OCR Review').length, demo: false },
+      { id: 'completed', label: 'Completed', count: total, demo: false },
+      { id: 'review', label: 'OCR Review', count: paged === null ? rows.filter((e) => queueStatus(e) === 'OCR Review').length : null, demo: false },
     ];
   });
 
@@ -1404,7 +1413,7 @@ export class GateEventsComponent implements OnInit {
   });
 
   /** Status tabs of the open page: Truck Queue / Departure Requests, or the section's Exceptions; none on All. */
-  public readonly sectionTabs = computed<{ id: string; label: string; count: number; demo: boolean }[]>(() =>
+  public readonly sectionTabs = computed<{ id: string; label: string; count: number | null; demo: boolean }[]>(() =>
     this.view === 'exceptions'
       ? this.exceptionTabs()
       : this.gateMode() === 'in'
@@ -1422,11 +1431,13 @@ export class GateEventsComponent implements OnInit {
     else if (this.gateMode() === 'out') this.departureTab.set(id as DepartureTab);
     else this.queueTab.set(id as QueueTab);
     this.currentPage.set(1);
+    this.ensureRowSource();
   }
 
   public setQueueTab(tab: QueueTab): void {
     this.queueTab.set(tab);
     this.currentPage.set(1);
+    this.ensureRowSource();
   }
 
   public toggleRowMenu(id: string, e: Event): void {
