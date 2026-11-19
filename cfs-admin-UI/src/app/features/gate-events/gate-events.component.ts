@@ -440,7 +440,7 @@ export class GateEventsComponent implements OnInit {
       const busy = this.isNonErpView() || !!this.selectedEventForDetails() || this.isDetailRoute || this.view !== 'list';
       actions.show.set(mode === 'all' || busy ? 'none' : mode);
     });
-    actions.clicks.pipe(takeUntilDestroyed()).subscribe((a) => (a === 'non-erp' ? this.openNonErpContainerModal() : this.openGateInModal()));
+    actions.clicks.pipe(takeUntilDestroyed()).subscribe(() => this.openNonErpContainerModal());
     inject(DestroyRef).onDestroy(() => actions.show.set('none'));
   }
 

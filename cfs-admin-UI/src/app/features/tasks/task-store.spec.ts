@@ -10,7 +10,7 @@ describe('TaskStore.completeThrough', () => {
     calls = [];
     const api = {
       listTasks: () => of([]),
-      setStatus: (id: string, s: string, _oid?: string, op?: string) => (calls.push(s + (op ? `(${op})` : '')), refuse.includes(s) ? throwError(() => ({ status: 400 })) : of({})),
+      setStatus: (id: string, s: string, oid?: string) => (calls.push(s + (oid ? `(${oid})` : '')), refuse.includes(s) ? throwError(() => ({ status: 400 })) : of({})),
       complete: () => (calls.push('Completed'), of({})),
     };
     TestBed.configureTestingModule({ providers: [{ provide: TaskApi, useValue: api }, { provide: TaskRef, useValue: { operatorId: () => undefined } }] });
@@ -40,6 +40,11 @@ describe('TaskStore.completeThrough', () => {
     store.everyTask.set([task('In Progress', 'OP-01')]);
     store.setStatus('TSK-1', 'Completed').subscribe();
     expect(calls).toEqual(['Arrived at Pickup', 'Pickup Done', 'Completed']);
+  });
+
+  it('sends the operator name as operatorId when GET /operators does not list it (the API needs an id)', () => {
+    setup().setStatus('TSK-1', 'In Progress', 'Ravi Patil').subscribe();
+    expect(calls).toEqual(['In Progress(Ravi Patil)']);
   });
 
   it('still completes when the server does not know the pickup statuses', () => {

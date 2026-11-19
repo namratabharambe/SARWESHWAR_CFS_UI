@@ -156,6 +156,13 @@ export class AuthService {
 
     const clientMap = new Map<string, ContextClient>();
 
+    // 0. The clients of the sites the user can open (GET /auth/me/sites carries clientId + clientName).
+    for (const s of this.accessibleUserSites()) {
+      const id = String((s as any).clientId ?? '').trim();
+      const name = String((s as any).clientName ?? '').trim();
+      if (id && !clientMap.has(id)) clientMap.set(id, { id, name: name || `Client (${id.slice(0, 8)})` });
+    }
+
     const rawClients =
       claims['clients'] ??
       claims['Clients'] ??
@@ -225,7 +232,7 @@ export class AuthService {
         if (!clientMap.has(id)) {
           clientMap.set(id, {
             id,
-            name: ids.length === 1 && singleName ? String(singleName) : (singleName || 'Sarveshwar Logistics'),
+            name: singleName ? String(singleName) : `Client (${id.slice(0, 8)})`,
           });
         }
       });
@@ -423,7 +430,7 @@ export class AuthService {
 
   public readonly clientName = computed<string>(() => {
     const claims = this.userClaims();
-    if (!claims) return 'Sarveshwar Logistics';
+    if (!claims) return '';
 
     const rawName =
       claims['ClientName'] ??
@@ -447,7 +454,7 @@ export class AuthService {
       return realClient.name;
     }
 
-    return 'Sarveshwar Logistics';
+    return '';
   });
 
   public readonly siteName = computed<string>(() => {
@@ -1095,73 +1102,6 @@ export class AuthService {
       claims['id'] ??
       claims['Id'];
     return uid ? String(uid).trim() : '';
-  }
-
-  public bypassLogin(role: string = 'SystemAdmin'): void {
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem(this.explicitLogoutKey);
-    }
-
-    const mockClaims: Record<string, any> = {
-      'http://schemas.microsoft.com/ws/2008/06/identity/claims/name': 'Admin User',
-      'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': role,
-      name: 'Admin User',
-      role: role,
-      roles: [role],
-      email: 'admin@prosper.com',
-      ClientId: '01a07f00-0000-0000-0000-000000000001',
-      ClientName: 'Prosper Logistics Corp',
-      SiteId: '01a07f00-0000-0000-0000-000000000011',
-      SiteName: 'Nhava Sheva Terminal (JNPT)',
-      clients: [
-        { id: '01a07f00-0000-0000-0000-000000000001', name: 'Prosper Logistics Corp', code: 'PLC' },
-        { id: '01a07f00-0000-0000-0000-000000000002', name: 'Oceanic Freight Systems', code: 'OFS' },
-        { id: '01a07f00-0000-0000-0000-000000000003', name: 'Global Port Terminals', code: 'GPT' },
-      ],
-      sites: [
-        {
-          id: '01a07f00-0000-0000-0000-000000000011',
-          name: 'Nhava Sheva Terminal (JNPT)',
-          code: 'JNPT-01',
-          clientId: '01a07f00-0000-0000-0000-000000000001',
-        },
-        {
-          id: '01a07f00-0000-0000-0000-000000000012',
-          name: 'Mundra CFS Yard',
-          code: 'MUN-CFS',
-          clientId: '01a07f00-0000-0000-0000-000000000001',
-        },
-        {
-          id: '01a07f00-0000-0000-0000-000000000013',
-          name: 'Chennai Port Yard A',
-          code: 'MAA-01',
-          clientId: '01a07f00-0000-0000-0000-000000000002',
-        },
-        {
-          id: '01a07f00-0000-0000-0000-000000000014',
-          name: 'Kolkata Dock Inland',
-          code: 'CCU-02',
-          clientId: '01a07f00-0000-0000-0000-000000000003',
-        },
-      ],
-      exp: 253402300799,
-    };
-
-    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-    const payload = btoa(JSON.stringify(mockClaims));
-    const mockToken = `${header}.${payload}.mockSignature`;
-
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem(this.tokenKey, mockToken);
-      sessionStorage.setItem(this.clientContextKey, '01a07f00-0000-0000-0000-000000000001');
-      sessionStorage.setItem(this.siteContextKey, '01a07f00-0000-0000-0000-000000000011');
-    }
-
-    this.authenticated.set(true);
-    this.userClaims.set(mockClaims);
-    this.selectedClientId.set('01a07f00-0000-0000-0000-000000000001');
-    this.selectedSiteId.set('01a07f00-0000-0000-0000-000000000011');
-    this.loadMyModules();
   }
 
   public isBypassMode(): boolean {

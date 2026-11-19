@@ -104,14 +104,11 @@ export class DashboardComponent {
 
   public readonly clientName = computed<string>(() => {
     const raw = this.auth.clientName();
-    if (raw && raw !== 'Primary Client') return raw;
-    const site = this.auth.siteName();
-    if (site && site.toLowerCase().includes('sarveshwar')) return 'Sarveshwar Logistics';
-    return raw || 'Sarveshwar Logistics';
+    return raw && raw !== 'Primary Client' ? raw : 'Client';
   });
 
   public readonly siteName = computed<string>(() => {
-    return this.auth.siteName() || 'Sarveshwar Panvel';
+    return this.auth.siteName();
   });
 
   public onClientChange(eventOrValue: Event | string): void {

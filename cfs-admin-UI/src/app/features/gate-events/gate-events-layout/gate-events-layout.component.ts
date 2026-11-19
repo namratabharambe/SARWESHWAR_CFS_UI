@@ -8,13 +8,13 @@ import { GateEventService } from 'shared/services/gate-event.service';
 type Section = 'all' | 'in' | 'out';
 
 /**
- * Lets the list page put its buttons (Non ERP Container, Manual Gate Entry) on the layout's sub-options row.
+ * Lets the list page put its buttons (Non ERP Container) on the layout's sub-options row.
  * The page sets which buttons show; the layout sends button clicks back to the page.
  */
 @Injectable()
 export class GateEventsActions {
   public readonly show = signal<'none' | 'in' | 'out'>('none');
-  public readonly clicks = new Subject<'non-erp' | 'manual-entry'>();
+  public readonly clicks = new Subject<'non-erp'>();
   /** Visit ids in the Truck Queue's current order (filters and tab applied), for ‹ › on Arrival Details. */
   public readonly inboundOrder = signal<string[]>([]);
   /** Visit ids in the Departure Requests' current order, for ‹ › on Departure Validation. */
@@ -95,16 +95,6 @@ const SUB_TABS: Record<Section, SubTab[]> = {
                 </svg>
                 <span>Non ERP Container</span>
               </button>
-              @if (actions.show() === 'in') {
-                <button type="button" (click)="actions.clicks.next('manual-entry')" title="Manual Gate Entry"
-                  class="flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
-                  <svg class="h-4 w-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                  <span>Manual Gate Entry</span>
-                </button>
-              }
             </div>
           }
           </div>

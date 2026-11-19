@@ -96,12 +96,20 @@ export class TaskStore {
     return this.run(forkJoin(ids.map((id) => this.api.editTask(id, patch))));
   }
 
+  /**
+   * The operatorId the API needs for Assigned / In Progress ("requires an assigned operator" otherwise): the registered
+   * id when GET /operators lists the name, else the name itself (the API takes any text and shows it as the operator).
+   */
+  private opId(name: string): string {
+    return this.ref.operatorId(name) ?? name;
+  }
+
   /** Board drag-and-drop and status menus: change the status (and the operator when one is picked). */
   setStatus(id: string, status: TStatus, operator?: string): Observable<unknown> {
     // Completed from any screen (board drag, status menus) goes through the remaining steps, never straight from Unassigned.
     const task = status === 'Completed' ? this.everyTask().find((t) => t.id === id) : undefined;
     if (task) return this.completeThrough(task, operator || task.operator);
-    const operatorId = operator ? this.ref.operatorId(operator) : undefined;
+    const operatorId = operator ? this.opId(operator) : undefined;
     return this.run(this.api.setStatus(id, status, operatorId, operator));
   }
 
@@ -120,7 +128,7 @@ export class TaskStore {
     const named = !!operator && operator !== 'Unassigned';
     if (at === 0 && !named) return throwError(() => ({ error: { message: `Assign an operator to ${t.id} before completing it.` } }));
     const steps = (at < 0 ? [] : FLOW.slice(at)).map((s) => {
-      const call = defer(() => this.api.setStatus(t.id, s, s === 'Assigned' ? this.ref.operatorId(operator) : undefined, s === 'Assigned' ? operator : undefined));
+      const call = defer(() => this.api.setStatus(t.id, s, s === 'Assigned' ? this.opId(operator) : undefined, s === 'Assigned' ? operator : undefined));
       // ponytail: skips Arrived at Pickup / Pickup Done if the server refuses them (not yet confirmed live); drop the catch once it accepts both.
       return s === 'Arrived at Pickup' || s === 'Pickup Done' ? call.pipe(catchError(() => of(null))) : call;
     });
@@ -128,7 +136,7 @@ export class TaskStore {
   }
 
   assign(ids: string[], operator: string): Observable<unknown> {
-    return this.run(this.api.bulkAssign(ids, this.ref.operatorId(operator), operator));
+    return this.run(this.api.bulkAssign(ids, this.opId(operator), operator));
   }
 
   /** Cancel: the record is kept on the server (history), the row leaves the list. */

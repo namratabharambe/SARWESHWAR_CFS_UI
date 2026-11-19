@@ -48,100 +48,45 @@ export class AdminRepository {
   public readonly loading = signal(false);
   public readonly error = signal('');
 
+  /**
+   * Client dropdown: only the clients that come with the login (token claims and GET /auth/me/sites). The Admin API
+   * list only fills in a better name; it never adds a client. A system admin whose login lists none gets the API list.
+   */
   public readonly availableClients = computed<ContextClient[]>(() => {
-    const fromRepo = this.clients();
     const fromToken = this.auth.tokenClients();
-
-    const clientMap = new Map<string, ContextClient>();
-
-    for (const c of fromRepo) {
-      if (c.id) {
-        clientMap.set(c.id, {
-          id: c.id,
-          name: c.clientName || c.name || 'Client',
-          code: c.code,
-        });
-      }
+    const repo = this.clients();
+    if (!fromToken.length) {
+      return this.auth.isSystemAdmin() ? repo.filter((c) => c.id).map((c) => ({ id: c.id, name: c.clientName || c.name || 'Client', code: c.code })) : [];
     }
-
-    for (const c of fromToken) {
-      if (c.id) {
-        const existing = clientMap.get(c.id);
-        if (!existing) {
-          clientMap.set(c.id, c);
-        } else if (existing.name === 'Primary Client' || existing.name === 'Client') {
-          if (c.name && c.name !== 'Primary Client') {
-            existing.name = c.name;
-          }
-        }
-      }
-    }
-
-    return Array.from(clientMap.values());
+    const placeholder = (n?: string) => !n || n === 'Primary Client' || n === 'Client' || n.startsWith('Client (');
+    return fromToken.map((c) => {
+      const r = repo.find((x) => x.id === c.id || matchIds(x.id, c.id));
+      const better = r && (r.clientName || r.name);
+      return placeholder(c.name) && better && !placeholder(better) ? { ...c, name: better } : c;
+    });
   });
 
+  /**
+   * Site dropdown: only the sites that come with the login (token claims and GET /auth/me/sites) for the selected
+   * client. GET /sites (Admin API) can return other sites, some without a client, so it only fills in a missing name.
+   * A system admin whose login lists no sites gets the API list.
+   */
   public readonly sitesForSelectedClient = computed<Site[]>(() => {
     const selectedCid = this.auth.selectedClientId() || this.auth.getActiveClientId();
     const repoSites = this.sites();
     const tokenSites = this.auth.tokenSites();
-
-    const siteMap = new Map<string, Site>();
-
-    // 1. From repository sites
-    for (const s of repoSites) {
-      if (!s.id) continue;
-      if (!selectedCid || !s.clientId || matchIds(s.clientId, selectedCid)) {
-        siteMap.set(s.id, { ...s });
-      }
+    if (!tokenSites.length) {
+      return this.auth.isSystemAdmin() ? repoSites.filter((s) => s.id && (!selectedCid || !s.clientId || matchIds(s.clientId, selectedCid))) : [];
     }
-
-    // 2. From token / auth user sites
+    const siteMap = new Map<string, Site>();
     for (const ts of tokenSites) {
       const id = ts.id || ts.siteId || '';
-      if (!id) continue;
-      const existing = siteMap.get(id);
-      if (!existing) {
-        if (!selectedCid || !ts.clientId || matchIds(ts.clientId, selectedCid)) {
-          siteMap.set(id, {
-            id,
-            clientId: ts.clientId || selectedCid,
-            name: ts.name || `Site (${id.slice(0, 8)})`,
-            code: ts.code || '',
-            status: 'Active',
-            active: true,
-          });
-        }
-      } else {
-        if ((!existing.name || existing.name.startsWith('Site (')) && ts.name && !ts.name.startsWith('Site (')) {
-          existing.name = ts.name;
-        }
-      }
+      if (!id || siteMap.has(id)) continue;
+      if (selectedCid && ts.clientId && !matchIds(ts.clientId, selectedCid)) continue;
+      const repo = repoSites.find((s) => s.id === id || matchIds(s.id, id));
+      const name = ts.name && !ts.name.startsWith('Site (') ? ts.name : repo?.name || ts.name || `Site (${id.slice(0, 8)})`;
+      siteMap.set(id, { ...(repo ?? {}), id, clientId: ts.clientId || selectedCid, name, code: ts.code || repo?.code || '', status: 'Active', active: true } as Site);
     }
-
-    // 3. Fallback: If no sites matched the specific client ID, show all available repository sites
-    if (siteMap.size === 0 && repoSites.length > 0) {
-      for (const s of repoSites) {
-        if (s.id) siteMap.set(s.id, { ...s });
-      }
-    }
-
-    // 4. Fallback: All token sites
-    if (siteMap.size === 0 && tokenSites.length > 0) {
-      for (const ts of tokenSites) {
-        const id = ts.id || ts.siteId || '';
-        if (id && !siteMap.has(id)) {
-          siteMap.set(id, {
-            id,
-            clientId: ts.clientId || selectedCid,
-            name: ts.name || `Site (${id.slice(0, 8)})`,
-            code: ts.code || '',
-            status: 'Active',
-            active: true,
-          });
-        }
-      }
-    }
-
     return Array.from(siteMap.values());
   });
 
