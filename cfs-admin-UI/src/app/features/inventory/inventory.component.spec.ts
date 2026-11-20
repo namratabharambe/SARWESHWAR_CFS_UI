@@ -86,6 +86,22 @@ describe('InventoryComponent', () => {
     expect(inventoryService.selectedKpiFilter()).toBe('All');
   });
 
+  it('should include In Yard in status filter options and filter containers by In Yard', () => {
+    const statusFilter = component.quickFilters().find((f) => f.key === 'status');
+    expect(statusFilter).toBeDefined();
+    expect(statusFilter?.options).toContain('In Yard');
+
+    inventoryService.containers.set([
+      { id: 'c-1', containerNo: 'MSKU 123456 1', sizeType: "40' HC", line: 'MSK', fullEmpty: 'Full', cargoType: 'Import', currentLocation: 'In Yard', block: 'A', row: '01', bay: '01', tier: '01', yardStatus: 'In Yard', lastAction: 'Gated In', arrivalDate: new Date().toISOString(), lastUpdated: 'Today', daysInYard: 2, holds: '-' },
+      { id: 'c-2', containerNo: 'MSKU 654321 2', sizeType: "20' GP", line: 'MSK', fullEmpty: 'Full', cargoType: 'Export', currentLocation: 'Gate Out', block: 'B', row: '02', bay: '02', tier: '02', yardStatus: 'Gate Out', lastAction: 'Gated Out', arrivalDate: new Date().toISOString(), lastUpdated: 'Today', daysInYard: 1, holds: '-' },
+    ]);
+
+    inventoryService.setQuick('status', 'In Yard');
+    const filtered = inventoryService.filteredContainers();
+    expect(filtered.length).toBe(1);
+    expect(filtered[0].id).toBe('c-1');
+  });
+
   it('should call exportDataToCsv with selected IDs on exportCsv', () => {
     inventoryService.containers.set([
       { id: 'c-1', containerNo: 'MSKU 123456 1', sizeType: "40' HC", line: 'MSK', fullEmpty: 'Full', cargoType: 'Import', currentLocation: 'In Yard', block: 'A', row: '01', bay: '01', tier: '01', yardStatus: 'In Yard', lastAction: 'Gated In', arrivalDate: new Date().toISOString(), lastUpdated: 'Today', daysInYard: 2, holds: '-' },

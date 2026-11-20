@@ -2,7 +2,7 @@ import { parseAnyDate } from 'shared/utils/date-filter.util';
 import { ContainerInventoryItem } from './inventory.interface';
 
 /** Pill shown in the Status column of the Master Terminal View (Screen 01). */
-export type RowStatus = 'Import' | 'Export' | 'Gate-Out' | 'Outbound' | 'Special Hold';
+export type RowStatus = 'In Yard' | 'Import' | 'Export' | 'Gate-Out' | 'Outbound' | 'Special Hold';
 
 export const hasHold = (c: ContainerInventoryItem): boolean => !!c.holds && !/^(none|no|-|n\/a)$/i.test(c.holds.trim());
 
@@ -38,6 +38,19 @@ export function lifecycleOf(c: ContainerInventoryItem): Lifecycle {
   if (isGateOut(c)) return 'Gate Out';
   if (/moved|relocat|location|restack|shift/i.test(c.lastAction)) return 'Location Updated';
   return c.block ? 'In Yard' : 'Gate In';
+}
+
+/** Matches status for quick and advanced filters, including 'In Yard' container lifecycle/yard status. */
+export function statusMatches(c: ContainerInventoryItem, targetStatus: string): boolean {
+  if (!targetStatus || targetStatus === 'All') return true;
+  if (targetStatus === 'In Yard') {
+    return (
+      lifecycleOf(c) === 'In Yard' ||
+      c.yardStatus === 'In Yard' ||
+      (!isGateOut(c) && (c.currentLocation === 'In Yard' || (!!c.block && c.block !== '-')))
+    );
+  }
+  return statusOf(c) === targetStatus || (targetStatus === 'Gate-Out' && isGateOut(c)) || (targetStatus === 'Gate Out' && isGateOut(c));
 }
 
 /** "40' HC" -> "40 FT"; "20' Reefer" -> "20 FT". */
@@ -83,7 +96,7 @@ export const NO_QUICK: QuickFilters = { status: 'All', size: 'All', type: 'All',
 
 export function matchesQuick(c: ContainerInventoryItem, q: QuickFilters): boolean {
   return (
-    (q.status === 'All' || statusOf(c) === q.status) &&
+    (q.status === 'All' || statusMatches(c, q.status)) &&
     (q.size === 'All' || sizeOf(c) === q.size) &&
     (q.type === 'All' || typeOf(c).toLowerCase() === q.type.toLowerCase()) &&
     (q.line === 'All' || c.line === q.line) &&
@@ -140,7 +153,7 @@ export function matchesAdvanced(c: ContainerInventoryItem, a: AdvancedQuery): bo
     has(c.containerNo, a.containerNo) &&
     (!a.size || sizeOf(c) === a.size) &&
     (!a.type || typeOf(c).toLowerCase() === a.type.toLowerCase()) &&
-    (!a.status || statusOf(c) === a.status) &&
+    (!a.status || statusMatches(c, a.status)) &&
     (!a.line || c.line === a.line) &&
     has(c.customerName, a.customer) &&
     has(c.blNumber, a.boe) &&
