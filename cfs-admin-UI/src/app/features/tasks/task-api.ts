@@ -342,6 +342,18 @@ export class TaskApi {
     return this.http.get(this.url('/tasks/export'), { params: this.params({ ...(q as Record<string, unknown>), Format: format }), responseType: 'blob' });
   }
 
+  // ---- Yard events (operator pickup check)
+  /**
+   * True when GET /yard-events lists an event for this container. The container is matched here as well, in case the
+   * server ignores the containerNo filter.
+   */
+  hasYardEvent(containerNo: string): Observable<boolean> {
+    const want = containerNo.replace(/\s+/g, '').toUpperCase();
+    return this.http.get<any>(this.url('/yard-events'), { params: this.params({ containerNo, Page: 1, PageSize: 50 }) }).pipe(
+      map((r) => asList(r).some((e) => String(text(pick(e, 'containerNo', 'containerNumber', 'container_no', 'container')) ?? '').replace(/\s+/g, '').toUpperCase() === want)),
+    );
+  }
+
   // ---- 16-19 Containers
   searchContainers(q: string): Observable<Container[]> {
     return this.http.get<any>(this.url('/containers/search'), { params: this.params({ Q: q, Limit: 10 }) }).pipe(map((r) => asList(r).map(mapContainer)));

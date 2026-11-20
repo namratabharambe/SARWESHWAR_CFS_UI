@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, DestroyRef, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, fromEvent, interval, merge, switchMap } from 'rxjs';
 import { ContainerSearch, Found } from '../../container-search';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -13,7 +13,7 @@ import { PageHeaderComponent, TaskActionsComponent, ViewToggleComponent } from '
 import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
 import { TaskHistoryComponent } from '../../dialogs/task-history';
 import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError } from '../../task-store';
-import { TaskQuery, statusOut } from '../../task-api';
+import { TaskApi, TaskQuery, statusOut } from '../../task-api';
 import { TaskPrefs } from '../../task-prefs';
 
 interface Filters {
@@ -27,11 +27,10 @@ interface Filters {
   location: string;
   from: string; // yyyy-mm-dd
   to: string;
-  site: string;
   sla: string;
   q: string; // live toolbar search
 }
-const EMPTY: Filters = { type: 'All', priority: 'All', status: 'All', operator: 'All', source: 'All', equipment: 'All', container: '', location: 'All', from: '', to: '', site: 'All', sla: 'All', q: '' };
+const EMPTY: Filters = { type: 'All', priority: 'All', status: 'All', operator: 'All', source: 'All', equipment: 'All', container: '', location: 'All', from: '', to: '', sla: 'All', q: '' };
 const BLOCKS = ['A', 'B', 'C', 'E'];
 
 const PRIORITY_CLS: Record<string, string> = { High: 'bg-red-400 text-white', Medium: 'bg-amber-400 text-white', Low: 'bg-sky-400 text-white' };
@@ -308,7 +307,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-[13px] dark:border-slate-800">
-          <span class="text-slate-700 dark:text-slate-300">Showing {{ rangeStart() }} - {{ rangeEnd() }} of {{ filtered().length.toLocaleString() }} tasks</span>
+          <span class="text-slate-700 dark:text-slate-300">Showing {{ rangeStart() }} - {{ rangeEnd() }} of {{ total().toLocaleString() }} tasks</span>
           <div class="flex items-center gap-1.5">
             <button class="btn !h-8 !px-2" [disabled]="page() === 1" (click)="go(page() - 1)" aria-label="Previous page">‹</button>
             @for (p of pages(); track $index) {
@@ -363,14 +362,13 @@ export class TaskListComponent {
   readonly statuses = STATUSES;
   private readonly ref = inject(TaskRef);
   readonly operators = this.ref.operators;
-  readonly sites = this.ref.sites;
   readonly blocks = BLOCKS;
   readonly sizes = [10, 20, 30, 50];
   private readonly prefs = inject(TaskPrefs);
   shows = (k: string) => this.prefs.shows('columns', k);
   /** Dropdown filter fields (existing task filters), rendered in the Gate-Events-style panel. */
   private readonly registered = inject(EquipmentStore);
-  private readonly equipmentIds = computed(() => [...new Set([...this.registered.registered().map((m) => m.id), ...this.store.tasks().map((t) => t.equipment)])].sort());
+  private readonly equipmentIds = computed(() => [...new Set([...this.registered.registered().map((m) => m.id), ...this.rows().map((t) => t.equipment)].filter(Boolean))].sort());
   readonly selects = computed<{ key: keyof Filters; label: string; options: { value: string; label: string }[] }[]>(() => [
     { key: 'type', label: 'Task Type', options: this.opts(TYPES) },
     { key: 'priority', label: 'Priority', options: this.opts(PRIORITIES) },
@@ -379,7 +377,6 @@ export class TaskListComponent {
     { key: 'source', label: 'Source', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
     { key: 'equipment', label: 'Equipment', options: this.opts(this.equipmentIds()) },
     { key: 'location', label: 'Location', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
-    { key: 'site', label: 'Site', options: this.opts(this.ref.sites()) },
     { key: 'sla', label: 'SLA', options: this.opts(['On Time', 'At Risk', 'Overdue']) },
   ]);
   readonly pCls = PRIORITY_CLS;
@@ -424,14 +421,37 @@ export class TaskListComponent {
         (!q || t.container.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || t.operator.toLowerCase().includes(q)) &&
         (f.location === 'All' || t.source.startsWith(f.location) || t.dest.startsWith(f.location)) &&
         t.due >= from && t.due < to &&
-        (f.site === 'All' || t.site === f.site) &&
         (f.sla === 'All' || (f.sla === 'Overdue' ? t.sla === 'Overdue' : f.sla === 'On Time' ? t.sla !== 'Overdue' : false)),
     );
   });
-  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize())));
-  readonly rows = computed(() => this.filtered().slice((this.page() - 1) * this.pageSize(), this.page() * this.pageSize()));
-  readonly rangeStart = computed(() => (this.filtered().length ? (this.page() - 1) * this.pageSize() + 1 : 0));
-  readonly rangeEnd = computed(() => Math.min(this.page() * this.pageSize(), this.filtered().length));
+  /**
+   * List view with no filter: the table asks the server for one page (GET /tasks?view=latest&page=N&pageSize=10) instead
+   * of loading every task. Any filter, or the board, uses the full list and filters it here.
+   */
+  readonly serverMode = computed(() => this.view() === 'list' && (Object.keys(EMPTY) as (keyof Filters)[]).every((k) => this.applied()[k] === EMPTY[k]));
+  private readonly api = inject(TaskApi);
+  private readonly serverRows = signal<Task[]>([]);
+  private readonly serverTotal = signal(0);
+  private readonly tick = signal(0);
+  private pageSub?: Subscription;
+  private readonly loadPage = effect(() => {
+    if (!this.serverMode()) return;
+    const q: TaskQuery = { view: 'latest', sort: '-updatedAt', page: this.page(), pageSize: this.pageSize() };
+    this.store.changed();
+    this.tick();
+    untracked(() => {
+      this.pageSub?.unsubscribe();
+      this.pageSub = this.api.listPage(q).subscribe({
+        next: (r) => (this.serverRows.set(r.items), this.serverTotal.set(r.total || r.items.length)),
+        error: (e) => this.say(apiError(e, 'Tasks could not be loaded.'), 'error'),
+      });
+    });
+  });
+  readonly total = computed(() => (this.serverMode() ? this.serverTotal() : this.filtered().length));
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize())));
+  readonly rows = computed(() => (this.serverMode() ? this.serverRows() : this.filtered().slice((this.page() - 1) * this.pageSize(), this.page() * this.pageSize())));
+  readonly rangeStart = computed(() => (this.total() ? (this.page() - 1) * this.pageSize() + 1 : 0));
+  readonly rangeEnd = computed(() => Math.min(this.page() * this.pageSize(), this.total()));
   readonly allOnPageSelected = computed(() => this.rows().length > 0 && this.rows().every((t) => this.selected().has(t.id)));
   readonly selectedIds = computed(() => [...this.selected()]);
   /** 1 2 3 4 5 … last, sliding around the current page. */
@@ -443,6 +463,12 @@ export class TaskListComponent {
   });
 
   constructor() {
+    // The page on screen refreshes every 10 s while the tab is visible (operator status changes), one small call each time.
+    if (typeof document !== 'undefined')
+      merge(interval(10_000), fromEvent(document, 'visibilitychange'))
+        .pipe(filter(() => document.visibilityState === 'visible' && this.serverMode()), takeUntilDestroyed())
+        .subscribe(() => this.tick.update((n) => n + 1));
+    inject(DestroyRef).onDestroy(() => this.pageSub?.unsubscribe());
     this.cTyped
       .pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => this.containers.search(q)), takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((hits) => this.cHits.set(hits));
@@ -494,7 +520,7 @@ export class TaskListComponent {
   readonly activeFilterCount = computed(() => {
     const f = this.applied();
     return (
-      (['type', 'priority', 'status', 'operator', 'source', 'equipment', 'location', 'site', 'sla'] as const).filter((k) => f[k] !== 'All').length +
+      (['type', 'priority', 'status', 'operator', 'source', 'equipment', 'location', 'sla'] as const).filter((k) => f[k] !== 'All').length +
       (f.container.trim() ? 1 : 0) +
       (f.from || f.to ? 1 : 0)
     );
@@ -553,7 +579,7 @@ export class TaskListComponent {
     this.assignIds.set(ids);
   }
   opOf(id: string): string {
-    return this.store.tasks().find((t) => t.id === id)?.operator ?? '';
+    return (this.rows().find((t) => t.id === id) ?? this.store.tasks().find((t) => t.id === id))?.operator ?? '';
   }
   confirmAssign(operator: string): void {
     const ids = this.assignIds();

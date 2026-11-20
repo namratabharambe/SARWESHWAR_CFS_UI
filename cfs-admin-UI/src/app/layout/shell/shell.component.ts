@@ -1,3 +1,4 @@
+import { LOGOUT_WARNING, activeTask } from 'app/operator/active-task';
 import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { TaskToastsComponent } from 'app/features/tasks/task-notifier';
 import { ProfileDialogComponent } from './profile-dialog.component';
@@ -253,6 +254,12 @@ export class ShellComponent {
     }
     return sites.length > 0 ? sites[0].id : '';
   });
+
+  /** Sign Out: an operator with a started, unfinished task is asked first (the task reopens on the next login). */
+  public signOut(): void {
+    if (activeTask(this.auth.userName()) && !confirm(LOGOUT_WARNING)) return;
+    this.auth.logout();
+  }
 
   constructor() {
     this.repository.loadAll();

@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, concat, defer, filter, forkJoin, fromEvent, interval, last, map, merge, of, tap, throwError } from 'rxjs';
+import { Observable, catchError, concat, defer, filter, forkJoin, fromEvent, interval, last, map, merge, of, switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../yard-map/Components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
 import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-models';
@@ -30,26 +30,39 @@ export class TaskStore {
   private readonly latestRows = signal<Task[]>([]);
   readonly loading = signal(false);
   readonly error = signal('');
-  /** Tasks of every status (task detail, dependency chains). */
-  readonly tasks = computed(() => this.everyTask());
-  /** Main list: one row per container, showing its latest task. */
-  readonly latest = computed(() => this.latestRows());
+  /** Tasks of every status (task detail, dependency chains). Reading it starts the full load. */
+  readonly tasks = computed(() => (this.ensure(), this.everyTask()));
+  /** Main list: one row per container, showing its latest task. Reading it starts the full load. */
+  readonly latest = computed(() => (this.ensure(), this.latestRows()));
+  /** Bumped after every change made through this store, so a screen that pages on the server reloads its page. */
+  readonly changed = signal(0);
+  private started = false;
 
-  constructor() {
-    this.refresh();
-    // Status changes made elsewhere (operator tablet, Swagger) show on every task screen without a reload: every 10 s
-    // while the tab is visible, and at once when the user comes back to the tab.
-    // ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
+  /**
+   * The full lists load only once a screen reads `tasks` or `latest` (the Task List table pages on the server and does
+   * not), then refresh every 10 s while the tab is visible and at once when the user comes back to the tab, so status
+   * changes made elsewhere (operator tablet, Swagger) show without a reload.
+   * ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
+   */
+  private ensure(): void {
+    if (this.started) return;
+    this.started = true;
+    queueMicrotask(() => this.load()); // not inside the computed that asked
     if (typeof document !== 'undefined') {
       merge(interval(10_000), fromEvent(document, 'visibilitychange'))
         .pipe(filter(() => document.visibilityState === 'visible'))
-        .subscribe(() => this.refresh(true));
+        .subscribe(() => this.load(true));
     }
   }
 
-  /** Loads (or reloads) the lists from the server. */
-  /** Reloads the tasks; `quiet` keeps the current rows on screen (no loading state), for background polling. */
+  /** Reloads the tasks (starts the full load if no screen has yet). */
   refresh(quiet = false): void {
+    if (!this.started) return this.ensure();
+    this.load(quiet);
+  }
+
+  /** `quiet` keeps the current rows on screen (no loading state), for background polling. */
+  private load(quiet = false): void {
     if (!quiet) this.loading.set(true);
     forkJoin({ all: this.api.listTasks(), latest: this.api.listTasks({ view: 'latest', sort: '-updatedAt' }) }).subscribe({
       next: ({ all, latest }) => {
@@ -67,7 +80,7 @@ export class TaskStore {
 
   /** Runs a change, then reloads the lists. */
   private run<T>(call: Observable<T>): Observable<T> {
-    return call.pipe(tap(() => this.refresh()));
+    return call.pipe(tap(() => (this.changed.update((n) => n + 1), this.started && this.load())));
   }
 
   /** One task with its steps, validations and status history (GET /tasks/{id}). */
@@ -107,8 +120,11 @@ export class TaskStore {
   /** Board drag-and-drop and status menus: change the status (and the operator when one is picked). */
   setStatus(id: string, status: TStatus, operator?: string): Observable<unknown> {
     // Completed from any screen (board drag, status menus) goes through the remaining steps, never straight from Unassigned.
-    const task = status === 'Completed' ? this.everyTask().find((t) => t.id === id) : undefined;
-    if (task) return this.completeThrough(task, operator || task.operator);
+    if (status === 'Completed') {
+      // The full list may not be loaded (Task List pages on the server): fetch the task to know its steps.
+      const known = this.everyTask().find((t) => t.id === id);
+      return (known ? of(known) : this.api.getTask(id)).pipe(switchMap((t) => this.completeThrough(t, operator || t.operator)));
+    }
     const operatorId = operator ? this.opId(operator) : undefined;
     return this.run(this.api.setStatus(id, status, operatorId, operator));
   }

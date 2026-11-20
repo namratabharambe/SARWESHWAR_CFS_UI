@@ -61,7 +61,7 @@ export class HomeComponent {
     ['Sync Pending', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],
   ];
   readonly tiles = () => [
-    { label: 'Assigned Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: this.s.pending().length },
+    { label: 'Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: this.s.pending().length },
     { label: 'Scan Container', icon: 'qr_code_scanner', link: '/stacker-operator/scan', color: '#12a150', badge: 0 },
     { label: 'Manual Move', icon: 'swap_horiz', link: '/stacker-operator/manual-move', color: '#d97706', badge: 0 },
     { label: 'Container Search', icon: 'search', link: '/stacker-operator/search', color: '#475569', badge: 0 },

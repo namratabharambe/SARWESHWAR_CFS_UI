@@ -1,7 +1,9 @@
 import { Component, computed, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { OPERATOR } from '../operator.data';
 import { OperatorStore } from '../operator.store';
+import { AuthService } from 'core/auth/auth.service';
+import { LOGOUT_WARNING, activeTask } from '../active-task';
 
 /** Screen 11: Break / Status - operator status, shift timers and session controls. */
 @Component({
@@ -59,7 +61,6 @@ import { OperatorStore } from '../operator.store';
 })
 export class ProfileComponent {
   readonly s = inject(OperatorStore);
-  private readonly router = inject(Router);
   readonly op = OPERATOR;
   readonly pct = 55;
   readonly times = [
@@ -80,8 +81,11 @@ export class ProfileComponent {
     this.s.confirm({ icon: 'logout', tone: 'warn', title: 'End Shift?', body: 'Your shift will close and unfinished tasks return to the dispatcher.', actions: [{ label: 'End Shift', tone: 'danger', run: () => this.s.shiftEnded.set(true) }, { label: 'Cancel', tone: 'ghost' }] });
   }
 
-  /** There is no login screen in this module, so logout just pauses the shift and returns Home. */
+  private readonly auth = inject(AuthService);
+
+  /** Signs out; warns first when a started task is not finished (it reopens at the same step on the next login). */
   logout(): void {
-    this.s.confirm({ icon: 'pause_circle', tone: 'warn', title: 'Logout?', body: 'Your shift will be paused until you sign back in.', actions: [{ label: 'Pause Shift & Logout', tone: 'danger', run: () => { this.s.duty.set('On Break'); void this.router.navigate(['/stacker-operator']); } }, { label: 'Stay Logged In', tone: 'ghost' }] });
+    const open = activeTask(this.s.name());
+    this.s.confirm({ icon: open ? 'warning' : 'logout', tone: 'warn', title: 'Logout?', body: open ? `${LOGOUT_WARNING} (${open})` : 'You will be signed out.', actions: [{ label: 'OK', tone: 'danger', run: () => this.auth.logout() }, { label: 'Cancel', tone: 'ghost' }] });
   }
 }

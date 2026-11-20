@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PRIORITIES, STATUSES, Task, TYPES } from 'app/features/tasks/task-store';
 import { OperatorStore, STATUS_ICON, hhmm } from '../operator.store';
 
@@ -12,7 +12,7 @@ const SELECT =
   selector: 'op-tasks',
   imports: [RouterLink],
   template: `
-    <!-- Tabs: Assigned (everything not completed), Completed, All (?tab=completed|all) -->
+    <!-- Tabs: Assigned (has an operator, not finished), Unassigned, Completed, All (?tab=unassigned|completed|all) -->
     <nav class="tabs" role="tablist">
       @for (b of tabs; track b.key) {
         <a role="tab" [class.on]="tab() === b.key" [attr.aria-selected]="tab() === b.key" routerLink="." [queryParams]="{ tab: b.key === 'assigned' ? null : b.key }">
@@ -88,6 +88,9 @@ const SELECT =
               <span class="op-muted">{{ t.status }}</span>
               @if (t.sla === 'Overdue') { <span class="op-chip red">Overdue</span> }
             </div>
+            @if (t.status === 'Unassigned') {
+              <button type="button" class="op-btn green block" (click)="$event.preventDefault(); $event.stopPropagation(); begin(t)" title="Assign this task to me and start it"><span class="material-icons">play_arrow</span>Start</button>
+            }
           </a>
         } @empty { <p class="op-muted">No tasks match the filters.</p> }
       </div>
@@ -112,6 +115,9 @@ const SELECT =
                 <td [class]="'sla ' + t.sla.replace(' ', '')">{{ t.sla }}</td>
                 <td><span [class]="'pill ' + tone(t.status)">{{ t.status }}</span></td>
                 <td (click)="$event.stopPropagation()">
+                  @if (t.status === 'Unassigned') {
+                    <button type="button" class="act" (click)="begin(t)" title="Assign this task to me and start it" aria-label="Start"><span class="material-icons">play_arrow</span></button>
+                  }
                   <a class="act" [routerLink]="link(t)" title="Open task" aria-label="Open task"><span class="material-icons">open_in_new</span></a>
                   <a class="act" [routerLink]="link(t)" [queryParams]="{ tab: 'scan' }" title="Scans" aria-label="Scans"><span class="material-icons">qr_code_scanner</span></a>
                   <a class="act" [routerLink]="link(t)" [queryParams]="{ tab: 'history' }" title="History" aria-label="History"><span class="material-icons">history</span></a>
@@ -154,12 +160,13 @@ const SELECT =
     .pill.blue { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; } .pill.green { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
     .pill.amber { color: #b45309; background: #fffbeb; border-color: #fde68a; } .pill.red { color: #be123c; background: #fff1f2; border-color: #fecdd3; } .pill.gray { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
     .sla { font-weight: 700; } .sla.OnTrack, .sla.InTime { color: #059669; } .sla.Overdue { color: #e11d48; }
-    .act { display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 0 2px; border: 1px solid var(--line); border-radius: 6px; color: var(--blue); background: var(--inset); text-decoration: none; }
+    .act { cursor: pointer; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 0 2px; border: 1px solid var(--line); border-radius: 6px; color: var(--blue); background: var(--inset); text-decoration: none; }
     .act:hover { border-color: var(--blue); } .act .material-icons { font-size: 18px; }
   `,
 })
 export class TasksComponent {
   readonly s = inject(OperatorStore);
+  private readonly router = inject(Router);
   readonly sel = SELECT;
   readonly priorities = PRIORITIES;
   readonly statuses = STATUSES;
@@ -173,22 +180,30 @@ export class TasksComponent {
   readonly activeCount = computed(() => [this.search(), this.priority(), this.status(), this.type()].filter(Boolean).length);
   readonly tabs = [
     { key: 'assigned', label: 'Assigned', icon: 'assignment' },
+    { key: 'unassigned', label: 'Unassigned', icon: 'assignment_late' },
     { key: 'completed', label: 'Completed', icon: 'task_alt' },
     { key: 'all', label: 'All Tasks', icon: 'format_list_numbered' },
   ] as const;
   private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
   readonly tab = computed(() => {
     const t = this.query()?.get('tab');
-    return t === 'completed' || t === 'all' ? t : 'assigned';
+    return t === 'unassigned' || t === 'completed' || t === 'all' ? t : 'assigned';
   });
+  /** Which tab a task belongs to besides All: Unassigned, Completed, Assigned (any other open status), none if cancelled. */
+  private bucket(t: Task): 'assigned' | 'unassigned' | 'completed' | '' {
+    return t.status === 'Unassigned' ? 'unassigned' : t.status === 'Completed' ? 'completed' : t.status === 'Cancelled' ? '' : 'assigned';
+  }
   readonly counts = computed(() => {
-    const done = this.s.tasks().filter((t) => t.status === 'Completed').length;
-    return { assigned: this.s.tasks().length - done, completed: done, all: this.s.tasks().length };
+    const c = { assigned: 0, unassigned: 0, completed: 0, all: this.s.tasks().length };
+    for (const t of this.s.tasks()) {
+      const b = this.bucket(t);
+      if (b) c[b]++;
+    }
+    return c;
   });
-  /** Assigned = every status except Completed; Completed = only completed; All = everything. */
   readonly inTab = computed(() => {
     const tab = this.tab();
-    return tab === 'all' ? this.s.tasks() : this.s.tasks().filter((t) => (t.status === 'Completed') === (tab === 'completed'));
+    return tab === 'all' ? this.s.tasks() : this.s.tasks().filter((t) => this.bucket(t) === tab);
   });
   readonly shown = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -207,6 +222,12 @@ export class TasksComponent {
   closed = (t: Task) => ['Completed', 'Failed', 'Cancelled'].includes(t.status);
   link = (t: Task) => ['/stacker-operator', t.status === 'On Hold' ? 'blocked' : 'task', t.id];
   tone = (st: Task['status']) => ({ Unassigned: 'gray', Assigned: 'blue', 'In Progress': 'amber', 'Arrived at Pickup': 'amber', 'Pickup Done': 'blue', Waiting: 'gray', 'On Hold': 'red', Completed: 'green', Failed: 'red', Cancelled: 'gray' })[st];
+
+  /** Start on an unassigned task: assigns it to the signed-in operator, sets In Progress and opens it. */
+  begin(t: Task): void {
+    this.s.start(t);
+    void this.router.navigate(['/stacker-operator/task', t.id]);
+  }
 
   clear(): void {
     this.search.set('');

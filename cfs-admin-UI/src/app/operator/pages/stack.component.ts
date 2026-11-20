@@ -53,11 +53,11 @@ export class StackComponent {
 
   /**
    * Creates the target pickup in the main Tasks module; the server adds the dig-out tasks itself when the container is
-   * buried (see TaskStore.add), so they appear in Assigned Tasks as well.
+   * buried (see TaskStore.add), so they appear in Tasks as well.
    */
   generate(): void {
     this.tasks.add({ container: 'GESU1234567', type: 'Pickup', priority: 'High', source: 'C-03', dest: 'Truck Lane T2', notes: 'Created from Stack Details (dig-out plan)' }).subscribe({
-      next: (list) => this.s.confirm({ icon: 'playlist_add_check', tone: 'ok', title: 'Move Plan Generated', body: `${list.length} task${list.length === 1 ? '' : 's'} created and added to Assigned Tasks.`, actions: [{ label: 'View Tasks', run: () => void this.router.navigate(['/stacker-operator/tasks']) }, { label: 'Close', tone: 'ghost' }] }),
+      next: (list) => this.s.confirm({ icon: 'playlist_add_check', tone: 'ok', title: 'Move Plan Generated', body: `${list.length} task${list.length === 1 ? '' : 's'} created and added to Tasks.`, actions: [{ label: 'View Tasks', run: () => void this.router.navigate(['/stacker-operator/tasks']) }, { label: 'Close', tone: 'ghost' }] }),
       error: (e) => this.s.fail(e),
     });
   }
