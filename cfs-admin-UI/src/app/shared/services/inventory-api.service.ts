@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
+import { Observable, concat, finalize, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray } from 'rxjs';
 import { environment } from 'environment/environment';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { fmtDateTime } from 'shared/types/inventory/inventory-view';
@@ -113,9 +113,31 @@ export class InventoryApiService {
     return `${this.base}/containers/${encodeURIComponent(no)}`;
   }
 
+  private readonly inFlightContainers = new Map<string, Observable<any[]>>();
+  private readonly cachedContainers = new Map<string, { data: any[]; expiresAt: number }>();
+  private readonly inFlightSummary = new Map<string, Observable<any>>();
+  private readonly cachedSummary = new Map<string, { data: any; expiresAt: number }>();
+  private readonly inFlightDwellSummary = new Map<string, Observable<any>>();
+  private readonly cachedDwellSummary = new Map<string, { data: any; expiresAt: number }>();
+
   // 1. Overview & lookups
   public summary(from?: string, to?: string): Observable<any> {
-    return this.http.get(`${this.base}/summary`, { params: this.params({ from, to }) });
+    const key = `${from || ''}_${to || ''}`;
+    const cached = this.cachedSummary.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return of(cached.data);
+    }
+    const inFlight = this.inFlightSummary.get(key);
+    if (inFlight) {
+      return inFlight;
+    }
+    const obs = this.http.get(`${this.base}/summary`, { params: this.params({ from, to }) }).pipe(
+      tap((data) => this.cachedSummary.set(key, { data, expiresAt: Date.now() + 20_000 })),
+      finalize(() => this.inFlightSummary.delete(key)),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    this.inFlightSummary.set(key, obs);
+    return obs;
   }
   public lookups(): Observable<any> {
     return this.http.get(`${this.base}/lookups`);
@@ -125,23 +147,40 @@ export class InventoryApiService {
   public containers(q: ContainerQuery = {}): Observable<any> {
     return this.http.get(`${this.base}/containers`, { params: this.params({ ...q }) });
   }
-  /** Every page of /containers (the server caps pageSize at 200). */
+  /** Every page of /containers (the server caps pageSize at 200). Emits page 1 immediately for instant visuals, then full list. */
   public allContainers(q: ContainerQuery = {}): Observable<any[]> {
+    const key = JSON.stringify(q);
+    const cached = this.cachedContainers.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return of(cached.data);
+    }
+    const inFlight = this.inFlightContainers.get(key);
+    if (inFlight) {
+      return inFlight;
+    }
+
     const pageSize = 200;
     // The response carries `items` and `total` (no page number), so the page count comes from the first page.
-    return this.containers({ ...q, page: 1, pageSize }).pipe(
+    const obs = this.containers({ ...q, page: 1, pageSize }).pipe(
       switchMap((first: any) => {
         const rows = rowsOf(first);
         const pages = Math.ceil(Number(pick(first, 'totalCount', 'total') ?? rows.length) / pageSize);
         if (!rows.length || pages <= 1) return of(rows);
-        // 2 pages at a time, so other screens' requests are not queued behind them; joined in page order.
-        return from(Array.from({ length: pages - 1 }, (_, i) => i + 2)).pipe(
-          mergeMap((p) => this.containers({ ...q, page: p, pageSize }).pipe(map((r) => ({ p, rows: rowsOf(r) }))), 2),
+        const rest$ = from(Array.from({ length: pages - 1 }, (_, i) => i + 2)).pipe(
+          mergeMap((p) => this.containers({ ...q, page: p, pageSize }).pipe(map((r) => ({ p, rows: rowsOf(r) }))), 4),
           toArray(),
           map((more) => rows.concat(...more.sort((a, b) => a.p - b.p).map((m) => m.rows))),
         );
+        // Emit page 1 rows immediately for instant UI display, then full list when completed
+        return concat(of(rows), rest$);
       }),
+      tap((data) => this.cachedContainers.set(key, { data, expiresAt: Date.now() + 20_000 })),
+      finalize(() => this.inFlightContainers.delete(key)),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
+
+    this.inFlightContainers.set(key, obs);
+    return obs;
   }
   public containerDetail(no: string): Observable<any> {
     return this.http.get(this.container(no));
@@ -177,7 +216,22 @@ export class InventoryApiService {
 
   // 5. Dwell analytics
   public dwellSummary(tierDays: number[] = [3, 7, 15, 30]): Observable<any> {
-    return this.http.get(`${this.base}/dwell/summary`, { params: this.tiers(tierDays) });
+    const key = tierDays.join(',');
+    const cached = this.cachedDwellSummary.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return of(cached.data);
+    }
+    const inFlight = this.inFlightDwellSummary.get(key);
+    if (inFlight) {
+      return inFlight;
+    }
+    const obs = this.http.get(`${this.base}/dwell/summary`, { params: this.tiers(tierDays) }).pipe(
+      tap((data) => this.cachedDwellSummary.set(key, { data, expiresAt: Date.now() + 20_000 })),
+      finalize(() => this.inFlightDwellSummary.delete(key)),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    this.inFlightDwellSummary.set(key, obs);
+    return obs;
   }
   public dwellAging(minDays = 15, limit = 50): Observable<any> {
     return this.http.get(`${this.base}/dwell/aging`, { params: this.params({ minDays, limit }) });

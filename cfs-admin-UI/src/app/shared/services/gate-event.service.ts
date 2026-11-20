@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, catchError, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
+import { Observable, catchError, finalize, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray } from 'rxjs';
 import { BaseApiService } from 'shared/services/base-api.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { environment } from 'environment/environment';
@@ -43,12 +43,31 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     return 'gate/events';
   }
 
+  private readonly inFlightVisits = new Map<string, Observable<{ items: VisitListItemDto[]; totalCount: number }>>();
+  private readonly cachedVisits = new Map<string, { data: { items: VisitListItemDto[]; totalCount: number }; expiresAt: number }>();
+
+  public clearVisitsCache(): void {
+    this.inFlightVisits.clear();
+    this.cachedVisits.clear();
+  }
+
   /**
-   * Every visit matching the filters: page 1, then the other pages at most 2 at a time, so a screen's own small
-   * request (e.g. Gate Events page 1 of 10) is not queued behind dozens of 200-row pages. Pages are joined in order.
+   * Every visit matching the filters: page 1, then the other pages 4 at a time.
+   * In-flight requests with identical queries are deduplicated and cached for 20 seconds
+   * so dashboard widgets and sub-services do not trigger duplicate network storms.
    */
   public getAllVisits(q: Omit<NonNullable<Parameters<GateEventService['getVisits']>[0]>, 'page' | 'pageSize'> = {}): Observable<{ items: VisitListItemDto[]; totalCount: number }> {
-    return this.getVisits({ ...q, page: 1, pageSize: 200 }).pipe(
+    const key = JSON.stringify(q);
+    const cached = this.cachedVisits.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return of(cached.data);
+    }
+    const inFlight = this.inFlightVisits.get(key);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const obs = this.getVisits({ ...q, page: 1, pageSize: 200 }).pipe(
       switchMap((res) => {
         const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
         const totalCount = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
@@ -56,12 +75,22 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
         const size = first.length; // the server may cap the page size
         const pages = Array.from({ length: Math.ceil(totalCount / size) - 1 }, (_, i) => i + 2);
         return from(pages).pipe(
-          mergeMap((p) => this.getVisits({ ...q, page: p, pageSize: size }).pipe(map((r) => ({ p, items: r?.items ?? [] }))), 2),
+          mergeMap((p) => this.getVisits({ ...q, page: p, pageSize: size }).pipe(map((r) => ({ p, items: r?.items ?? [] }))), 4),
           toArray(),
           map((rest) => ({ items: first.concat(...rest.sort((a, b) => a.p - b.p).map((r) => r.items)), totalCount })),
         );
       }),
+      tap((data) => {
+        this.cachedVisits.set(key, { data, expiresAt: Date.now() + 20_000 });
+      }),
+      finalize(() => {
+        this.inFlightVisits.delete(key);
+      }),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
+
+    this.inFlightVisits.set(key, obs);
+    return obs;
   }
 
   /**

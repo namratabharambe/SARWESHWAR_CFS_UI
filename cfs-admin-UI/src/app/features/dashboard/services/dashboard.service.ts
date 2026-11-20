@@ -607,147 +607,174 @@ export class DashboardService {
       },
     });
 
-    // Load every visit, like the Gate Events page, so today's counts and the performance chart use the same full data.
-    // ponytail: loads all visits; switch to a server-side hourly summary if the API adds one and volumes grow large.
+    // Load visits: first fetch page 1 for instant (<200ms) UI display, then let full deduplicated load complete in background.
     const query = { siteId: activeSiteId, clientId: activeClientId };
+    gateService.getVisits({ ...query, page: 1, pageSize: 200 }).subscribe({
+      next: (res) => {
+        const firstItems: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+        if (firstItems.length > 0 && this._visits().length === 0) {
+          this.applyVisitsToDashboard(firstItems, res?.totalCount || firstItems.length);
+        }
+      },
+      error: () => {},
+    });
+
     this.visitsSub?.unsubscribe();
     this.visitsSub = gateService
       .getAllVisits(query)
       .subscribe({
         next: ({ items, totalCount }) => {
-          if (items && items.length > 0) {
-            const mapped: GateActivityItem[] = [];
-            const createItem = (visit: any, type: 'IN' | 'OUT', ev: any, customId?: string): GateActivityItem => {
-              const conf = visit.containerConfidence ?? ev?.detectedContainerConfidence ?? 0.95;
-              const dateObj = parseAnyDate(ev?.capturedAt ?? (type === 'OUT' ? ((visit as any).departedAt ?? visit.createdAt) : ((visit as any).arrivedAt ?? visit.createdAt))) || new Date();
-              const timeStr = isNaN(dateObj.getTime())
-                ? 'Just now'
-                : dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) +
-                ', ' +
-                dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+          this.applyVisitsToDashboard(items, totalCount);
+        },
+        error: () => {
+          this._allGateActivities.set([]);
+          this._visits.set([]);
+          const counts = this.gateCounts();
+          if (counts && typeof counts.totalGateIn === 'number') {
+            this._gateInCount.set(counts.totalGateIn);
+            this._gateOutCount.set(counts.totalGateOut ?? 0);
+          } else {
+            this._gateInCount.set(0);
+            this._gateOutCount.set(0);
+          }
+        },
+      });
+  }
 
-              const size = visit.containerSize ? `${visit.containerSize}' FT` : "40' FT";
-              const rawTruck = (visit.truckNumber && visit.truckNumber !== 'NA' && visit.truckNumber !== 'Pending Scan')
-                ? visit.truckNumber
-                : (ev?.detectedTruckNumber && ev?.detectedTruckNumber !== 'NA' && ev?.detectedTruckNumber !== 'Pending Scan')
-                  ? ev.detectedTruckNumber
-                  : '';
-              const truckPlate = rawTruck;
+  private applyVisitsToDashboard(items: VisitListItemDto[], totalCount: number): void {
+    if (items && items.length > 0) {
+      const mapped: GateActivityItem[] = [];
+      const createItem = (visit: any, type: 'IN' | 'OUT', ev: any, customId?: string): GateActivityItem => {
+        const conf = visit.containerConfidence ?? ev?.detectedContainerConfidence ?? 0.95;
+        const dateObj = parseAnyDate(ev?.capturedAt ?? (type === 'OUT' ? ((visit as any).departedAt ?? visit.createdAt) : ((visit as any).arrivedAt ?? visit.createdAt))) || new Date();
+        const timeStr = isNaN(dateObj.getTime())
+          ? 'Just now'
+          : dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) +
+          ', ' +
+          dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 
-              const containerCode = visit.containerNumber || ev?.detectedContainerNumber || 'Pending OCR';
+        const size = visit.containerSize ? `${visit.containerSize}' FT` : "40' FT";
+        const rawTruck = (visit.truckNumber && visit.truckNumber !== 'NA' && visit.truckNumber !== 'Pending Scan')
+          ? visit.truckNumber
+          : (ev?.detectedTruckNumber && ev?.detectedTruckNumber !== 'NA' && ev?.detectedTruckNumber !== 'Pending Scan')
+            ? ev.detectedTruckNumber
+            : '';
+        const truckPlate = rawTruck;
 
-              return {
-                id: customId || visit.visitId,
-                time: timeStr,
-                type,
-                truckNo: truckPlate,
-                containerNo: containerCode,
-                sizeType: size,
-                direction: type === 'OUT' ? 'Export' : 'Import',
-                ocrResult: containerCode,
-                ocrConfidence: Math.round(conf > 1 ? conf : conf * 100),
-                status: visit.status === 'IN_YARD' || visit.status === 'DEPARTED' ? 'Verified' : 'Review',
-                imageUrl: ev?.images?.[0]?.imageUrl || (visit as any)?.images?.[0]?.imageUrl || (visit as any)?.Images?.[0]?.ImageUrl || 'assets/images/throughput-truck.png',
-                timestamp: dateObj.getTime(),
-              };
-            };
+        const containerCode = visit.containerNumber || ev?.detectedContainerNumber || 'Pending OCR';
 
-            items.forEach((visit) => {
-              const outEvent = visit.events?.find((ev: any) => String(ev.eventType ?? '').toUpperCase().includes('OUT'));
-              const inEvent = visit.events?.find((ev: any) => String(ev.eventType ?? '').toUpperCase().includes('IN'));
+        return {
+          id: customId || visit.visitId,
+          time: timeStr,
+          type,
+          truckNo: truckPlate,
+          containerNo: containerCode,
+          sizeType: size,
+          direction: type === 'OUT' ? 'Export' : 'Import',
+          ocrResult: containerCode,
+          ocrConfidence: Math.round(conf > 1 ? conf : conf * 100),
+          status: visit.status === 'IN_YARD' || visit.status === 'DEPARTED' ? 'Verified' : 'Review',
+          imageUrl: ev?.images?.[0]?.imageUrl || (visit as any)?.images?.[0]?.imageUrl || (visit as any)?.Images?.[0]?.ImageUrl || 'assets/images/throughput-truck.png',
+          timestamp: dateObj.getTime(),
+        };
+      };
 
-              if (inEvent && outEvent) {
-                mapped.push(createItem(visit, 'OUT', outEvent, `${visit.visitId}-out`));
-                mapped.push(createItem(visit, 'IN', inEvent, `${visit.visitId}-in`));
-              } else if (outEvent || isVisitDeparture(visit)) {
-                mapped.push(createItem(visit, 'OUT', outEvent || visit.events?.[0]));
-              } else {
-                mapped.push(createItem(visit, 'IN', inEvent || visit.events?.[0]));
-              }
-            });
+      items.forEach((visit) => {
+        const outEvent = visit.events?.find((ev: any) => String(ev.eventType ?? '').toUpperCase().includes('OUT'));
+        const inEvent = visit.events?.find((ev: any) => String(ev.eventType ?? '').toUpperCase().includes('IN'));
 
-            // Sort newest first
-            mapped.sort((a, b) => {
-              const tA = (a as any).timestamp ?? parseAnyDate(a.time)?.getTime() ?? 0;
-              const tB = (b as any).timestamp ?? parseAnyDate(b.time)?.getTime() ?? 0;
-              return tB - tA;
-            });
+        if (inEvent && outEvent) {
+          mapped.push(createItem(visit, 'OUT', outEvent, `${visit.visitId}-out`));
+          mapped.push(createItem(visit, 'IN', inEvent, `${visit.visitId}-in`));
+        } else if (outEvent || isVisitDeparture(visit)) {
+          mapped.push(createItem(visit, 'OUT', outEvent || visit.events?.[0]));
+        } else {
+          mapped.push(createItem(visit, 'IN', inEvent || visit.events?.[0]));
+        }
+      });
 
-            this._allGateActivities.set(mapped);
-            this._visits.set(items);
-            const totalVisits = totalCount || mapped.length;
+      // Sort newest first
+      mapped.sort((a, b) => {
+        const tA = (a as any).timestamp ?? parseAnyDate(a.time)?.getTime() ?? 0;
+        const tB = (b as any).timestamp ?? parseAnyDate(b.time)?.getTime() ?? 0;
+        return tB - tA;
+      });
 
-            const itemsTodayIn = items.filter((v: any) => isVisitArrivalToday(v)).length;
-            const itemsTodayOut = items.filter((v: any) => isVisitDepartureToday(v)).length;
+      this._allGateActivities.set(mapped);
+      this._visits.set(items);
+      const totalVisits = totalCount || mapped.length;
 
-            const counts = this.gateCounts();
-            const arrivals = typeof (counts?.todayArrivals ?? counts?.todayGateIn) === 'number'
-              ? (counts?.todayArrivals ?? counts?.todayGateIn)!
-              : itemsTodayIn;
-            const departures = typeof (counts?.todayDepartures ?? counts?.todayGateOut) === 'number'
-              ? (counts?.todayDepartures ?? counts?.todayGateOut)!
-              : itemsTodayOut;
+      const itemsTodayIn = items.filter((v: any) => isVisitArrivalToday(v)).length;
+      const itemsTodayOut = items.filter((v: any) => isVisitDepartureToday(v)).length;
 
-            const inYard = items.filter((v) => v.status === 'IN_YARD').length;
-            const review = mapped.filter((a) => a.status === 'Review').length;
-            const verified = mapped.filter((a) => a.status === 'Verified').length;
-            const departed = items.filter((v) => v.status === 'DEPARTED').length;
+      const counts = this.gateCounts();
+      const arrivals = typeof (counts?.todayArrivals ?? counts?.todayGateIn) === 'number'
+        ? (counts?.todayArrivals ?? counts?.todayGateIn)!
+        : itemsTodayIn;
+      const departures = typeof (counts?.todayDepartures ?? counts?.todayGateOut) === 'number'
+        ? (counts?.todayDepartures ?? counts?.todayGateOut)!
+        : itemsTodayOut;
 
-            const totalGateIn = typeof counts?.totalGateIn === 'number'
-              ? counts.totalGateIn
-              : items.filter((v: any) => isVisitArrival(v)).length;
-            const totalGateOut = typeof counts?.totalGateOut === 'number'
-              ? counts.totalGateOut
-              : items.filter((v: any) => isVisitDeparture(v)).length;
+      const inYard = items.filter((v) => v.status === 'IN_YARD').length;
+      const review = mapped.filter((a) => a.status === 'Review').length;
+      const verified = mapped.filter((a) => a.status === 'Verified').length;
+      const departed = items.filter((v) => v.status === 'DEPARTED').length;
 
-            this._gateInCount.set(totalGateIn);
-            this._gateOutCount.set(totalGateOut);
+      const totalGateIn = typeof counts?.totalGateIn === 'number'
+        ? counts.totalGateIn
+        : items.filter((v: any) => isVisitArrival(v)).length;
+      const totalGateOut = typeof counts?.totalGateOut === 'number'
+        ? counts.totalGateOut
+        : items.filter((v: any) => isVisitDeparture(v)).length;
 
-            const verifiedCount = typeof (counts?.ocrVerified ?? counts?.ocrVerifiedCount) === 'number'
-              ? (counts?.ocrVerified ?? counts?.ocrVerifiedCount)!
-              : ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0)) || verified;
+      this._gateInCount.set(totalGateIn);
+      this._gateOutCount.set(totalGateOut);
 
-            this._gateLiveStages.set([
-              {
-                id: 'arrived',
-                label: 'Arrived',
-                count: totalGateIn,
-                percentage: 85,
-                trendText: '12%',
-                trendDirection: 'positive',
-                colorTheme: 'blue',
-                iconType: 'truck-in',
-              },
-              {
-                id: 'ocr-scan',
-                label: 'OCR Scan',
-                count: verifiedCount,
-                percentage: 75,
-                trendText: '8%',
-                trendDirection: 'positive',
-                colorTheme: 'amber',
-                iconType: 'ocr-scan',
-              },
-              {
-                id: 'verification',
-                label: 'Verification',
-                count: verifiedCount,
-                percentage: 65,
-                trendText: '5%',
-                trendDirection: 'positive',
-                colorTheme: 'blue',
-                iconType: 'verification',
-              },
-            ]);
+      const verifiedCount = typeof (counts?.ocrVerified ?? counts?.ocrVerifiedCount) === 'number'
+        ? (counts?.ocrVerified ?? counts?.ocrVerifiedCount)!
+        : ((counts?.GateinocrVerifiedCount ?? 0) + (counts?.GateOutocrVerifiedCount ?? 0)) || verified;
 
-            // OCR verification rate = OCR verified / (verified + in review), the same counts the Gate Events cards show.
-            const reviewCount = typeof (counts?.pendingReview ?? counts?.inReviewCount) === 'number'
-              ? (counts?.pendingReview ?? counts?.inReviewCount)!
-              : review;
-            const ocrBase = verifiedCount + reviewCount;
-            this._avgOcrConfidence.set(ocrBase > 0 ? Math.round((verifiedCount / ocrBase) * 100) : 0);
+      this._gateLiveStages.set([
+        {
+          id: 'arrived',
+          label: 'Arrived',
+          count: totalGateIn,
+          percentage: 85,
+          trendText: '12%',
+          trendDirection: 'positive',
+          colorTheme: 'blue',
+          iconType: 'truck-in',
+        },
+        {
+          id: 'ocr-scan',
+          label: 'OCR Scan',
+          count: verifiedCount,
+          percentage: 75,
+          trendText: '8%',
+          trendDirection: 'positive',
+          colorTheme: 'amber',
+          iconType: 'ocr-scan',
+        },
+        {
+          id: 'verification',
+          label: 'Verification',
+          count: verifiedCount,
+          percentage: 65,
+          trendText: '5%',
+          trendDirection: 'positive',
+          colorTheme: 'blue',
+          iconType: 'verification',
+        },
+      ]);
 
-            // 2. Task / Visit Operations Status Donut Chart (100% dynamic from API)
+      // OCR verification rate = OCR verified / (verified + in review), the same counts the Gate Events cards show.
+      const reviewCount = typeof (counts?.pendingReview ?? counts?.inReviewCount) === 'number'
+        ? (counts?.pendingReview ?? counts?.inReviewCount)!
+        : review;
+      const ocrBase = verifiedCount + reviewCount;
+      this._avgOcrConfidence.set(ocrBase > 0 ? Math.round((verifiedCount / ocrBase) * 100) : 0);
+
+      // 2. Task / Visit Operations Status Donut Chart (100% dynamic from API)
             const safeTotal = totalVisits || 1;
             this._taskStatusData.set({
               title: 'Gate Operations Status',
@@ -924,20 +951,6 @@ export class DashboardService {
               utilizationPercentage: 0,
             });
           }
-        },
-        error: () => {
-          this._allGateActivities.set([]);
-          this._visits.set([]);
-          const counts = this.gateCounts();
-          if (counts && typeof counts.totalGateIn === 'number') {
-            this._gateInCount.set(counts.totalGateIn);
-            this._gateOutCount.set(counts.totalGateOut ?? 0);
-          } else {
-            this._gateInCount.set(0);
-            this._gateOutCount.set(0);
-          }
-        },
-      });
   }
 
   public setPage(pageNumber: number): void {
