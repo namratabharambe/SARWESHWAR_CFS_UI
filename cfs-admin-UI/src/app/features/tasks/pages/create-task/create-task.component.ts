@@ -467,20 +467,26 @@ export class CreateTaskComponent {
     return base ? `${slotName(base)}-${m![2]}` : '';
   }
   /**
-   * When the destination names a tier (F-1-A-2), why that tier cannot take the container: above the top tier, or already
-   * holding (or promised by an open task to) another container. '' when it is free or no tier is given.
+   * Why the destination cannot take the container, '' when it can. A stack has tiers G, 1, 2 and 3 only (nothing above):
+   * a tier above 3 is refused; a named tier (F-1-A-2) must be free; with or without a tier, a stack whose G, 1, 2 and 3
+   * all hold (or are promised by an open task to) other containers is full.
    */
   private tierProblem(dest: string, cn: { no: string; sizeType: string }): string {
     const at = dropSlots(dest, footOf(cn.sizeType));
-    if (!at || at.tier == null) return '';
-    if (at.tier > TOP_TIER) return `${dest}: the stack has levels G, 1, 2 and ${TOP_TIER} only.`;
+    if (!at) return '';
+    if (at.tier != null && at.tier > TOP_TIER) return `${dest}: the stack has tiers G, 1, 2 and ${TOP_TIER} only, nothing above.`;
     const key = (n: string) => n.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
     const names = new Set(at.names.map(key));
-    const other = this.yard
+    const taken = this.yard
       .slots()
       .filter((s) => names.has(key(s.name)))
       .flatMap((s) => s.tiers ?? [])
-      .find((t) => t.tier === at.tier && t.containerNo !== cn.no);
+      .filter((t) => t.containerNo !== cn.no && t.tier >= 0 && t.tier <= TOP_TIER);
+    const used = new Set(taken.map((t) => t.tier));
+    if (used.size > TOP_TIER) return `${at.block} is full: tiers G, 1, 2 and ${TOP_TIER} are all occupied. No container can be dropped there; pick another slot.`;
+    // without a tier the container goes on top of the highest one, so a taken tier 3 leaves no room
+    if (at.tier == null) return used.has(TOP_TIER) ? `${at.block}: tier ${TOP_TIER} (the top) is occupied, nothing can go above it. Type a free lower tier (e.g. ${at.block}-G) or pick another slot.` : '';
+    const other = taken.find((t) => t.tier === at.tier);
     return other ? `Tier ${tierName(at.tier)} of ${at.block} already holds ${other.containerNo}. Pick a free tier or leave the tier off to use the next free one.` : '';
   }
   reason = '';
@@ -736,14 +742,15 @@ export class CreateTaskComponent {
       if (this.srcText.trim()) { source = this.yardSlot(this.srcText); if (!source) return void this.fail('Source must be a Yard Map slot, e.g. C-27-A, with an optional tier: C-27-A-G, C-27-A-1, C-27-A-2 ...'); }
       if (this.destText.trim()) { destination = this.yardSlot(this.destText); if (!destination) return void this.fail('Destination must be a Yard Map slot, e.g. C-27-A, with an optional tier: C-27-A-G, C-27-A-1, C-27-A-2 ...'); }
     }
-    const busy = this.tierProblem(destination, cn);
-    if (busy) return void this.fail(busy);
     if (this.overriding) {
       const slot = this.overrideSlot.trim().toUpperCase();
       if (!this.slots().includes(slot)) return void this.fail('Select a valid override location.');
       if (!this.reason.trim()) return void this.fail('A reason for the override is required.');
       destination = slot;
     }
+    // checked on the final destination, override included
+    const busy = this.tierProblem(destination, cn);
+    if (busy) return void this.fail(busy);
     // Due is optional: hidden or left empty = no due time is sent.
     const dueMs = this.prefs.shows('fields', 'due') && this.due ? new Date(this.due).getTime() : NaN;
     if (!Number.isNaN(dueMs) && dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');

@@ -22,6 +22,25 @@ describe('yard routing', () => {
     expect(locate([{ ...slots[0], zone: 'truck-parking' }], 'ZZZ-99')).toBeNull();
   });
 
+  it('reads Bay-Stack-Row-Tier from the slot name, not the block / bay / row fields', () => {
+    // live parking spots: name B-9-A, fields filled another way (bay = "B")
+    const live: RouteSlot[] = [
+      { name: 'B-9-A', block: 'B', bay: 'B', row: '9', lat: 18.91, lng: 73.01 },
+      { name: 'B-11-A', block: 'B', bay: 'B', row: '11', lat: 18.92, lng: 73.02 },
+      { name: 'B-9-B', block: 'B', bay: 'B', row: '9', lat: 18.93, lng: 73.03 },
+      { name: 'B-23-F', block: 'B', bay: 'B', row: '23', lat: 18.94, lng: 73.04 },
+      { name: 'B-25-F', block: 'B', bay: 'B', row: '25', lat: 18.96, lng: 73.06 },
+    ];
+    expect(locate(live, 'B-9-A-G')).toEqual({ ll: [18.91, 73.01], label: 'B-9-A' });
+    expect(locate(live, 'B-9-B-2')?.ll).toEqual([18.93, 73.03]);
+    expect(locate(live, 'B-11-A-1')?.ll).toEqual([18.92, 73.02]);
+    // even stack: midway between the two 20 ft slots
+    const mid = locate(live, 'B-24-F-1')!;
+    expect(mid.label).toBe('B-24-F');
+    expect(mid.ll[0]).toBeCloseTo(18.95);
+    expect(mid.ll[1]).toBeCloseTo(73.05);
+  });
+
   it('keeps to the open aisle between blocks and keeps both endpoints', () => {
     const g = buildGrid(slots);
     const a = locate(slots, 'A-6-A-1')!.ll;

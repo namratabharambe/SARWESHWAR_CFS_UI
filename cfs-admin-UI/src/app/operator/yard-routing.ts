@@ -4,6 +4,7 @@ export type LL = [number, number];
 /** The parts of a Yard Map slot that routing needs. */
 export interface RouteSlot {
   code?: string;
+  name?: string;
   block?: string;
   bay?: string;
   row?: string;
@@ -16,8 +17,29 @@ export interface RouteSlot {
 /** Slots with usable coordinates (the live API can return zeros or blanks, which would break the routing grid). */
 export const usable = <T extends RouteSlot>(l: T[]): T[] => l.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng) && Math.abs(s.lat) > 1 && Math.abs(s.lng) > 1);
 
-/** Label shown on a slot square: Block-Bay-Row, e.g. C-27-A. */
-export const slotLabel = (s: RouteSlot): string => (s.block && s.bay && s.row ? `${s.block}-${s.bay}-${s.row}` : (s.code ?? '')).toUpperCase();
+/** A location as Bay-Stack-Row[-Tier]: B-9-A-G = bay B, stack 9, row A, tier G (ground) / 1 / 2 / 3. */
+export interface SlotKey {
+  bay: string;
+  stack: number;
+  row: string;
+}
+export const parseLocation = (x: string | undefined): SlotKey | null => {
+  const m = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(?:G|\d+))?$/.exec((x ?? '').trim().toUpperCase());
+  return m ? { bay: m[1], stack: Number(m[2]), row: m[3] } : null;
+};
+/**
+ * A slot's Bay-Stack-Row, read from its name / code first (the live parking-spots API fills its block / bay / row fields
+ * differently from the names), else from those fields.
+ */
+const keyOf = (s: RouteSlot): SlotKey | null =>
+  parseLocation(s.code) ?? parseLocation(s.name) ?? (s.block && s.bay && s.row && /^\d+$/.test(s.bay) ? { bay: s.block.toUpperCase(), stack: Number(s.bay), row: s.row.toUpperCase() } : null);
+const keyText = (k: SlotKey): string => `${k.bay}-${k.stack}-${k.row}`;
+
+/** Label shown on a slot square: Bay-Stack-Row, e.g. C-27-A. */
+export const slotLabel = (s: RouteSlot): string => {
+  const k = keyOf(s);
+  return k ? keyText(k) : (s.block && s.bay && s.row ? `${s.block}-${s.bay}-${s.row}` : (s.code ?? '')).toUpperCase();
+};
 
 export interface Spot {
   ll: LL;
@@ -41,6 +63,22 @@ export function locate(slots: RouteSlot[], name: string): Spot | null {
   const n = name.trim().toUpperCase();
   const exact = slots.find((s) => s.code?.toUpperCase() === n || slotLabel(s) === n);
   if (exact) return spot(exact);
+  const want = parseLocation(n);
+  if (want) {
+    const inBay = slots.map((s) => ({ s, k: keyOf(s) })).filter((x): x is { s: RouteSlot; k: SlotKey } => x.k?.bay === want.bay);
+    const at = (stack: number, row = want.row) => inBay.filter((x) => x.k.stack === stack && x.k.row === row).map((x) => x.s);
+    const label = keyText(want);
+    // the slot itself (any tier: the tier does not move it on the map)
+    const hit = at(want.stack);
+    if (hit.length) return { ll: [hit[0].lat, hit[0].lng], label };
+    // an even stack is a 40 ft position across the two odd 20 ft slots beside it (B-24-F = B-23-F + B-25-F)
+    const pair = [...at(want.stack - 1).slice(0, 1), ...at(want.stack + 1).slice(0, 1)];
+    if (want.stack % 2 === 0 && pair.length) return { ll: [pair.reduce((a, x) => a + x.lat, 0) / pair.length, pair.reduce((a, x) => a + x.lng, 0) / pair.length], label };
+    // not on the map: the nearest stack in the same row, else in the bay
+    const sameRow = inBay.filter((x) => x.k.row === want.row);
+    const pool = sameRow.length ? sameRow : inBay;
+    if (pool.length) return spot(pool.reduce((p, x) => (Math.abs(x.k.stack - want.stack) < Math.abs(p.k.stack - want.stack) ? x : p)).s);
+  }
   const t = n.split(/[-\s]+/);
   const block = slots.filter((s) => s.block?.toUpperCase() === t[0]);
   if (block.length) {
