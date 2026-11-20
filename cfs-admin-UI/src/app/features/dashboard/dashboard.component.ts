@@ -36,7 +36,8 @@ export class DashboardComponent {
   public readonly inventoryService = inject(InventoryService);
 
   constructor() {
-    this.inventoryService.ensureAll();
+    // Defer the heavy inventory container list slightly so dashboard KPIs, summary and first visit batch load instantly without queue contention.
+    setTimeout(() => this.inventoryService.ensureAll(), 150);
     // Gate activity loads here, on the Dashboard only, and stops when the user leaves (e.g. to Gate Events).
     effect(() => {
       const siteId = this.auth.selectedSiteId();

@@ -79,10 +79,8 @@ export class InventoryComponent {
       this.auth.selectedSiteId(); this.auth.selectedClientId();
       untracked(() => (inv.serverPaged() ? inv.loadPage() : inv.ensureAll()));
     });
-    // The Type donut needs every container: load it once the first table page is on screen.
-    effect(() => {
-      if (inv.serverPage()) untracked(() => inv.ensureAll());
-    });
+    // Load visual analytics immediately in parallel so the donut doesn't wait for the table page to finish loading.
+    inv.ensureAll();
     // Close the open row menu on an outside click, any scroll or a resize, since it no longer moves with its row.
     const close = () => this.rowMenu() && this.rowMenu.set('');
     document.addEventListener('scroll', close, true);
