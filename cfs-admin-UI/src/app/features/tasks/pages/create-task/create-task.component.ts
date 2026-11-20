@@ -386,7 +386,18 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                 <div class="mt-2 flex flex-wrap gap-2">@for (t of tags(); track t) {<span class="tag">{{ t }}</span>}</div>
               </section>
               <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <h3 class="mb-1 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Scoring Breakdown</h3>
+                <h3 class="mb-1 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Other Recommendations</h3>
+                @for (a of others(); track a.slot) {
+                  <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 py-2.5 last:border-0 dark:border-slate-800">
+                    <b class="w-24 text-sm text-slate-900 dark:text-white">{{ a.slot }}</b>
+                    <span class="text-sm font-bold" [class]="a.score >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ a.score }}%</span>
+                    @for (t of a.tags; track t) {<span class="tag">{{ t }}</span>}
+                    <button class="ml-auto rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" (click)="pick(a.slot, a.score, a.tags)">Use</button>
+                  </div>
+                } @empty {
+                  <p class="py-2 text-sm text-slate-500">No other recommendations.</p>
+                }
+                <h3 class="mb-1 mt-4 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Scoring Breakdown</h3>
                 @for (f of factors(); track f.label) {
                   <div class="flex items-center gap-3 border-b border-slate-100 py-2.5 last:border-0 dark:border-slate-800">
                     <span class="material-icons-outlined flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-lg text-emerald-700">{{ f.icon }}</span>
@@ -544,16 +555,18 @@ export class CreateTaskComponent {
     const list = this.chosen()?.factors ?? this.c()?.suggested.factors ?? [];
     return list.map((f, i) => ({ icon: BASE[i]?.icon ?? 'tune', label: f.name, weight: f.weight, score: f.score, note: f.note }));
   });
-  /** Re-run Optimization: score the destination again (POST /tasks/optimization/score). */
+  /** Re-run Optimization: ask Parking AI again (POST /parking-ai/api/v2/planning/container-move) and show its new picks. */
   rerunScoring(): void {
     const cn = this.c();
-    if (!cn || !this.dest()) return;
+    if (!cn?.moveRequest) return;
     this.rerunning.set(true);
-    this.api.score(cn.no, this.dest()).subscribe({
-      next: (alt) => {
-        this.chosen.set({ slot: this.dest(), score: alt.score || this.score(), tags: alt.tags.length ? alt.tags : this.tags(), factors: alt.factors, label: alt.label });
+    this.api.containerMove(cn.moveRequest).subscribe({
+      next: (rec) => {
         this.rerunning.set(false);
-        this.notifier.show(`Optimization completed (Score: ${this.score()}%)`, 'success');
+        if (!rec.suggested) return void this.notifier.show('Parking AI returned no slot for this container.', 'error');
+        this.chosen.set(undefined);
+        this.c.set({ ...cn, suggested: rec.suggested, alternatives: rec.alternatives });
+        this.notifier.show(`Optimization completed: ${rec.suggested.slot} (Score: ${rec.suggested.score}%)`, 'success');
       },
       error: (err) => {
         this.rerunning.set(false);
@@ -571,6 +584,8 @@ export class CreateTaskComponent {
   readonly tags = computed(() => this.chosen()?.tags ?? this.c()?.suggested.tags ?? []);
   readonly alts = computed(() => this.c()?.alternatives ?? []);
   readonly ranked = computed(() => (this.c() ? [this.c()!.suggested, ...this.c()!.alternatives] : []));
+  /** Every API recommendation except the slot shown as the destination (Optimization panel, right side). */
+  readonly others = computed(() => this.ranked().filter((a) => a.slot && a.slot !== this.dest()));
   /** Destination that will be saved: the override when ticked, else the AI / rule pick. */
   finalDest(): string {
     return this.overriding && this.overrideSlot ? this.overrideSlot : this.destText.trim() || this.dest();
@@ -773,6 +788,10 @@ export class CreateTaskComponent {
     // checked on the final destination, override included
     const busy = this.tierProblem(destination, cn);
     if (busy) return void this.fail(busy);
+    // A 40 ft position is two physical 20 ft slots (B-2-B-G = B-1-B-G + B-3-B-G); tierProblem above has checked both.
+    // /yard/slots lists only the physical (odd) slots, so the task is sent to the first one.
+    const forty = dropSlots(destination, footOf(cn.sizeType));
+    if (forty?.size === 40) destination = forty.names[0] + (forty.tier == null ? '' : `-${tierName(forty.tier)}`);
     // Due is optional: hidden or left empty = no due time is sent.
     const dueMs = this.prefs.shows('fields', 'due') && this.due ? new Date(this.due).getTime() : NaN;
     if (!Number.isNaN(dueMs) && dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');

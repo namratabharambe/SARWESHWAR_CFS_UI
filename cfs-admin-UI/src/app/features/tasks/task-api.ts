@@ -169,7 +169,7 @@ export interface Recommendation {
 }
 export function mapRecommendation(res: any): Recommendation {
   const r = unwrap(res);
-  const best = pick(r, 'recommended', 'recommendation', 'suggested', 'best', 'destination');
+  const best = pick(r, 'suggested', 'recommended', 'recommendation', 'best', 'destination');
   const alts = pick(r, 'alternatives', 'alternates', 'others') ?? [];
   const hold = pick(r, 'hold', 'activeHold');
   return {
@@ -178,6 +178,53 @@ export function mapRecommendation(res: any): Recommendation {
     hold: hold ? text(pick(hold, 'type', 'name') ?? hold) : undefined,
     raw: r,
   };
+}
+
+/** Body of POST /parking-ai/api/v2/planning/container-move. */
+export interface ContainerMoveRequest {
+  container_number: string;
+  size: number;
+  source_location: string;
+  weight_kg?: number;
+  cargo_type: string;
+  is_reefer: boolean;
+  requires_power: boolean;
+  hold_type: string;
+  etd?: string;
+  target_bay?: string;
+  top_k: number;
+}
+/** The container-move answer as a Recommendation: the first candidate is the suggestion, the rest are alternatives. */
+export function mapContainerMove(res: any): Recommendation {
+  const r = unwrap(res);
+  const list: any[] = [...(r?.candidates ?? [])].sort((x, y) => (x.rank ?? 99) - (y.rank ?? 99));
+  const best = r?.recommended_slot ?? list[0];
+  const alts = [best, ...list.filter((c) => c !== best && c.parking_location !== best?.parking_location)]
+    .filter((c) => c?.parking_location)
+    .map((c: any): Alt => {
+      const score = Math.round(Number(c.ai_score ?? 0));
+      const spots: string[] = c.physical_spot_names ?? [];
+      return {
+        slot: String(c.parking_location),
+        score,
+        label: score >= 90 ? 'Excellent' : score >= 75 ? 'Good' : 'Fair',
+        tags: [
+          ...(c.distance_meters != null ? [`${c.distance_meters} m`] : []),
+          ...(c.is_nearest ? ['Nearest'] : []),
+          ...(spots.length > 1 ? [`Twin ${spots.join(' + ')}`] : []),
+        ],
+        // costs are 0-1, lower is better: shown as 0-100, higher is better
+        factors: Object.entries(c.score ?? {})
+          .filter(([k]) => k !== 'total_cost')
+          .map(([k, v]) => ({
+            name: k.replace(/_cost$/, '').replace(/_/g, ' ').replace(/^\w/, (ch) => ch.toUpperCase()),
+            weight: 0,
+            score: Math.round((1 - Number(v)) * 100),
+            note: `cost ${v}`,
+          })),
+      };
+    });
+  return { suggested: alts[0], alternatives: alts.slice(1), raw: r };
 }
 
 export function mapContainer(r: any): Container {
@@ -274,6 +321,7 @@ export interface RefItem { id: string; name: string; extra?: any }
 export class TaskApi {
   private readonly http = inject(HttpClient);
   private readonly base = inject(ApiUrlService).yardOpsApiUrl;
+  private readonly parkingAi = inject(ApiUrlService).parkingAiApiUrl;
   private readonly url = (p: string) => `${this.base}${p}`;
 
   private params(q: Record<string, unknown>): HttpParams {
@@ -374,6 +422,10 @@ export class TaskApi {
   // ---- 20-27 Recommendations, optimization, cascading
   recommend(containerNo: string, extra: Record<string, unknown> = {}): Observable<Recommendation> {
     return this.http.post<any>(this.url('/tasks/recommendations'), { containerNo, ...extra }).pipe(map(mapRecommendation));
+  }
+  /** Parking AI slot plan for a container move (X-Client-Id / X-Site-Id are added by apiInterceptor). */
+  containerMove(body: ContainerMoveRequest): Observable<Recommendation> {
+    return this.http.post<any>(`${this.parkingAi}/planning/container-move`, body).pipe(map(mapContainerMove));
   }
   score(containerNo: string, slot: string): Observable<Alt> {
     return this.http.post<any>(this.url('/tasks/optimization/score'), { containerNo, slot }).pipe(map((r) => mapAlt(unwrap(r))));

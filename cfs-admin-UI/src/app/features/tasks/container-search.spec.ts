@@ -47,7 +47,7 @@ describe('ContainerSearch: Create Task shows the size the gate recorded', () => 
     const yard = { no: 'BSIU3023687', sizeType: "40' Dry", location: 'A-1-1-1', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
     TestBed.configureTestingModule({
       providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), holds: () => of([]) } },
+        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
         { provide: InventoryApiService, useValue: { containerDetail: () => of(undefined) } },
         { provide: GateEventService, useValue: { getVisits: () => of({ items: [gate] }) } },
       ],
@@ -64,7 +64,7 @@ describe('ContainerSearch: Create Task shows the size the gate recorded', () => 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), holds: () => of([]) } },
+        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
         { provide: InventoryApiService, useValue: { containerDetail: () => of(undefined) } },
         { provide: GateEventService, useValue: { getVisits: () => of({ items: [gate] }) } },
       ],
@@ -78,7 +78,7 @@ describe('ContainerSearch: size without a gate visit', () => {
     const yard = { no: 'BSIU2885666', sizeType: "40' Dry", location: '', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
     TestBed.configureTestingModule({
       providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), holds: () => of([]) } },
+        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
         { provide: InventoryApiService, useValue: { containerDetail: () => of({ containerNo: 'BSIU2885666', sizeType: '20' }) } },
         { provide: GateEventService, useValue: { getVisits: () => of({ items: [] }) } },
       ],
