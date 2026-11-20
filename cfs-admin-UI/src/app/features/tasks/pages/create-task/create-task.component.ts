@@ -474,6 +474,8 @@ export class CreateTaskComponent {
   private tierProblem(dest: string, cn: { no: string; sizeType: string }): string {
     const at = dropSlots(dest, footOf(cn.sizeType));
     if (!at) return '';
+    const fromApi = this.apiTierProblem(at, cn.no);
+    if (fromApi != null) return fromApi;
     if (at.tier != null && at.tier > TOP_TIER) return `${dest}: the stack has tiers G, 1, 2 and ${TOP_TIER} only, nothing above.`;
     const key = (n: string) => n.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
     const names = new Set(at.names.map(key));
@@ -488,6 +490,26 @@ export class CreateTaskComponent {
     if (at.tier == null) return used.has(TOP_TIER) ? `${at.block}: tier ${TOP_TIER} (the top) is occupied, nothing can go above it. Type a free lower tier (e.g. ${at.block}-G) or pick another slot.` : '';
     const other = taken.find((t) => t.tier === at.tier);
     return other ? `Tier ${tierName(at.tier)} of ${at.block} already holds ${other.containerNo}. Pick a free tier or leave the tier off to use the next free one.` : '';
+  }
+  /**
+   * The same check on the tiers GET /yard/slots lists for the slot (one row per tier: tier, isAvailable, occupied,
+   * containerNo). Only the tiers it lists exist (today 1, 2, 3; G once the backend adds it). A 40 ft drop needs the tier
+   * free on both 20 ft slots. null when the API has no rows for the slot (the Yard Map check above is used then).
+   */
+  private apiTierProblem(at: { names: string[]; tier?: number; block: string }, containerNo: string): string | null {
+    const key = (n: string) => n.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-(G|\d+)$/, '$1');
+    const per = at.names.map((n) => this.ref.yardTierItems().filter((r) => key(r.name) === key(n)));
+    if (per.some((l) => !l.length)) return null;
+    const tierOf = (r: { extra?: any }) => (/^g$/i.test(String(r.extra?.tier)) ? 0 : Number(r.extra?.tier));
+    const tiers = [...new Set(per.flat().map(tierOf))].filter(Number.isFinite).sort((a, b) => a - b);
+    const free = (t: number) =>
+      per.every((l) => l.some((r) => tierOf(r) === t && r.extra?.isAvailable !== false && (!r.extra?.occupied || r.extra?.containerNo === containerNo)));
+    const list = tiers.map(tierName).join(', ');
+    if (at.tier == null) return tiers.some(free) ? '' : `${at.block} is full: tiers ${list} are all occupied. No container can be dropped there; pick another slot.`;
+    if (!tiers.includes(at.tier)) return `${at.block} has tiers ${list} only.`;
+    if (free(at.tier)) return '';
+    const left = tiers.filter(free).map(tierName).join(', ');
+    return `Tier ${tierName(at.tier)} of ${at.block} is occupied. ${left ? `Free tiers: ${left}.` : 'No free tier; pick another slot.'}`;
   }
   reason = '';
 

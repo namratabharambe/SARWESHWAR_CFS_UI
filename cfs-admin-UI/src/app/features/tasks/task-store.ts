@@ -186,6 +186,8 @@ export class TaskRef {
   readonly operatorItems = signal<RefItem[]>([]);
   readonly siteItems = signal<RefItem[]>([]);
   readonly slotItems = signal<RefItem[]>([]);
+  /** Every tier row of GET /yard/slots (slot, tier, isAvailable, occupied, containerNo): the tiers each slot has. */
+  readonly yardTierItems = signal<RefItem[]>([]);
   readonly tempAreaItems = signal<RefItem[]>([]);
 
   readonly operators = computed(() => this.operatorItems().map((o) => o.name));
@@ -205,6 +207,7 @@ export class TaskRef {
     load(this.api.operators(), (v) => this.operatorItems.set(v));
     load(this.api.sites(), (v) => this.siteItems.set(v));
     load(this.api.yardSlots({ available: true }), (v) => this.slotItems.set(v));
+    load(this.api.yardSlots(), (v) => this.yardTierItems.set(v));
     load(this.api.tempAreas(), (v) => this.tempAreaItems.set(v));
   }
 
