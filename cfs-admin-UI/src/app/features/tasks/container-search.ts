@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { TaskApi, containerTypeOf } from './task-api';
+import { ContainerMoveRequest, TaskApi, containerTypeOf } from './task-api';
 import { InventoryApiService } from 'shared/services/inventory-api.service';
 import { Container } from './task-models';
 
@@ -19,6 +19,8 @@ export interface Found extends Container {
   isoCode?: string;
   /** Container type from the inventory record (Dry, Reefer, Tank...), else from the ISO code. */
   containerType?: string;
+  /** The Parking AI container-move request the suggestions came from (Re-run Optimization sends it again). */
+  moveRequest?: ContainerMoveRequest;
 }
 
 /**
@@ -97,17 +99,34 @@ export class ContainerSearch {
   load(base: Found): Observable<Found> {
     return forkJoin({
       c: this.api.container(base.no).pipe(catchError(() => of(undefined))),
-      rec: this.api.recommend(base.no).pipe(catchError(() => of(undefined))),
       holds: this.api.holds(base.no).pipe(catchError(() => of([] as { type: string }[]))),
       inv: (this.inventory?.containerDetail(base.no) ?? of(undefined)).pipe(catchError(() => of(undefined))),
     }).pipe(
-      switchMap(({ c, rec, holds, inv }) => {
+      switchMap(({ c, holds, inv }) => {
         const above = c?.above ?? base.above ?? [];
         const detail$ = above.length
           ? forkJoin(above.map((no) => this.api.container(no).pipe(catchError(() => of({ ...EMPTY_CONTAINER, no, location: '' } as Container)))))
           : of([] as Container[]);
-        return detail$.pipe(
-          map((aboveDetail): Found => ({
+        // AI suggestions: Parking AI container-move only (best slot + the other slots it returns).
+        const size = (base.gate && base.sizeType) || String(inv?.sizeType ?? '') || c?.sizeType || base.sizeType;
+        const cargo = containerTypeOf(base.isoCode || inv?.isoCode, size) ?? 'DRY';
+        const hold = holds[0]?.type || c?.hold || base.hold;
+        const weight = Number(inv?.grossWeightKg);
+        const moveRequest: ContainerMoveRequest = {
+            container_number: base.no,
+            size: /4[05]/.test(size) ? 40 : 20,
+            source_location: c?.location || base.location || 'GATE',
+            ...(weight > 0 ? { weight_kg: weight } : {}),
+            cargo_type: cargo,
+            is_reefer: cargo === 'REEFER',
+            requires_power: cargo === 'REEFER',
+            hold_type: hold ? hold.toUpperCase() : 'NONE',
+            top_k: 3,
+          };
+        const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));
+        return forkJoin({ aboveDetail: detail$, move: move$ }).pipe(
+          map(({ aboveDetail, move }): Found => {
+            return {
             ...base,
             ...(c ?? {}),
             // Size, most trusted first: what the gate recorded (as on the Gate Events page), then the inventory API, then the
@@ -116,13 +135,15 @@ export class ContainerSearch {
             // ISO type code (gives the container type): the gate's, else the inventory record's.
             isoCode: base.isoCode || (inv?.isoCode ? String(inv.isoCode) : undefined),
             containerType: typeLabel(inv?.containerType ?? inv?.type ?? containerTypeOf(base.isoCode || inv?.isoCode, inv?.sizeType || c?.sizeType || base.sizeType)),
-            hold: holds[0]?.type || rec?.hold || c?.hold || base.hold,
-            suggested: rec?.suggested ?? base.suggested,
-            alternatives: rec?.alternatives ?? base.alternatives,
+            hold,
+            suggested: move?.suggested ?? base.suggested,
+            alternatives: move?.suggested ? move.alternatives : base.alternatives,
             gate: base.gate,
             hint: c?.location || base.hint,
             aboveDetail,
-          })),
+            moveRequest,
+            };
+          }),
         );
       }),
     );
