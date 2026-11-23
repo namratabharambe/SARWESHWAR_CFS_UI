@@ -10,56 +10,71 @@
       </div>
     </div>
 
-    <!-- Navigation Items: Only Dashboard, Gate Events, Tasks, Inventory, Yard Map, Reports, Alerts, Admin -->
+    <!-- Navigation Items filtered by Active User's Role & Permissions -->
     <nav class="sidebar-nav" aria-label="Main Navigation">
       <!-- Dashboard -->
-      <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">home</span>
-        <span class="nav-label-text">{{ 'NAV.DASHBOARD' | translate }}</span>
-      </a>
+      @if (auth.hasModuleAccess('dashboard')) {
+        <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">home</span>
+          <span class="nav-label-text">{{ 'NAV.DASHBOARD' | translate }}</span>
+        </a>
+      }
 
       <!-- Gate Events -->
-      <a routerLink="/gate-events" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">published_with_changes</span>
-        <span class="nav-label-text">{{ 'NAV.GATE_EVENTS' | translate }}</span>
-      </a>
+      @if (auth.hasModuleAccess('gate-events')) {
+        <a routerLink="/gate-events" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">published_with_changes</span>
+          <span class="nav-label-text">{{ 'NAV.GATE_EVENTS' | translate }}</span>
+        </a>
+      }
 
       <!-- Tasks -->
-      <a routerLink="/tasks" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">timelapse</span>
-        <span class="nav-label-text">{{ 'NAV.TASKS' | translate }}</span>
-      </a>
+      @if (auth.hasModuleAccess('tasks')) {
+        <a routerLink="/tasks" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">timelapse</span>
+          <span class="nav-label-text">{{ 'NAV.TASKS' | translate }}</span>
+        </a>
+      }
 
       <!-- Inventory -->
-      <a routerLink="/inventory" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">inventory_2</span>
-        <span class="nav-label-text">{{ 'NAV.INVENTORY' | translate }}</span>
-      </a>
+      @if (auth.hasModuleAccess('inventory')) {
+        <a routerLink="/inventory" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">inventory_2</span>
+          <span class="nav-label-text">{{ 'NAV.INVENTORY' | translate }}</span>
+        </a>
+      }
 
       <!-- Yard Map -->
-      <a routerLink="/yard-map" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">map</span>
-        <span class="nav-label-text">{{ 'NAV.YARD_MAP' | translate }}</span>
-      </a>
+      @if (auth.hasModuleAccess('yard-map')) {
+        <a routerLink="/yard-map" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">map</span>
+          <span class="nav-label-text">{{ 'NAV.YARD_MAP' | translate }}</span>
+        </a>
+      }
 
       <!-- Reports -->
-      <a routerLink="/reports" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">bar_chart</span>
-        <span class="nav-label-text">{{ 'NAV.REPORTS' | translate }}</span>
-      </a>
+      @if (auth.hasModuleAccess('reports')) {
+        <a routerLink="/reports" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">bar_chart</span>
+          <span class="nav-label-text">{{ 'NAV.REPORTS' | translate }}</span>
+        </a>
+      }
 
       <!-- Alerts -->
-      <a routerLink="/alerts" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">shield</span>
-        <span class="nav-label-text">{{ 'NAV.ALERTS' | translate }}</span>
-      </a>
+      @if (auth.hasModuleAccess('alerts')) {
+        <a routerLink="/alerts" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">shield</span>
+          <span class="nav-label-text">{{ 'NAV.ALERTS' | translate }}</span>
+        </a>
+      }
 
       <!-- Stacker Operator -->
-      <a routerLink="/stacker-operator" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
-        <span class="material-icons-outlined text-lg">precision_manufacturing</span>
-        <span class="nav-label-text">{{ 'NAV.STACKER_OPERATOR' | translate }}</span>
-      </a>
-
+      @if (auth.hasModuleAccess('stacker-operator')) {
+        <a routerLink="/stacker-operator" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">precision_manufacturing</span>
+          <span class="nav-label-text">{{ 'NAV.STACKER_OPERATOR' | translate }}</span>
+        </a>
+      }
     </nav>
 
     <!-- Sidebar Collapse Button -->

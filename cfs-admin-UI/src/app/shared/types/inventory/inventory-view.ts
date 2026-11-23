@@ -8,6 +8,47 @@ export const hasHold = (c: ContainerInventoryItem): boolean => !!c.holds && !/^(
 
 export const isGateOut = (c: ContainerInventoryItem): boolean => c.currentLocation === 'Gate Out' || c.lastAction === 'Gated Out';
 
+const DAY = 86_400_000;
+const ms = (s?: string): number => {
+  const n = Date.parse(s ?? '');
+  return Number.isNaN(n) ? 0 : n;
+};
+/**
+ * One row per stay: a container's gate-in row is UPDATED by its later gate-out (status Gate Out, gate-out time, days
+ * between the two) instead of a second "Gate Out" row being listed. A gate-out with no earlier gate-in stays as it is.
+ * Containers still in the yard keep their In Yard row.
+ */
+export function oneRowPerStay(list: ContainerInventoryItem[]): ContainerInventoryItem[] {
+  const groups = new Map<string, ContainerInventoryItem[]>();
+  for (const c of list) if (c.containerNo && c.containerNo !== '-') groups.set(c.containerNo, [...(groups.get(c.containerNo) ?? []), c]);
+  const replace = new Map<ContainerInventoryItem, ContainerInventoryItem | null>(); // null = dropped (merged into its gate-in row)
+  for (const rows of groups.values()) {
+    const ins = rows.filter((c) => !isGateOut(c)).sort((a, b) => ms(a.arrivalDate) - ms(b.arrivalDate));
+    const outs = rows.filter(isGateOut).sort((a, b) => ms(a.gateOutDate ?? a.arrivalDate) - ms(b.gateOutDate ?? b.arrivalDate));
+    if (!ins.length || !outs.length) continue;
+    for (const out of outs) {
+      const outAt = out.gateOutDate ?? out.arrivalDate;
+      // the latest gate-in before this gate-out that is still open
+      const open = ins.filter((i) => !replace.has(i) && ms(i.arrivalDate) <= ms(outAt));
+      const inRow = open[open.length - 1];
+      if (!inRow) continue;
+      const fill = (k: keyof ContainerInventoryItem) => (inRow[k] && inRow[k] !== '-' ? inRow[k] : out[k]);
+      replace.set(inRow, {
+        ...out, ...inRow,
+        line: fill('line') as string, isoCode: fill('isoCode') as string | undefined, sealNo: fill('sealNo') as string | undefined,
+        customerName: fill('customerName') as string | undefined, cha: fill('cha') as string | undefined, bookingNo: fill('bookingNo') as string | undefined,
+        currentLocation: 'Gate Out', lastAction: 'Gated Out', yardStatus: 'Gate Out',
+        block: '-', row: '-', bay: '-', tier: '-',
+        gateOutDate: outAt, lastUpdated: out.lastUpdated,
+        daysInYard: ms(inRow.arrivalDate) && ms(outAt) ? Math.max(0, Math.floor((ms(outAt) - ms(inRow.arrivalDate)) / DAY)) : inRow.daysInYard,
+      });
+      replace.set(out, null);
+    }
+  }
+  if (!replace.size) return list;
+  return list.flatMap((c) => (replace.has(c) ? (replace.get(c) ? [replace.get(c)!] : []) : [c]));
+}
+
 export function statusOf(c: ContainerInventoryItem): RowStatus {
   if (isGateOut(c)) return 'Gate-Out';
   if (c.yardStatus === 'Ready Out') return 'Outbound';

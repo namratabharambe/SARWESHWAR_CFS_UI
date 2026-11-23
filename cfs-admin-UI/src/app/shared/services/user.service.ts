@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, catchError, of } from 'rxjs';
+import { Observable, catchError, map, of } from 'rxjs';
 import { BaseApiService } from 'shared/services/base-api.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import {
@@ -33,7 +33,10 @@ export class UserService extends BaseApiService<User[], User, CreateUserRequest 
       params = params.set('SiteId', siteId.trim());
     }
     const options = params.keys().length > 0 ? { params } : undefined;
-    return this.get(options).pipe(catchError(() => of([])));
+    return this.get(options).pipe(
+      map((res: any) => (Array.isArray(res) ? res : (res?.items ?? []))),
+      catchError(() => of([])),
+    );
   }
 
   /** Paged list with role, client and assigned sites. */

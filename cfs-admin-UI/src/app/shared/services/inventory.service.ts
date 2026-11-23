@@ -14,7 +14,7 @@ import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
-import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, QuickFilters } from 'shared/types/inventory/inventory-view';
+import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters } from 'shared/types/inventory/inventory-view';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
@@ -99,7 +99,7 @@ export class InventoryService {
       .containers({ page: this.currentPage(), pageSize: this.pageSize(), search, size: q.size !== 'All' ? q.size : undefined, line: q.line !== 'All' ? q.line : undefined })
       .subscribe({
         next: (r) => {
-          this.serverPage.set({ items: rowsOf(r).map(toInventoryItem), total: Number(pick(r, 'total', 'totalCount') ?? 0) });
+          this.serverPage.set({ items: oneRowPerStay(rowsOf(r).map(toInventoryItem)), total: Number(pick(r, 'total', 'totalCount') ?? 0) });
           this.pageLoading.set(false);
         },
         error: () => {
@@ -384,7 +384,7 @@ export class InventoryService {
               const tB = (b.arrivalDate ? new Date(b.arrivalDate).getTime() : 0) || 0;
               return tB - tA;
             });
-            this.containers.set(mapped);
+            this.containers.set(oneRowPerStay(mapped));
             this.applyApi();
             this.totalServerCount.set(mapped.length);
 
@@ -499,7 +499,7 @@ export class InventoryService {
         };
       });
       const extra = api.filter((a) => !seen.has(key(a))).map((a) => ({ ...a, id: `api-${a.containerNo}-${a.currentLocation}` }));
-      return [...merged, ...extra];
+      return oneRowPerStay([...merged, ...extra]);
     });
   }
 
@@ -526,11 +526,8 @@ export class InventoryService {
       } else if (mode === 'GATE_OUT') {
         if (hasOut || !hasIn) directionsToGenerate.push('OUT');
       } else {
-        // mode === 'ALL'
-        if (inEvent && outEvent) {
-          directionsToGenerate.push('OUT');
-          directionsToGenerate.push('IN');
-        } else if (hasOut) {
+        // mode === 'ALL': a visit with a gate-out is one row for the whole stay (gated out); otherwise it is in the yard.
+        if (hasOut || (inEvent && outEvent)) {
           directionsToGenerate.push('OUT');
         } else {
           directionsToGenerate.push('IN');
@@ -541,7 +538,11 @@ export class InventoryService {
         const primaryEvent = dir === 'OUT' ? (outEvent || eventsList[0] || null) : (inEvent || eventsList[0] || null);
         const arrivalDate =
           primaryEvent?.capturedAt ?? primaryEvent?.CapturedAt ?? (dir === 'OUT' ? (v.departedAt ?? v.DepartedAt ?? v.createdAt) : (v.arrivedAt ?? v.ArrivedAt ?? v.createdAt)) ?? new Date().toISOString();
-        const daysInYard = this.calculateDaysInYard(arrivalDate);
+        // A visit that came in and left is one stay: gate-in time as its arrival, gate-out time recorded, days between them.
+        const inAt = inEvent?.capturedAt ?? inEvent?.CapturedAt ?? v.arrivedAt ?? v.ArrivedAt;
+        const outAt = dir === 'OUT' ? arrivalDate : undefined;
+        const stayIn = dir === 'OUT' && inEvent && inAt ? inAt : undefined;
+        const daysInYard = stayIn && outAt ? Math.max(0, Math.floor((Date.parse(outAt) - Date.parse(stayIn)) / 86_400_000)) || 0 : this.calculateDaysInYard(arrivalDate);
 
         const dateObj = new Date(arrivalDate);
         const formattedDate = isNaN(dateObj.getTime())
@@ -595,7 +596,8 @@ export class InventoryService {
               tier: '-',
               yardStatus: isOut ? 'Gate Out' : daysInYard > 7 ? 'Overstay' : 'In Yard',
               lastAction: isOut ? 'Gated Out' : 'Gated In',
-              arrivalDate,
+              arrivalDate: stayIn ?? arrivalDate,
+              gateOutDate: outAt,
               lastUpdated: formattedDate,
               daysInYard,
               holds: '-',
@@ -641,7 +643,8 @@ export class InventoryService {
             tier: '-',
             yardStatus: isOut ? 'Gate Out' : daysInYard > 7 ? 'Overstay' : 'In Yard',
             lastAction: isOut ? 'Gated Out' : 'Gated In',
-            arrivalDate,
+            arrivalDate: stayIn ?? arrivalDate,
+            gateOutDate: outAt,
             lastUpdated: formattedDate,
             daysInYard,
             holds: '-',

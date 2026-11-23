@@ -190,7 +190,7 @@ export class ShellComponent {
 
   public readonly currentClientName = computed<string>(() => {
     const cid = this.auth.selectedClientId() || this.auth.getActiveClientId();
-    if (!cid) return 'Select Client';
+    if (!cid) return 'Sarveshwar Logistics';
 
     // 1. Check if client exists in availableClients with a real name
     const found = this.availableClients().find((c) => c.id === cid || matchIds(c.id, cid));
@@ -229,7 +229,7 @@ export class ShellComponent {
       return found.name;
     }
 
-    return found?.name || 'Client';
+    return found?.name || 'Sarveshwar Logistics';
   });
 
   public readonly currentSiteName = computed<string>(() => {

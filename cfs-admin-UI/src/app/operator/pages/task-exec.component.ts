@@ -214,6 +214,8 @@ export class TaskExecComponent {
     inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
     const t = this.task();
     const direct = this.route.snapshot.queryParamMap.has('tab');
+    // Opened by link / URL: another operator's task is not shown.
+    if (t && !this.s.canOpen(t)) { this.s.deny(t); void this.router.navigate(['/stacker-operator/tasks'], { queryParams: { tab: 'all' }, replaceUrl: true }); return; }
     if (t?.status === 'On Hold' && !direct) void this.router.navigate(['/stacker-operator/blocked', t.id], { replaceUrl: true });
     else if (t && STARTABLE.includes(t.status) && !direct) this.s.start(t);
   }

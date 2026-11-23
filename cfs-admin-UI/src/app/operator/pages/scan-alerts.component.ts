@@ -16,7 +16,7 @@ export class ScanComponent {
   private readonly router = inject(Router);
   private readonly s = inject(OperatorStore);
   readonly demo = computed(() => {
-    const t = this.s.tasks()[0];
+    const t = this.s.pending()[0];
     return { no: t?.container || 'GESU1234567', iso: t?.type || '22G1' };
   });
   found(no: string): void {
@@ -38,7 +38,7 @@ export class ScanComponent {
           <div class="op-row op-between"><b>{{ a.title }}</b><span class="op-muted">{{ a.time }}</span></div>
           <p class="op-muted">{{ a.detail }}</p>
         </div>
-      }
+      } @empty { <p class="op-muted">No alerts right now.</p> }
     </div>
   `,
 })

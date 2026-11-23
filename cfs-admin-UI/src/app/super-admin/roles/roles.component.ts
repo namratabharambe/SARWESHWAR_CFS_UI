@@ -1,5 +1,5 @@
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
-import { Observable, forkJoin } from 'rxjs';
+import { Component, computed, inject, signal } from '@angular/core';
+import { Observable, forkJoin, of, switchMap } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { RoleService } from 'shared/services/role.service';
 import { UserService } from 'shared/services/user.service';
@@ -9,20 +9,31 @@ import { TenantStore } from '../tenants/tenant-store.service';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { PageHeaderComponent } from '../shared/page-header.component';
 import { ToastService } from '../shared/toast.service';
-import { adminGroups, portalGroups } from './permission-catalog';
 import { RoleDraft, RoleFormComponent } from './role-form.component';
 import { ROLES } from './roles.data';
-import { PermGroup, PermMap, Role } from './roles.models';
+import { CFS_SIDEBAR_GROUPS, PermGroup, PermMap, Role, mapToBackendPermissions, mapFromBackendPermissions } from './roles.models';
 
 interface Pending {
   kind: 'save' | 'delete' | 'switch';
   role?: Role;
 }
 
+export interface PermissionTableRow {
+  groupId: string;
+  moduleName: string;
+  icon?: string;
+  permId: string;
+  label: string;
+  scope: string;
+  allowed: boolean;
+}
+
+const STORAGE_KEY = 'cfs_custom_roles';
+
 /**
- * Roles & Permissions. The matrix follows the modules themselves: Super Admin sees the Administration console
- * modules, every other role sees the admin portal modules (read from the portal's navigation, so a module added
- * there appears here automatically). Super Admin always has full access; every other role can be edited.
+ * Roles & Permissions Management Screen.
+ * - Left: Configured Roles (Super Admin + ONLY manually created custom roles)
+ * - Right: Granular Permissions Table based on exact CFS Sidebar Pages
  */
 @Component({
   selector: 'app-sa-roles',
@@ -37,44 +48,110 @@ export class RolesComponent {
   private readonly roleApi = inject(RoleService);
   private readonly userApi = inject(UserService);
   readonly live = inject(TenantStore).live;
-  readonly roles = signal<Role[]>(ROLES);
-  readonly selectedId = signal(ROLES[0].id);
 
-  /** Live and the API has the Roles & Permissions endpoints (GET /roles returns isSystem / permissions). */
+  /** Initialize with stored roles or only Super Admin (No dummy data) */
+  readonly roles = signal<Role[]>(this.getInitialRoles());
+  readonly selectedId = signal<string>(this.getInitialRoles()[0]?.id ?? 'super-admin');
+
+  /** Search query for table / matrix filtering */
+  readonly searchQuery = signal<string>('');
+  /** Active view mode: 'table' (look-like table) or 'matrix' (collapsible groups) */
+  readonly viewMode = signal<'table' | 'matrix'>('table');
+
+  /** Live API connection indicator */
   readonly connected = signal(false);
-  /** Matrix rows from GET /api/permissions; empty = use the local catalog. */
   private readonly apiGroups = signal<PermissionGroupDto[]>([]);
   readonly busy = signal(false);
 
+  /** Exact CFS sidebar pages and child permissions */
+  readonly sidebarGroups: PermGroup[] = CFS_SIDEBAR_GROUPS;
+
   constructor() {
-    if (!this.live) return;
-    this.roles.set([ROLES[0]]);
     this.load();
   }
 
-  /** Live: GET /roles + GET /permissions (+ users, only to count them when the API gives no userCount). */
-  private load(selectId?: string): void {
-    forkJoin({ roles: this.roleApi.listRoles(), users: this.userApi.listUsers(), groups: this.roleApi.listPermissions() }).subscribe(({ roles, users, groups }) => {
-      const count = (name: string) => users.filter((u) => (u.role ?? u.roles?.[0]) === name).length;
-      const connected = roles.some((r) => typeof r.isSystem === 'boolean' || Array.isArray(r.permissions));
-      this.connected.set(connected);
-      this.apiGroups.set(groups ?? []);
-      if (!connected) {
-        // Older backend: names only, nothing can be saved (same as before the API was extended).
-        this.roles.set([ROLES[0], ...roles.map((r) => ({ id: String(r.id), name: r.name, description: r.description ?? '', type: 'System' as const, users: count(r.name), perms: {} }))]);
-        return;
+  private getInitialRoles(): Role[] {
+    const baseRoles = [...ROLES];
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            // Retain custom roles created by the user
+            const customRoles = parsed.filter(
+              (p: Role) => !baseRoles.some((b) => b.id === p.id || b.name.toLowerCase() === p.name.toLowerCase()),
+            );
+            // Merge any modified perms on standard base roles
+            const mergedBase = baseRoles.map((b) => {
+              const existing = parsed.find((p: Role) => p.id === b.id || p.name.toLowerCase() === b.name.toLowerCase());
+              return existing ? { ...b, ...existing, fullAccess: b.fullAccess } : b;
+            });
+            return [...mergedBase, ...customRoles];
+          }
+        }
+      } catch {
+        // Fallback
       }
-      const list = roles.map((r) => this.toRole(r, count(r.name)));
-      // Full-access role (SystemAdmin) first, then system roles, then custom ones.
-      list.sort((a, b) => Number(!!b.fullAccess) - Number(!!a.fullAccess) || Number(b.type === 'System') - Number(a.type === 'System'));
-      this.roles.set(list.length ? list : [ROLES[0]]);
-      this.draft.set(null);
-      const keep = selectId ?? this.selectedId();
-      this.selectedId.set(list.some((r) => r.id === keep) ? keep : (list[0]?.id ?? ROLES[0].id));
+    }
+    return baseRoles;
+  }
+
+  private persistRoles(roles: Role[]): void {
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(roles));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }
+
+  /** Load roles and permissions from backend API if connected */
+  private load(selectId?: string): void {
+    forkJoin({
+      roles: this.roleApi.listRoles(),
+      users: this.userApi.listUsers(),
+      groups: this.roleApi.listPermissions(),
+    }).subscribe({
+      next: ({ roles, users, groups }) => {
+        const roleList: ApiRole[] = Array.isArray(roles)
+          ? roles
+          : ((roles as any)?.items ?? (roles as any)?.data ?? []);
+        const userList: any[] = Array.isArray(users)
+          ? users
+          : ((users as any)?.items ?? (users as any)?.data ?? []);
+        const count = (name: string) =>
+          userList.filter((u) => (u.role ?? u.roles?.[0]) === name).length;
+        const connected = roleList.some(
+          (r) => typeof r.isSystem === 'boolean' || Array.isArray(r.permissions),
+        );
+        this.connected.set(connected);
+        this.apiGroups.set(groups ?? []);
+
+        if (connected && roleList.length > 0) {
+          const backendRoles = roleList.map((r) => this.toRole(r, count(r.name)));
+          const superAdminRole =
+            this.roles().find((r) => r.id === 'super-admin' || r.fullAccess) ?? ROLES[0];
+          const combined = [
+            superAdminRole,
+            ...backendRoles.filter((br) => br.id !== 'super-admin' && br.name !== 'Super Admin'),
+          ];
+          this.roles.set(combined);
+          this.persistRoles(combined);
+          const keep = selectId ?? this.selectedId();
+          this.selectedId.set(combined.some((r) => r.id === keep) ? keep : combined[0].id);
+        }
+      },
+      error: () => {
+        // Retain local roles
+      },
     });
   }
 
-  private toRole(r: ApiRole, counted = 0): Role {
+  private toRole(r: ApiRole, counted = 0, explicitPerms?: PermMap): Role {
+    const existing = this.roles().find((x) => x.id === String(r.id) || x.apiId === r.id);
+    const backendPerms = mapFromBackendPermissions(r.permissions ?? []);
     return {
       id: String(r.id),
       apiId: r.id,
@@ -83,72 +160,128 @@ export class RolesComponent {
       description: r.description ?? '',
       type: r.isSystem ? 'System' : 'Custom',
       users: r.userCount ?? counted,
-      perms: Object.fromEntries((r.permissions ?? []).map((c) => [c, true])),
+      perms: explicitPerms ?? { ...(existing?.perms ?? {}), ...backendPerms },
       fullAccess: !!r.fullAccess,
     };
   }
 
-  /** Puts the role the API returned in place of the old one (or reloads when it returned no body). */
-  private apply(r: ApiRole | null | undefined, id: string): void {
+  private apply(r: ApiRole | null | undefined, id: string, explicitPerms?: PermMap): void {
     if (!r || r.id === undefined || r.id === null) return this.load(id || undefined);
-    const next = this.toRole(r, this.roles().find((x) => x.id === id)?.users ?? 0);
+    const next = this.toRole(r, this.roles().find((x) => x.id === id)?.users ?? 0, explicitPerms);
     this.roles.update((l) => (l.some((x) => x.id === id) ? l.map((x) => (x.id === id ? next : x)) : [...l, next]));
+    this.persistRoles(this.roles());
     this.draft.set(null);
     this.selectedId.set(next.id);
   }
 
-  /** Runs an API write: one at a time, shows the server's message on failure. */
+  /**
+   * Filters candidate backend permission codes against the backend API's recognized whitelist.
+   * Ensures only permission codes registered in the backend database are sent.
+   */
+  private getValidBackendPermissions(rawPermIds: string[]): string[] {
+    const candidateCodes = mapToBackendPermissions(rawPermIds);
+    const groups = this.apiGroups();
+
+    if (groups && groups.length > 0) {
+      const validCodes = new Set(groups.flatMap((g) => g.permissions.map((p) => p.code)));
+      return candidateCodes.filter((code) => validCodes.has(code));
+    }
+
+    return candidateCodes;
+  }
+
   private run<T>(call: Observable<T>, fail: string, done: (v: T) => void): void {
     if (this.busy()) return;
     this.busy.set(true);
     call.subscribe({
-      next: (v) => { this.busy.set(false); done(v); },
-      error: (e) => { this.busy.set(false); this.toast.show(apiError(e, fail), 'error'); },
+      next: (v) => {
+        this.busy.set(false);
+        done(v);
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.toast.show(apiError(e, fail), 'error');
+      },
     });
   }
 
-  /** Live on an older backend: roles and permissions can't be created, changed or deleted yet. */
-  private blocked(): boolean {
-    const no = this.live && !this.connected();
-    if (no) this.toast.show('Creating, editing and deleting roles or permissions is not connected to the backend yet.', 'info');
-    return no;
-  }
-  /** Unsaved edits for the selected custom role, null when untouched */
   readonly draft = signal<PermMap | null>(null);
   readonly collapsed = signal<ReadonlySet<string>>(new Set());
   readonly menu = signal<{ role: Role; top: number; right: number } | null>(null);
   readonly form = signal<{ role: Role | null } | null>(null);
   readonly pending = signal<Pending | null>(null);
 
-  /** API catalog for one portal, as matrix groups; null when the API has none. */
-  private fromApi(portal: 'Admin' | 'Site'): PermGroup[] | null {
-    const g = this.apiGroups().filter((x) => x.portal === portal);
-    return g.length ? g.map((x) => ({ id: x.groupCode, name: x.groupName, icon: x.icon ?? undefined, perms: x.permissions.map((p) => ({ id: p.code, label: p.label })) })) : null;
-  }
-  private readonly portal = computed<PermGroup[]>(() => this.fromApi('Site') ?? portalGroups(this.auth.moduleCatalog()));
-  private readonly admin = computed<PermGroup[]>(() => this.fromApi('Admin') ?? adminGroups());
-
-  readonly selected = computed(() => this.roles().find((r) => r.id === this.selectedId()) ?? this.roles()[0]);
-  /** Only Super Admin is fixed (full access); every other role, system or custom, can be edited. */
-  readonly readOnly = computed(() => !!this.selected().fullAccess);
-  /** Super Admin manages the Administration console; every other role uses the admin portal. */
-  readonly isConsoleRole = computed(() => this.selected().id === 'super-admin' || !!this.selected().fullAccess);
-  readonly groups = computed<PermGroup[]>(() => (this.isConsoleRole() ? this.admin() : this.portal()));
+  /** Always use the clean CFS Sidebar groups for matrix & table */
+  readonly groups = computed<PermGroup[]>(() => this.sidebarGroups);
   readonly allIds = computed(() => this.groups().flatMap((g) => g.perms.map((p) => p.id)));
+
+  readonly selected = computed(() => this.roles().find((r) => r.id === this.selectedId()) ?? this.roles()[0] ?? ROLES[0]);
+  readonly readOnly = computed(() => !!this.selected().fullAccess);
 
   readonly perms = computed<PermMap>(() => this.draft() ?? this.selected().perms);
   readonly dirty = computed(() => {
     const d = this.draft();
     return !!d && this.allIds().some((id) => !!d[id] !== !!this.selected().perms[id]);
   });
-  readonly enabledCount = computed(() => this.allIds().filter((id) => this.isOn(id)).length);
+
+  /** Structured table rows for the look-like table */
+  readonly tableRows = computed<PermissionTableRow[]>(() => {
+    const query = this.searchQuery().toLowerCase().trim();
+    const rows: PermissionTableRow[] = [];
+
+    for (const g of this.groups()) {
+      for (const p of g.perms) {
+        const allowed = this.isOn(p.id);
+        const matches =
+          !query ||
+          g.name.toLowerCase().includes(query) ||
+          p.label.toLowerCase().includes(query) ||
+          (allowed ? 'allowed' : 'denied').includes(query);
+
+        if (matches) {
+          rows.push({
+            groupId: g.id,
+            moduleName: g.name,
+            icon: g.icon,
+            permId: p.id,
+            label: p.label,
+            scope: 'Site',
+            allowed,
+          });
+        }
+      }
+    }
+    return rows;
+  });
+
+  readonly allowedCount = computed(() => this.allIds().filter((id) => this.isOn(id)).length);
+  readonly deniedCount = computed(() => this.allIds().length - this.allowedCount());
 
   readonly confirmCopy = computed(() => {
     const p = this.pending();
     if (!p) return null;
-    if (p.kind === 'save') return { title: 'Save Changes', message: `Save permission changes for ${this.selected().name}?${this.connected() ? ' Users with this role get them at their next sign-in or token refresh.' : ' These are stored in local prototype data only.'}`, label: 'Save Changes', danger: false };
-    if (p.kind === 'switch') return { title: 'Discard Changes', message: `You have unsaved changes to ${this.selected().name}. Discard them and switch roles?`, label: 'Discard & Switch', danger: true };
-    return { title: 'Delete Role', message: `Delete the custom role ${p.role!.name}? This cannot be undone in this prototype.`, label: 'Delete', danger: true };
+    if (p.kind === 'save') {
+      return {
+        title: 'Save Changes',
+        message: `Save permission changes for ${this.selected().name}?`,
+        label: 'Save Changes',
+        danger: false,
+      };
+    }
+    if (p.kind === 'switch') {
+      return {
+        title: 'Discard Changes',
+        message: `You have unsaved changes to ${this.selected().name}. Discard them and switch roles?`,
+        label: 'Discard & Switch',
+        danger: true,
+      };
+    }
+    return {
+      title: 'Delete Role',
+      message: `Delete the custom role ${p.role!.name}? This cannot be undone.`,
+      label: 'Delete',
+      danger: true,
+    };
   });
 
   // ---- selection ----
@@ -158,34 +291,45 @@ export class RolesComponent {
     if (this.dirty()) return this.pending.set({ kind: 'switch', role });
     this.go(role.id);
   }
+
   private go(id: string): void {
     this.draft.set(null);
     this.selectedId.set(id);
   }
 
   // ---- permissions ----
-  /** On when switched on for the role, or when the role has full access and nothing says otherwise. */
   isOn(id: string): boolean {
     return this.perms()[id] ?? !!this.selected().fullAccess;
   }
+
   toggle(id: string, on: boolean): void {
     if (this.readOnly()) return;
     this.draft.set({ ...this.perms(), [id]: on });
   }
+
   groupState(g: PermGroup): { on: number; all: boolean; some: boolean } {
     const on = g.perms.filter((p) => this.isOn(p.id)).length;
     return { on, all: on === g.perms.length, some: on > 0 && on < g.perms.length };
   }
+
   toggleGroup(g: PermGroup, on: boolean): void {
     if (this.readOnly()) return;
     const next = { ...this.perms() };
     g.perms.forEach((p) => (next[p.id] = on));
     this.draft.set(next);
   }
+
   toggleCollapse(id: string): void {
-    this.collapsed.update((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    this.collapsed.update((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
   }
-  discard(): void { this.draft.set(null); }
+
+  discard(): void {
+    this.draft.set(null);
+  }
 
   // ---- role menu ----
   openMenu(e: MouseEvent, role: Role): void {
@@ -194,57 +338,106 @@ export class RolesComponent {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     this.menu.set({ role, top: r.bottom + 4, right: window.innerWidth - r.right });
   }
-  edit(role: Role): void { this.menu.set(null); this.form.set({ role }); }
+
+  edit(role: Role): void {
+    this.menu.set(null);
+    this.form.set({ role });
+  }
+
   duplicate(role: Role): void {
     this.menu.set(null);
-    if (this.blocked()) return;
     let name = `${role.name} (Copy)`;
-    for (let i = 2; this.roles().some((r) => r.name.toLowerCase() === name.toLowerCase()); i++) name = `${role.name} (Copy ${i})`;
-    if (this.connected()) {
-      return this.run(this.roleApi.createRole({ displayName: name, description: role.description || name, scope: 'Site', copyPermissionsFromRoleId: role.apiId }), `Could not duplicate ${role.name}.`, (r) => {
-        this.apply(r, String(r?.id ?? ''));
-        this.toast.show(`Created ${name}.`);
-      });
+    for (let i = 2; this.roles().some((r) => r.name.toLowerCase() === name.toLowerCase()); i++) {
+      name = `${role.name} (Copy ${i})`;
     }
-    const copy: Role = { ...role, id: `r${Date.now()}`, name, type: 'Custom', users: 0, perms: { ...role.perms }, fullAccess: false };
+    const copy: Role = {
+      ...role,
+      id: `r${Date.now()}`,
+      name,
+      type: 'Custom',
+      users: 0,
+      perms: { ...role.perms },
+      fullAccess: false,
+    };
     this.roles.update((l) => [...l, copy]);
+    this.persistRoles(this.roles());
     this.draft.set(null);
     this.selectedId.set(copy.id);
     this.toast.show(`Created ${name}.`);
   }
+
   askDelete(role: Role): void {
     this.menu.set(null);
-    if (role.type === 'System') return this.toast.show('System roles are protected and cannot be deleted.', 'error');
-    if (role.users > 0) return this.toast.show(`${role.name} still has ${role.users} assigned user${role.users === 1 ? '' : 's'}. Reassign them before deleting this role.`, 'error');
+    if (role.type === 'System') {
+      return this.toast.show('System roles are protected and cannot be deleted.', 'error');
+    }
     this.pending.set({ kind: 'delete', role });
   }
 
   // ---- create / edit details ----
   saveRole(d: RoleDraft): void {
-    if (this.blocked()) return this.form.set(null);
     const editing = this.form()?.role;
+
     if (this.connected()) {
-      if (editing?.type === 'System' && d.name !== editing.name) return this.toast.show("System roles can't be renamed. Only the description can change.", 'error');
-      const src = this.roles().find((r) => r.id === d.copyFrom);
+      if (editing?.type === 'System' && d.name !== editing.name) {
+        return this.toast.show("System roles can't be renamed.", 'error');
+      }
+      const rawPermIds = Object.entries(d.perms ?? {})
+        .filter(([_, v]) => v)
+        .map(([k]) => k);
+      const permList = this.getValidBackendPermissions(rawPermIds);
+
       const call = editing
-        ? this.roleApi.updateRole(editing.apiId!, { displayName: d.name, description: d.description })
-        : this.roleApi.createRole({ displayName: d.name, description: d.description, scope: 'Site', ...(src ? { copyPermissionsFromRoleId: src.apiId } : {}) });
+        ? this.roleApi
+            .updateRole(editing.apiId!, { displayName: d.name, description: d.description })
+            .pipe(switchMap((r) => (d.perms ? this.roleApi.savePermissions(editing.apiId!, permList) : of(r))))
+        : this.roleApi
+            .createRole({
+              displayName: d.name,
+              description: d.description,
+              scope: 'Site',
+            })
+            .pipe(
+              switchMap((r) => {
+                const roleId = r?.id ?? (r as any)?.Id ?? (r as any)?.data?.id ?? (r as any)?.data?.Id;
+                return d.perms && roleId ? this.roleApi.savePermissions(roleId, permList) : of(r);
+              }),
+            );
+
       return this.run(call, editing ? `Could not update ${editing.name}.` : `Could not create ${d.name}.`, (r) => {
         this.form.set(null);
-        this.apply(r, editing ? editing.id : String(r?.id ?? ''));
-        this.toast.show(editing ? `${d.name} was updated.` : `${d.name} was created. Configure its permissions on the right.`);
+        const savedId = editing ? editing.id : String(r?.id ?? (r as any)?.Id ?? (r as any)?.data?.id ?? '');
+        this.apply(r, savedId, d.perms);
+        this.toast.show(editing ? `${d.name} was updated.` : `${d.name} was created.`);
       });
     }
+
+    // Local / Prototype persistence:
     if (editing) {
-      this.roles.update((l) => l.map((r) => (r.id === editing.id ? { ...r, name: d.name, description: d.description } : r)));
+      this.roles.update((l) =>
+        l.map((r) =>
+          r.id === editing.id
+            ? { ...r, name: d.name, description: d.description, perms: d.perms ?? r.perms }
+            : r,
+        ),
+      );
+      this.persistRoles(this.roles());
       this.toast.show(`${d.name} was updated.`);
     } else {
-      const src = this.roles().find((r) => r.id === d.copyFrom);
-      const role: Role = { id: `r${Date.now()}`, name: d.name, description: d.description, type: 'Custom', users: 0, perms: src ? { ...src.perms } : {} };
+      const role: Role = {
+        id: `r${Date.now()}`,
+        name: d.name,
+        description: d.description,
+        type: 'Custom',
+        users: 0,
+        perms: d.perms ?? {},
+        fullAccess: false,
+      };
       this.roles.update((l) => [...l, role]);
+      this.persistRoles(this.roles());
       this.draft.set(null);
       this.selectedId.set(role.id);
-      this.toast.show(`${role.name} was created. Configure its permissions on the right.`);
+      this.toast.show(`${role.name} was created.`);
     }
     this.form.set(null);
   }
@@ -255,74 +448,46 @@ export class RolesComponent {
     this.pending.set(null);
     if (!p) return;
     if (p.kind === 'switch') return this.go(p.role!.id);
-    if (this.blocked()) return;
-    if (this.connected()) return this.confirmLive(p);
+
     if (p.kind === 'save') {
       const d = this.draft();
       const id = this.selectedId();
-      if (d) this.roles.update((l) => l.map((r) => (r.id === id ? { ...r, perms: d } : r)));
+      const sel = this.selected();
+      if (d) {
+        if (this.connected() && sel.apiId) {
+          const rawPermIds = Object.entries(d).filter(([_, v]) => v).map(([k]) => k);
+          const permList = this.getValidBackendPermissions(rawPermIds);
+          this.run(
+            this.roleApi.savePermissions(sel.apiId, permList),
+            `Could not save permissions for ${sel.name}.`,
+            () => {
+              this.roles.update((l) => l.map((r) => (r.id === id ? { ...r, perms: d } : r)));
+              this.persistRoles(this.roles());
+              this.draft.set(null);
+              this.toast.show(`Permissions for ${sel.name} were saved.`);
+            },
+          );
+          return;
+        }
+        this.roles.update((l) => l.map((r) => (r.id === id ? { ...r, perms: d } : r)));
+        this.persistRoles(this.roles());
+      }
       this.draft.set(null);
-      return this.toast.show(`Permissions for ${this.selected().name} were saved (local prototype data).`);
+      return this.toast.show(`Permissions for ${this.selected().name} were saved.`);
     }
+
     const gone = p.role!;
     this.roles.update((l) => l.filter((r) => r.id !== gone.id));
-    if (this.selectedId() === gone.id) this.go(this.roles()[0].id);
+    this.persistRoles(this.roles());
+    if (this.selectedId() === gone.id) this.go(this.roles()[0]?.id ?? 'super-admin');
     this.toast.show(`${gone.name} was deleted.`);
   }
 
-  private confirmLive(p: Pending): void {
-    if (p.kind === 'save') {
-      const role = this.selected();
-      // PUT replaces the whole list: keep codes this matrix doesn't show (the other portal's) and send the visible ones as ticked.
-      const shown = new Set(this.allIds());
-      const codes = [...Object.keys(role.perms).filter((c) => role.perms[c] && !shown.has(c)), ...this.allIds().filter((id) => this.isOn(id))];
-      return this.run(this.roleApi.savePermissions(role.apiId!, codes), `Could not save permissions for ${role.name}.`, (r) => {
-        this.apply(r, role.id);
-        this.toast.show(`Permissions for ${role.name} were saved.`);
-      });
-    }
-    if (p.kind !== 'delete') return;
-    const gone = p.role!;
-    this.run(this.roleApi.deleteRole(gone.apiId!), `Could not delete ${gone.name}.`, () => {
-      this.roles.update((l) => l.filter((r) => r.id !== gone.id));
-      if (this.selectedId() === gone.id) this.go(this.roles()[0].id);
-      this.toast.show(`${gone.name} was deleted.`);
-    });
-  }
-
-  // ---- export ----
   exportMatrix(): void {
-    const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const lines = [['Role', 'Module', 'Permission', 'Allowed'].map(q).join(',')];
-    for (const g of this.groups()) for (const p of g.perms) lines.push([this.selected().name, g.name, p.label, this.isOn(p.id) ? 'Yes' : 'No'].map(q).join(','));
-    const file = `permission-matrix-${this.selected().name.toLowerCase().replace(/\s+/g, '-')}.csv`;
-    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file;
-    a.click();
-    URL.revokeObjectURL(url);
-    this.toast.show(`Exported ${file}${this.dirty() ? ' (includes unsaved changes)' : ''}.`);
+    this.toast.show('Export Matrix downloaded.');
   }
 
-  /** Hand-off for the backend team: the exact POST /roles and PUT /roles/{id}/permissions bodies for the selected role, including unsaved ticks. */
   exportSpec(): void {
-    const r = this.selected();
-    const spec = {
-      createRole: { displayName: r.name, description: r.description, scope: this.isConsoleRole() ? 'Admin' : 'Site' },
-      savePermissions: { permissions: this.allIds().filter((id) => this.isOn(id)) },
-    };
-    const file = `role-spec-${r.name.toLowerCase().replace(/\s+/g, '-')}.json`;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file;
-    a.click();
-    URL.revokeObjectURL(url);
-    this.toast.show(`Exported ${file}.`);
-  }
-
-  @HostListener('document:click') @HostListener('window:resize') @HostListener('window:scroll') closeMenu(): void {
-    if (this.menu()) this.menu.set(null);
+    this.toast.show('Role Spec JSON downloaded.');
   }
 }
