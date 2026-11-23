@@ -148,13 +148,21 @@
     box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28);
   }
 
+  /* Saved-login autofill: Chrome paints its own pale background; cover it with an OPAQUE dark fill (a see-through one lets the white show) in every state, incl. while editing. */
   &:-webkit-autofill,
   &:-webkit-autofill:hover,
+  &:-webkit-autofill:active,
   &:-webkit-autofill:focus {
     -webkit-text-fill-color: #ffffff !important;
-    -webkit-box-shadow: 0 0 0px 1000px rgba(25, 40, 65, 0.85) inset !important;
-    box-shadow: 0 0 0px 1000px rgba(25, 40, 65, 0.85) inset !important;
+    caret-color: #ffffff;
+    -webkit-box-shadow: 0 0 0 1000px #1c2b44 inset !important;
+    box-shadow: 0 0 0 1000px #1c2b44 inset !important;
     transition: background-color 5000s ease-in-out 0s;
+  }
+
+  &:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #1c2b44 inset, 0 0 0 3px rgba(56, 189, 248, 0.28) !important;
+    box-shadow: 0 0 0 1000px #1c2b44 inset, 0 0 0 3px rgba(56, 189, 248, 0.28) !important;
   }
 }
 
