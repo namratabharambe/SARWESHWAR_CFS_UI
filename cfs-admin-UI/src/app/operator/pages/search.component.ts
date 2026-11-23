@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { OpContainer } from '../operator.data';
@@ -46,7 +47,7 @@ export class SearchComponent {
   /** One entry per container, from its latest task in the main Tasks module. */
   private readonly containers = computed<OpContainer[]>(() => this.s.tasks().map((t) => {
     const moved = t.status === 'Completed';
-    return { id: t.container, type: t.type, status: t.status === 'On Hold' ? 'On Hold' : moved ? 'In Yard' : t.status, loc: moved ? t.dest : t.source, pos: '', lastMove: stamp(t.updated ?? t.created), by: t.operator, next: moved ? 'No pending task' : `${t.type} ${t.source} -> ${t.dest} (${t.id})` };
+    return { id: t.container, type: t.type, status: t.status === 'On Hold' ? 'On Hold' : moved ? 'In Yard' : t.status, loc: slotLabel(moved ? t.dest : t.source, t.containerSize), pos: '', lastMove: stamp(t.updated ?? t.created), by: t.operator, next: moved ? 'No pending task' : `${t.type} ${slotLabel(t.source, t.containerSize)} -> ${slotLabel(t.dest, t.containerSize)} (${t.id})` };
   }));
   readonly results = computed(() => this.containers().filter((c) => c.id.includes(this.q().trim().toUpperCase())).slice(0, 8));
   readonly pick = computed(() => this.results().find((c) => c.id === this.sel()) ?? this.results()[0]);

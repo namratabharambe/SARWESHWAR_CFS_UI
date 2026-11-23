@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { Task } from 'app/features/tasks/task-store';
 import { OperatorStore } from '../operator.store';
 import { RouterLink } from '@angular/router';
@@ -12,7 +13,7 @@ import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
     <div class="nav">
       <app-yard-map />
       <div class="top op-card op-row op-between">
-        @if (first(); as t) { <span><b>Next task</b> · <span class="op-mono">{{ t.container }}</span> &middot; {{ t.source }} &rarr; {{ t.dest }}</span> } @else { <span class="op-muted">No open tasks</span> }
+        @if (first(); as t) { <span><b>Next task</b> · <span class="op-mono">{{ t.container }}</span> &middot; {{ slot(t.source, t.containerSize) }} &rarr; {{ slot(t.dest, t.containerSize) }}</span> } @else { <span class="op-muted">No open tasks</span> }
         <span class="op-chip orange">ETA 2 min · 120 m</span>
         @if (first(); as t) { <a class="op-btn ghost" [routerLink]="['/stacker-operator/task', t.id]">Open Task</a> }
       </div>
@@ -34,6 +35,7 @@ import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
   `,
 })
 export class NavigationComponent {
+  readonly slot = slotLabel;
   private readonly s = inject(OperatorStore);
   readonly first = (): Task | undefined => this.s.pending()[0];
 }

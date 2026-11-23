@@ -1,3 +1,4 @@
+import { slotLabel } from '../../../yard-map/yard-map.service';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
@@ -62,7 +63,7 @@ const CHIP: Record<string, string> = {
                   <div class="mb-4 flex flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-[#111a2e]">
                     <div>
                       <a [routerLink]="['/tasks', s.t.id]" class="text-lg font-bold text-slate-900 hover:underline dark:text-white">{{ s.t.id }}</a>
-                      <div class="text-slate-800 dark:text-slate-300">Move {{ s.t.container }} → {{ s.t.dest }}</div>
+                      <div class="text-slate-800 dark:text-slate-300">Move {{ s.t.container }} → {{ slot(s.t.dest, s.t.containerSize) }}</div>
                       @if (!s.unlocked && s.t.status !== 'Completed') {
                         <div class="mt-1 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>Unlocks after step {{ s.blockedBy }} completes</div>
                       }
@@ -90,6 +91,7 @@ const CHIP: Record<string, string> = {
   `,
 })
 export class DependencyTreeComponent {
+  readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
   private readonly api = inject(TaskApi);

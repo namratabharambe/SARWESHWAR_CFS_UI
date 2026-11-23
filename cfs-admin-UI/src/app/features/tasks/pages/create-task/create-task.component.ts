@@ -3,7 +3,7 @@ import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, debounceTime, distinctUntilChanged, switchMap, tap } from 'rxjs';
+import { Subject, catchError, debounceTime, distinctUntilChanged, switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
 import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 import { BASE, slotDetail } from '../optimize/optimize.component';
@@ -777,7 +777,8 @@ export class CreateTaskComponent {
     // A typed source / destination has to be a Yard Map slot (checked once the Yard Map slots are loaded).
     if (this.yardLabels().length) {
       if (this.srcText.trim()) { source = this.yardSlot(this.srcText); if (!source) return void this.fail('Source must be a Yard Map slot, e.g. C-27-A, with an optional tier: C-27-A-G, C-27-A-1, C-27-A-2 ...'); }
-      if (this.destText.trim()) { destination = this.yardSlot(this.destText); if (!destination) return void this.fail('Destination must be a Yard Map slot, e.g. C-27-A, with an optional tier: C-27-A-G, C-27-A-1, C-27-A-2 ...'); }
+      // A typed destination that matches a Yard Map slot (or its code) uses that slot's name; anything else is sent as typed.
+      if (this.destText.trim()) destination = this.yardSlot(this.destText) || destination;
     }
     if (this.overriding) {
       const slot = this.overrideSlot.trim().toUpperCase();
@@ -789,9 +790,11 @@ export class CreateTaskComponent {
     const busy = this.tierProblem(destination, cn);
     if (busy) return void this.fail(busy);
     // A 40 ft position is two physical 20 ft slots (B-2-B-G = B-1-B-G + B-3-B-G); tierProblem above has checked both.
-    // /yard/slots lists only the physical (odd) slots, so the task is sent to the first one.
+    // The even slot the AI suggested is sent as is; if the backend refuses it, the task is saved on the first odd slot
+    // (B-1-B-G), which every screen still shows as B-2-B-G (slotLabel).
     const forty = dropSlots(destination, footOf(cn.sizeType));
-    if (forty?.size === 40) destination = forty.names[0] + (forty.tier == null ? '' : `-${tierName(forty.tier)}`);
+    const oddSlot = forty?.size === 40 ? forty.names[0] + (forty.tier == null ? '' : `-${tierName(forty.tier)}`) : '';
+    const fallback = oddSlot && oddSlot !== destination ? oddSlot : '';
     // Due is optional: hidden or left empty = no due time is sent.
     const dueMs = this.prefs.shows('fields', 'due') && this.due ? new Date(this.due).getTime() : NaN;
     if (!Number.isNaN(dueMs) && dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
@@ -806,13 +809,20 @@ export class CreateTaskComponent {
 
     // One call: the server also creates the dig-out tasks (each waiting for the previous one) when the container is buried.
     this.creating.set(true);
+    const body = (dest: string) => ({
+      type: this.type, priority: this.priority, status: bl.length ? 'Waiting' as TStatus : status, container: cn.no, containerSize: cn.sizeType, containerIso: cn.isoCode, source, dest,
+      equipment: this.prefs.shows('fields', 'equipment') ? this.equipment : '', equipmentId: this.prefs.shows('fields', 'equipment') ? this.ref.equipmentId(this.equipment) : undefined,
+      operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: Number.isNaN(dueMs) ? undefined : dueMs,
+      ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),
+    });
     this.store
-      .add({
-        type: this.type, priority: this.priority, status: bl.length ? 'Waiting' : status, container: cn.no, containerSize: cn.sizeType, containerIso: cn.isoCode, source, dest: destination,
-        equipment: this.prefs.shows('fields', 'equipment') ? this.equipment : '', equipmentId: this.prefs.shows('fields', 'equipment') ? this.ref.equipmentId(this.equipment) : undefined,
-        operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: Number.isNaN(dueMs) ? undefined : dueMs,
-        ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),
-      })
+      .add(body(destination))
+      .pipe(
+        // 4xx = refused, nothing created: retry once on the odd slot. Other errors (network, 5xx) are reported as they are.
+        catchError((err) => fallback && err?.status >= 400 && err?.status < 500
+          ? this.store.add(body(fallback)).pipe(tap(() => (destination = fallback)))
+          : throwError(() => err)),
+      )
       .subscribe({
         next: (created) => {
           const main = created.find((x) => x.container === cn.no && x.type !== 'Cascading') ?? created[0];

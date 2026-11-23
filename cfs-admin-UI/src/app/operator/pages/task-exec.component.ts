@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { CameraScanComponent } from '../camera-scan.component';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -26,8 +27,8 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
             <h2 class="cid op-mono">{{ t.container }}</h2>
             <p class="op-muted">{{ t.id }} &middot; {{ t.type }} &middot; Due {{ time(t.due) }}</p>
             <div class="op-grid c2 co">
-              <div class="pt"><span class="op-label">Pickup</span><b>{{ t.source }}</b></div>
-              <div class="pt"><span class="op-label">Destination</span><b>{{ t.dest }}</b></div>
+              <div class="pt"><span class="op-label">Pickup</span><b>{{ slot(t.source, t.containerSize) }}</b></div>
+              <div class="pt"><span class="op-label">Destination</span><b>{{ slot(t.dest, t.containerSize) }}</b></div>
             </div>
             <dl class="meta">
               <dt>Equipment</dt><dd>{{ t.equipment || '-' }}</dd>
@@ -94,8 +95,8 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
               }
               @case (3) {
                 <span class="op-label">Drop: RTK destination match</span>
-                <p class="op-row op-between ocr"><span>Expected</span><b>{{ t.dest }}</b></p>
-                <p class="op-row op-between"><span>Current (RTK)</span><b>{{ t.dest }}</b></p>
+                <p class="op-row op-between ocr"><span>Expected</span><b>{{ slot(t.dest, t.containerSize) }}</b></p>
+                <p class="op-row op-between"><span>Current (RTK)</span><b>{{ slot(t.dest, t.containerSize) }}</b></p>
                 <p class="op-row op-between"><span>Accuracy</span><b>&plusmn;{{ gps() }} m</b></p>
                 <ul class="checks">
                   @for (c of dropChecks; track c[0]) { <li class="ok"><span class="material-icons">check_circle</span><span>{{ c[0] }}</span><b>{{ c[1] }}</b></li> }
@@ -121,8 +122,8 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
 
         <!-- Right: yard map follows the current step -->
         <section class="op-card mapcol">
-          <div class="op-row op-between"><span class="op-label">Yard map &middot; {{ steps[stage()] }}</span><span class="op-chip blue">Pickup {{ t.source }} &rarr; Drop {{ t.dest }}</span></div>
-          <div class="mapbox"><app-yard-map #ym /><op-route-layer [yard]="ym" [source]="t.source" [dest]="t.dest" [stage]="stage()" /></div>
+          <div class="op-row op-between"><span class="op-label">Yard map &middot; {{ steps[stage()] }}</span><span class="op-chip blue">Pickup {{ slot(t.source, t.containerSize) }} &rarr; Drop {{ slot(t.dest, t.containerSize) }}</span></div>
+          <div class="mapbox"><app-yard-map #ym /><op-route-layer [yard]="ym" [source]="slot(t.source, t.containerSize)" [dest]="slot(t.dest, t.containerSize)" [stage]="stage()" /></div>
         </section>
       </div>
 
@@ -166,6 +167,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
   `,
 })
 export class TaskExecComponent {
+  readonly slot = slotLabel;
   readonly s = inject(OperatorStore);
   private readonly router = inject(Router);
   private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';

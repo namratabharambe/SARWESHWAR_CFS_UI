@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
 import { Task, TaskStore, TStatus, apiError } from '../task-store';
 import { TaskApi } from '../task-api';
+import { slotLabel } from '../../yard-map/yard-map.service';
 
 const STATUS_CLS: Record<TStatus, string> = {
   Unassigned: 'bg-slate-200 text-slate-800',
@@ -44,7 +45,7 @@ const fmt = (ms?: number) =>
 
         <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-slate-800 dark:text-slate-200">
           <div><dt class="text-slate-500">Previous → current status</dt><dd class="font-semibold">{{ prev(t) }} → {{ t.status }}</dd></div>
-          <div><dt class="text-slate-500">Source → destination</dt><dd class="font-semibold">{{ t.source }} → {{ t.dest }}</dd></div>
+          <div><dt class="text-slate-500">Source → destination</dt><dd class="font-semibold">{{ slot(t.source, t.containerSize) }} → {{ slot(t.dest, t.containerSize) }}</dd></div>
           <div><dt class="text-slate-500">Operator</dt><dd class="font-semibold">{{ t.operator }}</dd></div>
           <div><dt class="text-slate-500">Equipment</dt><dd class="font-semibold">{{ t.equipment }}</dd></div>
           <div><dt class="text-slate-500">Created</dt><dd class="font-semibold">{{ fmt(t.created) }}</dd></div>
@@ -71,6 +72,7 @@ const fmt = (ms?: number) =>
   `,
 })
 export class TaskHistoryListComponent {
+  readonly slot = slotLabel;
   private readonly store = inject(TaskStore);
   private readonly api = inject(TaskApi);
   readonly container = input.required<string>();

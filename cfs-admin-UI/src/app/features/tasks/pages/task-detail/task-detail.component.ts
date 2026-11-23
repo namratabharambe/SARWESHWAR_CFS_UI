@@ -12,14 +12,17 @@ import { AuditEntry, TaskApi } from '../../task-api';
 import { ContainerSearch } from '../../container-search';
 import { TaskPrefs } from '../../task-prefs';
 import { ComboComponent } from '../../dialogs/task-combo';
+import { dropSlots, slotLabel } from '../../../yard-map/yard-map.service';
 import { StackViewComponent } from '../../dialogs/task-stack';
 
 type StepState = 'done' | 'active' | 'pending';
 
-/** "F-1-A-2" -> "Block F, Bay 1, Row A, Tier 2" (G = ground); "B-04-01" -> "Block B, Row 4, Tier 1". */
-const slotDetail = (slot: string) => {
+/** "F-1-A-2" -> "Block F, Bay 1, Row A, Tier 2" (G = ground); 40 ft "B-2-B-G" adds ", 40 ft across B-1-B + B-3-B"; "B-04-01" -> "Block B, Row 4, Tier 1". */
+const slotDetail = (raw: string, size?: string) => {
+  const slot = slotLabel(raw, size);
   const y = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(G|\d+))?$/i.exec(slot.trim());
-  if (y) return `Block ${y[1].toUpperCase()}, Bay ${+y[2]}, Row ${y[3].toUpperCase()}${y[4] ? `, Tier ${y[4].toUpperCase()}` : ''}`;
+  const twin = dropSlots(slot);
+  if (y) return `Block ${y[1].toUpperCase()}, Bay ${+y[2]}, Row ${y[3].toUpperCase()}${y[4] ? `, Tier ${y[4].toUpperCase()}` : ''}${twin?.size === 40 ? `, 40 ft across ${twin.names.join(' + ')}` : ''}`;
   const [b, r, t] = slot.split('-');
   return /^[A-Z]$/.test(b) && /^\d+$/.test(r ?? '') && /^\d+$/.test(t ?? '') ? `Block ${b}, Row ${+r}, Tier ${+t}` : slot;
 };
@@ -127,10 +130,10 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
               <div class="row"><span>Container No.</span><span>{{ t.container }} ({{ cInfo() }})</span></div>
               }
               @if (prefs.shows('columns', 'source')) {
-              <div class="row"><span>Location Slot</span><span>{{ t.source }} ({{ detail(t.source) }})</span></div>
+              <div class="row"><span>Location Slot</span><span>{{ slot(t.source, t.containerSize) }} ({{ detail(t.source, t.containerSize) }})</span></div>
               }
               @if (prefs.shows('columns', 'dest')) {
-              <div class="row"><span>Destination</span><span>{{ t.dest }} ({{ detail(t.dest) }})</span></div>
+              <div class="row"><span>Destination</span><span>{{ slot(t.dest, t.containerSize) }} ({{ detail(t.dest, t.containerSize) }})</span></div>
               }
               @if (prefs.shows('columns', 'equipment')) {
               <div class="row"><span>Assigned Equipment</span><span>{{ equip(t.equipment) }}</span></div>
@@ -197,7 +200,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                           @else {<a [routerLink]="['/tasks', s.t.id]" class="font-bold text-blue-700 hover:underline">{{ s.t.id }}</a>}
                           <span class="chip !py-0 text-xs" [class]="s.t.status === 'Completed' ? 'bg-emerald-100 text-emerald-800' : s.t.status === 'Waiting' ? 'bg-slate-200 text-slate-600' : 'bg-sky-100 text-sky-800'">{{ s.t.status === 'Waiting' ? 'Pending' : s.t.status }}</span>
                         </div>
-                        <div class="text-slate-700 dark:text-slate-300">Move {{ s.t.container }} → {{ s.t.dest }}</div>
+                        <div class="text-slate-700 dark:text-slate-300">Move {{ s.t.container }} → {{ slot(s.t.dest, s.t.containerSize) }}</div>
                         @if (!s.unlocked && s.t.status !== 'Completed') {
                           <div class="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>Unlocks after step {{ s.blockedBy }} completes</div>
                         } @else if (s.unlocked) {
@@ -266,6 +269,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
   `,
 })
 export class TaskDetailComponent {
+  readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
   /** Task Settings > List columns: Basic Information shows only the fields switched on there. */
@@ -380,8 +384,8 @@ export class TaskDetailComponent {
       : ['pending', 'pending', 'pending'];
     const at = (m: number) => time(t.created + m * 60000);
     return [
-      { n: 1, label: `Pick up container at ${t.source}`, state: st[0], at: at(150) },
-      { n: 2, label: `Move to destination ${t.dest}`, state: st[1], at: at(175) },
+      { n: 1, label: `Pick up container at ${slotLabel(t.source, t.containerSize)}`, state: st[0], at: at(150) },
+      { n: 2, label: `Move to destination ${slotLabel(t.dest, t.containerSize)}`, state: st[1], at: at(175) },
       { n: 3, label: 'Drop and confirm', state: st[2], at: at(200) },
     ];
   });
