@@ -19,7 +19,7 @@ import { OperatorStore } from '../operator.store';
               <td><span class="op-chip" [class]="'op-chip ' + (r.action === 'Pick Up' ? 'blue' : r.action === 'Drop' ? 'green' : 'orange')">{{ r.action }}</span></td>
               <td>{{ r.ok ? 'Verified' : 'Failed' }}</td>
             </tr>
-          }
+          } @empty { <tr><td colspan="5" class="op-muted">No scans yet.</td></tr> }
         </tbody>
       </table>
     </div>

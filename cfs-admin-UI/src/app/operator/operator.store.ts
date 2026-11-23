@@ -47,13 +47,30 @@ export const stamp = (ms?: number): string => (ms ? new Date(ms).toLocaleString(
 @Injectable({ providedIn: 'root' })
 export class OperatorStore {
   private readonly store = inject(TaskStore);
+  private readonly auth = inject(AuthService);
+  /** Every task (the All Tasks tab). */
   readonly tasks = computed(() => this.store.latest());
   /** The signed-in user is the operator. */
-  readonly name = inject(AuthService).userName;
-  /** Tasks completed since midnight. */
+  readonly name = this.auth.userName;
+  /** The task is this operator's: assigned to them, or completed by them (matched by name, or by user id). */
+  mine(t: Task): boolean {
+    const id = this.auth.getUserId();
+    return (t.operator ?? '').trim().toLowerCase() === this.name().trim().toLowerCase() || (!!id && t.operatorId === id);
+  }
+  /** Who can open a task: its own operator; an unassigned task anyone can pick up. */
+  canOpen(t: Task): boolean {
+    return t.status === 'Unassigned' || this.mine(t);
+  }
+  /** This operator's tasks: their assigned / completed ones plus the unassigned ones anyone can take. */
+  readonly myTasks = computed(() => this.tasks().filter((t) => this.canOpen(t)));
+  /** Someone else's task: says so instead of opening it. */
+  deny(t: Task): void {
+    this.confirm({ icon: 'lock', tone: 'warn', title: 'You do not have permission to open this task', body: `${t.id} (${t.container}) belongs to ${t.operator || 'another operator'}. Only that operator can open it.`, actions: [{ label: 'OK' }] });
+  }
+  /** Tasks this operator completed since midnight. */
   readonly completedToday = computed(() => {
     const midnight = new Date().setHours(0, 0, 0, 0);
-    return this.tasks().filter((t) => t.status === 'Completed' && (t.completedAt ?? 0) >= midnight).length;
+    return this.myTasks().filter((t) => t.status === 'Completed' && (t.completedAt ?? 0) >= midnight).length;
   });
   readonly loading = this.store.loading;
   readonly error = this.store.error;
@@ -61,12 +78,12 @@ export class OperatorStore {
   readonly online = signal(true);
   readonly duty = signal<'On Duty' | 'On Break'>('On Duty');
   readonly shiftEnded = signal(false);
-  readonly queue = signal({ tasks: 3, scans: 12, failed: 0, lastSync: '23 Apr 2024 09:14' });
+  readonly queue = signal({ tasks: 0, scans: 0, failed: 0, lastSync: '--' });
   readonly modal = signal<Modal | null>(null);
   readonly alerts = ALERTS;
 
-  /** Tasks still to do (open statuses). */
-  readonly pending = computed(() => this.tasks().filter((t) => OPEN.includes(t.status)));
+  /** This operator's tasks still to do (open statuses). */
+  readonly pending = computed(() => this.myTasks().filter((t) => OPEN.includes(t.status)));
 
   task(id: string): Task | undefined {
     return this.tasks().find((t) => t.id === id);

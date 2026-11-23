@@ -1,9 +1,25 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
+import { AuthService } from 'core/auth/auth.service';
 import { loginGuard } from 'core/guards/login.guard';
 import { maintenanceGuard } from 'core/guards/maintenance-guard';
 import { RootGuard } from 'core/guards/root.guard';
 import { AppRoutes } from 'shared/constants/routes.const';
 import { ShellComponent } from './layout/shell/shell.component';
+
+/**
+ * Functional guard ensuring the active user has access to a specific operational module.
+ * Redirects to the user's default accessible module if permission is missing.
+ */
+const moduleGuard = (moduleKey: string) => () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.hasModuleAccess(moduleKey)) {
+    const fallback = auth.getDefaultModuleRoute();
+    return router.createUrlTree([fallback.startsWith('/') ? fallback : `/${fallback}`]);
+  }
+  return true;
+};
 
 export const routes: Routes = [
   {
@@ -32,6 +48,7 @@ export const routes: Routes = [
     children: [
       {
         path: AppRoutes.DASHBOARD,
+        canActivate: [moduleGuard('dashboard')],
         loadChildren: () => import('app/features/dashboard/dashboard.routes').then((m) => m.DASHBOARD_ROUTES),
       },
       {
@@ -56,34 +73,45 @@ export const routes: Routes = [
       },
       {
         path: AppRoutes.GATE_EVENTS,
+        canActivate: [moduleGuard('gate-events')],
         loadChildren: () => import('app/features/gate-events/gate-events.routes').then((m) => m.GATE_EVENTS_ROUTES),
       },
       {
         path: AppRoutes.TASKS,
+        canActivate: [moduleGuard('tasks')],
         loadChildren: () => import('app/features/tasks/tasks.routes').then((m) => m.TASKS_ROUTES),
       },
       {
         path: AppRoutes.INVENTORY,
+        canActivate: [moduleGuard('inventory')],
         loadChildren: () => import('app/features/inventory/inventory.routes').then((m) => m.INVENTORY_ROUTES),
       },
       {
         path: AppRoutes.REPORTS,
+        canActivate: [moduleGuard('reports')],
         loadChildren: () => import('app/features/reports/reports.routes').then((m) => m.REPORTS_ROUTES),
       },
       {
         path: AppRoutes.ALERTS,
+        canActivate: [moduleGuard('alerts')],
         loadChildren: () => import('app/features/alerts/alerts.routes').then((m) => m.ALERTS_ROUTES),
       },
       {
         path: AppRoutes.YARD_MAP,
+        canActivate: [moduleGuard('yard-map')],
         loadChildren: () => import('app/features/yard-map/yard-map.routes').then((m) => m.YARD_MAP_ROUTES),
       },
       {
-        // Stacker Operator module (mock data; access control comes later)
+        // Stacker Operator module
         path: AppRoutes.STACKER_OPERATOR,
+        canActivate: [moduleGuard('stacker-operator')],
         loadChildren: () => import('app/operator/operator.routes').then((m) => m.OPERATOR_ROUTES),
       },
-      { path: '', pathMatch: 'full', redirectTo: AppRoutes.DASHBOARD },
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: () => inject(AuthService).getDefaultModuleRoute(),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

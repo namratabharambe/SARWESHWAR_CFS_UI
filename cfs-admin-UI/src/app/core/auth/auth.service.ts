@@ -141,6 +141,221 @@ export class AuthService {
   }
 
   /**
+   * Returns the default landing route based on active user's role permissions.
+   * Redirects operators directly to /stacker-operator instead of /dashboard.
+   */
+  public getDefaultModuleRoute(): string {
+    if (!this.authenticated()) return 'login';
+    if (this.isSystemAdmin()) return '/super-admin/dashboard';
+    if (this.hasModuleAccess('dashboard')) return 'dashboard';
+    if (this.hasModuleAccess('stacker-operator')) return 'stacker-operator';
+    if (this.hasModuleAccess('gate-events')) return 'gate-events';
+    if (this.hasModuleAccess('tasks')) return 'tasks';
+    if (this.hasModuleAccess('inventory')) return 'inventory';
+    if (this.hasModuleAccess('yard-map')) return 'yard-map';
+    if (this.hasModuleAccess('reports')) return 'reports';
+    if (this.hasModuleAccess('alerts')) return 'alerts';
+    return 'dashboard';
+  }
+
+  /**
+   * Checks whether the active user has access to a specific sidebar navigation module.
+   * SystemAdmin and SiteAdmin have access to all operational modules.
+   * Other roles are restricted based on permissions present in their JWT token claims.
+   */
+  public hasModuleAccess(moduleKey: string): boolean {
+    if (!this.authenticated()) return false;
+    if (this.isSystemAdmin() || this.isClientAdmin()) return true;
+
+    const claims = this.userClaims();
+    if (!claims) return false;
+
+    // Check roles
+    const roleClaim =
+      claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ??
+      claims['role'] ??
+      claims['roles'] ??
+      claims['Role'] ??
+      claims['Roles'];
+
+    const userRoles = Array.isArray(roleClaim)
+      ? roleClaim.map((r) => String(r).trim().toLowerCase())
+      : [String(roleClaim ?? '').trim().toLowerCase()];
+
+    // SiteAdmin has full access to all site operations
+    if (userRoles.includes('siteadmin') || userRoles.includes('admin')) return true;
+
+    // 1. Check custom role permissions if configured in Roles & Permissions (localStorage)
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('cfs_custom_roles');
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) {
+            const matchedRole = list.find((r: any) => {
+              const rName = String(r.name ?? '').trim().toLowerCase();
+              const rApi = String(r.apiName ?? '').trim().toLowerCase();
+              const rId = String(r.id ?? '').trim().toLowerCase();
+              return userRoles.some(
+                (ur) =>
+                  ur === rName ||
+                  ur === rApi ||
+                  ur === rId ||
+                  rName.replace(/\s+/g, '') === ur.replace(/\s+/g, '') ||
+                  rApi.replace(/\s+/g, '') === ur.replace(/\s+/g, ''),
+              );
+            });
+
+            if (matchedRole) {
+              if (matchedRole.fullAccess) return true;
+              const perms = matchedRole.perms || {};
+
+              switch (moduleKey) {
+                case 'dashboard':
+                  return !!(perms['dashboard.overview'] || perms['dashboard.view'] || perms['dashboard']);
+
+                case 'gate-events':
+                  return !!(
+                    perms['gate-events.all'] ||
+                    perms['gate-events.in'] ||
+                    perms['gate-events.out'] ||
+                    perms['gate-events.view'] ||
+                    perms['gate-events.manage']
+                  );
+
+                case 'tasks':
+                  return !!(
+                    perms['tasks.list'] ||
+                    perms['tasks.rules'] ||
+                    perms['tasks.view'] ||
+                    perms['tasks.manage']
+                  );
+
+                case 'inventory':
+                  return !!(
+                    perms['inventory.containers'] ||
+                    perms['inventory.dwell'] ||
+                    perms['inventory.view'] ||
+                    perms['inventory.edit'] ||
+                    perms['inventory.move']
+                  );
+
+                case 'yard-map':
+                  return !!(
+                    perms['yard-map.overview'] ||
+                    perms['yard-map.locations'] ||
+                    perms['yard-map.zones'] ||
+                    perms['yard-map.gates'] ||
+                    perms['yard-map.equipment'] ||
+                    perms['yard-map.rules'] ||
+                    perms['yard-map.heatmap'] ||
+                    perms['yard-map.settings'] ||
+                    perms['yard-map.view']
+                  );
+
+                case 'reports':
+                  return !!(
+                    perms['reports.all'] ||
+                    perms['reports.builder'] ||
+                    perms['reports.scheduled'] ||
+                    perms['reports.view']
+                  );
+
+                case 'alerts':
+                  return !!(
+                    perms['alerts.list'] ||
+                    perms['alerts.incidents'] ||
+                    perms['alerts.alarms'] ||
+                    perms['alerts.inbox'] ||
+                    perms['alerts.escalation'] ||
+                    perms['alerts.view']
+                  );
+
+                case 'stacker-operator':
+                  return !!(
+                    perms['stacker.operator'] ||
+                    perms['stacker-operator'] ||
+                    perms['spot-requests.view'] ||
+                    perms['spot-requests.manage']
+                  );
+
+                case 'admin':
+                  return this.hasAdminAccess();
+
+                default:
+                  return false;
+              }
+            }
+          }
+        }
+      } catch {
+        // Fall back to token-based claims below
+      }
+    }
+
+    // 2. Read permissions list from claims (e.g. ["spot-requests.manage", "tasks.view"])
+    const rawPerms = claims['permission'] ?? claims['permissions'] ?? claims['Permissions'] ?? [];
+    const perms: string[] = Array.isArray(rawPerms)
+      ? rawPerms.map((p) => String(p).toLowerCase())
+      : [String(rawPerms).toLowerCase()];
+
+    const isStackerOp =
+      userRoles.includes('stackeroper') ||
+      userRoles.includes('operator') ||
+      userRoles.includes('stacker-operator');
+
+    switch (moduleKey) {
+      case 'dashboard':
+        if (isStackerOp) return false;
+        return perms.some((p) => p.includes('dashboard'));
+
+      case 'gate-events':
+        return (
+          perms.some((p) => p.startsWith('gate-events.')) ||
+          userRoles.includes('gateoperator') ||
+          userRoles.includes('gate-operator')
+        );
+
+      case 'tasks':
+        if (isStackerOp) return false;
+        return (
+          perms.some((p) => p.startsWith('tasks.')) ||
+          userRoles.includes('yardoperator')
+        );
+
+      case 'inventory':
+        return (
+          perms.some((p) => p.startsWith('yard-inventory.') || p.startsWith('inventory.')) ||
+          userRoles.includes('yardoperator')
+        );
+
+      case 'yard-map':
+        return (
+          perms.some((p) => p.startsWith('yard-maps.') || p.startsWith('yard-map.')) ||
+          userRoles.includes('yardoperator')
+        );
+
+      case 'reports':
+        return perms.some((p) => p.startsWith('site-reports.') || p.startsWith('reports.'));
+
+      case 'alerts':
+        return perms.some((p) => p.startsWith('damage-claims.') || p.startsWith('alerts.'));
+
+      case 'stacker-operator':
+        return (
+          perms.some((p) => p.startsWith('spot-requests.')) ||
+          isStackerOp
+        );
+
+      case 'admin':
+        return this.hasAdminAccess();
+
+      default:
+        return false;
+    }
+  }
+
+  /**
    * Evaluates if active user has permission to manage and view all clients (SystemAdmin or ClientAdmin)
    */
   public readonly canManageClients = computed<boolean>(() => {
@@ -232,7 +447,7 @@ export class AuthService {
         if (!clientMap.has(id)) {
           clientMap.set(id, {
             id,
-            name: singleName ? String(singleName) : `Client (${id.slice(0, 8)})`,
+            name: ids.length === 1 && singleName ? String(singleName) : (singleName || 'Sarveshwar Logistics'),
           });
         }
       });
@@ -430,7 +645,7 @@ export class AuthService {
 
   public readonly clientName = computed<string>(() => {
     const claims = this.userClaims();
-    if (!claims) return '';
+    if (!claims) return 'Sarveshwar Logistics';
 
     const rawName =
       claims['ClientName'] ??
@@ -454,7 +669,7 @@ export class AuthService {
       return realClient.name;
     }
 
-    return '';
+    return 'Sarveshwar Logistics';
   });
 
   public readonly siteName = computed<string>(() => {
@@ -1102,6 +1317,73 @@ export class AuthService {
       claims['id'] ??
       claims['Id'];
     return uid ? String(uid).trim() : '';
+  }
+
+  public bypassLogin(role: string = 'SystemAdmin'): void {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(this.explicitLogoutKey);
+    }
+
+    const mockClaims: Record<string, any> = {
+      'http://schemas.microsoft.com/ws/2008/06/identity/claims/name': 'Admin User',
+      'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': role,
+      name: 'Admin User',
+      role: role,
+      roles: [role],
+      email: 'admin@prosper.com',
+      ClientId: '01a07f00-0000-0000-0000-000000000001',
+      ClientName: 'Prosper Logistics Corp',
+      SiteId: '01a07f00-0000-0000-0000-000000000011',
+      SiteName: 'Nhava Sheva Terminal (JNPT)',
+      clients: [
+        { id: '01a07f00-0000-0000-0000-000000000001', name: 'Prosper Logistics Corp', code: 'PLC' },
+        { id: '01a07f00-0000-0000-0000-000000000002', name: 'Oceanic Freight Systems', code: 'OFS' },
+        { id: '01a07f00-0000-0000-0000-000000000003', name: 'Global Port Terminals', code: 'GPT' },
+      ],
+      sites: [
+        {
+          id: '01a07f00-0000-0000-0000-000000000011',
+          name: 'Nhava Sheva Terminal (JNPT)',
+          code: 'JNPT-01',
+          clientId: '01a07f00-0000-0000-0000-000000000001',
+        },
+        {
+          id: '01a07f00-0000-0000-0000-000000000012',
+          name: 'Mundra CFS Yard',
+          code: 'MUN-CFS',
+          clientId: '01a07f00-0000-0000-0000-000000000001',
+        },
+        {
+          id: '01a07f00-0000-0000-0000-000000000013',
+          name: 'Chennai Port Yard A',
+          code: 'MAA-01',
+          clientId: '01a07f00-0000-0000-0000-000000000002',
+        },
+        {
+          id: '01a07f00-0000-0000-0000-000000000014',
+          name: 'Kolkata Dock Inland',
+          code: 'CCU-02',
+          clientId: '01a07f00-0000-0000-0000-000000000003',
+        },
+      ],
+      exp: 253402300799,
+    };
+
+    const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const payload = btoa(JSON.stringify(mockClaims));
+    const mockToken = `${header}.${payload}.mockSignature`;
+
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(this.tokenKey, mockToken);
+      sessionStorage.setItem(this.clientContextKey, '01a07f00-0000-0000-0000-000000000001');
+      sessionStorage.setItem(this.siteContextKey, '01a07f00-0000-0000-0000-000000000011');
+    }
+
+    this.authenticated.set(true);
+    this.userClaims.set(mockClaims);
+    this.selectedClientId.set('01a07f00-0000-0000-0000-000000000001');
+    this.selectedSiteId.set('01a07f00-0000-0000-0000-000000000011');
+    this.loadMyModules();
   }
 
   public isBypassMode(): boolean {

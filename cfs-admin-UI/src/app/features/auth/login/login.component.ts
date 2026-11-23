@@ -148,7 +148,12 @@ export class LoginComponent {
         setTimeout(() => {
           // An operator who logged out in the middle of a task goes straight back to it.
           const resume = activeTask(this.auth.userName());
-          void this.router.navigate(resume ? ['/stacker-operator/task', resume] : [this.auth.isSystemAdmin() ? '/super-admin/dashboard' : '/dashboard']);
+          if (resume && this.auth.hasModuleAccess('stacker-operator')) {
+            void this.router.navigate(['/stacker-operator/task', resume]);
+            return;
+          }
+          const target = this.auth.getDefaultModuleRoute();
+          void this.router.navigate([target.startsWith('/') ? target : `/${target}`]);
         }, 2600);
       },
       error: (err) => {

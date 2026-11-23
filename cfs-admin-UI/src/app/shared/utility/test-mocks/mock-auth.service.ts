@@ -7,10 +7,17 @@ export class MockAuthService {
   public readonly contextLoading = signal<boolean>(false);
   public readonly sessionExpired = signal<boolean>(false);
   public readonly isSystemAdmin = computed<boolean>(() => true);
+  public readonly userClaims = signal<any>({ role: 'SystemAdmin' });
   public readonly canManageClients = computed<boolean>(() => true);
   public readonly hasAdminAccess = computed<boolean>(() => true);
   public hasRole(_roles: string | string[]): boolean {
     return true;
+  }
+  public hasModuleAccess(_moduleKey: string): boolean {
+    return true;
+  }
+  public getDefaultModuleRoute(): string {
+    return 'dashboard';
   }
   public readonly tokenClients = computed(() => [{ id: 'mock-client-1', name: 'Mock Client 1' }]);
   public readonly tokenSites = computed(() => [

@@ -34,6 +34,8 @@ export interface ContainerInventoryItem {
   tareWeight?: string;
   gateLocation?: string;
   arrivalDate?: string;
+  /** When the container left (gate out); empty while it is in the yard. */
+  gateOutDate?: string;
   cargoType?: 'Export' | 'Import' | 'Empty';
   /** Hazardous cargo (inventory API). */
   hazardous?: boolean;

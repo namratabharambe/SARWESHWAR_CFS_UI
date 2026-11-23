@@ -73,7 +73,7 @@ const SELECT =
     @if (view() === 'kanban') {
       <div class="op-grid m2 d3">
         @for (t of shown(); track t.id) {
-          <a [class]="'op-card task p-' + t.priority.toLowerCase() + (closed(t) ? ' done' : '')" [routerLink]="link(t)">
+          <a [class]="'op-card task p-' + t.priority.toLowerCase() + (closed(t) ? ' done' : '')" [routerLink]="link(t)" (click)="guard(t)" style="cursor:pointer">
             <div class="op-row op-between">
               <b class="op-mono big">{{ t.container }}</b>
               <span class="op-chip" [class]="'op-chip ' + t.priority.toLowerCase()">{{ t.priority }}</span>
@@ -103,7 +103,7 @@ const SELECT =
           </thead>
           <tbody>
             @for (t of shown(); track t.id) {
-              <tr class="trow" [routerLink]="link(t)" title="Open {{ t.container }}">
+              <tr class="trow" [routerLink]="link(t)" (click)="guard(t)" title="Open {{ t.container }}">
                 <td class="nowrap">{{ t.id }}</td>
                 <td class="mono">{{ t.container }}</td>
                 <td>{{ t.type }}</td>
@@ -119,9 +119,13 @@ const SELECT =
                   @if (t.status === 'Unassigned') {
                     <button type="button" class="act" (click)="begin(t)" title="Assign this task to me and start it" aria-label="Start"><span class="material-icons">play_arrow</span></button>
                   }
+                  @if (s.canOpen(t)) {
                   <a class="act" [routerLink]="link(t)" title="Open task" aria-label="Open task"><span class="material-icons">open_in_new</span></a>
                   <a class="act" [routerLink]="link(t)" [queryParams]="{ tab: 'scan' }" title="Scans" aria-label="Scans"><span class="material-icons">qr_code_scanner</span></a>
                   <a class="act" [routerLink]="link(t)" [queryParams]="{ tab: 'history' }" title="History" aria-label="History"><span class="material-icons">history</span></a>
+                  } @else {
+                  <button type="button" class="act" (click)="s.deny(t)" title="Only {{ t.operator }} can open this task" aria-label="No permission"><span class="material-icons">lock</span></button>
+                  }
                 </td>
               </tr>
             } @empty { <tr><td colspan="12" class="empty">No tasks match the filters.</td></tr> }
@@ -197,7 +201,7 @@ export class TasksComponent {
   }
   readonly counts = computed(() => {
     const c = { assigned: 0, unassigned: 0, completed: 0, all: this.s.tasks().length };
-    for (const t of this.s.tasks()) {
+    for (const t of this.s.myTasks()) {
       const b = this.bucket(t);
       if (b) c[b]++;
     }
@@ -205,7 +209,8 @@ export class TasksComponent {
   });
   readonly inTab = computed(() => {
     const tab = this.tab();
-    return tab === 'all' ? this.s.tasks() : this.s.tasks().filter((t) => this.bucket(t) === tab);
+    // Assigned / Unassigned / Completed: this operator's own tasks; All Tasks: everyone's (others' cannot be opened).
+    return tab === 'all' ? this.s.tasks() : this.s.myTasks().filter((t) => this.bucket(t) === tab);
   });
   readonly shown = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -222,7 +227,9 @@ export class TasksComponent {
   time = hhmm;
   /** Finished or cancelled tasks are greyed out but can still be opened for their scans and history. */
   closed = (t: Task) => ['Completed', 'Failed', 'Cancelled'].includes(t.status);
-  link = (t: Task) => ['/stacker-operator', t.status === 'On Hold' ? 'blocked' : 'task', t.id];
+  link = (t: Task) => (this.s.canOpen(t) ? ['/stacker-operator', t.status === 'On Hold' ? 'blocked' : 'task', t.id] : null);
+  /** Another operator's task: no link, a "no permission" message instead. */
+  guard = (t: Task) => this.s.canOpen(t) || this.s.deny(t);
   tone = (st: Task['status']) => ({ Unassigned: 'gray', Assigned: 'blue', 'In Progress': 'amber', 'Arrived at Pickup': 'amber', 'Pickup Done': 'blue', Waiting: 'gray', 'On Hold': 'red', Completed: 'green', Failed: 'red', Cancelled: 'gray' })[st];
 
   /** Start on an unassigned task: assigns it to the signed-in operator, sets In Progress and opens it. */

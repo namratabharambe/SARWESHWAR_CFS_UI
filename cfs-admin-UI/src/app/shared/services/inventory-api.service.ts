@@ -51,9 +51,10 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
   const status = str(r, 'status') ?? '';
   const fullEmpty = /empty/i.test(str(r, 'fullEmpty', 'fullOrEmpty') ?? '') ? 'Empty' : 'Full';
   const location = str(r, 'location', 'currentLocation') ?? '';
-  const out = /gate.?out/i.test(location) || /gate.?out/i.test(status);
   const gateIn = str(r, 'gateInAt', 'gateIn', 'gateInTime', 'arrivalDate');
   const gateOut = str(r, 'gateOutAt', 'gateOut', 'gateOutTime');
+  // Gone once a gate-out time is recorded, even if the status text still says In Yard.
+  const out = /gate.?out/i.test(location) || /gate.?out/i.test(status) || !!gateOut;
   const days = Number(pick(r, 'dwellDays', 'daysInYard', 'dwell') ?? 0) || 0;
   const activeHolds = Number(pick(r, 'activeHolds') ?? 0);
   const h = pick(r, 'holds', 'holdType', 'hold') ?? (activeHolds > 0 ? `${activeHolds} active` : undefined);
@@ -78,6 +79,7 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
     yardStatus: out ? 'Gate Out' : /outbound/i.test(status) ? 'Ready Out' : held ? 'Hold' : days > 7 ? 'Overstay' : 'In Yard',
     lastAction: out ? 'Gated Out' : 'Gated In',
     arrivalDate: gateIn,
+    gateOutDate: out ? gateOut : undefined,
     lastUpdated: fmtDateTime(out ? (gateOut ?? gateIn) : gateIn),
     daysInYard: days,
     holds: held && holds === '-' ? 'Hold' : holds,

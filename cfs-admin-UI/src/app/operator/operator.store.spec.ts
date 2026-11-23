@@ -19,3 +19,23 @@ describe('OperatorStore.start', () => {
     expect(activeTask('Someone else')).toBeNull();
   });
 });
+
+describe('OperatorStore: own tasks only', () => {
+  it('shows an operator their assigned / completed tasks plus unassigned ones; others cannot be opened', () => {
+    const tasks = [
+      { id: 'T1', status: 'Assigned', operator: 'Ravi' },
+      { id: 'T2', status: 'Assigned', operator: 'Amit' },
+      { id: 'T3', status: 'Completed', operator: 'ravi ' },
+      { id: 'T4', status: 'Completed', operator: 'Amit' },
+      { id: 'T5', status: 'Unassigned', operator: 'Unassigned' },
+      { id: 'T6', status: 'In Progress', operator: 'Someone', operatorId: 'u-9' },
+    ] as Task[];
+    const store = { latest: signal<Task[]>(tasks), loading: signal(false), error: signal('') };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: TaskStore, useValue: store }, { provide: AuthService, useValue: { userName: signal('Ravi'), getUserId: () => 'u-9' } }] });
+    const s = TestBed.inject(OperatorStore);
+    expect(s.myTasks().map((t) => t.id)).toEqual(['T1', 'T3', 'T5', 'T6']);
+    expect(s.tasks().length).toBe(6);
+    expect(s.canOpen(tasks[3])).toBe(false);
+  });
+});
