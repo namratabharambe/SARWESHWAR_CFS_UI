@@ -3,7 +3,7 @@ import { concat, defer } from 'rxjs';
 import { Task, TaskStore, TStatus, apiError } from 'app/features/tasks/task-store';
 import { AuthService } from 'core/auth/auth.service';
 import { ALERTS, Scan, SCANS } from './operator.data';
-import { activeTask, setActiveTask } from './active-task';
+import { activeTask, operatorKey, setActiveTask } from './active-task';
 
 export interface ModalAction {
   label: string;
@@ -52,6 +52,8 @@ export class OperatorStore {
   readonly tasks = computed(() => this.store.latest());
   /** The signed-in user is the operator. */
   readonly name = this.auth.userName;
+  /** Key of this operator's remembered unfinished task (survives logout, reopened on the next login). */
+  readonly key = (): string => operatorKey(this.auth);
   /** The task is this operator's: assigned to them, or completed by them (matched by name, or by user id). */
   mine(t: Task): boolean {
     const id = this.auth.getUserId();
@@ -93,11 +95,12 @@ export class OperatorStore {
   }
 
   constructor() {
-    // The remembered unfinished task is forgotten once it is finished, cancelled or handed back (here or in the main module).
+    // The remembered unfinished task is forgotten once it is finished / cancelled or given to another operator (here or in
+    // the main module). Not on Assigned: right after Start the list still says Assigned until In Progress comes back.
     effect(() => {
-      const id = activeTask(this.name());
+      const id = activeTask(this.key());
       const t = id ? this.task(id) : undefined;
-      if (t && !WORKING.includes(t.status)) setActiveTask(this.name(), null);
+      if (t && (['Completed', 'Cancelled', 'Failed'].includes(t.status) || !this.canOpen(t))) setActiveTask(this.key(), null);
     });
   }
 
@@ -112,11 +115,11 @@ export class OperatorStore {
       : t.status === 'Assigned' ? this.store.setStatus(t.id, 'In Progress', me)
       : null;
     go?.subscribe({ error: (e) => this.fail(e) });
-    if (go || WORKING.includes(t.status)) setActiveTask(this.name(), t.id);
+    if (go || WORKING.includes(t.status)) setActiveTask(this.key(), t.id);
   }
   /** Cancelling from the execution screen puts the task back to Assigned. */
   release(t: Task): void {
-    setActiveTask(this.name(), null);
+    setActiveTask(this.key(), null);
     if (WORKING.includes(t.status)) this.store.setStatus(t.id, 'Assigned').subscribe({ error: (e) => this.fail(e) });
   }
   /**
@@ -130,7 +133,7 @@ export class OperatorStore {
   /** Completes the task in the main module and logs the pick + drop; counts them as queued if offline. */
   complete(t: Task): void {
     const time = hhmm(Date.now());
-    setActiveTask(this.name(), null);
+    setActiveTask(this.key(), null);
     const mk = (action: Scan['action']): Scan => ({ time, container: t.container, type: t.type, action, ok: true });
     this.store.completeThrough(t, t.operator === 'Unassigned' ? this.name() : t.operator).subscribe({ error: (e) => this.fail(e) }); // sends any step the screen skipped
     this.scans.update((l) => [mk('Drop'), mk('Pick Up'), ...l]);

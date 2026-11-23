@@ -23,4 +23,7 @@ export function setActiveTask(user: string, id: string | null): void {
   }
 }
 
+/** Who the remembered task belongs to: the user id from the token (stable), else the user name. */
+export const operatorKey = (auth: { getUserId(): string; userName(): string }): string => auth.getUserId() || auth.userName();
+
 export const LOGOUT_WARNING = 'Your task is not completed. Do you really want to logout?';

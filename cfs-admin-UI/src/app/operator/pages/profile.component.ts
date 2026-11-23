@@ -85,7 +85,7 @@ export class ProfileComponent {
 
   /** Signs out; warns first when a started task is not finished (it reopens at the same step on the next login). */
   logout(): void {
-    const open = activeTask(this.s.name());
+    const open = activeTask(this.s.key());
     this.s.confirm({ icon: open ? 'warning' : 'logout', tone: 'warn', title: 'Logout?', body: open ? `${LOGOUT_WARNING} (${open})` : 'You will be signed out.', actions: [{ label: 'OK', tone: 'danger', run: () => this.auth.logout() }, { label: 'Cancel', tone: 'ghost' }] });
   }
 }
