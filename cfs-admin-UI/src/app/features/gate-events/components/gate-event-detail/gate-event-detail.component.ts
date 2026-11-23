@@ -492,7 +492,7 @@ export class GateEventDetailComponent {
         {
           text: isTwin
             ? `Twin 20FT Load: Both containers (${containers.map((c) => c.containerNo).join(' & ')}) scanned & verified.`
-            : `Live visit record synchronized from CFS Gate API (${eventId}).`,
+            : `Gate visit recorded (${eventId}).`,
           time: eventTime,
         },
         {

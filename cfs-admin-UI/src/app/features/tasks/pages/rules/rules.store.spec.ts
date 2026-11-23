@@ -56,7 +56,7 @@ describe('RulesStore (YardOps rules API)', () => {
     http.expectOne(at('/rules')).flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
     expect(store.demo()).toBe(true);
     expect(store.rules().length).toBeGreaterThan(0);
-    expect(store.error()).toBe('Unauthorized');
+    expect(store.error()).toBe('Your session has expired. Please sign in again.');
   });
 
   it('calls the right method and path for each action', () => {

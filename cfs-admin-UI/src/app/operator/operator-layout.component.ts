@@ -6,7 +6,7 @@ import { OperatorStore } from './operator.store';
 
 const NAV = [
   ['search', 'search', 'Search'],
-  ['sync', 'sync', 'Sync'],
+  ['sync', 'sync', 'Updates'],
   ['history', 'history', 'History'],
 ];
 

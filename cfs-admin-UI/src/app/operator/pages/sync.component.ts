@@ -5,16 +5,16 @@ import { OperatorStore } from '../operator.store';
 @Component({
   selector: 'op-sync',
   template: `
-    <h1 class="op-title">Offline Queue &amp; Sync</h1>
-    <p class="op-sub">Last sync: {{ s.queue().lastSync }}</p>
+    <h1 class="op-title">Offline Updates</h1>
+    <p class="op-sub">Last sent: {{ s.queue().lastSync }}</p>
     <div class="op-grid c2 m3">
       <div class="op-card"><span class="op-label">Tasks Pending</span><h2>{{ s.queue().tasks }}</h2></div>
       <div class="op-card"><span class="op-label">Scans Pending</span><h2>{{ s.queue().scans }}</h2></div>
-      <div class="op-card"><span class="op-label">Failed</span><h2>{{ s.queue().failed }}</h2></div>
+      <div class="op-card"><span class="op-label">Not Sent</span><h2>{{ s.queue().failed }}</h2></div>
     </div>
-    @if (!s.online()) { <p class="op-card warn" role="alert"><span class="material-icons">warning</span> OFFLINE: NO NEW MOVES</p> }
+    @if (!s.online()) { <p class="op-card warn" role="alert"><span class="material-icons">warning</span> Offline: new moves are paused until the connection returns</p> }
     <div class="op-grid m2" style="margin-top: 12px">
-      <button class="op-btn green" (click)="s.sync()">Sync Now</button>
+      <button class="op-btn green" (click)="s.sync()">Send Now</button>
       <button class="op-btn ghost" (click)="showing.set(!showing())">View Pending Items</button>
     </div>
     <label class="op-card op-row op-between toggle">

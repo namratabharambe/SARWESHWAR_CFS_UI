@@ -127,7 +127,7 @@ export class OperatorStore {
 
   setOnline(on: boolean): void {
     this.online.set(on);
-    if (!on) this.confirm({ icon: 'wifi_off', tone: 'danger', title: 'Network Connection Lost', body: 'You are working offline. Completions and scans are saved on this tablet and will sync automatically. New moves are disabled.', actions: [{ label: 'OK', tone: 'primary' }] });
+    if (!on) this.confirm({ icon: 'wifi_off', tone: 'danger', title: 'Network Connection Lost', body: 'You are working offline. Completed tasks and scans are saved on this tablet and sent automatically when the connection returns. New moves are paused.', actions: [{ label: 'OK', tone: 'primary' }] });
   }
 
   sync(): void {

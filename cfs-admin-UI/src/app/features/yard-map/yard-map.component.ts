@@ -118,9 +118,15 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   ];
 
   // Mockup Controls Bar (Site, View, Search, Actions)
-  public readonly siteSelection = signal<string>('A-01 – Main CFS');
+  // Sites: the same backend list and selection as the topbar (sites of the selected client).
+  public readonly siteOptions = computed(() => this.repository.sitesForSelectedClient());
+  public readonly selectedSiteId = computed(() => {
+    const sid = this.auth.selectedSiteId();
+    const sites = this.siteOptions();
+    return sites.some((s) => s.id === sid) ? sid : (sites[0]?.id ?? '');
+  });
+  public readonly siteSelection = computed(() => this.siteOptions().find((s) => s.id === this.selectedSiteId())?.name || 'Select Site');
   public readonly siteDropdownOpen = signal<boolean>(false);
-  public readonly siteOptions = ['A-01 – Main CFS', 'B-02 – Nhava Sheva Terminal', 'C-01 – Buffer Staging'];
 
   public readonly viewDropdownOpen = signal<boolean>(false);
   public readonly viewOptions = [
@@ -820,9 +826,24 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.selectTab('Settings >');
   }
 
-  public selectSite(site: string): void {
-    this.siteSelection.set(site);
+  /** Switches the app's site context, as the topbar does, then reloads the yard for that site. */
+  public selectSite(siteId: string): void {
     this.siteDropdownOpen.set(false);
+    if (!siteId || siteId === this.selectedSiteId()) return;
+    const clientId = this.auth.getActiveClientId() || this.auth.selectedClientId();
+    this.auth.selectedSiteId.set(siteId);
+    try { sessionStorage.setItem('cfs_selected_site_id', siteId); } catch { /* storage blocked */ }
+    if (!clientId) return;
+    this.auth.switchContext(clientId, siteId).subscribe({
+      next: () => {
+        this.repository.loadAll(clientId, siteId);
+        this.reloadYard();
+      },
+      error: () => this.reloadYard(),
+    });
+  }
+
+  private reloadYard(): void {
     this.yardService.loadYardSummary().subscribe({
       next: () => {
         if (this.map) {

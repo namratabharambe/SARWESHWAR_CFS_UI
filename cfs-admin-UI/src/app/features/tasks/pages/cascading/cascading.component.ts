@@ -236,7 +236,7 @@ export class CascadingPlannerComponent {
   create(): void {
     const t = this.target();
     if (!t) return;
-    if (t.hold) return void this.notifier.show(`Container is on HOLD (${t.hold}) - request approval first.`, 'warning');
+    if (t.hold) return void this.notifier.show(`Container ${t.no} is on hold (${t.hold}). Request approval before moving it.`, 'warning');
     this.creating.set(true);
     this.createError.set('');
     this.api.createCascading(t.no, { tempArea: this.settings.settings().tempArea, destination: t.suggested.slot, source: t.location, due: new Date(Date.now() + 4 * 3_600_000).toISOString() }).subscribe({

@@ -135,7 +135,7 @@ export class OptimizeComponent {
   constructor() {
     this.api.optimization(this.id).subscribe({
       next: (r) => this.rec.set(r),
-      error: (err) => this.say(apiError(err, 'The optimization details could not be loaded.'), 'error'),
+      error: (err) => this.say(apiError(err, 'Unable to load the yard slot suggestions.'), 'error'),
     });
   }
 
@@ -149,7 +149,7 @@ export class OptimizeComponent {
       },
       error: (err) => {
         this.running.set(false);
-        this.say(apiError(err, 'Optimization could not be re-run.'), 'error');
+        this.say(apiError(err, 'Yard slot suggestions could not be refreshed.'), 'error');
       },
     });
   }

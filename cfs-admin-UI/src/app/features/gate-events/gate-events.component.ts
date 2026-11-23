@@ -1479,8 +1479,8 @@ export class GateEventsComponent implements OnInit {
     this.events.update((list) => list.map((e) => (e.id === cur.id ? apply(e) : e)));
     this.showToast(
       c.needsReview
-        ? 'Correction kept for review (preview: not saved until the correction API is connected).'
-        : 'Correction applied and marked verified (preview: not saved until the correction API is connected).',
+        ? 'Correction kept for review (preview only: not saved yet).'
+        : 'Correction applied and marked verified (preview only: not saved yet).',
     );
   }
 
@@ -1979,7 +1979,7 @@ export class GateEventsComponent implements OnInit {
         },
       ],
       systemNotes: [
-        { text: `Live visit record synchronized from CFS Gate API (${eventId}).`, time: 'Just now' },
+        { text: `Gate visit recorded (${eventId}).`, time: 'Just now' },
         { text: 'OCR accuracy verified against gate lane cameras.', time: 'Just now' },
       ],
     };
@@ -2029,14 +2029,14 @@ export class GateEventsComponent implements OnInit {
   /** Validate & Queue Task: marks the arrival verified on screen. Nothing is saved until the task API exists. */
   public validateArrival(event: GateEventItem): void {
     this.approveSingleEvent(event);
-    this.showToast(`Arrival ${event.containerNo} validated and task queued (preview: not saved until the task API is connected).`);
+    this.showToast(`Arrival ${event.containerNo} validated and task queued (preview only: not saved yet).`);
   }
 
   /** Reject Arrival: marks the arrival for review on screen. Nothing is saved until the API supports it. */
   public rejectArrival(event: GateEventItem): void {
     this.events.update((list) => list.map((i) => (i.id === event.id ? { ...i, status: 'Review' as EventStatus } : i)));
     this.selectedEventForDetails.update((cur) => (cur ? { ...cur, status: 'Review' } : null));
-    this.showToast(`Arrival ${event.containerNo} rejected (preview: not saved until the API supports it).`);
+    this.showToast(`Arrival ${event.containerNo} rejected (preview only: not saved yet).`);
   }
 
   public markExceptionForEvent(event: GateEventItem): void {
