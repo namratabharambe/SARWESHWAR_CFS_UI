@@ -47,6 +47,12 @@ export const TOP_TIER = 3;
 /** A tier as shown: 0 is the ground level "G", the rest their number. */
 export const tierName = (tier: number): string => (tier === 0 ? 'G' : String(tier));
 
+/** A location as the yard map and the AI suggestion show it: a 40 ft container stored on odd slot B-1-B-G reads B-2-B-G. Display only, the backend keeps the odd slot. */
+export const slotLabel = (location: string | undefined, containerSize?: unknown): string => {
+  const d = location ? dropSlots(location, footOf(containerSize)) : null;
+  return d?.size === 40 ? d.block + (d.tier == null ? '' : `-${tierName(d.tier)}`) : location ?? '';
+};
+
 /** Slot name without a tier suffix: the offline survey data says B-23-F-1, the parking-spots API says B-23-F. */
 const slotKey = (name: string): string => name.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
 

@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { NEW_ENTRY, Task, TaskRef, TaskStore, TPriority, TStatus, TType, apiError } from '../../task-store';
 import { Observable } from 'rxjs';
+import { slotLabel } from '../../../yard-map/yard-map.service';
 import { ComboComponent } from '../../dialogs/task-combo';
 
 type GroupBy = 'Status' | 'Priority' | 'Type';
@@ -66,7 +67,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
                     </div>
                     @if (!compact()) {
                       <div class="text-slate-700 dark:text-slate-300">{{ t.container }}</div>
-                      <div class="text-slate-700 dark:text-slate-300">{{ t.source }} → {{ t.dest }}</div>
+                      <div class="text-slate-700 dark:text-slate-300">{{ slot(t.source, t.containerSize) }} → {{ slot(t.dest, t.containerSize) }}</div>
                     }
                     <div class="mt-1.5 flex items-center gap-2">
                       <span class="chip" [class]="pri[t.priority].cls"><span class="material-icons text-base">{{ pri[t.priority].icon }}</span>{{ t.priority }}</span>
@@ -106,6 +107,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
   `,
 })
 export class TaskBoardComponent {
+  readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
   private readonly router = inject(Router);

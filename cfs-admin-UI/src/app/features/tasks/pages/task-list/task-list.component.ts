@@ -5,6 +5,7 @@ import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, from
 import { ContainerSearch, Found } from '../../container-search';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { slotLabel } from '../../../yard-map/yard-map.service';
 import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
@@ -279,8 +280,8 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                   @if (shows('priority')) {<td class="px-2 py-2.5"><span class="chip" [class]="pCls[t.priority]">{{ t.priority }}</span></td>}
                   @if (shows('status')) {<td class="px-2 py-2.5"><span class="chip" [class]="stCls[t.status]">{{ t.status }}</span></td>}
                   @if (shows('container')) {<td class="px-2 py-2.5">{{ t.container }}</td>}
-                  @if (shows('source')) {<td class="px-2 py-2.5">{{ t.source }}</td>}
-                  @if (shows('dest')) {<td class="px-2 py-2.5">{{ t.dest }}</td>}
+                  @if (shows('source')) {<td class="px-2 py-2.5">{{ slot(t.source, t.containerSize) }}</td>}
+                  @if (shows('dest')) {<td class="px-2 py-2.5">{{ slot(t.dest, t.containerSize) }}</td>}
                   @if (shows('equipment')) {<td class="px-2 py-2.5">{{ t.equipment }}</td>}
                   @if (shows('operator')) {<td class="px-2 py-2.5">{{ t.operator }}</td>}
                   @if (shows('due')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.due) }}</td>}
@@ -351,6 +352,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
   `,
 })
 export class TaskListComponent {
+  readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
   private readonly route = inject(ActivatedRoute);

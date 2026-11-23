@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PRIORITIES, STATUSES, Task, TYPES } from 'app/features/tasks/task-store';
@@ -81,7 +82,7 @@ const SELECT =
               <span class="op-muted">{{ t.id }} &middot; {{ t.type }}</span>
               <span class="op-chip orange"><span class="material-icons" style="font-size:14px">timer</span>Due {{ time(t.due) }}</span>
             </div>
-            <div class="route"><span>{{ t.source }}</span><span class="material-icons">arrow_forward</span><span>{{ t.dest }}</span></div>
+            <div class="route"><span>{{ slot(t.source, t.containerSize) }}</span><span class="material-icons">arrow_forward</span><span>{{ slot(t.dest, t.containerSize) }}</span></div>
             <div class="pos op-muted"><span>{{ t.equipment || 'No equipment' }}</span><span>{{ t.operator }}</span></div>
             <div class="op-row">
               <span class="material-icons st" [title]="t.status">{{ icon(t.status) }}</span>
@@ -108,8 +109,8 @@ const SELECT =
                 <td>{{ t.type }}</td>
                 <td><span [class]="'pill ' + (t.priority === 'High' ? 'red' : t.priority === 'Medium' ? 'blue' : 'gray')">{{ t.priority }}</span></td>
                 <td class="nowrap">{{ time(t.due) }}</td>
-                <td class="nowrap">{{ t.source }}</td>
-                <td class="nowrap">{{ t.dest }}</td>
+                <td class="nowrap">{{ slot(t.source, t.containerSize) }}</td>
+                <td class="nowrap">{{ slot(t.dest, t.containerSize) }}</td>
                 <td>{{ t.equipment || '-' }}</td>
                 <td class="nowrap">{{ t.operator }}</td>
                 <td [class]="'sla ' + t.sla.replace(' ', '')">{{ t.sla }}</td>
@@ -165,6 +166,7 @@ const SELECT =
   `,
 })
 export class TasksComponent {
+  readonly slot = slotLabel;
   readonly s = inject(OperatorStore);
   private readonly router = inject(Router);
   readonly sel = SELECT;

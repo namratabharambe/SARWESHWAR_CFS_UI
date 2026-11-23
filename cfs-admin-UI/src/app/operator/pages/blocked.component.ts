@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Task } from 'app/features/tasks/task-store';
 import { OperatorStore, stamp } from '../operator.store';
@@ -16,7 +17,7 @@ import { OperatorStore, stamp } from '../operator.store';
         <dl>
           <dt>Reason</dt><dd>Container on HOLD</dd>
           <dt>Task</dt><dd class="op-mono">{{ t.id }} ({{ t.type }})</dd>
-          <dt>Route</dt><dd>{{ t.source }} &rarr; {{ t.dest }}</dd>
+          <dt>Route</dt><dd>{{ slot(t.source, t.containerSize) }} &rarr; {{ slot(t.dest, t.containerSize) }}</dd>
           @if (t.notes) { <dt>Notes</dt><dd>{{ t.notes }}</dd> }
           <dt>Instructed By</dt><dd>{{ held(t)?.by || 'Yard Control' }}</dd>
           <dt>Timestamp</dt><dd>{{ stamp(held(t)?.at ?? t.updated) }}</dd>
@@ -40,6 +41,7 @@ import { OperatorStore, stamp } from '../operator.store';
   `,
 })
 export class BlockedComponent {
+  readonly slot = slotLabel;
   private readonly s = inject(OperatorStore);
   private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   readonly task = () => this.s.task(this.id);
