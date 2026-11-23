@@ -36,7 +36,7 @@ import { LOGOUT_WARNING, activeTask } from '../active-task';
         <button class="act warn" (click)="endShift()"><span class="material-icons">logout</span><b>End Shift</b><small>Close the shift</small></button>
       }
       <a class="act" routerLink="/stacker-operator/tasks"><span class="material-icons">assignment</span><b>My Tasks</b><small>{{ s.pending().length }} pending</small></a>
-      <a class="act" routerLink="/stacker-operator/sync"><span class="material-icons">sync</span><b>Settings &amp; Sync</b><small>{{ s.online() ? 'Online' : 'Offline' }}</small></a>
+      <a class="act" routerLink="/stacker-operator/sync"><span class="material-icons">sync</span><b>Offline Updates</b><small>{{ s.online() ? 'Online' : 'Offline' }}</small></a>
       <button class="act bad" (click)="logout()"><span class="material-icons">power_settings_new</span><b>Logout</b><small>Pause shift &amp; exit</small></button>
     </div>
   `,

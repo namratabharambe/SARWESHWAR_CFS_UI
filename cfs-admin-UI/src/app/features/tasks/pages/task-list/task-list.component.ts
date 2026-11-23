@@ -443,7 +443,7 @@ export class TaskListComponent {
       this.pageSub?.unsubscribe();
       this.pageSub = this.api.listPage(q).subscribe({
         next: (r) => (this.serverRows.set(r.items), this.serverTotal.set(r.total || r.items.length)),
-        error: (e) => this.say(apiError(e, 'Tasks could not be loaded.'), 'error'),
+        error: (e) => this.say(apiError(e, 'Unable to load tasks.'), 'error'),
       });
     });
   });

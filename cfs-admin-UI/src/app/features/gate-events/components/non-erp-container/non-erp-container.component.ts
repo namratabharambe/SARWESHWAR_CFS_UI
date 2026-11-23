@@ -494,7 +494,7 @@ export class NonErpContainerComponent {
       : this.filteredEvents();
 
     if (!data.length) {
-      this.toast.emit('No records available to export.');
+      this.toast.emit('There are no containers to export.');
       return;
     }
 

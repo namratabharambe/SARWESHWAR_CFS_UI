@@ -103,7 +103,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                             <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate ? 'Gate event' : 'Yard' }}</span>
                           </li>
                         } @empty {
-                          @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">No containers match "{{ query.trim() }}" in gate events or the yard.</li>}
+                          @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">No container matching "{{ query.trim() }}" was found at the gate or in the yard.</li>}
                         }
                       </ul>
                     }
@@ -563,14 +563,14 @@ export class CreateTaskComponent {
     this.api.containerMove(cn.moveRequest).subscribe({
       next: (rec) => {
         this.rerunning.set(false);
-        if (!rec.suggested) return void this.notifier.show('Parking AI returned no slot for this container.', 'error');
+        if (!rec.suggested) return void this.notifier.show(`No suitable yard slot was found for ${cn.no}. Choose a destination manually.`, 'warning');
         this.chosen.set(undefined);
         this.c.set({ ...cn, suggested: rec.suggested, alternatives: rec.alternatives });
-        this.notifier.show(`Optimization completed: ${rec.suggested.slot} (Score: ${rec.suggested.score}%)`, 'success');
+        this.notifier.show(`Best yard slot for ${cn.no}: ${rec.suggested.slot} (score ${rec.suggested.score}%).`, 'success');
       },
       error: (err) => {
         this.rerunning.set(false);
-        this.notifier.show(apiError(err, 'The slot could not be scored.'), 'error');
+        this.notifier.show(apiError(err, `Yard slot suggestions for ${cn.no} could not be refreshed.`), 'error');
       },
     });
   }
@@ -771,7 +771,7 @@ export class CreateTaskComponent {
   create(): void {
     const cn = this.c();
     if (!cn) return;
-    if (cn.hold) return void this.fail(`Container is on HOLD (${cn.hold}). Use Request Approval.`);
+    if (cn.hold) return void this.fail(`Container ${cn.no} is on hold (${cn.hold}). Use Request Approval to move it.`);
     let destination = this.destText.trim().toUpperCase() || this.dest();
     let source = this.finalSource().toUpperCase();
     // A typed source / destination has to be a Yard Map slot (checked once the Yard Map slots are loaded).
@@ -829,7 +829,7 @@ export class CreateTaskComponent {
           if (main && (!same(main.source, source) || !same(main.dest, destination))) {
             this.store.update([main.id], { source, dest: destination }).subscribe({
               next: finish,
-              error: (err) => { this.notifier.show(apiError(err, 'The task was created, but the typed source / destination could not be saved.'), 'error'); finish(); },
+              error: (err) => { this.notifier.show(apiError(err, 'The task was created, but the entered source or destination could not be saved. Please update it on the task.'), 'error'); finish(); },
             });
           } else finish();
         },

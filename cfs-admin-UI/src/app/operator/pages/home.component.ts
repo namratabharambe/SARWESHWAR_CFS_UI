@@ -58,7 +58,7 @@ export class HomeComponent {
     ['Pending Tasks', this.s.pending().length, 'assignment', '#0066ff', { tab: null }],
     ['Completed Today', this.s.completedToday(), 'task_alt', '#12a150'],
     ['Alerts', this.s.alerts.length, 'notifications_active', '#e5322d'],
-    ['Sync Pending', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],
+    ['Waiting to Send', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],
   ];
   readonly tiles = () => [
     { label: 'Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: this.s.pending().length },

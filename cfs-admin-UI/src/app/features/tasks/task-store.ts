@@ -11,11 +11,21 @@ export * from './task-models';
 /** The steps a task goes through, in order, before Completed. */
 const FLOW: TStatus[] = ['Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done'];
 
-export function apiError(err: any, fallback = 'The request failed. Please try again.'): string {
+export function apiError(err: any, fallback = 'Something went wrong. Please try again.'): string {
+  const status = Number(err?.status ?? -1);
+  if (status === 0) return 'No network connection. Check the connection and try again.';
+  if (status === 401) return 'Your session has expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to do this.';
+  if (status >= 500) return /try again\.$/.test(fallback) ? fallback : `${fallback} Please try again in a moment.`;
+  // A business rule the yard team reads as is (e.g. "Container ... is on hold"), never error codes or system details.
   const e = err?.error;
   const first = Array.isArray(e?.errors) ? e.errors[0] : undefined;
-  return (typeof e === 'string' && e.length < 200 ? e : undefined) ?? e?.message ?? e?.detail ?? e?.title ?? first?.message ?? first ?? (err?.status === 0 ? 'Cannot reach the server.' : fallback);
+  const text = (typeof e === 'string' ? e : undefined) ?? e?.message ?? e?.detail ?? e?.title ?? first?.message ?? first;
+  return typeof text === 'string' && readable(text) ? text : fallback;
 }
+/** Plain operational wording: short, no codes (OPERATOR_REQUIRED), no system terms, no JSON / stack traces. */
+export const readable = (t: string): boolean =>
+  t.trim().length > 0 && t.length <= 200 && !/^[A-Z0-9_.]+$/.test(t.trim()) && !/[{}<>]|exception|stack ?trace|\b(api|endpoint|payload|request|response|query|sql|null|undefined|http|server|validation errors? occurred|one or more errors)\b/i.test(t);
 
 /**
  * The task list, loaded from the YardOps API. `latest` is the main list (one row per container, its newest task, cancelled
@@ -72,7 +82,7 @@ export class TaskStore {
         this.loading.set(false);
       },
       error: (err) => {
-        this.error.set(apiError(err, 'Tasks could not be loaded.'));
+        this.error.set(apiError(err, 'Unable to load tasks.'));
         this.loading.set(false);
       },
     });

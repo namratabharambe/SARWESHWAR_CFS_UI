@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { apiError } from 'app/features/tasks/task-store';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { GateEventService } from 'shared/services/gate-event.service';
@@ -235,9 +236,9 @@ export class ManualEntryComponent {
       },
       error: (err) => {
         this.saving.set(false);
-        // The gate API puts the reason in `detail` (e.g. "Truck number is required."); `title` is only "Bad request".
-        const why = err?.error?.detail ?? err?.error?.message ?? err?.error?.title ?? (err?.status ? `Server returned ${err.status}.` : '');
-        this.toast.show(`The entry could not be saved. ${why}`.trim(), 'error');
+        // The gate puts the reason in `detail` (e.g. "Truck number is required."); apiError keeps plain reasons, hides codes / system text.
+        const why = apiError(err, '') || 'Please check the entered information.';
+        this.toast.show(`The gate entry could not be saved. ${why}`, 'error');
       },
     });
   }

@@ -1,4 +1,5 @@
-import { Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { CameraScanComponent } from '../camera-scan.component';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OperatorStore, STARTABLE, hhmm, stamp } from '../operator.store';
@@ -11,7 +12,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
 /** Screens 04-06: guided execution (route map, OCR + sensor pickup check, RTK drop sign-off). */
 @Component({
   selector: 'op-task-exec',
-  imports: [YardMapComponent, RouteLayerComponent, RouterLink, StackViewComponent],
+  imports: [CameraScanComponent, YardMapComponent, RouteLayerComponent, RouterLink, StackViewComponent],
   template: `
     @if (task(); as t) {
       <div class="exec">
@@ -126,29 +127,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
       </div>
 
       @if (camera()) {
-        <div class="cam" role="dialog" aria-modal="true" aria-label="Scan container">
-          <div class="cam-top">
-            <span><span class="material-icons">photo_camera</span> Scan container number</span>
-            <button type="button" class="cam-x" (click)="closeCamera()" aria-label="Close camera" title="Close"><span class="material-icons">close</span></button>
-          </div>
-          <div class="cam-view">
-            @if (stream()) { <video #cam autoplay playsinline muted></video> }
-            @else { <div class="cam-off"><span class="material-icons">no_photography</span><span>{{ camError() || 'Starting camera...' }}</span><small>Demo mode: capture still works</small></div> }
-            <div class="cam-frame" [class.read]="!!reading()"><i></i><i></i><i></i><i></i></div>
-            <p class="cam-hint">{{ capturing() ? 'Reading container number...' : 'Align the container number inside the frame' }}</p>
-          </div>
-          @if (reading(); as r) {
-            <div class="cam-result">
-              <div><span class="op-label">Container read (demo)</span><b class="op-mono">{{ r.no }}</b><small class="op-muted">{{ r.iso }} &middot; OCR confidence {{ r.conf }}%</small></div>
-              <div class="op-grid c2">
-                <button class="op-btn ghost" (click)="reading.set(null)">Retake</button>
-                <button class="op-btn green" (click)="useReading()">Use this number</button>
-              </div>
-            </div>
-          } @else {
-            <div class="cam-bar"><button type="button" class="shutter" [disabled]="capturing()" (click)="capture()" aria-label="Capture" title="Capture"><span></span></button></div>
-          }
-        </div>
+        <op-camera-scan [container]="task()?.container ?? ''" [iso]="task()?.type ?? ''" (use)="useReading()" (close)="camera.set(false)" />
       }
     } @else { <p>Task not found. <a routerLink="/stacker-operator/tasks">Back to tasks</a></p> }
   `,
@@ -183,21 +162,6 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
     .hist li:not(:last-child)::before { content: ''; position: absolute; left: 5px; top: 26px; bottom: -10px; width: 2px; background: var(--line); }
     .hist .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--blue); margin-top: 4px; flex: none; } .hist b { display: block; color: var(--head); }
     .notice { display: flex; gap: 12px; align-items: center; } .notice .material-icons { font-size: 32px; color: var(--muted); } .notice.hold { border-color: var(--red); } .notice.hold .material-icons { color: var(--red); } .notice div { flex: 1; }
-    .cam { position: fixed; inset: 0; z-index: 120; background: #05080f; color: #fff; display: flex; flex-direction: column; }
-    .cam-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; font-weight: 700; } .cam-top > span { display: flex; align-items: center; gap: 8px; }
-    .cam-x { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; display: grid; place-items: center; }
-    .cam-view { position: relative; flex: 1; overflow: hidden; display: grid; place-items: center; }
-    .cam-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .cam-off { display: grid; justify-items: center; gap: 6px; color: #94a3b8; text-align: center; padding: 16px; } .cam-off .material-icons { font-size: 48px; } .cam-off small { color: #64748b; }
-    .cam-frame { position: absolute; width: min(80%, 520px); aspect-ratio: 4 / 1; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); }
-    .cam-frame i { position: absolute; width: 28px; height: 28px; border: 4px solid #fff; }
-    .cam-frame i:nth-child(1) { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; } .cam-frame i:nth-child(2) { top: -2px; right: -2px; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
-    .cam-frame i:nth-child(3) { bottom: -2px; left: -2px; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; } .cam-frame i:nth-child(4) { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }
-    .cam-frame.read i { border-color: #22c55e; }
-    .cam-hint { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 14px; text-shadow: 0 1px 3px #000; }
-    .cam-bar { display: grid; place-items: center; padding: 18px; }
-    .shutter { width: 76px; height: 76px; border-radius: 50%; border: 4px solid #fff; background: transparent; padding: 5px; cursor: pointer; } .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; } .shutter:disabled { opacity: .5; }
-    .cam-result { background: var(--card); color: var(--text); padding: 16px; display: grid; gap: 12px; border-radius: 16px 16px 0 0; } .cam-result b { display: block; font-size: 24px; color: var(--head); margin: 4px 0; }
     .checks { list-style: none; padding: 0; margin: 10px 0 14px; display: grid; gap: 8px; } .checks li { display: flex; align-items: center; gap: 8px; color: var(--muted); } .checks li b { margin-left: auto; color: var(--text); } .checks li.ok .material-icons { color: var(--green); }
   `,
 })
@@ -240,21 +204,12 @@ export class TaskExecComponent {
   readonly left = signal(30);
   private timer?: ReturnType<typeof setInterval>;
 
-  // ---- camera screen (Scan Container). ponytail: the read is dummy data (the task's own container) until real OCR exists.
+  // ---- camera screen (Scan Container): op-camera-scan
   readonly camera = signal(false);
-  readonly stream = signal<MediaStream | null>(null);
-  readonly camError = signal('');
-  readonly capturing = signal(false);
-  readonly reading = signal<{ no: string; iso: string; conf: number } | null>(null);
-  private readonly cam = viewChild<ElementRef<HTMLVideoElement>>('cam');
-  private readonly attach = effect(() => {
-    const v = this.cam()?.nativeElement;
-    if (v) v.srcObject = this.stream();
-  });
   private lowGpsShown = false;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => (clearInterval(this.timer), this.stopStream()));
+    inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
     const t = this.task();
     const direct = this.route.snapshot.queryParamMap.has('tab');
     if (t?.status === 'On Hold' && !direct) void this.router.navigate(['/stacker-operator/blocked', t.id], { replaceUrl: true });
@@ -309,39 +264,13 @@ export class TaskExecComponent {
     });
   }
 
-  /** Scan Container: opens the camera screen (back camera on a tablet). Without a camera it still opens, in demo mode. */
+  /** Scan Container: opens the camera screen. */
   openCamera(): void {
     this.camera.set(true);
-    this.reading.set(null);
-    this.camError.set('');
-    const md = navigator.mediaDevices;
-    if (!md?.getUserMedia) return void this.camError.set('Camera not available on this device');
-    md.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(
-      (st) => (this.camera() ? this.stream.set(st) : st.getTracks().forEach((x) => x.stop())),
-      () => this.camError.set('Camera blocked or not found'),
-    );
-  }
-  /** Shutter: a short "reading" pause, then the dummy OCR result. */
-  capture(): void {
-    this.capturing.set(true);
-    setTimeout(() => {
-      this.capturing.set(false);
-      const t = this.task();
-      if (this.camera() && t) this.reading.set({ no: t.container, iso: t.type, conf: 95 });
-    }, 1200);
   }
   useReading(): void {
-    this.closeCamera();
-    this.check();
-  }
-  closeCamera(): void {
     this.camera.set(false);
-    this.capturing.set(false);
-    this.stopStream();
-  }
-  private stopStream(): void {
-    this.stream()?.getTracks().forEach((x) => x.stop());
-    this.stream.set(null);
+    this.check();
   }
 
   /**
