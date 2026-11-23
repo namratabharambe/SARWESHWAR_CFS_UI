@@ -1,4 +1,4 @@
-import { activeTask } from 'app/operator/active-task';
+import { activeTask, operatorKey } from 'app/operator/active-task';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -139,7 +139,7 @@ export class LoginComponent {
 
         setTimeout(() => {
           // An operator who logged out in the middle of a task goes straight back to it.
-          const resume = activeTask(this.auth.userName());
+          const resume = activeTask(operatorKey(this.auth));
           if (resume && this.auth.hasModuleAccess('stacker-operator')) {
             void this.router.navigate(['/stacker-operator/task', resume]);
             return;
