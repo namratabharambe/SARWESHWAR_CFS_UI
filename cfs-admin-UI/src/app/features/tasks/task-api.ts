@@ -205,7 +205,7 @@ export function mapContainerMove(res: any): Recommendation {
       const score = Math.round(Number(c.ai_score ?? 0));
       const spots: string[] = c.physical_spot_names ?? [];
       return {
-        slot: String(c.parking_location),
+        slot: String(c.odd_parking_location || c.parking_location),
         score,
         label: score >= 90 ? 'Excellent' : score >= 75 ? 'Good' : 'Fair',
         tags: [

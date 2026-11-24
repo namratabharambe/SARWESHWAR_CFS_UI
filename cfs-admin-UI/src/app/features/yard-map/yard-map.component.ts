@@ -1343,14 +1343,12 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.markerLayerGroup) return;
 
     const isOccupied = slot.status === 'occupied';
-    const isVert = this.isVerticalSlot(slot);
-    const angle = this.getSlotOrientationAngle(slot);
-    const effectiveAngle = isVert ? (Math.abs(angle) > 30 ? angle : 86.6) : angle;
-    const orientationClass = isVert ? 'vertical-slot-badge' : 'horizontal-slot-badge';
+    // Render slot label in horizontal orientation matching parking location shape without messy vertical tilting
+    const orientationClass = 'horizontal-slot-badge';
     const stateClass = isSelected ? 'selected-beacon' : isOccupied ? 'occupied' : 'available';
 
     const baseTransform = 'translate(-50%, -50%)';
-    const cssTransform = `${baseTransform} rotate(${effectiveAngle}deg)`;
+    const cssTransform = `${baseTransform} rotate(0deg)`;
 
     const blockKey = (slot.block || (slot.code ? slot.code.split('-')[0] : 'A')).toUpperCase();
     const showContainerNo = this.layerContainers() && !!slot.containerNumber;
