@@ -84,14 +84,31 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                   <input class="ctl" value="Captured when the task is created" readonly aria-label="Created" /></div>
               </div>
 
-              <!-- Source Container comes right after the auto fields -->
+              <!-- Task Type and Priority first: the task type decides the AI suggestion, so it is picked before the container -->
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="lbl" for="ct-type">Task Type *</label>
+                  <select id="ct-type" class="ctl" [(ngModel)]="type" [class.!border-red-400]="typeMissing()" (ngModelChange)="typeMissing.set(false)">
+                    <option value="" disabled>Select task type</option>
+                    @for (o of types; track o) {<option [value]="o">{{ o }}</option>}
+                  </select>
+                  @if (typeMissing()) {<p class="mt-1 text-xs font-semibold text-red-600">Select a task type first.</p>}</div>
+                @if (prefs.shows('fields', 'priority')) {
+                <div><label class="lbl" for="ct-priority">Priority</label>
+                  <div class="relative">
+                    <span class="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full" [class]="dot[priority]"></span>
+                    <select id="ct-priority" class="ctl !pl-8" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select>
+                  </div></div>
+                }
+              </div>
+
+              <!-- Source Container: enabled once a task type is picked; AI Suggestion runs Parking AI for it -->
               <div>
-                <label class="lbl">Source Container</label>
+                <label class="lbl" for="ct-container">Source Container</label>
                 <div class="flex">
                   <div class="relative flex-1">
                     <span class="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
-                    <input class="ctl !rounded-r-none !pl-10 !pr-9 uppercase" [ngModel]="query" (ngModelChange)="onType($event)" (focus)="open.set(true)" (blur)="closeSuggestions()"
-                      (keyup.enter)="lookup()" (keydown.escape)="open.set(false)" placeholder="Type container no. e.g. GESU1234567" autocomplete="off" role="combobox" [attr.aria-expanded]="open()" />
+                    <input id="ct-container" class="ctl !rounded-r-none !pl-10 !pr-9 uppercase disabled:cursor-not-allowed disabled:opacity-60" [ngModel]="query" (ngModelChange)="onType($event)" (focus)="open.set(true)" (blur)="closeSuggestions()"
+                      [disabled]="!type" (keyup.enter)="aiSuggest()" (keydown.escape)="open.set(false)" [placeholder]="type ? 'Type container no. e.g. GESU1234567' : 'Select a task type first'" autocomplete="off" role="combobox" [attr.aria-expanded]="open()" />
                     <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
 
                     @if (open() && query.trim()) {
@@ -108,23 +125,15 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                       </ul>
                     }
                   </div>
-                  <button class="h-10 rounded-r-lg bg-blue-600 px-4 text-white" (click)="lookup()" aria-label="Lookup container"><span class="material-icons text-lg">search</span></button>
+                  <button type="button" class="flex h-10 shrink-0 items-center gap-1.5 rounded-r-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    [disabled]="!type || !query.trim() || loadingContainer()" (click)="aiSuggest()" title="Ask Parking AI for the best slot for this container and task type">
+                    <span class="material-icons text-lg" [class.animate-spin]="loadingContainer()">{{ loadingContainer() ? 'autorenew' : 'auto_awesome' }}</span>AI Suggestion
+                  </button>
                 </div>
                 @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
               </div>
 
               <div class="grid grid-cols-2 gap-3">
-                @if (prefs.shows('fields', 'type')) {
-                <div><label class="lbl">Task Type</label>
-                  <select class="ctl" [(ngModel)]="type">@for (o of types; track o) {<option>{{ o }}</option>}</select></div>
-                }
-                @if (prefs.shows('fields', 'priority')) {
-                <div><label class="lbl">Priority</label>
-                  <div class="relative">
-                    <span class="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full" [class]="dot[priority]"></span>
-                    <select class="ctl !pl-8" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select>
-                  </div></div>
-                }
                 <!-- Status is always shown (defaults to Assigned) so the creator can see and change it. -->
                 <div><label class="lbl">Status</label>
                   @if (blockers().length) {
@@ -341,7 +350,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
         <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" (click)="scoring.set(false)">
           <div class="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#0b1324]" (click)="$event.stopPropagation()" role="dialog" aria-label="Optimization Recommendation Panel">
             <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-lg font-extrabold text-[#0f2851] dark:text-white">{{ popTab() === 'optimize' ? 'Optimization Recommendation Panel' : popTab() === 'stack' ? 'Stack Details – ' + (c()?.detail || c()?.location) : 'Cascading Planner' }}</h2>
+              <h2 class="text-lg font-extrabold text-[#0f2851] dark:text-white">{{ popTab() === 'optimize' ? 'Optimization Recommendation Panel' : 'Stack Details – ' + (c()?.detail || c()?.location) }}</h2>
               <button class="material-icons rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" (click)="scoring.set(false)" aria-label="Close">close</button>
             </div>
             <div class="mb-4 flex gap-1 border-b border-slate-200 dark:border-slate-700" role="tablist">
@@ -353,18 +362,6 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
             </div>
             @if (popTab() === 'stack') {
               <app-stack-view [found]="c()" [dest]="finalDest()" [optimize]="true" (showOptimization)="popTab.set('optimize')" />
-            }
-            @if (popTab() === 'cascade') {
-              <div class="rounded-xl border border-slate-200 p-5 dark:border-slate-700">
-                <p class="text-sm text-slate-700 dark:text-slate-300">
-                  @if (blockers().length) {
-                    {{ blockers().length }} container{{ blockers().length > 1 ? 's are' : ' is' }} stacked above {{ c()?.no }}. Plan the dig-out moves in the Cascading Planner.
-                  } @else {
-                    No containers are above {{ c()?.no }}: it can be moved directly. The Cascading Planner is only needed for buried containers.
-                  }
-                </p>
-                <button type="button" class="mt-4 flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-lg">account_tree</span>Open Cascading Planner</button>
-              </div>
             }
             @if (popTab() === 'optimize' && cascadeSteps().length) {
               <!-- Parking AI cascading pick: the container is under others; each one first goes to an AI buffer slot -->
@@ -453,7 +450,8 @@ export class CreateTaskComponent {
   private readonly router = inject(Router);
   private readonly search = inject(ContainerSearch);
 
-  readonly types = TYPES;
+  /** Task types offered here: Cascading tasks are made in the Cascading Planner, not on Create Task. */
+  readonly types = TYPES.filter((t) => t !== 'Cascading');
   readonly priorities = PRIORITIES;
   private readonly ref = inject(TaskRef);
   private readonly api = inject(TaskApi);
@@ -471,9 +469,11 @@ export class CreateTaskComponent {
   readonly operatorList = this.ref.operators;
 
   // form fields (all the task-list columns)
-  type: TType = 'Rehandle';
+  /** Empty until picked: the container box and AI Suggestion wait for it. */
+  type: TType | '' = '';
   priority: TPriority = 'Medium';
-  status: TStatus = 'Assigned';
+  /** Unassigned until an operator is picked (picking one moves it to Assigned). */
+  status: TStatus = 'Unassigned';
   equipment = '';
   operator = '';
   /** datetime-local value; defaults to 2 hours from now. */
@@ -569,8 +569,9 @@ export class CreateTaskComponent {
   /** Optimization Recommendation Panel popup (Screen 05) for the AI destination. */
   readonly scoring = signal(false);
   /** The popup shows the stack first (as on the operator tablet); Optimization and the Cascading Planner link are its other tabs. */
-  readonly popTab = signal<'stack' | 'optimize' | 'cascade'>('optimize');
-  readonly popTabs: ['stack' | 'optimize' | 'cascade', string][] = [['optimize', 'AI Recommendation'], ['stack', 'Stack Details'], ['cascade', 'Cascading Planner']];
+  readonly popTab = signal<'stack' | 'optimize'>('optimize');
+  // The Cascading Planner is reached from the AI Recommendation tab (its Open Cascading Planner button), not a tab of its own.
+  readonly popTabs: ['stack' | 'optimize', string][] = [['optimize', 'AI Recommendation'], ['stack', 'Stack Details']];
   openPlanner(): void {
     const no = this.c()?.no;
     this.scoring.set(false);
@@ -590,7 +591,8 @@ export class CreateTaskComponent {
     const cn = this.c();
     if (!cn?.moveRequest) return;
     this.rerunning.set(true);
-    this.api.containerMove(cn.moveRequest).subscribe({
+    // Re-run with the task type selected now (it may have changed since the first suggestion).
+    this.api.containerMove({ ...cn.moveRequest, ...(this.type ? { task_type: this.type } : {}) }).subscribe({
       next: (rec) => {
         this.rerunning.set(false);
         if (!rec.suggested) return void this.notifier.show(`No suitable yard slot was found for ${cn.no}. Choose a destination manually.`, 'warning');
@@ -655,7 +657,7 @@ export class CreateTaskComponent {
   }
 
   constructor() {
-    // Default status: Assigned when an operator can be picked, Unassigned when the Operator field is switched off.
+    // Status starts Unassigned; a status the current fields do not offer falls back to Unassigned.
     effect(() => {
       if (!this.statuses().includes(this.status)) this.status = 'Unassigned';
     });
@@ -691,9 +693,7 @@ export class CreateTaskComponent {
     this.query = v.toUpperCase();
     this.open.set(true);
     this.typed.next(this.query.trim());
-    // A complete container number (4 letters + 7 digits) is looked up straight away; a match opens the Optimization Recommendation Panel.
-    const no = this.query.trim();
-    if (/^[A-Z]{4}\d{7}$/.test(no) && this.c()?.no !== no && this.loadingNo !== no) this.lookup();
+    // Nothing is loaded while typing: the AI Suggestion button (or Enter) asks Parking AI.
   }
   closeSuggestions(): void {
     setTimeout(() => this.open.set(false), 120);
@@ -730,19 +730,35 @@ export class CreateTaskComponent {
     return isGatedOut(h);
   }
 
+  /** A suggestion picked from the list: fills the container box only. AI Suggestion then loads it. */
   select(h: Found): void {
+    this.query = h.no;
+    this.open.set(false);
+    this.error.set('');
+  }
+
+  /**
+   * AI Suggestion button (or Enter): finds the typed container and asks Parking AI for it with the selected task type,
+   * then opens the AI Recommendation popup. Every click asks again, so a changed container, task type or detail is used.
+   */
+  aiSuggest(): void {
+    if (!this.type) return void this.typeMissing.set(true);
+    if (!this.query.trim()) return;
+    this.open.set(false);
+    this.lookup();
+  }
+  /** Shown under Task Type when AI Suggestion is used before a type is picked. */
+  readonly typeMissing = signal(false);
+
+  /** Loads the container (location, holds, stack) and the Parking AI suggestion for the current task type. */
+  private run(h: Found): void {
     if (this.gatedOut(h)) {
       this.query = h.no;
-      this.open.set(false);
       this.c.set(undefined);
       this.error.set(`Container ${h.no} has gated out and is not in the yard. A task can be created only for a container in the yard or with a gate entry.`);
       return;
     }
     this.query = h.no;
-    this.open.set(false);
-    // Already loading (or showing) this container: typing the full number, clicking its suggestion and pressing Enter
-    // must not load it again (each load asks Parking AI, and the last answer to arrive would win).
-    if (this.loadingNo === h.no || (!this.loadingContainer() && this.c()?.no === h.no)) return;
     this.chosen.set(undefined);
     this.srcText = '';
     this.destText = '';
@@ -754,7 +770,7 @@ export class CreateTaskComponent {
     // A different container picked meanwhile: drop the earlier load, so only the latest one fills the panel.
     this.loadSub?.unsubscribe();
     // Container 360, holds, the containers above it and the AI recommendation, then the Optimization Recommendation Panel.
-    this.loadSub = this.search.load(h).subscribe({
+    this.loadSub = this.search.load(h, { taskType: this.type }).subscribe({
       next: (full) => {
         this.loadingNo = '';
         this.loadingContainer.set(false);
@@ -776,16 +792,16 @@ export class CreateTaskComponent {
   private loadingNo = '';
   private loadSub?: Subscription;
 
-  /** Enter / search button: exact match from the suggestions, else ask the inventory API for that exact number. */
-  lookup(): void {
+  /** The typed number: exact match from the suggestions, else ask the inventory API for that exact number; then run. */
+  private lookup(): void {
     const q = this.query.trim().toUpperCase();
     const exact = this.hits().find((x) => x.no === q);
-    if (exact) return this.select(exact);
+    if (exact) return this.run(exact);
     this.searching.set(true);
     this.search.search(q).subscribe((list) => {
       this.searching.set(false);
       const found = list.find((x) => x.no === q);
-      if (found) return this.select(found);
+      if (found) return this.run(found);
       this.c.set(undefined);
       this.error.set(`Container ${q || ''} is not in the yard and has no gate entry. A task can be created only for a container in the yard or with a gate entry.`);
     });
@@ -820,6 +836,8 @@ export class CreateTaskComponent {
   create(): void {
     const cn = this.c();
     if (!cn) return;
+    const type = this.type;
+    if (!type) { this.typeMissing.set(true); return void this.fail('Select a task type first.'); }
     if (cn.hold) return void this.fail(`Container ${cn.no} is on hold (${cn.hold}). Use Request Approval to move it.`);
     let destination = this.destText.trim().toUpperCase() || this.dest();
     let source = this.finalSource().toUpperCase();
@@ -859,7 +877,7 @@ export class CreateTaskComponent {
     // One call: the server also creates the dig-out tasks (each waiting for the previous one) when the container is buried.
     this.creating.set(true);
     const body = (dest: string) => ({
-      type: this.type, priority: this.priority, status: bl.length ? 'Waiting' as TStatus : status, container: cn.no, containerSize: cn.sizeType, containerIso: cn.isoCode, source, dest,
+      type, priority: this.priority, status: bl.length ? 'Waiting' as TStatus : status, container: cn.no, containerSize: cn.sizeType, containerIso: cn.isoCode, source, dest,
       equipment: this.prefs.shows('fields', 'equipment') ? this.equipment : '', equipmentId: this.prefs.shows('fields', 'equipment') ? this.ref.equipmentId(this.equipment) : undefined,
       operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: Number.isNaN(dueMs) ? undefined : dueMs,
       ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),
