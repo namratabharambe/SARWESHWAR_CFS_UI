@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, catchError, of, tap } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { UserService } from 'shared/services/user.service';
@@ -26,11 +26,33 @@ export class MyProfileService {
     return r ? `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim() : '';
   });
 
-  /** Loads (or refreshes) the record; stays silent when there is no real account (e.g. the demo login). */
+  constructor() {
+    // Whenever the signed-in account changes (logout, then sign-in as someone else), drop the old record and load the
+    // new one, so every screen shows the right person without a page refresh.
+    let last: string | null = null;
+    effect(() => {
+      const id = this.auth.getUserId();
+      if (id === last) return;
+      last = id;
+      untracked(() => this.load());
+    });
+  }
+
+  /**
+   * Loads (or refreshes) the record of whoever is signed in now; stays silent when there is no real account (e.g. the
+   * demo login). A record of another user (the one signed in before) is dropped first, so their name and details are
+   * never shown for the new account, not even while this request runs.
+   */
   load(): void {
-    const id = this.auth.getUserId();
+    // untracked: load() is called from effects, which must not re-run (and call the API again) when the record arrives
+    const id = untracked(() => this.auth.getUserId());
+    const held = untracked(() => this.record());
+    if (held && String(held.id) !== String(id)) {
+      this.record.set(null);
+      this.auth.profileName.set('');
+    }
     if (!id) return;
-    this.users.getUserById(id).pipe(catchError(() => of(null))).subscribe((u) => u && this.apply(u));
+    this.users.getUserById(id).pipe(catchError(() => of(null))).subscribe((u) => u && this.auth.getUserId() === id && this.apply(u));
   }
 
   save(p: ProfileChange): Observable<unknown> {
@@ -44,6 +66,7 @@ export class MyProfileService {
 
   private apply(u: User): void {
     this.record.set(u);
-    if (this.fullName()) this.auth.profileName.set(this.fullName());
+    // Always overwrite: a record with no name falls back to the sign-in name, never to a previous user's name
+    this.auth.profileName.set(this.fullName());
   }
 }

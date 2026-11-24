@@ -136,8 +136,9 @@ export class StackViewComponent {
     const temp = this.settings.settings().tempArea;
     const dest = this.dest() || cn.suggested?.slot || '…';
     return [
-      ...(cn.aboveDetail ?? (cn.above ?? []).map((no) => ({ no }))).map((b) => ({ text: `Move ${b.no} to ${temp}`, main: false })),
-      { text: `Move ${cn.no} to ${dest}`, main: true },
+      // Each container above goes to Parking AI's buffer slot for it (cascading plan), else to the temp area.
+      ...(cn.aboveDetail ?? (cn.above ?? []).map((no) => ({ no, suggested: undefined }))).map((b) => ({ text: `Move ${b.no} to ${(cn.cascade && b.suggested?.slot) || temp}`, main: false })),
+      { text: cn.cascade && !cn.suggested?.slot && !this.dest() ? `Pick ${cn.no} at ${cn.cascade.target || cn.location}` : `Move ${cn.no} to ${dest}`, main: true },
     ];
   });
 

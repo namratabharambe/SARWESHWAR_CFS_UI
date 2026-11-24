@@ -61,15 +61,22 @@ export class ProfileService {
     if (!demo && rec) {
       return { name: this.my.fullName(), firstName: rec.firstName ?? '', lastName: rec.lastName ?? '', email: rec.email ?? '', phone: rec.mobileNumber ?? '', designation: s.designation ?? '' };
     }
-    const name = s.name ?? (demo ? this.demo.user()!.name : this.cfs.userName());
+    if (!demo) {
+      // Real account, Users record not loaded yet: the sign-in token only. Details saved in this browser may belong to
+      // another account that signed in here before, so they are not used for the name, email or phone.
+      const name = this.cfs.userName();
+      const [first, ...rest] = name.trim().split(/\s+/);
+      return { name, firstName: first, lastName: rest.join(' '), email: String(claims['email'] ?? ''), phone: '', designation: s.designation ?? '' };
+    }
+    const name = s.name ?? this.demo.user()!.name;
     const [first, ...rest] = name.trim().split(/\s+/);
     return {
       name,
       firstName: s.firstName ?? first,
       lastName: s.lastName ?? rest.join(' '),
-      email: s.email ?? (demo ? 'superadmin@prosper.com' : String(claims['email'] ?? '')),
-      phone: s.phone ?? (demo ? '+91 98765 43210' : ''),
-      designation: s.designation ?? (demo ? 'Platform Administrator' : ''),
+      email: s.email ?? 'superadmin@prosper.com',
+      phone: s.phone ?? '+91 98765 43210',
+      designation: s.designation ?? 'Platform Administrator',
     };
   });
 

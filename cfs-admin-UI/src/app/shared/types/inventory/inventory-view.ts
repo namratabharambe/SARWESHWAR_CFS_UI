@@ -73,6 +73,22 @@ const KIND_PATTERNS: [string, RegExp][] = [
 /** Container kind from the size/type text; anything not recognised (GP, HC, plain boxes) is Dry. */
 export const kindOf = (c: ContainerInventoryItem): string => KIND_PATTERNS.find(([, re]) => re.test(c.sizeType))?.[0] ?? 'Dry';
 
+/**
+ * Containers per kind from GET /inventory/summary, keyed by lower-case kind (reefer, dry, ...). Accepts
+ * `byType` / `byContainerType` / `types` as { Reefer: 3 } or [{ type: 'Reefer', count: 3 }]. Null when the summary has none.
+ */
+export function typeCounts(summary: unknown): Record<string, number> | null {
+  const s = summary as Record<string, unknown> | null;
+  const raw = s && (s['byType'] ?? s['byContainerType'] ?? s['types'] ?? s['containerTypes']);
+  if (!raw || typeof raw !== 'object') return null;
+  const pairs: [string, unknown][] = Array.isArray(raw)
+    ? raw.map((r: any) => [String(r?.type ?? r?.name ?? r?.label ?? r?.key ?? ''), r?.count ?? r?.value ?? r?.total])
+    : Object.entries(raw);
+  const out: Record<string, number> = {};
+  for (const [k, v] of pairs) if (k && !isNaN(Number(v))) out[k.trim().toLowerCase()] = (out[k.trim().toLowerCase()] ?? 0) + Number(v);
+  return Object.keys(out).length ? out : null;
+}
+
 /** Where the container is in its journey, shown in the Status column. */
 export type Lifecycle = 'Gate In' | 'In Yard' | 'Location Updated' | 'Gate Out';
 export function lifecycleOf(c: ContainerInventoryItem): Lifecycle {

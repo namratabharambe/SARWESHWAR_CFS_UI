@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { InventoryService } from './inventory.service';
 import { GateEventService } from './gate-event.service';
+import { InventoryApiService } from './inventory-api.service';
 
 /** Fake server: 40 visits, 25 departed (gate in + gate out), 15 still in yard. */
 function visit(i: number, out: boolean) {
@@ -38,6 +39,8 @@ function setup(cap = 1000) {
     const size = Math.min(o?.pageSize ?? 25, cap);
     return of({ items: ALL.slice((page - 1) * size, page * size), page, pageSize: size, totalCount: ALL.length } as any);
   });
+  // The inventory API has no rows here, so the list falls back to the gate visits (what these tests cover).
+  vi.spyOn(TestBed.inject(InventoryApiService), 'allContainers').mockReturnValue(of([]));
   const s = TestBed.inject(InventoryService);
   s.ensureAll(); // the every-container load now starts on demand, not on creation
   return s;
@@ -58,6 +61,23 @@ function checkPages(s: InventoryService) {
   }
   expect(seen).toBe(total);
 }
+
+describe('InventoryService list source', () => {
+  it('uses GET /inventory/containers and does not load the gate visits when it has rows', () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const gate = TestBed.inject(GateEventService);
+    vi.spyOn(gate, 'getGateCounts').mockReturnValue(of(null as any));
+    const visits = vi.spyOn(gate, 'getVisits');
+    vi.spyOn(TestBed.inject(InventoryApiService), 'allContainers').mockReturnValue(of([
+      { id: 'a', containerNo: 'WHSU8844365', sizeType: '40', yardStatus: 'In Yard', gateInAt: '2026-11-24T09:16:29Z', gateOutAt: null },
+    ]));
+    const s = TestBed.inject(InventoryService);
+    s.ensureAll();
+    expect(visits).not.toHaveBeenCalled();
+    expect(s.containers().map((c) => c.containerNo)).toEqual(['WHSU8844365']);
+    expect(s.containers()[0].currentLocation).toBe('In Yard');
+  });
+});
 
 describe('InventoryService rows per page', () => {
   it('stays exact across All / Gate In / Gate Out and page sizes', () => {

@@ -757,6 +757,8 @@ export class AuthService {
 
         this.authenticated.set(true);
         const claims = this.decodeToken(token);
+        // A new sign-in: drop the previous account's full name (the profile reloads it for this account)
+        this.profileName.set('');
         this.userClaims.set(claims);
         this.initContextFromToken(claims);
         this.loadMySites();
@@ -1244,6 +1246,10 @@ export class AuthService {
     this.userClaims.set(null);
     this.selectedClientId.set('');
     this.selectedSiteId.set('');
+    // Forget everything about this user, so the next sign-in (maybe another account) never shows their name, sites or menu
+    this.profileName.set('');
+    this.accessibleUserSites.set([]);
+    this.sidebarModules.set([]);
     void this.router.navigate(['/login']);
   }
 

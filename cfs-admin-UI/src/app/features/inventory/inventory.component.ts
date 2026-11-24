@@ -8,7 +8,7 @@ import { AddInventoryFormData, ContainerInventoryItem } from 'shared/types/inven
 import { AddInventoryModalComponent } from './components/add-inventory-modal/add-inventory-modal.component';
 import { InventoryDwellService } from './inventory-dwell.service';
 import { InventoryStoreService } from './inventory-store.service';
-import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, lifecycleOf, locationCode, sizeLabel, statusOf, typeLabel, Lifecycle, RowStatus } from 'shared/types/inventory/inventory-view';
+import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, lifecycleOf, locationCode, sizeLabel, statusOf, typeCounts, typeLabel, Lifecycle, RowStatus } from 'shared/types/inventory/inventory-view';
 import { MoveContainerModalComponent } from './components/move-container-modal/move-container-modal.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
@@ -79,8 +79,9 @@ export class InventoryComponent {
       this.auth.selectedSiteId(); this.auth.selectedClientId();
       untracked(() => (inv.serverPaged() ? inv.loadPage() : inv.ensureAll()));
     });
-    // Load visual analytics immediately in parallel so the donut doesn't wait for the table page to finish loading.
-    inv.ensureAll();
+    // KPI cards: two small calls (summary + gate counts). The table loads page N of 10 by itself (effect above); every
+    // container (GET /inventory/containers, all pages of 200) is fetched only for filters the server cannot apply.
+    inv.loadOverview();
     // Close the open row menu on an outside click, any scroll or a resize, since it no longer moves with its row.
     const close = () => this.rowMenu() && this.rowMenu.set('');
     document.addEventListener('scroll', close, true);
@@ -125,8 +126,10 @@ export class InventoryComponent {
   public readonly suggestions = computed(() => {
     const q = this.inventoryService.filter().searchQuery.trim().toLowerCase().replace(/\s+/g, '');
     if (q.length < 2) return [];
-    return this.inventoryService
-      .containers()
+    // The full list when it is loaded; else the server page (the search already goes to the API there).
+    const inv = this.inventoryService;
+    const list = inv.containers().length ? inv.containers() : (inv.serverPage()?.items ?? []);
+    return list
       .filter((c) => [c.containerNo, c.bookingNo, c.blNumber].some((v) => v?.toLowerCase().replace(/\s+/g, '').includes(q)))
       .slice(0, 6);
   });
@@ -166,13 +169,16 @@ export class InventoryComponent {
 
   /** Inventory by Type: counts per container kind (types the data does not have show 0). */
   public readonly typeMix = computed(() => {
-    // The inventory records, like the table (3,501), not the gate-visit merge (one row per gate event, ~4,500).
+    // Counts per type from GET /inventory/summary when it sends them (no full list needed); else from the containers
+    // already loaded for other filters (the inventory records, like the table, not the gate-visit merge).
+    const fromApi = typeCounts(this.inventoryService.summary());
     const api = this.inventoryService.apiContainers();
     const list = api.length ? api : this.inventoryService.containers();
-    const total = list.length;
+    const countOf = (type: string) => (fromApi ? (fromApi[type.toLowerCase()] ?? 0) : list.filter((c) => kindOf(c) === type).length);
+    const total = fromApi ? Object.keys(KIND_COLORS).reduce((n, t) => n + countOf(t), 0) : list.length;
     let offset = 0;
     const segments = Object.entries(KIND_COLORS).map(([type, color]) => {
-      const count = list.filter((c) => kindOf(c) === type).length;
+      const count = countOf(type);
       const percent = total ? +((count / total) * 100).toFixed(1) : 0;
       const seg = { type, color, count, percent, offset };
       offset += percent;
@@ -366,7 +372,12 @@ export class InventoryComponent {
   }
 
   public refresh(): void {
-    this.inventoryService.loadLiveGateData(this.inventoryService.activeGateMode());
+    const inv = this.inventoryService;
+    // Paged table: reload the KPI cards and this page only; with other filters the full list is in use, so reload that.
+    if (inv.serverPaged()) {
+      inv.loadOverview();
+      inv.loadPage();
+    } else inv.loadLiveGateData(inv.activeGateMode());
     this.inventoryService.showToast('Live container inventory refreshed.');
   }
 

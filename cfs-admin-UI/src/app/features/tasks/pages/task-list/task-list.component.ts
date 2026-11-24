@@ -215,7 +215,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
               <div>
                 <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Container No.</label>
                 <div class="relative">
-                  <input type="text" placeholder="Search container (gate events / yard)..." autocomplete="off" [ngModel]="draft.container"
+                  <input type="text" placeholder="Search container..." autocomplete="off" [ngModel]="draft.container"
                     (ngModelChange)="onContainerType($event)" (focus)="cOpen.set(true)" (blur)="closeSuggestions()" (keydown.enter)="cOpen.set(false); search()"
                     class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
                   @if (cOpen() && draft.container.trim() && cHits().length) {
@@ -223,7 +223,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                       @for (h of cHits(); track h.no) {
                         <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="pickContainer(h.no)">
                           <span><b>{{ h.no }}</b><span class="ml-1.5 text-slate-500">{{ h.sizeType }}</span></span>
-                          <span class="rounded-full px-1.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate ? 'Gate event' : 'Yard' }}</span>
+                          <span class="rounded-full px-1.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate?.status || 'Yard' }}</span>
                         </li>
                       }
                     </ul>
