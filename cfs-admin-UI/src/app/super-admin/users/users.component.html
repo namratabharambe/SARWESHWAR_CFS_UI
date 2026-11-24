@@ -2,7 +2,8 @@
   [crumbs]="['Home', 'Administration', 'Users']"
   title="User Management"
   subtitle="Manage platform users, roles, site access and account status.">
-  <button type="button" class="btn btn--primary" (click)="form.set({ user: null })"><span class="material-icons">add</span>Invite User</button>
+  <button type="button" class="btn" (click)="form.set({ user: null, mode: 'create' })"><span class="material-icons">person_add</span>Create User</button>
+  <button type="button" class="btn btn--primary" (click)="form.set({ user: null, mode: 'invite' })"><span class="material-icons">mail</span>Invite User</button>
 </app-sa-page-header>
 
 <section class="cards" aria-label="User summary">
@@ -132,7 +133,7 @@
 }
 
 @if (form(); as f) {
-  <app-sa-user-form [user]="f.user" [existingEmails]="existingEmails()" [roleOptions]="roles()" [tenantOptions]="tenants()" [siteMap]="tenantSites()" [live]="live" (saved)="save($event)" (closed)="form.set(null)" />
+  <app-sa-user-form [user]="f.user" [initialMode]="f.mode ?? 'invite'" [existingEmails]="existingEmails()" [roleOptions]="roles()" [tenantOptions]="tenants()" [siteMap]="tenantSites()" [live]="live" (saved)="save($event)" (closed)="form.set(null)" />
 }
 
 @if (resetFor(); as r) {

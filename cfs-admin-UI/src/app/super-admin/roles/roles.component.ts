@@ -382,9 +382,15 @@ export class RolesComponent {
       if (editing?.type === 'System' && d.name !== editing.name) {
         return this.toast.show("System roles can't be renamed.", 'error');
       }
-      const rawPermIds = Object.entries(d.perms ?? {})
-        .filter(([_, v]) => v)
-        .map(([k]) => k);
+      const permMap = d.perms ?? {};
+      const rawPermIds: string[] = [];
+      for (const g of this.sidebarGroups) {
+        for (const item of g.perms) {
+          if (permMap[item.id]) {
+            rawPermIds.push(item.id);
+          }
+        }
+      }
       const permList = this.getValidBackendPermissions(rawPermIds);
 
       const call = editing
@@ -455,7 +461,15 @@ export class RolesComponent {
       const sel = this.selected();
       if (d) {
         if (this.connected() && sel.apiId) {
-          const rawPermIds = Object.entries(d).filter(([_, v]) => v).map(([k]) => k);
+          const permMap = (d as any)?.perms ?? d;
+          const rawPermIds: string[] = [];
+          for (const g of this.groups()) {
+            for (const item of g.perms) {
+              if (permMap[item.id]) {
+                rawPermIds.push(item.id);
+              }
+            }
+          }
           const permList = this.getValidBackendPermissions(rawPermIds);
           this.run(
             this.roleApi.savePermissions(sel.apiId, permList),
@@ -477,6 +491,20 @@ export class RolesComponent {
     }
 
     const gone = p.role!;
+    if (this.connected() && gone.apiId) {
+      this.run(
+        this.roleApi.deleteRole(gone.apiId),
+        `Could not delete ${gone.name}.`,
+        () => {
+          this.roles.update((l) => l.filter((r) => r.id !== gone.id));
+          this.persistRoles(this.roles());
+          if (this.selectedId() === gone.id) this.go(this.roles()[0]?.id ?? 'super-admin');
+          this.toast.show(`${gone.name} was deleted.`);
+        },
+      );
+      return;
+    }
+
     this.roles.update((l) => l.filter((r) => r.id !== gone.id));
     this.persistRoles(this.roles());
     if (this.selectedId() === gone.id) this.go(this.roles()[0]?.id ?? 'super-admin');

@@ -341,7 +341,15 @@ export class RoleFormComponent implements OnInit {
     const r = this.role();
     if (r) {
       this.form.patchValue({ name: r.name, description: r.description });
-      this.selectedPerms.set({ ...r.perms });
+      const perms: PermMap = {};
+      for (const g of this.groupsList()) {
+        for (const p of g.perms) {
+          if (r.perms?.[p.id]) {
+            perms[p.id] = true;
+          }
+        }
+      }
+      this.selectedPerms.set(perms);
     }
   }
 

@@ -6,13 +6,42 @@ import { ModalComponent } from '../shared/modal.component';
 import { EXPIRIES, ROLES, ROLE_SCOPE, TENANT_NAMES, TENANT_SITES } from './users.data';
 import { User, UserDraft, UserRole } from './users.models';
 
-/** Invite (no user) or Edit (user given) dialog. */
+/** Invite (no user, mode='invite'), Direct Create (no user, mode='create'), or Edit (user given) dialog. */
 @Component({
   selector: 'app-sa-user-form',
   imports: [ReactiveFormsModule, ModalComponent],
   template: `
-    <app-sa-modal [title]="user() ? 'Edit User' : 'Invite User'"
-      [subtitle]="user() ? user()!.email : 'Invite a user to access Prosper SmartYard 2.0.'" [width]="620" (closed)="closed.emit()">
+    <app-sa-modal
+      [title]="user() ? 'Edit User' : mode() === 'create' ? 'Create User' : 'Invite User'"
+      [subtitle]="user() ? user()!.email : mode() === 'create' ? 'Create a user directly with sign-in credentials.' : 'Invite a user to access Prosper SmartYard 2.0 via email.'"
+      [width]="620"
+      (closed)="closed.emit()">
+
+      @if (!user()) {
+        <div class="mode-tabs" role="tablist">
+          <button type="button" class="mode-tab" [class.is-active]="mode() === 'invite'" (click)="setMode('invite')" role="tab" [attr.aria-selected]="mode() === 'invite'">
+            <span class="material-icons-outlined">mail</span>
+            <span>Invite via Email</span>
+          </button>
+          <button type="button" class="mode-tab" [class.is-active]="mode() === 'create'" (click)="setMode('create')" role="tab" [attr.aria-selected]="mode() === 'create'">
+            <span class="material-icons-outlined">person_add</span>
+            <span>Create Directly (Password)</span>
+          </button>
+        </div>
+
+        @if (mode() === 'invite') {
+          <div class="notice notice--invite">
+            <span class="material-icons-outlined">forward_to_inbox</span>
+            <span>An invitation link will be emailed to the user to choose their own password.</span>
+          </div>
+        } @else {
+          <div class="notice notice--create">
+            <span class="material-icons-outlined">how_to_reg</span>
+            <span>Account is activated immediately with the password below. No email link required.</span>
+          </div>
+        }
+      }
+
       <form id="user-form" [formGroup]="form" (ngSubmit)="submit()" novalidate class="grid">
         <div class="f">
           <label for="uf-first">First Name <span aria-hidden="true">*</span></label>
@@ -35,6 +64,36 @@ import { User, UserDraft, UserRole } from './users.models';
           @if (invalid('email')) { <small class="err" role="alert">{{ form.controls.email.errors?.['required'] ? 'Email address is required.' : 'Enter a valid email address.' }}</small> }
           @else if (duplicate()) { <small class="err" role="alert">A user with this email already exists.</small> }
         </div>
+
+        @if (!user() && mode() === 'create') {
+          <div class="f">
+            <label for="uf-password">Password <span aria-hidden="true">*</span></label>
+            <div class="input-wrap">
+              <input id="uf-password" [type]="showPassword() ? 'text' : 'password'" formControlName="password" autocomplete="new-password" [attr.aria-invalid]="invalidPassword()" />
+              <button type="button" class="eye-btn" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" tabindex="-1">
+                <span class="material-icons-outlined">{{ showPassword() ? 'visibility_off' : 'visibility' }}</span>
+              </button>
+            </div>
+            @if (invalidPassword()) {
+              <small class="err" role="alert">{{ form.controls.password.errors?.['required'] ? 'Password is required.' : 'Password must be at least 6 characters.' }}</small>
+            } @else {
+              <small class="hint">Min 6 characters.</small>
+            }
+          </div>
+          <div class="f">
+            <label for="uf-cpassword">Confirm Password <span aria-hidden="true">*</span></label>
+            <div class="input-wrap">
+              <input id="uf-cpassword" [type]="showConfirmPassword() ? 'text' : 'password'" formControlName="confirmPassword" autocomplete="new-password" [attr.aria-invalid]="invalidConfirmPassword()" />
+              <button type="button" class="eye-btn" (click)="showConfirmPassword.set(!showConfirmPassword())" [attr.aria-label]="showConfirmPassword() ? 'Hide confirm password' : 'Show confirm password'" tabindex="-1">
+                <span class="material-icons-outlined">{{ showConfirmPassword() ? 'visibility_off' : 'visibility' }}</span>
+              </button>
+            </div>
+            @if (invalidConfirmPassword()) {
+              <small class="err" role="alert">{{ form.controls.confirmPassword.errors?.['required'] ? 'Please confirm password.' : 'Passwords do not match.' }}</small>
+            }
+          </div>
+        }
+
         <div class="f">
           <label for="uf-role">Role <span aria-hidden="true">*</span></label>
           <select id="uf-role" formControlName="role">
@@ -64,7 +123,7 @@ import { User, UserDraft, UserRole } from './users.models';
           </select>
           @if (form.controls.site.touched && scope().site && !form.value.site) { <small class="err" role="alert">Site is required for this role.</small> }
         </div>
-        @if (!user() && !live()) {
+        @if (!user() && !live() && mode() === 'invite') {
           <div class="f">
             <label for="uf-exp">Invitation Expiry</label>
             <select id="uf-exp" formControlName="invitationExpiry">
@@ -75,11 +134,22 @@ import { User, UserDraft, UserRole } from './users.models';
       </form>
       <ng-container footer>
         <button type="button" class="btn" (click)="closed.emit()">Cancel</button>
-        <button type="submit" form="user-form" class="btn btn--primary" [disabled]="!canSubmit() || busy()">{{ busy() ? 'Sending…' : user() ? 'Save Changes' : 'Send Invitation' }}</button>
+        <button type="submit" form="user-form" class="btn btn--primary" [disabled]="!canSubmit() || busy()">
+          {{ busy() ? 'Saving…' : user() ? 'Save Changes' : mode() === 'create' ? 'Create User' : 'Send Invitation' }}
+        </button>
       </ng-container>
     </app-sa-modal>
   `,
   styles: `
+    .mode-tabs { display: flex; background: #eef3f9; padding: 4px; border-radius: 9px; gap: 6px; margin-bottom: 14px; border: 1px solid var(--sa-border); }
+    .mode-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 600; border: none; background: transparent; color: var(--sa-muted); border-radius: 7px; cursor: pointer; transition: all 0.15s ease; }
+    .mode-tab .material-icons-outlined { font-size: 18px; }
+    .mode-tab:hover:not(.is-active) { background: rgba(255, 255, 255, 0.6); color: var(--sa-text); }
+    .mode-tab.is-active { background: #fff; color: var(--sa-navy-dark, #0b2239); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+    .notice { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 14px; line-height: 1.4; }
+    .notice--invite { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .notice--create { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .notice .material-icons-outlined { font-size: 18px; flex-shrink: 0; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
     .f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .f--full { grid-column: 1 / -1; }
@@ -88,6 +158,11 @@ import { User, UserDraft, UserRole } from './users.models';
     select:disabled { background: #f3f8fd; color: var(--sa-muted); }
     input:focus-visible, select:focus-visible { outline: 2px solid var(--sa-blue); }
     [aria-invalid='true'] { border-color: var(--sa-error); }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input-wrap input { width: 100%; padding-right: 36px; }
+    .input-wrap .eye-btn { position: absolute; right: 4px; background: transparent; border: none; padding: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--sa-muted); cursor: pointer; border-radius: 6px; }
+    .input-wrap .eye-btn:hover { color: var(--sa-text); }
+    .input-wrap .eye-btn .material-icons-outlined { font-size: 18px; }
     .err { color: var(--sa-error); font-size: 12px; }
     .hint { color: var(--sa-muted); font-size: 11.5px; }
     .btn { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--sa-border); background: #fff; color: var(--sa-text); cursor: pointer; }
@@ -99,6 +174,7 @@ import { User, UserDraft, UserRole } from './users.models';
 })
 export class UserFormComponent implements OnInit, OnDestroy {
   readonly user = input<User | null>(null);
+  readonly initialMode = input<'invite' | 'create'>('invite');
   readonly existingEmails = input<string[]>([]);
   readonly saved = output<UserDraft>();
   readonly closed = output<void>();
@@ -113,6 +189,9 @@ export class UserFormComponent implements OnInit, OnDestroy {
   readonly expiries = EXPIRIES;
   readonly submitted = signal(false);
   readonly busy = signal(false);
+  readonly mode = signal<'invite' | 'create'>('invite');
+  readonly showPassword = signal(false);
+  readonly showConfirmPassword = signal(false);
   private timer?: ReturnType<typeof setTimeout>;
 
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -121,6 +200,8 @@ export class UserFormComponent implements OnInit, OnDestroy {
     lastName: [''],
     username: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9._@-]{3,}$/)]],
     email: ['', [Validators.required, Validators.email]],
+    password: [''],
+    confirmPassword: [''],
     phone: ['', Validators.pattern(/^$|^[+\d][\d\s-]{6,}$/)],
     role: ['', Validators.required],
     tenant: [''],
@@ -129,11 +210,23 @@ export class UserFormComponent implements OnInit, OnDestroy {
   });
 
   private readonly v = toSignal(this.form.valueChanges.pipe(startWith(this.form.getRawValue())), { initialValue: this.form.getRawValue() });
-  readonly scope = computed(() => ROLE_SCOPE[(this.v().role as UserRole) || 'Viewer'] ?? { tenant: true, site: true });
+  readonly scope = computed(() => {
+    const r = (this.v().role as UserRole) || 'Viewer';
+    if (r === 'Super Admin' || (r as string) === 'SystemAdmin') return { tenant: false, site: false };
+    if (r === 'Tenant Admin' || (r as string) === 'TenantAdmin') return { tenant: true, site: false };
+    return ROLE_SCOPE[r] ?? { tenant: true, site: true };
+  });
   readonly siteOptions = computed(() => this.siteMap()[this.v().tenant ?? ''] ?? []);
   readonly duplicate = computed(() => {
     const e = (this.v().email ?? '').trim().toLowerCase();
     return !!e && e !== this.user()?.email.toLowerCase() && this.existingEmails().includes(e);
+  });
+
+  readonly passwordMismatch = computed(() => {
+    if (!!this.user() || this.mode() !== 'create') return false;
+    const p = this.v().password ?? '';
+    const cp = this.v().confirmPassword ?? '';
+    return !!cp && p !== cp;
   });
 
   /** Valid + scope-complete + not a duplicate. Drives the submit button. */
@@ -141,8 +234,30 @@ export class UserFormComponent implements OnInit, OnDestroy {
     const v = this.v();
     if (this.user() && this.live()) return !!v.firstName?.trim() && this.form.valid; // role and scope are read-only here
     const sc = this.scope();
+    const isCreate = !this.user() && this.mode() === 'create';
+    if (isCreate) {
+      if (this.passwordMismatch()) return false;
+      if (!v.password || v.password.length < 6) return false;
+    }
     return !!v.firstName?.trim() && !!v.role && this.form.valid && !this.duplicate() && (!sc.tenant || !!v.tenant) && (!sc.site || !!v.site);
   });
+
+  setMode(m: 'invite' | 'create'): void {
+    this.mode.set(m);
+    const pass = this.form.controls.password;
+    const cpass = this.form.controls.confirmPassword;
+    if (m === 'create') {
+      pass.setValidators([Validators.required, Validators.minLength(6)]);
+      cpass.setValidators([Validators.required]);
+    } else {
+      pass.clearValidators();
+      cpass.clearValidators();
+      pass.setValue('');
+      cpass.setValue('');
+    }
+    pass.updateValueAndValidity();
+    cpass.updateValueAndValidity();
+  }
 
   ngOnDestroy(): void {
     clearTimeout(this.timer);
@@ -157,6 +272,8 @@ export class UserFormComponent implements OnInit, OnDestroy {
       this.form.controls.username.disable(); // the sign-in name is fixed once assigned
       // The existing API edits name and phone only; role and scope are set when the user is created.
       if (this.live()) [this.form.controls.role, this.form.controls.tenant, this.form.controls.site].forEach((c) => c.disable({ emitEvent: false }));
+    } else {
+      this.setMode(this.initialMode());
     }
     // New user: suggest the part of the email before the @ until a username is typed.
     if (!u) this.form.controls.email.valueChanges.subscribe((e) => {
@@ -183,14 +300,32 @@ export class UserFormComponent implements OnInit, OnDestroy {
     return c.invalid && (c.touched || this.submitted());
   }
 
+  invalidPassword(): boolean {
+    if (this.mode() !== 'create' || !!this.user()) return false;
+    const c = this.form.controls.password;
+    return c.invalid && (c.touched || this.submitted());
+  }
+
+  invalidConfirmPassword(): boolean {
+    if (this.mode() !== 'create' || !!this.user()) return false;
+    const c = this.form.controls.confirmPassword;
+    return (c.invalid || this.passwordMismatch()) && (c.touched || this.submitted());
+  }
+
   submit(): void {
     this.submitted.set(true);
     const v = this.form.getRawValue();
-    const s = this.scope();
     if (this.busy() || !this.canSubmit()) return this.form.markAllAsTouched();
-    const draft = { ...v, name: `${v.firstName.trim()} ${v.lastName.trim()}`.trim(), email: v.email.trim(), role: v.role as UserRole };
+    const draft: UserDraft = {
+      ...v,
+      name: `${v.firstName.trim()} ${v.lastName.trim()}`.trim(),
+      email: v.email.trim(),
+      role: v.role as UserRole,
+      mode: this.user() ? undefined : this.mode(),
+      password: this.mode() === 'create' ? v.password.trim() : undefined,
+    };
     if (this.user() || this.live()) return this.saved.emit(draft);
-    // Invitations are simulated: show a short processing state, no network call.
+    // Invitations or demo creations are simulated: show a short processing state, no network call.
     this.busy.set(true);
     this.timer = setTimeout(() => this.saved.emit(draft), 700);
   }

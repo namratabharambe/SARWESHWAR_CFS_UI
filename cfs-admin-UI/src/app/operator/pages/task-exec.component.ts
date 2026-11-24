@@ -112,7 +112,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
                   <span>Follow route to {{ stage() === 0 ? 'pickup' : 'destination' }} location<br /><b>{{ stage() === 0 ? '120 m ahead' : '80 m ahead' }}</b></span>
                 </div>
                 @if (stage() === 2 && dropBlocked()) { <p class="op-muted">Drop blocked: no yard event for {{ t.container }}.</p> }
-                <button class="op-btn green block" [disabled]="stage() === 2 && (checking() || dropBlocked())" (click)="arrived()">{{ stage() === 0 ? 'Arrived at Pickup' : checking() ? 'Checking...' : 'Arrived at Destination' }}</button>
+                <button class="op-btn green block" [disabled]="stage() === 2 && (checking() || dropBlocked())" (click)="arrived()">{{ stage() === 0 ? 'Arrived at Pickup' : checking() ? 'Checking...' : 'Confirm Drop' }}</button>
               }
             }
           </div>
@@ -227,10 +227,10 @@ export class TaskExecComponent {
     this.stage.set(1);
   }
 
-  /** Set when the operator answers No at the destination: Arrived at Destination stays disabled. */
+  /** Set when the operator answers No at the destination: Confirm Drop stays disabled. */
   readonly dropBlocked = signal(false);
   /**
-   * Arrived at Destination (Drop Container): checks GET /yard-events for the container. There: the task is completed.
+   * Confirm Drop (Drop Container): checks GET /yard-events for the container. There: the task is completed.
    * Not there: Yes completes it anyway, No blocks the button.
    */
   private checkDrop(): void {
