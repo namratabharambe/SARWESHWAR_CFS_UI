@@ -117,7 +117,7 @@ export class AdvancedSearchComponent {
       { key: 'type', label: 'Type', all: 'All Types', options: ['Dry', 'HC', 'Reefer', 'Tank'] },
       { key: 'status', label: 'Status', all: 'All Statuses', options: ['In Yard', 'Import', 'Export', 'Gate-Out', 'Outbound', 'Special Hold'] },
       { key: 'line', label: 'Shipping Line', all: 'Select shipping line', options: uniq((c) => c.line) },
-      { key: 'block', label: 'Yard Block (Demo)', all: 'All Blocks', options: uniq((c) => c.block) },
+      { key: 'block', label: 'Yard Block', all: 'All Blocks', options: uniq((c) => c.block) },
       { key: 'hazardous', label: 'Hazardous', all: 'All', options: YES_NO },
       { key: 'reefer', label: 'Reefer', all: 'All', options: YES_NO },
       { key: 'hold', label: 'Hold Status', all: 'All', options: YES_NO },

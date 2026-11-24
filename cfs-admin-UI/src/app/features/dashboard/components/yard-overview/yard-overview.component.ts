@@ -12,6 +12,7 @@ import {
 import { Router } from '@angular/router';
 import * as L from 'leaflet';
 import { YardMapService } from '../../../yard-map/yard-map.service';
+import { buildGateLayer } from '../../../yard-map/gate-layer';
 import { ParkingSlot } from '../../../yard-map/yard-map.models';
 
 @Component({
@@ -123,6 +124,8 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
       }).addTo(this.map);
 
       this.polygonLayerGroup = L.layerGroup().addTo(this.map);
+      const gateMap = this.map;
+      this.yardService.loadGates().subscribe((g) => this.map === gateMap && buildGateLayer(gateMap, g).addTo(gateMap));
 
       // Frame the entire yard and surroundings
       this.map.fitBounds(this.YARD_VIEW_BOUNDS, { padding: [2, 2] });

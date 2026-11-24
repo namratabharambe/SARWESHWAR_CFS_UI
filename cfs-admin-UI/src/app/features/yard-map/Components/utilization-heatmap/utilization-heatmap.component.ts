@@ -5,6 +5,7 @@ import {
   Component,
   computed,
   ElementRef,
+  inject,
   OnDestroy,
   output,
   signal,
@@ -12,6 +13,8 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
+import { YardMapService } from '../../yard-map.service';
+import { buildGateLayer } from '../../gate-layer';
 import { PaginationComponent } from 'shared/components/molecules';
 import {
   BlockHeatmapRecord,
@@ -34,6 +37,7 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
   public readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('heatmapLeafletMap');
   private map: L.Map | null = null;
   private layerGroup: L.LayerGroup | null = null;
+  private readonly gates$ = inject(YardMapService).loadGates();
 
   // Active Sub Tab: 'heatmap' | 'capacity'
   public readonly activeSubTab = signal<'heatmap' | 'capacity'>('heatmap');
@@ -129,6 +133,8 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
 
     this.layerGroup = L.layerGroup().addTo(this.map);
+    const gateMap = this.map;
+    this.gates$.subscribe((g) => this.map === gateMap && buildGateLayer(gateMap, g).addTo(gateMap));
     this.renderHeatmapPolygons();
 
     // Invalidate size to guarantee perfect rendering

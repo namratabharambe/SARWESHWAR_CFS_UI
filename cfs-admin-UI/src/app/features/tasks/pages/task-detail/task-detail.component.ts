@@ -17,12 +17,12 @@ import { StackViewComponent } from '../../dialogs/task-stack';
 
 type StepState = 'done' | 'active' | 'pending';
 
-/** "F-1-A-2" -> "Block F, Bay 1, Row A, Tier 2" (G = ground); 40 ft "B-2-B-G" adds ", 40 ft across B-1-B + B-3-B"; "B-04-01" -> "Block B, Row 4, Tier 1". */
+/** "F-1-A-2" -> "Block F, Row 1, Bay A, Tier 2" (the API's yardSlot order; G = ground); 40 ft "B-2-B-G" adds ", 40 ft across B-1-B + B-3-B"; "B-04-01" -> "Block B, Row 4, Tier 1". */
 const slotDetail = (raw: string, size?: string) => {
   const slot = slotLabel(raw, size);
   const y = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-(G|\d+))?$/i.exec(slot.trim());
   const twin = dropSlots(slot);
-  if (y) return `Block ${y[1].toUpperCase()}, Bay ${+y[2]}, Row ${y[3].toUpperCase()}${y[4] ? `, Tier ${y[4].toUpperCase()}` : ''}${twin?.size === 40 ? `, 40 ft across ${twin.names.join(' + ')}` : ''}`;
+  if (y) return `Block ${y[1].toUpperCase()}, Row ${+y[2]}, Bay ${y[3].toUpperCase()}${y[4] ? `, Tier ${y[4].toUpperCase()}` : ''}${twin?.size === 40 ? `, 40 ft across ${twin.names.join(' + ')}` : ''}`;
   const [b, r, t] = slot.split('-');
   return /^[A-Z]$/.test(b) && /^\d+$/.test(r ?? '') && /^\d+$/.test(t ?? '') ? `Block ${b}, Row ${+r}, Tier ${+t}` : slot;
 };

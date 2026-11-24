@@ -1,6 +1,7 @@
 import { Injectable, computed, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, finalize, map, of, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
+import { DEFAULT_GATES, type YardGate } from './gate-layer';
 import { ApiUrlService } from 'core/services/api.url.service';
 import {
   ParkingSlot,
@@ -46,6 +47,34 @@ export function dropSlots(location: string, containerSize?: 20 | 40): { names: s
 export const TOP_TIER = 3;
 /** A tier as shown: 0 is the ground level "G", the rest their number. */
 export const tierName = (tier: number): string => (tier === 0 ? 'G' : String(tier));
+
+/** Default map view of the yard (Yard Map, rules map): Block A on top, warehouse level, whole yard at zoom 19. */
+export const YARD_VIEW = { center: [18.90299, 73.04634] as [number, number], zoom: 19, bearing: 276 };
+
+/** Tiers a slot holds: G, 1, 2, 3. */
+export const SLOT_TIERS = TOP_TIER + 1;
+
+/**
+ * Legend state of a slot on the map: all 4 tiers used = Occupied, 1–3 = Partially Used, none = Available.
+ * Reserved / Under Maintenance come from the slot status and win when the slot is empty.
+ */
+export const slotUsage = (slot: Pick<ParkingSlot, 'status' | 'tiers'>) => {
+  const used = new Set((slot.tiers ?? []).map((t) => t.tier)).size;
+  const state =
+    used >= SLOT_TIERS ? 'occupied'
+    : used > 0 ? 'partial'
+    : slot.status === 'reserved' || slot.status === 'incoming' ? 'reserved'
+    : slot.status === 'maintenance' ? 'maintenance'
+    : 'available';
+  const look = {
+    occupied: { label: 'OCCUPIED', color: '#ef4444' },
+    partial: { label: 'PARTIALLY USED', color: '#f59e0b' },
+    reserved: { label: 'RESERVED', color: '#7c3aed' },
+    maintenance: { label: 'UNDER MAINTENANCE', color: '#64748b' },
+    available: { label: 'AVAILABLE', color: '#10b981' },
+  }[state];
+  return { state, used, ...look };
+};
 
 /** A location as the yard map and the AI suggestion show it: a 40 ft container stored on odd slot B-1-B-G reads B-2-B-G. Display only, the backend keeps the odd slot. */
 export const slotLabel = (location: string | undefined, containerSize?: unknown): string => {
@@ -941,5 +970,36 @@ export class YardMapService {
       }),
       finalize(() => this.parkingSpotsLoading.set(false)),
     );
+  }
+
+  /** Gate In / Gate Out areas: the surveyed ones until the API answers (and if it fails or returns none). */
+  public readonly gates = signal<YardGate[]>(DEFAULT_GATES);
+  private gates$?: Observable<YardGate[]>;
+
+  /** GET api/yard/geofences: only the GATE_IN / GATE_OUT areas. Called once and shared by every map. */
+  public loadGates(): Observable<YardGate[]> {
+    const base = this.apiUrlService.yardOpsApiUrl.replace(/\/+$/, '');
+    const endpoint = base.endsWith('/api') ? `${base}/yard/geofences` : `${base}/api/yard/geofences`;
+    return (this.gates$ ??= this.http.get<any>(endpoint).pipe(
+      map((res) => (Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []) as any[]),
+      map((list) =>
+        list
+          .filter((g) => g?.locationType === 'GATE_IN' || g?.locationType === 'GATE_OUT')
+          .map((g) => ({
+            name: g.name || (g.locationType === 'GATE_IN' ? 'Gate In' : 'Gate Out'),
+            type: g.locationType,
+            points: (g.coordinates ?? []).filter((p: any) => Number.isFinite(p?.lat) && Number.isFinite(p?.lng)),
+            center: g.centerPoint ?? { lat: g.centerLatitude, lng: g.centerLongitude },
+          }))
+          .filter((g) => Number.isFinite(g.center?.lat) && Number.isFinite(g.center?.lng)),
+      ),
+      catchError((err) => {
+        console.error('Failed to load gates from api/yard/geofences:', err);
+        return of([] as YardGate[]);
+      }),
+      map((g) => (g.length ? g : DEFAULT_GATES)),
+      tap((g) => this.gates.set(g)),
+      shareReplay(1),
+    ));
   }
 }

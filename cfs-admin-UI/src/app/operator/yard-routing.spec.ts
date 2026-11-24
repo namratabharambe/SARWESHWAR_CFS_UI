@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RouteSlot, buildGrid, findRoute, locate } from './yard-routing';
+import { RouteSlot, buildGrid, endSpot, findRoute, gateSpot, locate } from './yard-routing';
 
 /** Two columns of slots with an open aisle between them; the route must use the aisle, not cross the slots. */
 const slot = (code: string, block: string, bay: string, row: string, lat: number, lng: number): RouteSlot => {
@@ -39,6 +39,24 @@ describe('yard routing', () => {
     expect(mid.label).toBe('B-24-F');
     expect(mid.ll[0]).toBeCloseTo(18.95);
     expect(mid.ll[1]).toBeCloseTo(73.05);
+  });
+
+  it('puts gate pickups / drops at the real Gate In / Gate Out', () => {
+    const gates = [
+      { type: 'GATE_IN' as const, center: { lat: 18.9039, lng: 73.0466 } },
+      { type: 'GATE_OUT' as const, center: { lat: 18.9038, lng: 73.0465 } },
+    ];
+    expect(gateSpot(gates, 'GATE', 'source')).toEqual({ ll: [18.9039, 73.0466], label: 'GATE IN' });
+    expect(gateSpot(gates, 'GATE', 'dest')?.label).toBe('GATE OUT');
+    expect(gateSpot(gates, 'Gate In', 'dest')?.label).toBe('GATE IN');
+    expect(gateSpot(gates, 'GATE-02 (Outbound Gate 2)', 'source')?.label).toBe('GATE OUT');
+    expect(gateSpot(gates, 'B-9-A-G', 'source')).toBeNull();
+    expect(gateSpot([], 'GATE', 'source')).toBeNull();
+    // any pickup that is not a yard slot is the gate: lanes, "IN_YARD", blank
+    for (const src of ['GATE', 'Truck Lane T2', 'IN_YARD', '', 'At gate']) expect(endSpot(slots, gates, src, 'source')?.label).toBe('GATE IN');
+    expect(endSpot(slots, gates, '', 'dest')?.label).toBe('GATE OUT');
+    expect(endSpot(slots, gates, 'B-5-A-1', 'source')?.label).toBe('B-5-A');
+    expect(endSpot(slots, gates, 'A-5', 'dest')?.ll).toEqual([slots[8].lat, slots[8].lng]);
   });
 
   it('keeps to the open aisle between blocks and keeps both endpoints', () => {

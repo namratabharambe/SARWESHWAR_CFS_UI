@@ -105,8 +105,8 @@ function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
                   <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-white px-2 py-1 text-xs font-black text-slate-900 shadow">{{ slot() }}</span>
                 </div>
                 <dl class="mt-3 grid gap-1.5" style="grid-template-columns: auto 1fr">
-                  <dt style="color: var(--rp-muted)">Yard Block<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ slot() }}</dd>
-                  <dt style="color: var(--rp-muted)">Lane / Row<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().lane || '—' }}</dd>
+                  <dt style="color: var(--rp-muted)">Yard Block</dt><dd class="font-bold">{{ slot() }}</dd>
+                  <dt style="color: var(--rp-muted)">Block / Row / Bay / Tier</dt><dd class="font-bold">{{ slotParts() }}</dd>
                   <dt style="color: var(--rp-muted)">Zone<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().zone }}</dd>
                   <dt style="color: var(--rp-muted)">Temperature<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().temperature }}</dd>
                   <dt style="color: var(--rp-muted)">Power Connected<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().power }}</dd>
@@ -369,6 +369,11 @@ export class ContainerDetailComponent {
   public readonly gateOut = computed(() => isGateOut(this.c()!));
   public readonly condition = computed(() => conditionOf(this.c()!));
   public readonly slot = computed(() => locationCode(this.c()!));
+  /** The API's yardSlot parts, e.g. B / 2 / B / 3 ('—' for a part it does not send). */
+  public readonly slotParts = computed(() => {
+    const c = this.c()!;
+    return [c.block, c.row, c.bay, c.tier].map((v) => (v && v !== '-' ? v : '—')).join(' / ');
+  });
   public readonly profile = computed(() => profileOf(this.c()!));
   public readonly holds = computed<Hold[]>(() => this.store.holdsFor(this.c()!));
   public readonly activeHolds = computed(() => this.holds().filter((h) => h.status === 'Active'));

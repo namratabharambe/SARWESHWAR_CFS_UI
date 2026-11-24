@@ -5,11 +5,12 @@ import { ActivatedRoute } from '@angular/router';
 import { OpContainer } from '../operator.data';
 import { OperatorStore, stamp } from '../operator.store';
 import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
+import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
 
 /** Screen 09: container search and locate with a map pin. */
 @Component({
   selector: 'op-search',
-  imports: [FormsModule, YardMapComponent],
+  imports: [FormsModule, YardMapComponent, MapFullscreenComponent],
   template: `
     <h1 class="op-title">Container Search</h1>
     <label class="op-field"><span>Container number</span>
@@ -32,12 +33,12 @@ import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
           </div>
         }
       </div>
-      <div class="mapbox"><app-yard-map /></div>
+      <div class="mapbox" #box><app-yard-map /><app-map-fullscreen [target]="box" /></div>
     </div>
   `,
   styles: `
     .list { margin-bottom: 12px; } .list .op-btn { min-height: 44px; font-size: 14px; } .sel { background: var(--blue) !important; }
-    .sum { display: grid; gap: 10px; } .big { font-size: 20px; } .mapbox { height: 640px; }
+    .sum { display: grid; gap: 10px; } .big { font-size: 20px; } .mapbox { position: relative; height: 640px; }
   `,
 })
 export class SearchComponent {

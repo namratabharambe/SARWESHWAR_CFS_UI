@@ -24,9 +24,12 @@ export const BASE: Factor[] = [
   { icon: 'person', label: 'Operator Proximity', weight: 5, score: 78, note: 'Near operator (TY04)' },
 ];
 
+/** A slot in the API's yardSlot order Block-Row-Bay-Tier: F-2-A-1 = Block F | Row 2 | Bay A | Tier 1 (tier optional). */
 export const slotDetail = (s: string) => {
-  const [b, r, t] = s.split('-');
-  return /^[A-Z]$/.test(b) && r && t ? `Block ${b} | Row ${+r} | Tier ${+t}` : s;
+  const m = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-([A-Z0-9]+))?$/i.exec(s.trim());
+  if (!m) return s;
+  const [, block, row, bay, tier] = m;
+  return `Block ${block.toUpperCase()} | Row ${+row} | Bay ${bay.toUpperCase()}${tier ? ` | Tier ${tier.toUpperCase()}` : ''}`;
 };
 
 @Component({
