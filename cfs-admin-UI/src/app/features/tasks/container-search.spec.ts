@@ -67,6 +67,19 @@ describe('ContainerSearch: search and location from the inventory API', () => {
     expect(sent).toEqual(['B-2-B-3']);
   });
 
+  it('sends the task type picked on Create Task to Parking AI exactly as shown', async () => {
+    let body: any;
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: InventoryApiService, useValue: { containers: () => of({ items: ROWS }), containerDetail: () => of(undefined) } },
+        { provide: TaskApi, useValue: { container: () => of(undefined), holds: () => of([]), containerMove: (r: any) => ((body = r), of(undefined)) } },
+      ],
+    });
+    const s = TestBed.inject(ContainerSearch);
+    await firstValueFrom(s.load((await firstValueFrom(s.search('MSNU668')))[0], { taskType: 'Rehandle' }));
+    expect(body.task_type).toBe('Rehandle');
+  });
+
   it('takes the containers above (stack details) from the AI cascading plan', async () => {
     const step = { step: 1, containerNo: 'MSNU6683964', size: 40, from: 'F-2-A-1', buffer: 'F-2-B-1', options: [{ slot: 'F-2-B-1', score: 100, tags: [] }, { slot: 'F-2-C-G', score: 72, tags: [] }], instruction: 'Step 1' };
     TestBed.configureTestingModule({

@@ -110,7 +110,7 @@ export class ContainerSearch {
    * search found (`base`), and the AI plans from that same location (one call). The YardOps container record is read
    * for the containers stacked above it; holds from YardOps.
    */
-  load(base: Found): Observable<Found> {
+  load(base: Found, opts: { taskType?: string } = {}): Observable<Found> {
     const fromInventory = !!base.gate; // a search hit; a number not found there falls back to the YardOps record
     return forkJoin({
       c: this.api.container(base.no).pipe(catchError(() => of(undefined))),
@@ -141,6 +141,8 @@ export class ContainerSearch {
           requires_power: cargo === 'REEFER',
           hold_type: hold ? hold.toUpperCase() : 'NONE',
           top_k: 3,
+          // The task type picked on Create Task, sent exactly as the screen shows it.
+          ...(opts.taskType ? { task_type: opts.taskType } : {}),
         };
         // One call per container load.
         const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));
