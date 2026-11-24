@@ -144,7 +144,6 @@ export class ContainerSearch {
           // The task type picked on Create Task, sent exactly as the screen shows it.
           ...(opts.taskType ? { task_type: opts.taskType } : {}),
         };
-        // One call per container load.
         const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));
         return forkJoin({ aboveDetail: detail$, move: move$ }).pipe(
           map(({ aboveDetail, move }): Found => {
