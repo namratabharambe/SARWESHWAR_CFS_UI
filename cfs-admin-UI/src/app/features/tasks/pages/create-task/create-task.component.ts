@@ -3,7 +3,7 @@ import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, catchError, debounceTime, distinctUntilChanged, switchMap, tap, throwError } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
 import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 import { BASE, slotDetail } from '../optimize/optimize.component';
@@ -96,11 +96,11 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
 
                     @if (open() && query.trim()) {
                       <ul class="absolute left-0 right-0 top-11 z-30 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" role="listbox">
-                        @if (searching()) {<li class="px-3 py-2 text-xs text-slate-500">Searching gate events…</li>}
+                        @if (searching()) {<li class="px-3 py-2 text-xs text-slate-500">Searching inventory…</li>}
                         @for (h of hits(); track h.no) {
                           <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="select(h)" (keydown.enter)="select(h)">
                             <span><b>{{ h.no }}</b><span class="ml-2 text-xs text-slate-500">{{ h.sizeType }}{{ h.hint ? ' · ' + h.hint : '' }}</span></span>
-                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate ? 'Gate event' : 'Yard' }}</span>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate?.status || 'Yard' }}</span>
                           </li>
                         } @empty {
                           @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">No container matching "{{ query.trim() }}" was found at the gate or in the yard.</li>}
@@ -156,7 +156,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                     <div class="text-base text-slate-700 dark:text-slate-300">{{ cn.location }}</div>
                     @if (cn.gate; as g) {
                       <div class="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        Gate event: {{ g.status }}{{ g.truck ? ' · Truck ' + g.truck : '' }}{{ g.driver ? ' · ' + g.driver : '' }}{{ g.at ? ' · ' + g.at : '' }}
+                        {{ g.status || 'Gate event' }}{{ g.truck ? ' · Truck ' + g.truck : '' }}{{ g.driver ? ' · ' + g.driver : '' }}{{ g.at ? ' · Gate in ' + g.at : '' }}
                       </div>
                     }
                   </div>
@@ -366,7 +366,37 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                 <button type="button" class="mt-4 flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-lg">account_tree</span>Open Cascading Planner</button>
               </div>
             }
-            @if (popTab() === 'optimize') {
+            @if (popTab() === 'optimize' && cascadeSteps().length) {
+              <!-- Parking AI cascading pick: the container is under others; each one first goes to an AI buffer slot -->
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">Cascading Pick <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">AI Recommended</span></div>
+                <button type="button" class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-lg">account_tree</span>Open Cascading Planner</button>
+              </div>
+              @if (c()?.cascade?.rationale; as why) {<p class="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{{ why }}</p>}
+              @for (s of cascadeSteps(); track s.step) {
+                <section class="mb-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">{{ s.step }}</span>
+                    <b class="text-slate-900 dark:text-white">{{ s.containerNo }}</b>
+                    <span class="text-sm text-slate-600 dark:text-slate-400">{{ s.size ? s.size + ' ft · ' : '' }}at {{ s.from }}</span>
+                    <span class="material-icons text-base text-slate-400">arrow_forward</span>
+                    <b class="text-blue-700 dark:text-sky-400">{{ s.buffer }}</b>
+                    <span class="text-xs text-slate-500">AI buffer slot</span>
+                  </div>
+                  @if (s.instruction) {<p class="mt-1.5 text-sm text-slate-700 dark:text-slate-300">{{ s.instruction }}</p>}
+                  <h3 class="mt-3 border-b border-slate-200 pb-1.5 text-sm font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Suggested Buffer Slots</h3>
+                  @for (o of s.options; track o.slot) {
+                    <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 py-2 last:border-0 dark:border-slate-800">
+                      <b class="w-24 text-sm text-slate-900 dark:text-white">{{ o.slot }}</b>
+                      <span class="text-sm font-bold" [class]="o.score >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ o.score }}%</span>
+                      @for (t of o.tags; track t) {<span class="tag">{{ t }}</span>}
+                      @if (o.slot === s.buffer) {<span class="ml-auto rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">Recommended</span>}
+                    </div>
+                  }
+                </section>
+              }
+              <p class="text-sm text-slate-700 dark:text-slate-300">Then <b>{{ c()?.no }}</b> at {{ c()?.cascade?.target || c()?.location }} is free to pick. Create the cascading tasks in the Cascading Planner first.</p>
+            } @else if (popTab() === 'optimize') {
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">Best Destination Slot <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">AI Recommended</span></div>
               <button class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60" [disabled]="rerunning()" (click)="rerunScoring()">
@@ -596,7 +626,14 @@ export class CreateTaskComponent {
   }
 
   /** Containers stacked above the selected one: they must be moved out of the way first. */
-  readonly blockers = computed(() => this.c()?.aboveDetail ?? (this.c()?.above ?? []).map((no) => ({ no, location: '' })));
+  /** Parking AI's cascading steps (container-move mode CASCADING_PICK): shown in the AI Recommendation tab. */
+  readonly cascadeSteps = computed(() => this.c()?.cascade?.steps ?? []);
+  /** Containers above this one: Parking AI's cascading plan when it gave one, else the YardOps record's. */
+  readonly blockers = computed(() => {
+    const steps = this.c()?.cascade?.steps ?? [];
+    if (steps.length) return steps.map((s) => ({ no: s.containerNo, location: s.from }));
+    return this.c()?.aboveDetail ?? (this.c()?.above ?? []).map((no) => ({ no, location: '' }));
+  });
 
   /** Blockers that still have no active Cascading task: the main task cannot be created until they do. */
   readonly showSummary = signal(true);
@@ -622,7 +659,7 @@ export class CreateTaskComponent {
     effect(() => {
       if (!this.statuses().includes(this.status)) this.status = 'Unassigned';
     });
-    // Typeahead: gate events (API) matched by container number, plus yard containers; debounced while typing.
+    // Typeahead: GET /inventory/containers matched by container number; debounced while typing.
     this.typed
       .pipe(
         debounceTime(250),
@@ -655,7 +692,8 @@ export class CreateTaskComponent {
     this.open.set(true);
     this.typed.next(this.query.trim());
     // A complete container number (4 letters + 7 digits) is looked up straight away; a match opens the Optimization Recommendation Panel.
-    if (/^[A-Z]{4}\d{7}$/.test(this.query.trim()) && this.c()?.no !== this.query.trim()) this.lookup();
+    const no = this.query.trim();
+    if (/^[A-Z]{4}\d{7}$/.test(no) && this.c()?.no !== no && this.loadingNo !== no) this.lookup();
   }
   closeSuggestions(): void {
     setTimeout(() => this.open.set(false), 120);
@@ -702,6 +740,9 @@ export class CreateTaskComponent {
     }
     this.query = h.no;
     this.open.set(false);
+    // Already loading (or showing) this container: typing the full number, clicking its suggestion and pressing Enter
+    // must not load it again (each load asks Parking AI, and the last answer to arrive would win).
+    if (this.loadingNo === h.no || (!this.loadingContainer() && this.c()?.no === h.no)) return;
     this.chosen.set(undefined);
     this.srcText = '';
     this.destText = '';
@@ -709,9 +750,13 @@ export class CreateTaskComponent {
     this.error.set('');
     this.formError.set('');
     this.loadingContainer.set(true);
+    this.loadingNo = h.no;
+    // A different container picked meanwhile: drop the earlier load, so only the latest one fills the panel.
+    this.loadSub?.unsubscribe();
     // Container 360, holds, the containers above it and the AI recommendation, then the Optimization Recommendation Panel.
-    this.search.load(h).subscribe({
+    this.loadSub = this.search.load(h).subscribe({
       next: (full) => {
+        this.loadingNo = '';
         this.loadingContainer.set(false);
         // Reefer from the size text or the gate's ISO code (type letter R, e.g. 45R1).
         if (full.sizeType.includes('Reefer') || /^\w{2}R/i.test(full.isoCode ?? '')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
@@ -720,14 +765,18 @@ export class CreateTaskComponent {
         this.scoring.set(true);
       },
       error: (err) => {
+        this.loadingNo = '';
         this.loadingContainer.set(false);
         this.c.set(undefined);
         this.error.set(apiError(err, `Container ${h.no} could not be loaded.`));
       },
     });
   }
+  /** Container number being loaded now ('' when none), and that load. */
+  private loadingNo = '';
+  private loadSub?: Subscription;
 
-  /** Enter / search button: exact match from the suggestions, else ask gate events for that exact number. */
+  /** Enter / search button: exact match from the suggestions, else ask the inventory API for that exact number. */
   lookup(): void {
     const q = this.query.trim().toUpperCase();
     const exact = this.hits().find((x) => x.no === q);

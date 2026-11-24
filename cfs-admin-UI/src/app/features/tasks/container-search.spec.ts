@@ -1,94 +1,91 @@
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of } from 'rxjs';
-import { GateEventService } from 'shared/services/gate-event.service';
-import { ContainerSearch, isGatedOut, lastDrop } from './container-search';
-import { TaskApi } from './task-api';
+import { ContainerSearch, fromInventory, isGatedOut } from './container-search';
+import { TaskApi, taskBody } from './task-api';
 import { InventoryApiService } from 'shared/services/inventory-api.service';
 
-const visit = (no: string, status: string, type: string, at: string) => ({ containerNumber: no, status, events: [{ eventType: type, capturedAt: at }] });
-
-/** Live API shape: a container's Gate In and Gate Out are separate visits, listed newest first. */
-const VISITS = [
-  visit('MSMU2565131', 'DEPARTED', 'GATE_OUT', '2026-11-04T17:42:00Z'), // left the yard
-  visit('MSNU6041331', 'IN_YARD', 'GATE_IN', '2026-11-05T08:32:00Z'), // still in the yard
-  visit('MSMU2565131', 'IN_YARD', 'GATE_IN', '2026-11-02T09:00:00Z'), // older gate-in of the departed container
+/** GET /inventory/containers rows (live shape): one row per stay. */
+const row = (containerNo: string, extra: Record<string, unknown> = {}) => ({
+  containerNo, sizeType: '40', isoCode: '45G1', currentLocation: '-', yardSlot: null, yardStatus: 'In Yard',
+  gateInAt: '2026-11-24T09:16:29Z', gateOutAt: null, activeHolds: 0, ...extra,
+});
+const ROWS = [
+  row('MSMU2565131', { yardStatus: 'Gate Out', gateInAt: '2026-11-02T09:00:00Z', gateOutAt: '2026-11-04T17:42:00Z' }), // left the yard
+  row('MSNU6683964', { currentLocation: 'B-2-B-3', yardSlot: { block: 'B', row: '2', bay: 'B', tier: '3' } }), // placed by a drop task
+  row('MSNU6041331'), // gated in, not placed yet
 ];
 
-describe('ContainerSearch: only gated-in, not gated-out containers can get a task', () => {
-  let search: ContainerSearch;
-
-  beforeEach(() => {
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([]) } },
-        { provide: InventoryApiService, useValue: { containerDetail: () => of(undefined) } },
-        { provide: GateEventService, useValue: { getVisits: () => of({ items: VISITS }) } },
-      ],
-    });
-    search = TestBed.inject(ContainerSearch);
+function setup(rows = ROWS, yard?: object) {
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: InventoryApiService, useValue: { containers: () => of({ items: rows, total: rows.length }), containerDetail: () => of(undefined) } },
+      { provide: TaskApi, useValue: { container: () => of(yard), holds: () => of([]), containerMove: () => of(undefined) } },
+    ],
   });
+  return TestBed.inject(ContainerSearch);
+}
 
-  it('judges a container by its newest visit, not the last one read', async () => {
-    const all = await firstValueFrom(search.search('MS'));
-    const departed = all.find((h) => h.no === 'MSMU2565131')!;
-    expect(isGatedOut(departed)).toBe(true);
-    expect(isGatedOut(all.find((h) => h.no === 'MSNU6041331')!)).toBe(false);
+describe('ContainerSearch: search and location from the inventory API', () => {
+  it('takes the location from the inventory record (current slot, or GATE when not placed yet)', async () => {
+    const hits = await firstValueFrom(setup().search('MS'));
+    expect(hits.find((h) => h.no === 'MSNU6683964')).toMatchObject({ location: 'B-2-B-3', sizeType: '40', isoCode: '45G1', detail: 'Block B, Row 2, Bay B, Tier 3' });
+    expect(hits.find((h) => h.no === 'MSNU6041331')).toMatchObject({ location: 'GATE', hint: 'At gate' });
   });
 
   it('leaves gated-out containers out of the task-creation search', async () => {
-    const inYard = await firstValueFrom(search.searchInYard('MS'));
-    expect(inYard.map((h) => h.no)).toEqual(['MSNU6041331']);
+    const s = setup();
+    expect(isGatedOut((await firstValueFrom(s.search('MS'))).find((h) => h.no === 'MSMU2565131')!)).toBe(true);
+    expect((await firstValueFrom(s.searchInYard('MS'))).map((h) => h.no)).toEqual(['MSNU6683964', 'MSNU6041331']);
+  });
+
+  it('judges a container by its newest stay (gate out, then gated in again = in the yard)', async () => {
+    const back = [row('TGHU1234567', { yardStatus: 'Gate Out', gateInAt: '2026-11-01T00:00:00Z', gateOutAt: '2026-11-03T00:00:00Z' }), row('TGHU1234567', { gateInAt: '2026-11-20T00:00:00Z' })];
+    const [hit] = await firstValueFrom(setup(back).search('TGHU'));
+    expect(isGatedOut(hit)).toBe(false);
+  });
+
+  it('keeps the inventory location after loading, even when the YardOps record still has the old slot', async () => {
+    const yard = { no: 'MSNU6683964', sizeType: "20' Dry", location: 'A-5-C-G', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
+    const s = setup(ROWS, yard);
+    const hit = (await firstValueFrom(s.search('MSNU668')))[0];
+    const full = await firstValueFrom(s.load(hit));
+    expect(full).toMatchObject({ location: 'B-2-B-3', sizeType: '40' });
+    expect(full.moveRequest?.source_location).toBe('B-2-B-3'); // the AI plans from the location the screen shows
+  });
+
+  it('asks Parking AI once per load, from the location the screen shows', async () => {
+    const yard = { no: 'MSNU6683964', sizeType: '40', location: 'GATE', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
+    const sent: string[] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: InventoryApiService, useValue: { containers: () => of({ items: ROWS }), containerDetail: () => of(undefined) } },
+        { provide: TaskApi, useValue: { container: () => of(yard), holds: () => of([]), containerMove: (r: any) => (sent.push(r.source_location), of(undefined)) } },
+      ],
+    });
+    const s = TestBed.inject(ContainerSearch);
+    await firstValueFrom(s.load((await firstValueFrom(s.search('MSNU668')))[0]));
+    expect(sent).toEqual(['B-2-B-3']);
+  });
+
+  it('takes the containers above (stack details) from the AI cascading plan', async () => {
+    const step = { step: 1, containerNo: 'MSNU6683964', size: 40, from: 'F-2-A-1', buffer: 'F-2-B-1', options: [{ slot: 'F-2-B-1', score: 100, tags: [] }, { slot: 'F-2-C-G', score: 72, tags: [] }], instruction: 'Step 1' };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: InventoryApiService, useValue: { containers: () => of({ items: [row('SUDU6755180', { currentLocation: 'F-2-A-G' })] }), containerDetail: () => of(undefined) } },
+        { provide: TaskApi, useValue: { container: () => of(undefined), holds: () => of([]), containerMove: () => of({ alternatives: [], raw: {}, cascade: { target: 'F-2-A-G', totalBlockers: 1, canPickNow: false, rationale: '', steps: [step] } }) } },
+      ],
+    });
+    const s = TestBed.inject(ContainerSearch);
+    const full = await firstValueFrom(s.load((await firstValueFrom(s.search('SUDU')))[0]));
+    expect(full.above).toEqual(['MSNU6683964']);
+    expect(full.aboveDetail?.[0]).toMatchObject({ no: 'MSNU6683964', location: 'F-2-A-1', suggested: { slot: 'F-2-B-1' } });
+  });
+
+  it('maps a row without a slot as at the gate', () => {
+    expect(fromInventory(row('X1'))).toMatchObject({ no: 'X1', location: 'GATE', detail: 'At gate (not yet placed in yard)', gatedOut: false });
   });
 });
 
-describe('ContainerSearch: Create Task shows the size the gate recorded', () => {
-  it('keeps the gate size over the yard record, also after loading the container', async () => {
-    const gate = { containerNumber: 'BSIU3023687', status: 'IN_YARD', containers: [{ containerNumber: 'BSIU3023687', size: '20', isoCode: '22R1' }], events: [{ eventType: 'GATE_IN', capturedAt: '2026-11-05T08:00:00Z' }] };
-    const yard = { no: 'BSIU3023687', sizeType: "40' Dry", location: 'A-1-1-1', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), dropLocations: () => of([]), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
-        { provide: InventoryApiService, useValue: { containerDetail: () => of(undefined) } },
-        { provide: GateEventService, useValue: { getVisits: () => of({ items: [gate] }) } },
-      ],
-    });
-    const search = TestBed.inject(ContainerSearch);
-    const [hit] = await firstValueFrom(search.searchInYard('BSIU'));
-    expect(hit).toMatchObject({ sizeType: '20', isoCode: '22R1' });
-    expect((await firstValueFrom(search.load(hit))).sizeType).toBe('20');
-  });
-
-  it('Task Detail (lookup by number) shows the same gate size, not the yard one', async () => {
-    const gate = { containerNumber: 'BSIU3023687', status: 'IN_YARD', containers: [{ containerNumber: 'BSIU3023687', size: '20' }], events: [{ eventType: 'GATE_IN', capturedAt: '2026-11-05T08:00:00Z' }] };
-    const yard = { no: 'BSIU3023687', sizeType: "40' Dry", location: 'A-1-1-1', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), dropLocations: () => of([]), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
-        { provide: InventoryApiService, useValue: { containerDetail: () => of(undefined) } },
-        { provide: GateEventService, useValue: { getVisits: () => of({ items: [gate] }) } },
-      ],
-    });
-    expect((await firstValueFrom(TestBed.inject(ContainerSearch).lookup('bsiu3023687'))).sizeType).toBe('20');
-  });
-});
-
-describe('ContainerSearch: size without a gate visit', () => {
-  it('prefers the inventory API size over a disagreeing yard record', async () => {
-    const yard = { no: 'BSIU2885666', sizeType: "40' Dry", location: '', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), dropLocations: () => of([]), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
-        { provide: InventoryApiService, useValue: { containerDetail: () => of({ containerNo: 'BSIU2885666', sizeType: '20' }) } },
-        { provide: GateEventService, useValue: { getVisits: () => of({ items: [] }) } },
-      ],
-    });
-    expect((await firstValueFrom(TestBed.inject(ContainerSearch).lookup('BSIU2885666'))).sizeType).toBe('20');
-  });
-});
-
-
-import { taskBody } from './task-api';
 describe('Create Task sends the size the UI shows', () => {
   it('normalises the shown size to the API form, and sends none when unknown', () => {
     expect(taskBody({ container: 'YMLU9000350', containerSize: "40' HC" })['containerSize']).toBe('40');
@@ -100,14 +97,5 @@ describe('Create Task sends the size the UI shows', () => {
     expect(taskBody({ container: 'X', containerSize: '20', containerIso: '22G1' })['containerType']).toBe('DRY');
     expect(taskBody({ container: 'X', containerSize: "40' Dry" })['containerType']).toBe('DRY');
     expect(taskBody({ container: 'X', containerSize: '20' })['containerType']).toBeUndefined();
-  });
-});
-
-describe('lastDrop', () => {
-  const d = (containerNo: string, location: string, status: string, createdAt: number) => ({ containerNo, location, status, createdAt }) as any;
-  it('is the destination of the newest completed drop of that container', () => {
-    const drops = [d('MSNU6683964', 'A-5-C-G', 'Completed', 1), d('MSNU6683964', 'B-2-B-3', 'Completed', 2), d('MSNU6683964', 'C-9-A', 'Assigned', 3), d('OTHER', 'D-1-A', 'Completed', 4)];
-    expect(lastDrop(drops, 'msnu6683964')).toBe('B-2-B-3');
-    expect(lastDrop(drops, 'NONE')).toBeUndefined();
   });
 });

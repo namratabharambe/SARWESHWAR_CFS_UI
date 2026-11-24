@@ -6,11 +6,15 @@ import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Container, SettingsStore, TaskStore, TPriority, apiError } from '../../task-store';
-import { TaskApi, asList, pick } from '../../task-api';
+import { CascadeStep, TaskApi, asList, pick } from '../../task-api';
+import { Alt } from '../../task-models';
 import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 
 interface Planned {
   seq: number;
+  /** Parking AI step number, when the move comes from its cascading plan (its buffer slots can then be switched). */
+  step?: number;
+  options?: Alt[];
   containerNo: string;
   title: string;
   sub: string;
@@ -73,17 +77,23 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
 
           <!-- Plan -->
           <section class="border-slate-200 lg:border-l lg:pl-6 dark:border-slate-800">
-            <h2 class="h">Containers Above ({{ blockers().length }} found)</h2>
+            <h2 class="h">Containers Above ({{ steps().length || blockers().length }} found)</h2>
             <div class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
               <table class="w-full text-left text-sm">
                 <thead class="bg-slate-100 font-bold text-[#0f2851] dark:bg-slate-800 dark:text-slate-100">
-                  <tr><th class="px-3 py-2">Seq</th><th class="px-3 py-2">Container No.</th><th class="px-3 py-2">Type</th><th class="px-3 py-2">Location</th></tr>
+                  <tr><th class="px-3 py-2">Seq</th><th class="px-3 py-2">Container No.</th><th class="px-3 py-2">Type</th><th class="px-3 py-2">Location</th>@if (steps().length) {<th class="px-3 py-2">AI Buffer Slot</th>}</tr>
                 </thead>
                 <tbody>
-                  @for (b of blockers(); track b.no; let i = $index) {
-                    <tr class="border-t border-slate-200 dark:border-slate-700"><td class="px-3 py-2">{{ i + 1 }}</td><td class="px-3 py-2">{{ b.no }}</td><td class="px-3 py-2">{{ b.sizeType }}</td><td class="px-3 py-2">{{ b.location }}</td></tr>
+                  <!-- Parking AI's cascading plan: each container above the target and its buffer slot -->
+                  @for (s of steps(); track s.step) {
+                    <tr class="border-t border-slate-200 dark:border-slate-700"><td class="px-3 py-2">{{ s.step }}</td><td class="px-3 py-2 font-semibold">{{ s.containerNo }}</td><td class="px-3 py-2">{{ s.size ? s.size + ' ft' : '—' }}</td><td class="px-3 py-2">{{ s.from }}</td><td class="px-3 py-2 font-semibold text-blue-700 dark:text-blue-300">{{ buffer(s) }}</td></tr>
                   } @empty {
-                    <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">{{ target() ? 'No containers above - direct move.' : 'Select a target container.' }}</td></tr>
+                    <!-- No AI plan: the YardOps record's containers above -->
+                    @for (b of blockers(); track b.no; let i = $index) {
+                      <tr class="border-t border-slate-200 dark:border-slate-700"><td class="px-3 py-2">{{ i + 1 }}</td><td class="px-3 py-2">{{ b.no }}</td><td class="px-3 py-2">{{ b.sizeType }}</td><td class="px-3 py-2">{{ b.location }}</td></tr>
+                    } @empty {
+                      <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">{{ target() ? 'No containers above - direct move.' : 'Select a target container.' }}</td></tr>
+                    }
                   }
                 </tbody>
               </table>
@@ -98,7 +108,18 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
                     @if (!last) {<span class="w-0.5 flex-1 bg-emerald-500"></span>}
                   </div>
                   <div class="mb-3 flex flex-1 items-center justify-between rounded-lg border border-slate-200 px-4 py-2.5 dark:border-slate-700">
-                    <div><div class="font-semibold text-slate-900 dark:text-white">{{ p.title }}</div><div class="text-sm text-slate-600 dark:text-slate-400">{{ p.sub }}</div></div>
+                    <div><div class="font-semibold text-slate-900 dark:text-white">{{ p.title }}</div><div class="text-sm text-slate-600 dark:text-slate-400">{{ p.sub }}</div>
+                      @if (p.options?.length) {
+                        <!-- Parking AI buffer slots for this blocker, best first; click one to use it instead -->
+                        <div class="mt-1.5 flex flex-wrap gap-1.5" role="group" [attr.aria-label]="'AI buffer slots for ' + p.containerNo">
+                          @for (o of p.options; track o.slot) {
+                            <button type="button" class="rounded-full border px-2.5 py-0.5 text-xs font-semibold" [title]="o.tags.join(' · ')" [attr.aria-pressed]="o.slot === p.dest"
+                              [class]="o.slot === p.dest ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'"
+                              (click)="choose(p.step!, o.slot)">{{ o.slot }} · {{ o.score }}%</button>
+                          }
+                        </div>
+                      }
+                    </div>
                     <span class="rounded-full px-3 py-0.5 text-sm font-semibold" [class]="chip[p.priority]">{{ p.priority }}</span>
                   </div>
                 </li>
@@ -138,6 +159,14 @@ export class CascadingPlannerComponent {
   private readonly served = signal<Planned[]>([]);
 
   readonly blockers = computed<Container[]>(() => this.target()?.aboveDetail ?? []);
+  /** Parking AI's cascading plan (container-move, mode CASCADING_PICK): the containers above and their buffer slots. */
+  readonly steps = computed<CascadeStep[]>(() => this.target()?.cascade?.steps ?? []);
+  /** Buffer slot picked per step (step number -> slot); the AI's recommended one until another is clicked. */
+  private readonly picked = signal<Record<number, string>>({});
+  buffer = (s: CascadeStep): string => this.picked()[s.step] ?? s.buffer;
+  choose(step: number, slot: string): void {
+    this.picked.update((m) => ({ ...m, [step]: slot }));
+  }
 
   constructor() {
     // Opened from the Create Task popup: /tasks/cascading?container=NO looks that container up straight away.
@@ -157,6 +186,27 @@ export class CascadingPlannerComponent {
   readonly plan = computed<Planned[]>(() => {
     const t = this.target();
     if (!t) return [];
+    // Parking AI's cascading plan first: one move per blocker to its buffer slot, then the target itself.
+    const steps = this.steps();
+    if (steps.length) {
+      const moves = steps.map((s, i): Planned => ({
+        seq: i + 1,
+        step: s.step,
+        options: s.options,
+        containerNo: s.containerNo,
+        title: `Move ${s.containerNo} → ${this.buffer(s)}`,
+        sub: `From ${s.from}${s.size ? ` · ${s.size} ft` : ''} · AI buffer slot`,
+        priority: (i === 0 ? 'High' : 'Medium') as TPriority,
+        source: s.from,
+        dest: this.buffer(s),
+      }));
+      const at = t.cascade?.target || t.location;
+      const dest = t.suggested.slot;
+      return [
+        ...moves,
+        { seq: moves.length + 1, containerNo: t.no, title: dest ? `Move ${t.no} → ${dest}` : `Pick ${t.no} at ${at}`, sub: 'Target container: free once the moves above are done', priority: 'Medium', source: at, dest },
+      ];
+    }
     if (this.served().length) return this.served();
     const TEMP_SLOT = this.settings.settings().tempArea;
     const temps = this.blockers().map((b, i) => ({
@@ -186,6 +236,7 @@ export class CascadingPlannerComponent {
     this.loading.set(true);
     this.error.set('');
     this.served.set([]);
+    this.picked.set({});
     this.search
       .search(q)
       .pipe(
@@ -239,7 +290,7 @@ export class CascadingPlannerComponent {
     if (t.hold) return void this.notifier.show(`Container ${t.no} is on hold (${t.hold}). Request approval before moving it.`, 'warning');
     this.creating.set(true);
     this.createError.set('');
-    this.api.createCascading(t.no, { tempArea: this.settings.settings().tempArea, destination: t.suggested.slot, source: t.location, due: new Date(Date.now() + 4 * 3_600_000).toISOString() }).subscribe({
+    this.api.createCascading(t.no, { source: t.cascade?.target || t.location, destination: t.suggested.slot }).subscribe({
       next: (tasks) => {
         this.creating.set(false);
         this.store.refresh();

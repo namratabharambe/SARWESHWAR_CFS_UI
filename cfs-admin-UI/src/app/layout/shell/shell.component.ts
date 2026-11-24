@@ -117,9 +117,11 @@ export class ShellComponent {
   public readonly notificationsMenuOpen = signal<boolean>(false);
   public readonly userMenuOpen = signal<boolean>(false);
   public readonly profileOpen = signal<boolean>(false);
-  /** Loads the user's record so the header shows the same full name as the Users list. */
+  /**
+   * The user's record, so the header shows the same full name as the Users list. The service loads it by itself once
+   * per signed-in account (GET /users/{id}); nothing here reloads it on token refresh or site changes.
+   */
   private readonly myProfile = inject(MyProfileService);
-  private readonly loadProfile = effect(() => { if (this.auth.getUserId()) this.myProfile.load(); });
 
   // Dynamic notification alert count (2 in screenshot)
   public readonly notificationCount = computed<number>(() => {

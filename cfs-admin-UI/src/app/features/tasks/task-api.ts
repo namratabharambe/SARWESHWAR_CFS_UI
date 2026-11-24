@@ -166,6 +166,8 @@ export interface Recommendation {
   hold?: string;
   /** the response, as returned (used for fields this screen does not read yet) */
   raw: any;
+  /** Parking AI cascading pick: the containers above the target and where to put each one first. */
+  cascade?: Cascade;
 }
 export function mapRecommendation(res: any): Recommendation {
   const r = unwrap(res);
@@ -194,37 +196,92 @@ export interface ContainerMoveRequest {
   target_bay?: string;
   top_k: number;
 }
+/** One Parking AI candidate slot (container-move `candidates`, or a cascading step's `suggested_buffer_slots`). */
+function candidateAlt(c: any): Alt {
+  const score = Math.round(Number(c.ai_score ?? 0));
+  const spots: string[] = c.physical_spot_names ?? [];
+  return {
+    slot: String(c.parking_location),
+    score,
+    label: score >= 90 ? 'Excellent' : score >= 75 ? 'Good' : 'Fair',
+    tags: [
+      ...(c.distance_meters != null ? [`${c.distance_meters} m`] : []),
+      ...(c.is_nearest ? ['Nearest'] : []),
+      ...(spots.length > 1 ? [`Twin ${spots.join(' + ')}`] : []),
+    ],
+    // costs are 0-1, lower is better: shown as 0-100, higher is better
+    factors: Object.entries(c.score ?? {})
+      .filter(([k]) => k !== 'total_cost')
+      .map(([k, v]) => ({
+        name: k.replace(/_cost$/, '').replace(/_/g, ' ').replace(/^\w/, (ch) => ch.toUpperCase()),
+        weight: 0,
+        score: Math.round((1 - Number(v)) * 100),
+        note: `cost ${v}`,
+      })),
+  };
+}
+/** Candidates best first: the recommended one, then the rest by rank, each slot once. */
+function rankedAlts(best: any, list: any[]): Alt[] {
+  const sorted = [...(list ?? [])].sort((x, y) => (x.rank ?? 99) - (y.rank ?? 99));
+  const top = best ?? sorted[0];
+  return [top, ...sorted.filter((c) => c !== top && c.parking_location !== top?.parking_location)].filter((c) => c?.parking_location).map(candidateAlt);
+}
+
 /** The container-move answer as a Recommendation: the first candidate is the suggestion, the rest are alternatives. */
 export function mapContainerMove(res: any): Recommendation {
   const r = unwrap(res);
-  const list: any[] = [...(r?.candidates ?? [])].sort((x, y) => (x.rank ?? 99) - (y.rank ?? 99));
-  const best = r?.recommended_slot ?? list[0];
-  const alts = [best, ...list.filter((c) => c !== best && c.parking_location !== best?.parking_location)]
-    .filter((c) => c?.parking_location)
-    .map((c: any): Alt => {
-      const score = Math.round(Number(c.ai_score ?? 0));
-      const spots: string[] = c.physical_spot_names ?? [];
-      return {
-        slot: String(c.parking_location),
-        score,
-        label: score >= 90 ? 'Excellent' : score >= 75 ? 'Good' : 'Fair',
-        tags: [
-          ...(c.distance_meters != null ? [`${c.distance_meters} m`] : []),
-          ...(c.is_nearest ? ['Nearest'] : []),
-          ...(spots.length > 1 ? [`Twin ${spots.join(' + ')}`] : []),
-        ],
-        // costs are 0-1, lower is better: shown as 0-100, higher is better
-        factors: Object.entries(c.score ?? {})
-          .filter(([k]) => k !== 'total_cost')
-          .map(([k, v]) => ({
-            name: k.replace(/_cost$/, '').replace(/_/g, ' ').replace(/^\w/, (ch) => ch.toUpperCase()),
-            weight: 0,
-            score: Math.round((1 - Number(v)) * 100),
-            note: `cost ${v}`,
-          })),
-      };
-    });
-  return { suggested: alts[0], alternatives: alts.slice(1), raw: r };
+  const alts = rankedAlts(r?.recommended_slot, r?.candidates ?? []);
+  return { suggested: alts[0], alternatives: alts.slice(1), raw: r, cascade: mapCascade(r) };
+}
+
+/** One dig-out move of a cascading pick: a container above the target, where it is, and where the AI would put it. */
+export interface CascadeStep {
+  step: number;
+  containerNo: string;
+  size?: number;
+  weightKg?: number;
+  /** Where the blocker is now, e.g. F-2-A-1. */
+  from: string;
+  /** The AI's buffer slot for it, e.g. F-2-B-1. */
+  buffer: string;
+  /** Every buffer slot the AI suggested, best first (the first is `buffer`). */
+  options: Alt[];
+  /** The AI's instruction text for this step. */
+  instruction: string;
+}
+/** A cascading pick from Parking AI (mode CASCADING_PICK): the target is under other containers. */
+export interface Cascade {
+  target: string;
+  totalBlockers: number;
+  canPickNow: boolean;
+  steps: CascadeStep[];
+  rationale: string;
+}
+/** The `cascading_steps` of a container-move answer; undefined when the answer has none (a normal allocation). */
+export function mapCascade(r: any): Cascade | undefined {
+  const steps: any[] = r?.cascading_steps ?? [];
+  if (!steps.length && !/CASCAD/i.test(String(r?.mode ?? ''))) return undefined;
+  return {
+    target: String(r?.target_location ?? r?.source_location ?? ''),
+    totalBlockers: Number(r?.total_blockers ?? steps.length),
+    canPickNow: !!r?.can_pick_immediately,
+    rationale: String(r?.ai_rationale ?? ''),
+    steps: [...steps]
+      .sort((a, b) => (a.step_number ?? 0) - (b.step_number ?? 0))
+      .map((s, i): CascadeStep => {
+        const options = rankedAlts(undefined, s.suggested_buffer_slots ?? []);
+        return {
+          step: Number(s.step_number ?? i + 1),
+          containerNo: String(s.blocker_container_number ?? ''),
+          size: s.blocker_size ?? undefined,
+          weightKg: s.blocker_weight_kg ?? undefined,
+          from: String(s.current_location ?? ''),
+          buffer: String(s.recommended_buffer_slot ?? options[0]?.slot ?? ''),
+          options,
+          instruction: String(s.instruction ?? ''),
+        };
+      }),
+  };
 }
 
 export function mapContainer(r: any): Container {
@@ -442,8 +499,16 @@ export class TaskApi {
   cascadingPlan(containerNo: string, extra: Record<string, unknown> = {}): Observable<any> {
     return this.http.post<any>(this.url('/tasks/cascading/plan'), { containerNo, ...extra }).pipe(map(unwrap));
   }
-  createCascading(containerNo: string, extra: Record<string, unknown> = {}): Observable<Task[]> {
-    return this.http.post<any>(this.url('/tasks/cascading'), { containerNo, ...extra }).pipe(map((r) => asList(r).map(mapTask)));
+  /**
+   * POST /tasks/cascading with the body Swagger uses: { containerNo, source, destination } (empty values left out, no
+   * other fields: an unreadable field made the server see an empty body, "Container number cannot be empty").
+   * The answer is { groupId, tasks: [...] }.
+   */
+  createCascading(containerNo: string, extra: { source?: string; destination?: string } = {}): Observable<Task[]> {
+    const body: Record<string, string> = { containerNo: containerNo.trim().toUpperCase() };
+    if (extra.source?.trim()) body['source'] = extra.source.trim();
+    if (extra.destination?.trim()) body['destination'] = extra.destination.trim();
+    return this.http.post<any>(this.url('/tasks/cascading'), body).pipe(map((r) => asList(pick(unwrap(r), 'tasks') ?? r).map(mapTask)));
   }
   /** Where each DROP task places its container (GET /tasks/drop-locations); reads every page. */
   dropLocations(): Observable<DropLocation[]> {

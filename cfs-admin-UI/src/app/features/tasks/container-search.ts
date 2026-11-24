@@ -1,15 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
-import { GateEventService } from 'shared/services/gate-event.service';
-import { ContainerMoveRequest, DropLocation, TaskApi, containerTypeOf } from './task-api';
-
-/** Destination of the container's most recent COMPLETED drop task, or undefined when it has none. */
-export function lastDrop(drops: DropLocation[], containerNo: string): string | undefined {
-  const no = containerNo.trim().toUpperCase();
-  const done = drops.filter((d) => d.containerNo.trim().toUpperCase() === no && /complet/i.test(d.status) && d.location.trim());
-  return done.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0]?.location.trim();
-}
-import { InventoryApiService } from 'shared/services/inventory-api.service';
+import { Cascade, ContainerMoveRequest, TaskApi, containerTypeOf } from './task-api';
+import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
 import { Container } from './task-models';
 
 const EMPTY_CONTAINER = { sizeType: '', location: '', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
@@ -28,64 +20,78 @@ export interface Found extends Container {
   containerType?: string;
   /** The Parking AI container-move request the suggestions came from (Re-run Optimization sends it again). */
   moveRequest?: ContainerMoveRequest;
-}
-
-/**
- * Size as the Gate Events page shows it for this container: the size of that container on the visit, else the
- * visit's size, else what the camera detected. Empty when the gate recorded none.
- */
-function gateSize(v: any, no: string): { size: string; iso?: string } {
-  const list: any[] = v.containers ?? v.Containers ?? [];
-  const c = list.find((x) => String(x.containerNumber ?? x.ContainerNumber ?? '').replace(/\s+/g, '').toUpperCase() === no) ?? (list.length === 1 ? list[0] : undefined);
-  const ev = (v.events ?? v.Events ?? []).find((e: any) => e.detectedContainerSize ?? e.DetectedContainerSize);
-  const size = c?.size ?? c?.Size ?? v.containerSize ?? v.ContainerSize ?? ev?.detectedContainerSize ?? ev?.DetectedContainerSize ?? '';
-  const iso = c?.isoCode ?? c?.IsoCode ?? ev?.detectedContainerIsoCode ?? ev?.DetectedContainerIsoCode;
-  return { size: String(size), iso: iso ? String(iso) : undefined };
+  /** Parking AI cascading pick for a container under others: each blocker and the AI's buffer slots (Cascading planner). */
+  cascade?: Cascade;
 }
 
 /** DRY / OPEN_TOP / reefer -> Dry / Open Top / Reefer. */
 const typeLabel = (t: unknown): string | undefined =>
-  t ? String(t).replace(/_/g, ' ').toLowerCase().replace(/\w/g, (ch) => ch.toUpperCase()) : undefined;
+  t ? String(t).replace(/_/g, ' ').toLowerCase().replace(/\w/g, (ch) => ch.toUpperCase()) : undefined;
 
 const OUT_STATUS = /depart|exit|gate.?out|left/i;
-const evTime = (e: any): number => Date.parse(e?.capturedAt ?? e?.CapturedAt ?? '') || 0;
+const real = (v: unknown): string => (v == null || String(v).trim() === '-' ? '' : String(v).trim());
+/** When a stay last changed: its gate-out, else gate-in, else last update. */
+const stayTime = (r: any): number => Date.parse(r.gateOutAt ?? r.gateInAt ?? r.lastUpdatedAt ?? '') || 0;
 
-/** Time of a visit's latest gate event (falls back to the visit's own dates). */
-function visitTime(v: any): number {
-  const events: any[] = v.events ?? v.Events ?? [];
-  const latest = Math.max(0, ...events.map(evTime));
-  return latest || Date.parse(v.departedAt ?? v.arrivedAt ?? v.createdAt ?? '') || 0;
-}
-
-/** A visit that ended in a Gate Out: its status says so, or its latest event is an OUT / EXIT. */
-function visitIsOut(v: any): boolean {
-  if (OUT_STATUS.test(String(v.status ?? v.Status ?? ''))) return true;
-  const events: any[] = [...(v.events ?? v.Events ?? [])].sort((a, b) => evTime(a) - evTime(b));
-  const last = events[events.length - 1];
-  return /OUT|EXIT/i.test(String(last?.eventType ?? last?.EventType ?? ''));
+/**
+ * One row of GET /inventory/containers as a search hit. The inventory record already has everything the task screens
+ * need: size, ISO code, the current yard location (B-2-B-3, updated when a drop task completes), yard status and gate
+ * times. No yard slot yet ("-") means the container is still at the gate.
+ */
+export function fromInventory(r: any): Found {
+  const no = String(r.containerNo ?? r.containerNumber ?? '').trim().toUpperCase();
+  const slot = r.yardSlot;
+  const location = real(r.currentLocation) || (slot ? [slot.block, slot.row, slot.bay, slot.tier].map(real).filter(Boolean).join('-') : '');
+  const gatedOut = !!r.gateOutAt || OUT_STATUS.test(String(r.yardStatus ?? ''));
+  const at = r.gateInAt ? new Date(r.gateInAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : undefined;
+  return {
+    no,
+    sizeType: real(r.sizeType),
+    isoCode: real(r.isoCode) || undefined,
+    location: location || 'GATE',
+    detail: slot ? `Block ${real(slot.block) || '-'}, Row ${real(slot.row) || '-'}, Bay ${real(slot.bay) || '-'}, Tier ${real(slot.tier) || '-'}` : location ? location : 'At gate (not yet placed in yard)',
+    hold: Number(r.activeHolds) > 0 ? 'Hold' : undefined,
+    hint: location || 'At gate',
+    gate: { status: String(r.yardStatus ?? ''), at },
+    gatedOut,
+    suggested: { slot: '', score: 0, tags: [] },
+    alternatives: [],
+  };
 }
 
 /** A task can be created only for a container that is gated in and has not gated out since. */
 export const isGatedOut = (h: Found): boolean => !!h.gatedOut || OUT_STATUS.test(h.gate?.status ?? '');
 
 /**
- * One container lookup for every task screen (Create Task, Manual Move, Cascading, task list filter):
- * the YardOps containers API (prefix search, container 360, holds, AI recommendation) plus gate events by container number.
+ * One container lookup for every task screen (Create Task, Manual Move, Cascading, task list filter): search and
+ * location from the inventory API (GET /inventory/containers); holds, the containers above and the AI recommendation
+ * from YardOps / Parking AI once a container is picked.
  */
 @Injectable({ providedIn: 'root' })
 export class ContainerSearch {
-  private readonly gateApi = inject(GateEventService);
   private readonly api = inject(TaskApi);
   private readonly inventory = inject(InventoryApiService, { optional: true });
 
-  /** Type-ahead: yard containers and gate-event visits for the typed prefix (2+ characters). */
+  /**
+   * Type-ahead (2+ characters): GET /inventory/containers?search=…, one call. A container can have several stays
+   * (gate in, gate out, gate in again): the newest one decides where it is and whether it is still in the yard.
+   */
   search(q: string): Observable<Found[]> {
     const query = q.trim().toUpperCase();
-    if (query.length < 2) return of([]);
-    return forkJoin({
-      yard: this.api.searchContainers(query).pipe(catchError(() => of([] as Container[]))),
-      visits: this.gateApi.getVisits({ containerNumber: query, pageSize: 8 }).pipe(map((r) => r.items ?? []), catchError(() => of([] as any[]))),
-    }).pipe(map(({ yard, visits }) => this.merge(query, yard, visits)));
+    if (query.length < 2 || !this.inventory) return of([]);
+    return this.inventory.containers({ search: query, page: 1, pageSize: 20 }).pipe(
+      map((r) => {
+        const newest = new Map<string, any>();
+        for (const row of rowsOf(r)) {
+          const no = String(row.containerNo ?? row.containerNumber ?? '').trim().toUpperCase();
+          if (!no.includes(query)) continue;
+          const seen = newest.get(no);
+          if (!seen || stayTime(row) > stayTime(seen)) newest.set(no, row);
+        }
+        return [...newest.values()].map(fromInventory).slice(0, 10);
+      }),
+      catchError(() => of([] as Found[])),
+    );
   }
 
   /** Type-ahead for screens that create tasks: only containers still in the yard (gated in, not gated out). */
@@ -93,102 +99,87 @@ export class ContainerSearch {
     return this.search(q).pipe(map((list) => list.filter((h) => !isGatedOut(h))));
   }
 
-  /**
-   * One container by number, as Create Task saw it: its gate visit (gate-recorded size, truck, gate status) merged
-   * with the yard record. Task records carry no size, so Task Detail reads it here instead of from the yard alone.
-   */
+  /** One container by number (Task Detail, task list): its inventory record, then the full details as Create Task loads them. */
   lookup(no: string): Observable<Found> {
     const q = no.trim().toUpperCase();
     return this.search(q).pipe(switchMap((hits) => this.load(hits.find((h) => h.no === q) ?? ({ ...EMPTY_CONTAINER, no: q } as Found))));
   }
 
-  /** Everything the task screens need for one container: location, holds, containers above, and the AI recommendation. */
+  /**
+   * Everything the task screens need for one container. Location, size and ISO code come from the inventory record the
+   * search found (`base`), and the AI plans from that same location (one call). The YardOps container record is read
+   * for the containers stacked above it; holds from YardOps.
+   */
   load(base: Found): Observable<Found> {
+    const fromInventory = !!base.gate; // a search hit; a number not found there falls back to the YardOps record
     return forkJoin({
       c: this.api.container(base.no).pipe(catchError(() => of(undefined))),
       holds: this.api.holds(base.no).pipe(catchError(() => of([] as { type: string }[]))),
       inv: (this.inventory?.containerDetail(base.no) ?? of(undefined)).pipe(catchError(() => of(undefined))),
-      drops: this.api.dropLocations().pipe(catchError(() => of([] as DropLocation[]))),
     }).pipe(
-      switchMap(({ c, holds, inv, drops }) => {
-        // Where the container is now: its latest COMPLETED drop task's destination (GET /tasks/drop-locations). The yard
-        // record still holds the place before that move, so a new task for the same container would start from the old slot.
-        // Only the shown location / task source change; the AI request below is built exactly as before.
-        const moved = base.gatedOut ? undefined : lastDrop(drops, base.no);
+      switchMap(({ c, holds, inv }) => {
         const above = c?.above ?? base.above ?? [];
         const detail$ = above.length
           ? forkJoin(above.map((no) => this.api.container(no).pipe(catchError(() => of({ ...EMPTY_CONTAINER, no, location: '' } as Container)))))
           : of([] as Container[]);
-        // AI suggestions: Parking AI container-move only (best slot + the other slots it returns).
-        const size = (base.gate && base.sizeType) || String(inv?.sizeType ?? '') || c?.sizeType || base.sizeType;
-        const cargo = containerTypeOf(base.isoCode || inv?.isoCode, size) ?? 'DRY';
-        const hold = holds[0]?.type || c?.hold || base.hold;
+        // Size, most trusted first: the inventory record (list row, then detail), then the YardOps record.
+        const size = base.sizeType || String(inv?.sizeType ?? '') || c?.sizeType || '';
+        const iso = base.isoCode || (inv?.isoCode ? String(inv.isoCode) : undefined);
+        const cargo = containerTypeOf(iso, size) ?? 'DRY';
+        const hold = holds[0]?.type || base.hold || c?.hold;
         const weight = Number(inv?.grossWeightKg);
+        // AI suggestions: Parking AI container-move only (best slot + the other slots it returns). It plans from the same
+        // place the screen shows (the inventory location, e.g. B-2-B-2, or GATE when not placed yet).
+        const shown = (fromInventory ? base.location : c?.location || base.location) || 'GATE';
         const moveRequest: ContainerMoveRequest = {
-            container_number: base.no,
-            size: /4[05]/.test(size) ? 40 : 20,
-            source_location: c?.location || base.location || 'GATE',
-            ...(weight > 0 ? { weight_kg: weight } : {}),
-            cargo_type: cargo,
-            is_reefer: cargo === 'REEFER',
-            requires_power: cargo === 'REEFER',
-            hold_type: hold ? hold.toUpperCase() : 'NONE',
-            top_k: 3,
-          };
+          container_number: base.no,
+          size: /4[05]/.test(size) ? 40 : 20,
+          source_location: shown,
+          ...(weight > 0 ? { weight_kg: weight } : {}),
+          cargo_type: cargo,
+          is_reefer: cargo === 'REEFER',
+          requires_power: cargo === 'REEFER',
+          hold_type: hold ? hold.toUpperCase() : 'NONE',
+          top_k: 3,
+        };
+        // One call per container load.
         const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));
         return forkJoin({ aboveDetail: detail$, move: move$ }).pipe(
           map(({ aboveDetail, move }): Found => {
+            // Containers above, from Parking AI's cascading plan when it has one (container no., size, current slot and
+            // its buffer slots); it is current, while the YardOps record may not list them. Dig-out order: step 1 first.
+            const steps = move?.cascade?.steps ?? [];
+            if (steps.length) {
+              aboveDetail = steps.map((s): Container => ({
+                no: s.containerNo,
+                sizeType: s.size ? `${s.size}` : '',
+                location: s.from,
+                detail: s.instruction,
+                suggested: s.options[0] ?? { slot: s.buffer, score: 0, tags: [] },
+                alternatives: s.options.slice(1),
+              }));
+            }
             return {
-            ...base,
             ...(c ?? {}),
-            // Size, most trusted first: what the gate recorded (as on the Gate Events page), then the inventory API, then the
-            // yard record. The yard record can disagree (BSIU2885666: gate and inventory say 20, the yard record says 40' Dry).
-            sizeType: (base.gate && base.sizeType) || (inv?.sizeType ? String(inv.sizeType) : '') || c?.sizeType || base.sizeType,
-            // ISO type code (gives the container type): the gate's, else the inventory record's.
-            isoCode: base.isoCode || (inv?.isoCode ? String(inv.isoCode) : undefined),
-            containerType: typeLabel(inv?.containerType ?? inv?.type ?? containerTypeOf(base.isoCode || inv?.isoCode, inv?.sizeType || c?.sizeType || base.sizeType)),
+            ...base,
+            // Where the container is: the inventory record (kept current by the backend, e.g. after a drop task).
+            location: fromInventory ? base.location : c?.location || base.location,
+            detail: fromInventory ? base.detail : c?.detail || base.detail,
+            hint: fromInventory ? base.hint : c?.location || base.hint,
+            sizeType: size,
+            isoCode: iso,
+            containerType: typeLabel(inv?.containerType ?? inv?.type ?? containerTypeOf(iso, size)),
             hold,
+            above: steps.length ? steps.map((s) => s.containerNo) : above,
             suggested: move?.suggested ?? base.suggested,
             alternatives: move?.suggested ? move.alternatives : base.alternatives,
-            gate: base.gate,
-            ...(moved ? { location: moved } : {}),
-            hint: moved || c?.location || base.hint,
             aboveDetail,
             moveRequest,
+            cascade: move?.cascade,
             };
           }),
         );
       }),
     );
-  }
-
-  /**
-   * Gate-event visits first, then yard containers not already listed. A container's Gate In and Gate Out can be
-   * separate visits, so each container keeps its NEWEST visit: that one says whether it is still in the yard.
-   */
-  private merge(q: string, yard: Container[], visits: any[]): Found[] {
-    const out = new Map<string, Found>();
-    const empty = { slot: '', score: 0, tags: [] };
-    const newest = new Map<string, any>();
-    for (const v of visits) {
-      const no = String(v.containerNumber ?? v.containers?.[0]?.containerNumber ?? '').toUpperCase();
-      if (!no || !no.includes(q)) continue;
-      const seen = newest.get(no);
-      if (!seen || visitTime(v) > visitTime(seen)) newest.set(no, v);
-    }
-    for (const [no, v] of newest) {
-      const y = yard.find((x) => x.no === no);
-      const at = v.createdAt ? new Date(v.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : undefined;
-      out.set(no, {
-        ...(y ?? { no, sizeType: '', location: 'GATE', detail: 'At gate (not yet placed in yard)', suggested: empty, alternatives: [] }),
-        sizeType: gateSize(v, no).size || (y?.sizeType ?? ''),
-        isoCode: gateSize(v, no).iso,
-        hint: y?.location ?? 'At gate',
-        gate: { status: String(v.status ?? ''), truck: v.truckNumber ?? undefined, driver: v.driverName ?? undefined, at },
-        gatedOut: visitIsOut(v),
-      });
-    }
-    for (const y of yard) if (!out.has(y.no)) out.set(y.no, { ...y, hint: y.location });
-    return [...out.values()].slice(0, 10);
   }
 }

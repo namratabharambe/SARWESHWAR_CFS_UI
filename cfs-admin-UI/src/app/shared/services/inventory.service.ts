@@ -57,6 +57,7 @@ export class InventoryService {
   private containersSub?: Subscription;
   /** True once the every-container load has started; false again if it was stopped half way. */
   private loaded = false;
+  private overviewSeq = 0;
   /** Stops an unfinished every-container load (the Dashboard calls it when left, so other screens are not slowed). */
   public stopLoading(): void {
     if (!this.visitsPending && !this.apiPending) return;
@@ -287,6 +288,8 @@ export class InventoryService {
       const cId = this.authService.selectedClientId();
       if ((sId || cId) && untracked(() => this.loaded)) {
         untracked(() => this.loadLiveGateData(this.activeGateMode()));
+      } else if ((sId || cId) && untracked(() => this.overviewSeq > 0)) {
+        untracked(() => this.loadOverview()); // only the KPI cards were loaded: refresh just those
       }
     });
   }
@@ -322,7 +325,8 @@ export class InventoryService {
     if (!LIVE_DATA_ENABLED) return;
     this.isLoading.set(true);
     const seq = ++this.loadSeq;
-    this.visitsPending = true;
+    this.visitsSub?.unsubscribe();
+    this.visitsPending = false;
     this.apiPending = true;
     this.apiItems = [];
     this.apiContainers.set([]);
@@ -332,29 +336,47 @@ export class InventoryService {
     const from = this.fromDate();
     const to = this.toDate();
 
-    // Inventory API (optional layer): KPI summary and the container list, merged over the gate-visit rows. Failures are ignored.
-    this.api.summary(from, to).subscribe({ next: (s) => seq === this.loadSeq && this.summary.set(s), error: () => {} });
+    this.loadOverview();
+    // Every container (all pages of GET /inventory/containers): only for filters the server cannot apply.
     this.containersSub?.unsubscribe();
     this.containersSub = this.api.allContainers({ gateInFrom: from, gateInTo: to }).subscribe({
       next: (rows) => {
         if (seq !== this.loadSeq) return;
         this.apiItems = rows.map(toInventoryItem);
         this.apiContainers.set(this.apiItems);
-        this.applyApi();
         this.apiPending = false;
+        if (!this.apiItems.length) return this.loadVisits(seq, siteId, clientId, from, to);
+        // The API rows are the list (one row per stay); no gate-visit load needed.
+        this.containers.set([]);
+        this.applyApi();
+        if (!this.totalServerCount()) this.totalServerCount.set(this.containers().length);
+        this.selectedContainer.set(this.containers()[0] ?? null);
         this.settleLoading();
       },
       error: () => {
         if (seq !== this.loadSeq) return;
         this.apiPending = false;
-        this.settleLoading();
+        this.loadVisits(seq, siteId, clientId, from, to);
       },
     });
 
+  }
+
+  /**
+   * KPI cards only: GET /inventory/summary and GET /gate/counts (two small calls). The Inventory page calls this on
+   * open; its table pages itself (page N of 10), so no full container list is needed for it.
+   */
+  public loadOverview(): void {
+    if (!LIVE_DATA_ENABLED) return;
+    const seq = ++this.overviewSeq;
+    const siteId = this.authService.getActiveSiteId() || undefined;
+    const clientId = this.authService.getActiveClientId() || undefined;
+    this.summary.set(null);
+    this.api.summary(this.fromDate(), this.toDate()).subscribe({ next: (s) => seq === this.overviewSeq && this.summary.set(s), error: () => {} });
     // Fetch database gate counts directly from GET /gate/counts
     this.gateEventService.getGateCounts(siteId, clientId).subscribe({
       next: (counts) => {
-        if (counts) {
+        if (counts && seq === this.overviewSeq) {
           this.gateCounts.set(counts);
           if (typeof counts.totalGateIn === 'number') this.gateInTotalCount.set(counts.totalGateIn);
           if (typeof counts.totalGateOut === 'number') this.gateOutTotalCount.set(counts.totalGateOut);
@@ -368,6 +390,16 @@ export class InventoryService {
       error: () => {},
     });
 
+  }
+
+  /**
+   * Fallback list from every gate visit (all pages of GET /gate/visits, with images). Used only when GET
+   * /inventory/containers fails or returns nothing: that API now carries the yard status, gate times and slot itself,
+   * so loading every visit on each open, site change or refresh is not needed.
+   */
+  private loadVisits(seq: number, siteId?: string, clientId?: string, from?: string, to?: string): void {
+    this.visitsPending = true;
+    this.isLoading.set(true);
     this.visitsSub?.unsubscribe();
     this.visitsSub = this.gateEventService
       .getAllVisits({ siteId, clientId, from, to })
