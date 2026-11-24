@@ -1,7 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { ContainerMoveRequest, TaskApi, containerTypeOf } from './task-api';
+import { ContainerMoveRequest, DropLocation, TaskApi, containerTypeOf } from './task-api';
+
+/** Destination of the container's most recent COMPLETED drop task, or undefined when it has none. */
+export function lastDrop(drops: DropLocation[], containerNo: string): string | undefined {
+  const no = containerNo.trim().toUpperCase();
+  const done = drops.filter((d) => d.containerNo.trim().toUpperCase() === no && /complet/i.test(d.status) && d.location.trim());
+  return done.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0]?.location.trim();
+}
 import { InventoryApiService } from 'shared/services/inventory-api.service';
 import { Container } from './task-models';
 
@@ -101,8 +108,13 @@ export class ContainerSearch {
       c: this.api.container(base.no).pipe(catchError(() => of(undefined))),
       holds: this.api.holds(base.no).pipe(catchError(() => of([] as { type: string }[]))),
       inv: (this.inventory?.containerDetail(base.no) ?? of(undefined)).pipe(catchError(() => of(undefined))),
+      drops: this.api.dropLocations().pipe(catchError(() => of([] as DropLocation[]))),
     }).pipe(
-      switchMap(({ c, holds, inv }) => {
+      switchMap(({ c, holds, inv, drops }) => {
+        // Where the container is now: its latest COMPLETED drop task's destination (GET /tasks/drop-locations). The yard
+        // record still holds the place before that move, so a new task for the same container would start from the old slot.
+        // Only the shown location / task source change; the AI request below is built exactly as before.
+        const moved = base.gatedOut ? undefined : lastDrop(drops, base.no);
         const above = c?.above ?? base.above ?? [];
         const detail$ = above.length
           ? forkJoin(above.map((no) => this.api.container(no).pipe(catchError(() => of({ ...EMPTY_CONTAINER, no, location: '' } as Container)))))
@@ -139,7 +151,8 @@ export class ContainerSearch {
             suggested: move?.suggested ?? base.suggested,
             alternatives: move?.suggested ? move.alternatives : base.alternatives,
             gate: base.gate,
-            hint: c?.location || base.hint,
+            ...(moved ? { location: moved } : {}),
+            hint: moved || c?.location || base.hint,
             aboveDetail,
             moveRequest,
             };

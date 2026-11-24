@@ -5,6 +5,7 @@ import {
   ElementRef,
   OnDestroy,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -12,6 +13,8 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
+import { YardMapService } from '../../yard-map.service';
+import { buildGateLayer } from '../../gate-layer';
 import {
   LocationMasterRecord,
   VertexCoordinate,
@@ -33,6 +36,7 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
 
   public readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('locationLeafletMap');
   private map: L.Map | null = null;
+  private readonly gates$ = inject(YardMapService).loadGates();
   private polygonLayer: L.Polygon | null = null;
   private vertexMarkersLayer: L.LayerGroup | null = null;
 
@@ -154,6 +158,8 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
     L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
       maxZoom: 22,
     }).addTo(this.map);
+    const gateMap = this.map;
+    this.gates$.subscribe((g) => this.map === gateMap && buildGateLayer(gateMap, g).addTo(gateMap));
 
     // Interactive Map Click for Polygon Drawing
     this.map.on('click', (e: L.LeafletMouseEvent) => {

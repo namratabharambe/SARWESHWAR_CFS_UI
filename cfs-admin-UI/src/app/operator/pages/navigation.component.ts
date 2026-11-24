@@ -4,14 +4,16 @@ import { Task } from 'app/features/tasks/task-store';
 import { OperatorStore } from '../operator.store';
 import { RouterLink } from '@angular/router';
 import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
+import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
 
 /** Screen 13: full-bleed live turn-by-turn navigation (best in landscape). */
 @Component({
   selector: 'op-navigation',
-  imports: [YardMapComponent, RouterLink],
+  imports: [YardMapComponent, RouterLink, MapFullscreenComponent],
   template: `
-    <div class="nav">
+    <div class="nav" #box>
       <app-yard-map />
+      <app-map-fullscreen [target]="box" />
       <div class="top op-card op-row op-between">
         @if (first(); as t) { <span><b>Next task</b> · <span class="op-mono">{{ t.container }}</span> &middot; {{ slot(t.source, t.containerSize) }} &rarr; {{ slot(t.dest, t.containerSize) }}</span> } @else { <span class="op-muted">No open tasks</span> }
         <span class="op-chip orange">ETA 2 min · 120 m</span>

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { ContainerSearch, isGatedOut } from './container-search';
+import { ContainerSearch, isGatedOut, lastDrop } from './container-search';
 import { TaskApi } from './task-api';
 import { InventoryApiService } from 'shared/services/inventory-api.service';
 
@@ -47,7 +47,7 @@ describe('ContainerSearch: Create Task shows the size the gate recorded', () => 
     const yard = { no: 'BSIU3023687', sizeType: "40' Dry", location: 'A-1-1-1', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
     TestBed.configureTestingModule({
       providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
+        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), dropLocations: () => of([]), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
         { provide: InventoryApiService, useValue: { containerDetail: () => of(undefined) } },
         { provide: GateEventService, useValue: { getVisits: () => of({ items: [gate] }) } },
       ],
@@ -64,7 +64,7 @@ describe('ContainerSearch: Create Task shows the size the gate recorded', () => 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
+        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), dropLocations: () => of([]), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
         { provide: InventoryApiService, useValue: { containerDetail: () => of(undefined) } },
         { provide: GateEventService, useValue: { getVisits: () => of({ items: [gate] }) } },
       ],
@@ -78,7 +78,7 @@ describe('ContainerSearch: size without a gate visit', () => {
     const yard = { no: 'BSIU2885666', sizeType: "40' Dry", location: '', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
     TestBed.configureTestingModule({
       providers: [
-        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
+        { provide: TaskApi, useValue: { searchContainers: () => of([yard]), container: () => of(yard), dropLocations: () => of([]), recommend: () => of(undefined), containerMove: () => of(undefined), holds: () => of([]) } },
         { provide: InventoryApiService, useValue: { containerDetail: () => of({ containerNo: 'BSIU2885666', sizeType: '20' }) } },
         { provide: GateEventService, useValue: { getVisits: () => of({ items: [] }) } },
       ],
@@ -100,5 +100,14 @@ describe('Create Task sends the size the UI shows', () => {
     expect(taskBody({ container: 'X', containerSize: '20', containerIso: '22G1' })['containerType']).toBe('DRY');
     expect(taskBody({ container: 'X', containerSize: "40' Dry" })['containerType']).toBe('DRY');
     expect(taskBody({ container: 'X', containerSize: '20' })['containerType']).toBeUndefined();
+  });
+});
+
+describe('lastDrop', () => {
+  const d = (containerNo: string, location: string, status: string, createdAt: number) => ({ containerNo, location, status, createdAt }) as any;
+  it('is the destination of the newest completed drop of that container', () => {
+    const drops = [d('MSNU6683964', 'A-5-C-G', 'Completed', 1), d('MSNU6683964', 'B-2-B-3', 'Completed', 2), d('MSNU6683964', 'C-9-A', 'Assigned', 3), d('OTHER', 'D-1-A', 'Completed', 4)];
+    expect(lastDrop(drops, 'msnu6683964')).toBe('B-2-B-3');
+    expect(lastDrop(drops, 'NONE')).toBeUndefined();
   });
 });

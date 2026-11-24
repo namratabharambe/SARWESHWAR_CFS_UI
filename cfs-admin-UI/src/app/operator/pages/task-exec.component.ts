@@ -5,6 +5,7 @@ import { TaskApi } from 'app/features/tasks/task-api';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OperatorStore, STARTABLE, hhmm, stamp } from '../operator.store';
 import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
+import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
 import { RouteLayerComponent } from '../route-layer.component';
 import { StackViewComponent } from 'app/features/tasks/dialogs/task-stack';
 
@@ -13,7 +14,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
 /** Screens 04-06: guided execution (route map, OCR + sensor pickup check, RTK drop sign-off). */
 @Component({
   selector: 'op-task-exec',
-  imports: [CameraScanComponent, YardMapComponent, RouteLayerComponent, RouterLink, StackViewComponent],
+  imports: [CameraScanComponent, YardMapComponent, RouteLayerComponent, RouterLink, StackViewComponent, MapFullscreenComponent],
   template: `
     @if (task(); as t) {
       <div class="exec">
@@ -123,7 +124,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
         <!-- Right: yard map follows the current step -->
         <section class="op-card mapcol">
           <div class="op-row op-between"><span class="op-label">Yard map &middot; {{ steps[stage()] }}</span><span class="op-chip blue">Pickup {{ slot(t.source, t.containerSize) }} &rarr; Drop {{ slot(t.dest, t.containerSize) }}</span></div>
-          <div class="mapbox"><app-yard-map #ym /><op-route-layer [yard]="ym" [source]="slot(t.source, t.containerSize)" [dest]="slot(t.dest, t.containerSize)" [stage]="stage()" /></div>
+          <div class="mapbox" #box><app-yard-map #ym /><op-route-layer [yard]="ym" [source]="slot(t.source, t.containerSize)" [dest]="slot(t.dest, t.containerSize)" [stage]="stage()" /><app-map-fullscreen [target]="box" /></div>
         </section>
       </div>
 

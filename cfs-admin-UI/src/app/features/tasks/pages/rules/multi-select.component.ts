@@ -17,6 +17,9 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, i
       .opt:hover { background: #eef4fa; }
       .box { display: flex; height: 16px; width: 16px; flex-shrink: 0; align-items: center; justify-content: center; border: 1.5px solid #9fb4c8; border-radius: 4px; color: #fff; }
       .opt.on .box { background: #0d477e; border-color: #0d477e; }
+      .opt.off { cursor: not-allowed; color: #8aa0b4; }
+      .opt.off:hover { background: transparent; }
+      .why { margin-left: auto; font-size: 11px; font-weight: 600; color: #b45309; }
     `,
   ],
   template: `
@@ -31,8 +34,8 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, i
     @if (open()) {
       <div class="panel" role="listbox" aria-multiselectable="true">
         @for (o of options(); track o) {
-          <button type="button" role="option" class="opt" [class.on]="value().includes(o)" [attr.aria-selected]="value().includes(o)" (click)="toggle(o)">
-            <span class="box">@if (value().includes(o)) {<span class="material-icons text-[13px] leading-none">check</span>}</span>{{ prefix() }}{{ o }}
+          <button type="button" role="option" class="opt" [class.on]="value().includes(o)" [class.off]="locked(o)" [attr.aria-selected]="value().includes(o)" [attr.aria-disabled]="locked(o)" [attr.title]="disabled()[o] || null" (click)="toggle(o)">
+            <span class="box">@if (value().includes(o)) {<span class="material-icons text-[13px] leading-none">check</span>}</span>{{ prefix() }}{{ o }}@if (disabled()[o]; as why) {<span class="why">{{ why }}</span>}
           </button>
         }
         @if (value().length) {<button type="button" class="opt !text-[#d23c3c]" (click)="value.set([])"><span class="material-icons text-base">close</span>Clear selection</button>}
@@ -47,10 +50,15 @@ export class MultiSelectComponent {
   /** Text shown before each option, e.g. "Block " for A, B, C. */
   readonly prefix = input('');
   readonly value = model<string[]>([]);
+  /** Options that cannot be picked, with the reason shown beside them (one already chosen can still be removed). */
+  readonly disabled = input<Partial<Record<string, string>>>({});
   readonly open = signal(false);
   private readonly host = inject(ElementRef<HTMLElement>);
 
+  locked = (o: string): boolean => !!this.disabled()[o] && !this.value().includes(o);
+
   toggle(o: string): void {
+    if (this.locked(o)) return;
     this.value.update((v) => (v.includes(o) ? v.filter((x) => x !== o) : [...v, o]));
   }
   @HostListener('document:click', ['$event']) outside(e: Event): void {

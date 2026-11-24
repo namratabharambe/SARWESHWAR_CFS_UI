@@ -33,7 +33,7 @@ const n = (v: number): string => v.toLocaleString('en-US');
 
       <section class="rp-grid" style="--cols: 3">
         <div class="rp-card rp-span-2">
-          <div class="rp-card-head"><h3 class="rp-card-title">Dwell Time Heatmap (Containers Count)</h3><span class="rp-demo" title="Counts are real; the yard block is not recorded by the gate yet">Block: Demo</span></div>
+          <div class="rp-card-head"><h3 class="rp-card-title">Dwell Time Heatmap (Containers Count)</h3></div>
           <div class="grid gap-1" style="grid-template-columns: 84px repeat(5, minmax(0, 1fr))">
             @for (row of heatmap(); track row.block) {
               <span class="self-center text-xs font-bold">{{ row.block }}{{ row.block === 'Unassigned' ? '' : ' Block' }}</span>
@@ -49,7 +49,7 @@ const n = (v: number): string => v.toLocaleString('en-US');
         <div class="rp-card">
           <div class="rp-card-head"><h3 class="rp-card-title">Top Aging Containers (> 14 Days)</h3><button type="button" class="text-xs font-bold" style="color: var(--rp-accent)" (click)="viewAll()">View All</button></div>
           <table class="rp-table">
-            <thead><tr><th>Container No.</th><th class="num">Dwell</th><th>Yard Location <span class="rp-demo">Demo</span></th><th>Status</th></tr></thead>
+            <thead><tr><th>Container No.</th><th class="num">Dwell</th><th>Yard Location</th><th>Status</th></tr></thead>
             <tbody>
               @for (c of aging(); track c.containerNo) {
                 <tr>

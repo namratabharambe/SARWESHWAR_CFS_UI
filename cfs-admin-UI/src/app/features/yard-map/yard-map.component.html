@@ -521,18 +521,27 @@
         type="button"
         (click)="rotateMap(15)"
         class="yard-zoom-btn flex h-8 w-8 items-center justify-center rounded-xl text-slate-700 dark:text-slate-300 cursor-pointer"
-        title="Rotate map (Shift + drag to rotate freely)">
+        title="Rotate map right (Shift + drag to rotate freely)">
         <span class="material-icons text-base">rotate_right</span>
       </button>
 
-      <!-- Compass: needle points north; click to turn the map back to north up -->
+      <!-- Rotate the whole map 15° anticlockwise -->
+      <button
+        type="button"
+        (click)="rotateMap(-15)"
+        class="yard-zoom-btn flex h-8 w-8 items-center justify-center rounded-xl text-slate-700 dark:text-slate-300 cursor-pointer"
+        title="Rotate map left (Shift + drag to rotate freely)">
+        <span class="material-icons text-base">rotate_left</span>
+      </button>
+
+      <!-- Compass: needle points north; click to go back to the default (yard-aligned) view -->
       <button
         type="button"
         (click)="rotateMap()"
         class="yard-zoom-btn flex h-8 w-8 items-center justify-center rounded-xl text-slate-700 dark:text-slate-300 cursor-pointer"
-        [title]="bearing() ? 'Reset to north (' + bearing() + '°)' : 'North up'">
-        <span class="material-icons text-base transition-transform duration-200" [style.transform]="'rotate(' + -bearing() + 'deg)'"
-          [class.text-brand]="bearing() !== 0">navigation</span>
+        [title]="bearing() !== defaultBearing ? 'Back to default view (' + bearing() + '°)' : 'Default view'">
+        <span class="material-icons text-base transition-transform duration-200" [style.transform]="'rotate(' + bearing() + 'deg)'"
+          [class.text-brand]="bearing() !== defaultBearing">navigation</span>
       </button>
 
       <!-- Thin Horizontal Divider Line -->
@@ -706,7 +715,7 @@
               <span>Occupied</span>
             </div>
             <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-xs bg-[#2563eb] shrink-0"></span>
+              <span class="h-2.5 w-2.5 rounded-xs bg-[#7c3aed] shrink-0"></span>
               <span>Reserved</span>
             </div>
             <div class="flex items-center gap-2">

@@ -106,6 +106,39 @@ export function locate(slots: RouteSlot[], name: string): Spot | null {
   return spot(trucks[h % trucks.length]);
 }
 
+/** A gate from api/yard/geofences (only what routing needs). */
+export interface RouteGate {
+  type: 'GATE_IN' | 'GATE_OUT';
+  center: { lat: number; lng: number };
+}
+
+/**
+ * The real gate for a task location that names a gate ("GATE", "GATE IN", "Gate Out", "GATE-02 (Outbound...)").
+ * The name decides when it says in / out; a bare "GATE" is Gate In as the pickup and Gate Out as the destination.
+ * Null when the name is not a gate or the gates are not loaded (the caller then falls back to locate()).
+ */
+export function gateSpot(gates: RouteGate[], name: string, end: 'source' | 'dest'): Spot | null {
+  const n = name.trim().toUpperCase();
+  if (!/GATE/.test(n)) return null;
+  const type = /OUT/.test(n) ? 'GATE_OUT' : /GATE[\s_-]*IN\b|INBOUND/.test(n) ? 'GATE_IN' : end === 'dest' ? 'GATE_OUT' : 'GATE_IN';
+  const g = gates.find((x) => x.type === type);
+  return g ? { ll: [g.center.lat, g.center.lng], label: type === 'GATE_IN' ? 'GATE IN' : 'GATE OUT' } : null;
+}
+
+/**
+ * Where a task end is on the map. A yard slot (B-9-A-G) is that slot. Anything else — a gate, a truck lane, "IN_YARD",
+ * or no location at all (a container just gated in has none) — is a gate: Gate In for the pickup, Gate Out for the
+ * destination (unless the name says otherwise). Other names (a block, "B-9") still go through locate(), so an unknown
+ * name shows "Not found" instead of quietly pointing at a gate.
+ */
+export function endSpot(slots: RouteSlot[], gates: RouteGate[], name: string, end: 'source' | 'dest'): Spot | null {
+  const n = name.trim().toUpperCase();
+  if (parseLocation(n)) return locate(slots, n);
+  const gateLike = !n || /GATE|LANE|TRUCK|PARK|DOCK|YARD/.test(n);
+  if (gateLike) return gateSpot(gates, /GATE/.test(n) ? n : 'GATE', end) ?? (n ? locate(slots, n) : null);
+  return locate(slots, n);
+}
+
 // ---- routing grid -------------------------------------------------------------------------------------------------
 
 const M_LAT = 110540;

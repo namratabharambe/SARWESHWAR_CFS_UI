@@ -1,6 +1,10 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, effect, input, output, viewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, effect, inject, input, output, viewChild } from '@angular/core';
 import * as L from 'leaflet';
+import 'leaflet-rotate'; // map rotation, so this map opens turned like the Yard Map
 import { ParkingSlot } from 'app/features/yard-map/yard-map.models';
+import { YARD_VIEW, YardMapService } from 'app/features/yard-map/yard-map.service';
+import { buildGateLayer } from 'app/features/yard-map/gate-layer';
+import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
 
 export interface GridCell {
   /** The slot's name, e.g. A-12-C-1: exactly one square on the map. */
@@ -34,6 +38,20 @@ const BLOCK_COLOR: Record<string, string> = {
   F: '#56B4E9', '14': '#56B4E9', G: '#F0E442', H: '#7851A9', I: '#5a85b0', HS: '#D55E00',
 };
 const SELECTED = '#facc15'; // the Yard Map's highlight yellow
+const TAKEN = '#b91c1c'; // edge of a slot another rule holds
+const OCCUPIED = '#ef4444'; // a slot holding a container (red, as in the Yard Map legend)
+
+const esc = (t: string) => t.replace(/[<>&"]/g, '');
+/** Hover details of a slot: whether it is free, which rule holds it, and the containers in it per tier. */
+function slotTip(s: ParkingSlot, id: string, occ: boolean, sel: boolean, rule?: string): string {
+  const state = sel ? '<b style="color:#a16207">Selected for this rule</b>'
+    : rule ? `<b style="color:${TAKEN}">Assigned to rule “${esc(rule)}”</b><br><span style="color:#64748b">Cannot be selected for this rule</span>`
+    : '<b style="color:#047857">Free to select</b>';
+  const tiers = (s.tiers ?? []).slice().sort((a, b) => b.tier - a.tier)
+    .map((t) => `<div>Tier ${t.tier === 0 ? 'G' : t.tier} · ${esc(t.containerNo)} · ${t.size} ft</div>`).join('');
+  const boxes = tiers || (s.containerNumber ? `<div>${esc(s.containerNumber)}</div>` : '');
+  return `<div style="font:12px/1.45 Inter,sans-serif"><b>${esc(id)}</b> · ${occ ? 'Occupied' : 'Empty'}<br>${state}${boxes ? `<div style="margin-top:4px;font-family:ui-monospace,monospace;font-size:11px">${boxes}</div>` : ''}</div>`;
+}
 /** Angle (deg) of the slot's long edge on screen, kept between -90 and 90 so the name never reads upside down. */
 function slotAngle(pts: [number, number][]): number {
   const edge = (a: [number, number], b: [number, number]) => {
@@ -48,6 +66,8 @@ function slotAngle(pts: [number, number][]): number {
   if (deg <= -90) deg += 180;
   return deg;
 }
+/** An angle kept between -90 and 90, so text never reads upside down. */
+const upright = (deg: number): number => ((((deg + 90) % 180) + 180) % 180) - 90;
 /** Slot names are drawn only from this zoom in; further out they would pile on top of each other. */
 const LABEL_ZOOM = 19;
 
@@ -59,9 +79,12 @@ const LABEL_ZOOM = 19;
   selector: 'app-block-map',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MapFullscreenComponent],
   styles: [
     `
       :host { display: block; }
+      .wrap { position: relative; }
+      .wrap:fullscreen .map { height: 100%; border-radius: 0; border: 0; }
       .map { height: var(--map-h, 380px); min-height: 320px; width: 100%; border-radius: 12px; border: 1px solid #d6e0eb; overflow: hidden; background: #0f172a; z-index: 0; }
       :host ::ng-deep .blk-badge { display: flex; align-items: center; justify-content: center; border-radius: 999px; font: 800 11px/1 Inter, sans-serif; color: #fff; background: rgba(15, 23, 42, 0.75); border: 1.5px solid rgba(255, 255, 255, 0.7); }
       :host ::ng-deep .slot-lbl { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; font: 900 8.5px/1 Inter, sans-serif; letter-spacing: -0.2px; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
@@ -70,7 +93,7 @@ const LABEL_ZOOM = 19;
       :host ::ng-deep .blk-badge.on { background: #ffcc00; color: #041d3c; border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 204, 0, 0.35); }
     `,
   ],
-  template: `<div #map class="map" role="application" aria-label="Yard map with the ground slots of each block"></div>`,
+  template: `<div class="wrap" #wrap><div #map class="map" role="application" aria-label="Yard map with the ground slots of each block"></div><app-map-fullscreen [target]="wrap" /></div>`,
 })
 export class BlockMapComponent implements AfterViewInit, OnDestroy {
   readonly slots = input<ParkingSlot[]>([]);
@@ -86,6 +109,7 @@ export class BlockMapComponent implements AfterViewInit, OnDestroy {
   private readonly el = viewChild.required<ElementRef<HTMLDivElement>>('map');
   private map?: L.Map;
   private layer?: L.LayerGroup;
+  private readonly gates$ = inject(YardMapService).loadGates();
   private fitted = '';
 
   constructor() {
@@ -94,10 +118,12 @@ export class BlockMapComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    this.map = L.map(this.el().nativeElement, { center: [18.9031, 73.0466], zoom: 18, minZoom: 15, maxZoom: 22, preferCanvas: true, attributionControl: false });
+    // Same default view as the Yard Map (turned so Block A is on top, warehouse level).
+    this.map = L.map(this.el().nativeElement, { center: YARD_VIEW.center, zoom: YARD_VIEW.zoom, minZoom: 15, maxZoom: 22, preferCanvas: true, attributionControl: false, rotate: true, bearing: YARD_VIEW.bearing, rotateControl: false, touchRotate: true } as L.MapOptions);
     L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { maxZoom: 22, maxNativeZoom: 20 }).addTo(this.map);
     this.layer = L.layerGroup().addTo(this.map);
     const map = this.map;
+    this.gates$.subscribe((g) => this.map === map && buildGateLayer(map, g, LABEL_ZOOM).addTo(map));
     const labels = () => map.getContainer().classList.toggle('no-labels', map.getZoom() < LABEL_ZOOM);
     map.on('zoomend', labels);
     labels();
@@ -134,19 +160,23 @@ export class BlockMapComponent implements AfterViewInit, OnDestroy {
 
       // Every block is drawn as on the Yard Map; blocks that are not chosen are a little fainter and not clickable.
       if (!chosen.has(block) || !id) {
-        L.polygon(pts, { color, weight: 1.2, opacity: chosen.size ? 0.55 : 0.95, fillColor: color, fillOpacity: occ ? 0.38 : 0.18, interactive: false }).addTo(this.layer);
+        L.polygon(pts, { color, weight: 1.2, opacity: chosen.size ? 0.55 : 0.95, fillColor: occ ? OCCUPIED : color, fillOpacity: occ ? 0.45 : 0.18, interactive: false }).addTo(this.layer);
         continue;
       }
       focus.push(...pts);
       const sel = picked.has(id);
       const other = this.taken()[id];
+      // Assigned to another rule: grey with a red dashed edge, and it cannot be picked for this rule.
+      const locked = !!other && !sel;
       const poly = L.polygon(pts, sel
         ? { color: SELECTED, weight: 3, opacity: 1, fillColor: SELECTED, fillOpacity: occ ? 0.55 : 0.8 }
-        : { color: other ? '#ffffff' : color, weight: 2.4, opacity: 1, dashArray: other ? '4 3' : undefined, fillColor: color, fillOpacity: occ ? 0.7 : other ? 0.4 : 0.15 }).addTo(this.layer);
-      poly.bindTooltip(`${id} · ${occ ? 'occupied' : 'empty'}${sel ? ' · selected' : ''}${other ? ` · allotted to ${other}` : ''}`, { sticky: true, direction: 'top' });
-      if (!readonly) poly.on('click', () => this.toggled.emit({ block, id }));
+        : locked
+          ? { color: TAKEN, weight: 2.4, opacity: 1, dashArray: '4 3', fillColor: '#64748b', fillOpacity: 0.7 }
+          : { color: occ ? OCCUPIED : color, weight: 2.4, opacity: 1, fillColor: occ ? OCCUPIED : color, fillOpacity: occ ? 0.7 : 0.15 }).addTo(this.layer);
+      poly.bindTooltip(slotTip(s, id, occ, sel, other), { sticky: true, direction: 'top' });
+      if (!readonly && !locked) poly.on('click', () => this.toggled.emit({ block, id }));
       // The slot's name (e.g. B-9-A) along the slot, as on the Yard Map.
-      L.marker([s.lat, s.lng], { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="slot-lbl${sel ? ' sel' : ''}" style="transform:translate(-50%,-50%) rotate(${slotAngle(pts)}deg)">${id}</div>` }) }).addTo(this.layer);
+      L.marker([s.lat, s.lng], { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="slot-lbl${sel ? ' sel' : ''}" style="transform:translate(-50%,-50%) rotate(${upright(slotAngle(pts) + YARD_VIEW.bearing)}deg)">${id}</div>` }) }).addTo(this.layer);
     }
 
     // Block name badges, the chosen ones highlighted.
@@ -162,7 +192,7 @@ export class BlockMapComponent implements AfterViewInit, OnDestroy {
     if (key !== this.fitted) {
       this.fitted = key;
       if (focus.length) this.map.fitBounds(L.latLngBounds(focus), { padding: [24, 24], maxZoom: 21 });
-      else this.map.setView([18.9031, 73.0466], 18);
+      else this.map.setView(YARD_VIEW.center, YARD_VIEW.zoom);
     }
   }
 }

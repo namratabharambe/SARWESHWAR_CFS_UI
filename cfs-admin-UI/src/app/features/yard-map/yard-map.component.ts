@@ -15,7 +15,8 @@ import {
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { dropSlots, mergeFortyFootSlots, tierName, TOP_TIER, YardMapService } from './yard-map.service';
+import { buildGateLayer } from './gate-layer';
+import { dropSlots, mergeFortyFootSlots, SLOT_TIERS, slotUsage, tierName, TOP_TIER, YARD_VIEW, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
   ParkingSlotStatus,
@@ -153,7 +154,10 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly legendExpanded = signal<boolean>(true);
   public readonly isMapMaximized = signal<boolean>(false);
   /** Map rotation in degrees clockwise from north (0 = north up). */
-  public readonly bearing = signal(0);
+  /** Default view (matches the agreed screenshot): Block A on top, Block I at the bottom, warehouse level. */
+  public readonly defaultBearing = YARD_VIEW.bearing;
+  private readonly defaultCenter: L.LatLngTuple = YARD_VIEW.center;
+  public readonly bearing = signal(this.defaultBearing);
 
   // Layer Visibility Toggles
   public readonly layerBlocks = signal<boolean>(true);
@@ -704,8 +708,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!container) return;
 
     this.map = L.map(container, {
-      center: [18.9031, 73.0466],
+      center: this.defaultCenter,
       zoom: 19,
+      bearing: this.defaultBearing,
       minZoom: 15,
       maxZoom: 22,
       zoomControl: false,
@@ -723,6 +728,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.blockBadgeLayerGroup = L.layerGroup().addTo(this.map);
     this.markerLayerGroup = L.layerGroup().addTo(this.map);
     this.highlightCircleGroup = L.layerGroup().addTo(this.map);
+
+    // Gate In / Gate Out from api/yard/geofences (shared helper, same look on every map); follows the Gate checkbox
+    this.yardService.loadGates().subscribe((gates) => {
+      if (!this.map) return;
+      this.gateLayer = buildGateLayer(this.map, gates, this.labelConfig.overviewMaxZoom);
+      this.syncGateLayer();
+    });
 
     // Keep block cards visually proportional across zoom levels
     const updateCardScale = () => {
@@ -762,7 +774,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.renderGpsPolygons();
 
     // Default focus directly on Sarveshwar CFS core container stacks
-    this.map.setView([18.9031, 73.0466], 19);
+    this.map.setView(this.defaultCenter, 19);
 
     setTimeout(() => {
       this.map?.invalidateSize();
@@ -939,6 +951,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         break;
       case 'gate':
         this.layerGate.update((v) => !v);
+        this.syncGateLayer();
         break;
       case 'routes':
         this.layerRoutes.update((v) => !v);
@@ -1055,15 +1068,16 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const isSlotSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
 
       const isOccupied = slot.status === 'occupied';
+      const use = slotUsage(slot);
 
-      const blockLetter = (slot.block || 'A').toUpperCase();
-      const blockColor = this.blockBorderColorMap[blockLetter] || { stroke: '#06b6d4', fill: '#0284c7' };
+      // Every slot has the same sky-blue outline (Block F's colour) so only the Legend fill tells slots apart.
+      const blockColor = this.blockBorderColorMap['F'];
 
-      // High-visibility parking location overlay with clear boundaries
+      // High-visibility parking location overlay with clear boundaries; the fill shows the Legend state.
       const showZones = this.layerZones();
       let strokeColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : blockColor.stroke;
-      let fillColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : blockColor.fill;
-      let fillOpacity = !showZones ? 0 : isSlotSelected ? 0.70 : isOccupied ? 0.38 : 0.18;
+      let fillColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : use.state === 'available' ? blockColor.fill : use.color;
+      let fillOpacity = !showZones ? 0 : isSlotSelected ? 0.70 : use.state === 'available' ? 0.18 : 0.6;
       let weight = !showZones ? 0 : isSlotSelected ? 3.5 : 2.0;
       let opacity = !showZones ? 0 : isSlotSelected ? 1.0 : 0.95;
 
@@ -1076,16 +1090,14 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         className: `cfs-enterprise-slot-polygon ${isSlotSelected ? 'slot-highlight-animated' : ''}`,
       });
 
-      const statusPillStyle = isOccupied
-        ? 'background: #eff6ff; color: #0284c7; border: 1px solid #bae6fd;'
-        : 'background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;';
+      const statusPillStyle = `background: ${use.color}1a; color: ${use.color}; border: 1px solid ${use.color}66;`;
 
       polygon.bindTooltip(
         `<div class="cfs-compact-tooltip" style="display:flex;flex-direction:column;gap:3px;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
           <div class="cfs-tip-title" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;font-family:ui-monospace,monospace;color:#0f172a;">
             <span style="color:#0f172a;">📍 ${slot.name}</span>
             <span class="cfs-tip-pill ${isOccupied ? 'occ' : 'avail'}" style="font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:0.05em;${statusPillStyle}">
-              ${isOccupied ? 'OCCUPIED' : 'AVAILABLE'}
+              ${use.label}${use.used ? ` · ${use.used}/${SLOT_TIERS} tiers` : ''}
             </span>
           </div>
           <div class="cfs-tip-coords" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;margin-top:2px;letter-spacing:0.02em;">
@@ -1699,10 +1711,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.map?.zoomOut();
   }
 
-  /** Turns the map by `step` degrees; with no step, back to north up. */
+  /** Turns the map by `step` degrees; with no step, back to the default view (rotation, centre and zoom). */
   public rotateMap(step?: number): void {
     const map = this.map as RotatableMap | undefined;
-    map?.setBearing(step === undefined ? 0 : (map.getBearing() + step + 360) % 360);
+    if (!map) return;
+    if (step !== undefined) return map.setBearing((map.getBearing() + step + 360) % 360);
+    map.setBearing(this.defaultBearing);
+    map.setView(this.defaultCenter, 19);
   }
 
   public resetZoom(): void {
@@ -1796,9 +1811,19 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.triggerToast(`Tracking Equipment: ${equip.equipmentId} (${equip.type} - ${equip.makeModel}) at ${equip.currentLocation}`);
   }
 
+  private gateLayer: L.LayerGroup | null = null;
+
+  /** Gate In / Gate Out signs follow the Gate checkbox in Map Layers. */
+  private syncGateLayer(): void {
+    if (!this.map || !this.gateLayer) return;
+    if (this.layerGate()) this.gateLayer.addTo(this.map);
+    else this.gateLayer.remove();
+  }
+
   public openGateOnMap(gate: GateMasterRecord): void {
     this.selectTab('Yard Map Overview');
     this.layerGate.set(true);
+    this.syncGateLayer();
     if (this.map && gate.lat && gate.lng) {
       this.map.flyTo([gate.lat, gate.lng], 19, { duration: 1.2 });
     }

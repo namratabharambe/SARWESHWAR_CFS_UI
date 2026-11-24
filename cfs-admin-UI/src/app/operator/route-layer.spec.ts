@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { of } from 'rxjs';
 import * as L from 'leaflet';
 import { describe, expect, it } from 'vitest';
 import { YardMapService } from 'app/features/yard-map/yard-map.service';
@@ -9,7 +10,7 @@ import { RouteLayerComponent } from './route-layer.component';
 const slots = CFS_GPS_SLOTS.map((g) => ({ id: g.id, code: g.code, block: g.block, bay: g.bay, row: g.row, zone: g.block === 'F' ? 'truck-parking' : '', lat: g.center.lat, lng: g.center.lng, polygonPoints: g.polygon }));
 
 function setup(source: string, dest: string, stage = 0) {
-  TestBed.configureTestingModule({ providers: [{ provide: YardMapService, useValue: { slots: signal(slots) } }] });
+  TestBed.configureTestingModule({ providers: [{ provide: YardMapService, useValue: { slots: signal(slots), gates: signal([]), loadGates: () => of([]) } }] });
   const div = document.createElement('div');
   Object.defineProperty(div, 'clientWidth', { value: 900 });
   Object.defineProperty(div, 'clientHeight', { value: 600 });

@@ -207,7 +207,7 @@ const blank = (): Draft => ({
               <div><span class="lbl">Movement Category</span><app-multi-select [options]="movements" [(value)]="draft.movements" placeholder="Select movement categories" /></div>
               <div><span class="lbl">Special Handling</span><app-multi-select [options]="handling" [(value)]="draft.handling" placeholder="Select special handling" />
                 <p class="mt-1.5 text-xs text-[#5a758d]">Attributes combine — e.g. 40 FT + High Cube + Reefer + Import Loaded.</p></div>
-              <div><span class="lbl">Applicable Yard Blocks *</span><app-multi-select [options]="areas" prefix="Block " [(value)]="draft.areas" (valueChange)="onBlocksChange()" [invalid]="!!errors().areas" placeholder="Select blocks" />
+              <div><span class="lbl">Applicable Yard Blocks *</span><app-multi-select [options]="areas" prefix="Block " [disabled]="fullBlocks()" [(value)]="draft.areas" (valueChange)="onBlocksChange()" [invalid]="!!errors().areas" placeholder="Select blocks" />
                 @if (errors().areas) {<p class="err">{{ errors().areas }}</p>}</div>
               <!-- Ground slots per block: one number per selected block; the total is their sum -->
               @if (draft.areas.length) {
@@ -250,7 +250,7 @@ const blank = (): Draft => ({
                       <p class="text-xs text-[#5a758d]">Choose a block on the left to highlight it here. Each block gets the number of slots you enter for it, empty ones first; click a square to add or remove it yourself.</p></div>
                     <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5a758d]">
                       <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#0072B2] bg-[#0072B2]/15"></i>Empty</span>
-                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#0072B2] bg-[#0072B2]/70"></i>Occupied</span>
+                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#ef4444] bg-[#ef4444]/70"></i>Occupied</span>
                       <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm bg-[#facc15]"></i>Selected</span>
                       <button type="button" class="btn-ghost h-8 cursor-pointer rounded-lg px-3 text-xs" (click)="autoPick()">Auto-select</button>
                     </div>
@@ -384,6 +384,14 @@ export class RulesComponent {
   readonly takenByOthers = computed(() => {
     const self = this.drawer()?.id;
     return Object.fromEntries(Object.entries(this.store.allotted()).filter(([, a]) => a.ruleId !== self).map(([slot, a]) => [slot, a.ruleName || a.ruleId]));
+  });
+
+  /** Blocks whose every slot another rule already holds: nothing left to give a new rule. */
+  readonly fullBlocks = computed(() => {
+    const taken = this.takenByOthers();
+    const out: Record<string, string> = {};
+    for (const [b, cells] of Object.entries(this.cellsOf())) if (cells.length && cells.every((c) => taken[c.id])) out[b] = 'All slots assigned to other rules';
+    return out;
   });
 
   readonly categoryOptions = CATEGORIES.map((c) => ({ value: c, label: c }));
@@ -534,6 +542,8 @@ export class RulesComponent {
   /** Manual pick on the map; the Ground Slots number follows what is selected. */
   toggleCell(block: string, id: string): void {
     const cur = this.draft.grids?.[block] ?? [];
+    // a slot another rule holds cannot be added (one already in this rule can still be removed)
+    if (this.takenByOthers()[id] && !cur.includes(id)) return;
     this.draft.grids = { ...this.draft.grids, [block]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] };
     this.syncSlots();
   }

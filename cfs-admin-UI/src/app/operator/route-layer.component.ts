@@ -2,7 +2,7 @@ import { Component, DestroyRef, afterNextRender, computed, effect, inject, input
 import * as L from 'leaflet';
 import type { YardMapComponent } from 'app/features/yard-map/yard-map.component';
 import { YardMapService } from 'app/features/yard-map/yard-map.service';
-import { LL, Spot, locate, slotLabel, usable } from './yard-routing';
+import { LL, Spot, buildGrid, endSpot, findRoute, slotLabel, startPoint, usable } from './yard-routing';
 
 const esc = (t: string) => t.replace(/[<>&"]/g, '');
 const pin = (kind: 'Pickup' | 'Destination', label: string, color: string, icon: string) =>
@@ -14,7 +14,7 @@ const LABEL_ZOOM = 20;
 /**
  * Draws the task's route on the real Yard Map's own Leaflet map, so it pans and zooms with the map:
  *  - a Pickup pin and a Destination pin, labelled with the exact yard slot (e.g. "Pickup B-25-F"),
- *  - a straight line from pickup to destination with direction arrows,
+ *  - the route from pickup to destination along the yard aisles (gates at their real Gate In / Gate Out spot), with direction arrows,
  *  - the stacker marker for the current step,
  *  - when zoomed in, a Block-Bay-Row label (C-27-A) on every slot square, with the two task slots highlighted.
  * The map is read from the embedded Yard Map component; the Yard Map module itself is not changed.
@@ -38,7 +38,10 @@ export class RouteLayerComponent {
   readonly stage = input(0);
   readonly warn = signal('');
 
-  private readonly all = inject(YardMapService).slots;
+  private readonly yardService = inject(YardMapService);
+  private readonly all = this.yardService.slots;
+  /** Gate In / Gate Out from api/yard/geofences: a gate pickup / destination is drawn and routed at the real gate. */
+  private readonly gates = this.yardService.gates;
   /** Yard slots with usable coordinates. */
   private readonly slots = computed(() => usable(this.all()));
   private readonly ready = signal(false);
@@ -52,9 +55,13 @@ export class RouteLayerComponent {
   private readonly onZoom = () => this.drawArrows();
   private readonly onMove = () => this.drawLabels();
 
-  readonly ends = computed(() => ({ a: locate(this.slots(), this.source()), b: locate(this.slots(), this.dest()) }));
+  readonly ends = computed(() => ({
+    a: endSpot(this.slots(), this.gates(), this.source(), 'source'),
+    b: endSpot(this.slots(), this.gates(), this.dest(), 'dest'),
+  }));
 
   constructor() {
+    this.yardService.loadGates().subscribe();
     let raf = 0;
     let tries = 0;
     afterNextRender(() => {
@@ -101,7 +108,8 @@ export class RouteLayerComponent {
     this.hot = new Set([a?.label, b?.label].filter((x): x is string => !!x));
     this.drawLabels();
     // A gate / truck-lane end is drawn at the nearest truck-parking spot; label it with the task's own text, not that spot's code.
-    const name = (s: { label: string }, text: string) => (/LANE|TRUCK|GATE|PARK|DOCK/i.test(text) ? text.trim().toUpperCase() : s.label);
+    // A gate end found at the real gate is labelled GATE IN / GATE OUT.
+    const name = (s: { label: string }, text: string) => (/^GATE (IN|OUT)$/.test(s.label) ? s.label : /LANE|TRUCK|GATE|PARK|DOCK/i.test(text) ? text.trim().toUpperCase() : s.label);
     if (a) L.marker(a.ll, { icon: pin('Pickup', name(a, this.source()), '#12a150', 'my_location'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
     if (b) L.marker(b.ll, { icon: pin('Destination', name(b, this.dest()), '#e5322d', 'flag'), zIndexOffset: 1000, interactive: false }).addTo(this.group);
     if (!a || !b) {
@@ -109,10 +117,21 @@ export class RouteLayerComponent {
       return;
     }
 
-    // a simple straight line from the pickup to the destination (not following the roads)
-    const start: LL = [a.ll[0] - 0.0004, a.ll[1] - 0.0004];
+    // Route over the open aisles between the blocks (see yard-routing.ts), so a gate pickup / drop leaves or enters the
+    // yard through the real gate. If routing fails for any reason, fall back to a straight line.
+    let start: LL = [a.ll[0] - 0.0004, a.ll[1] - 0.0004];
+    let approach: LL[] = stage === 0 ? [start, a.ll] : [];
     this.line = [a.ll, b.ll];
-    const approach: LL[] = stage === 0 ? [start, a.ll] : [];
+    try {
+      const grid = buildGrid(this.slots());
+      this.line = findRoute(grid, a.ll, b.ll);
+      if (stage === 0) {
+        start = startPoint(grid);
+        approach = findRoute(grid, start, a.ll);
+      }
+    } catch (e) {
+      console.error('Route could not be calculated, drawing a straight line.', e);
+    }
     if (approach.length) L.polyline(approach, { color: '#64748b', weight: 4, dashArray: '2 9', opacity: 0.9, interactive: false }).addTo(this.group);
     L.polyline(this.line, { color: '#ffffff', weight: 11, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(this.group);
     L.polyline(this.line, { color: '#1a73e8', weight: 6, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(this.group);

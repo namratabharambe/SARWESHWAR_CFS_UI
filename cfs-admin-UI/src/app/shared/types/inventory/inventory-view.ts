@@ -112,7 +112,8 @@ export const conditionOf = (c: ContainerInventoryItem): 'Good' | 'Damaged' => (c
 
 /** Yard slot as Block-Row-Bay (A-12-03), falling back to the free-text location. */
 /** Yard slot as Block-Row-Bay (A-12-03); '—' when no slot is recorded (gate-only containers carry '-' placeholders). */
-export const locationCode = (c: ContainerInventoryItem): string => [c.block, c.row, c.bay].filter((v) => v && v !== '-').join('-') || '—';
+/** Yard location as the API gives it: Block-Row-Bay-Tier, e.g. B-2-B-3 (the tier is left off only when there is none). */
+export const locationCode = (c: ContainerInventoryItem): string => [c.block, c.row, c.bay, c.tier].filter((v) => v && v !== '-').join('-') || '—';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function fmtDateTime(raw?: string): string {
