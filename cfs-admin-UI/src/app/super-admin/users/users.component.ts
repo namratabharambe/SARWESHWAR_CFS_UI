@@ -125,7 +125,7 @@ export class UsersComponent {
   readonly detailId = signal<string | null>(null);
   readonly tab = signal<DrawerTab>('overview');
   readonly menu = signal<{ user: User; top: number; right: number } | null>(null);
-  readonly form = signal<{ user: User | null } | null>(null);
+  readonly form = signal<{ user: User | null; mode?: 'invite' | 'create' } | null>(null);
   readonly pending = signal<Pending | null>(null);
   readonly resetFor = signal<User | null>(null);
 
@@ -313,19 +313,33 @@ export class UsersComponent {
     });
   }
 
-  /** Live: edit changes name and phone; a new user is invited by email (the invitation is valid for 48 hours). */
+  /** Live: edit changes name and phone; a new user is invited by email or created directly with password. */
   private saveLive(editing: User | null, d: UserDraft): void {
     const first = d.firstName.trim();
     // The server requires a last name: when left empty keep the user's existing one.
     const last = d.lastName.trim() || this.fromApi().find((u) => u.id === editing?.id)?.lastName || first;
     const clientId = this.tenantStore.tenants().find((t) => t.name === d.tenant)?.id;
     const siteId = this.apiSites().find((x) => x.name === d.site && x.clientId === clientId)?.id;
+    const isCreate = d.mode === 'create';
     const call = editing
       ? this.api.updateDetails(editing.id, { firstName: first, lastName: last, email: editing.email, mobileNumber: d.phone || null })
+      : isCreate
+      ? this.api.createUser({
+          UserName: d.username.trim() || d.email,
+          Password: d.password,
+          FirstName: first,
+          LastName: last,
+          Email: d.email,
+          MobileNumber: d.phone || null,
+          ClientId: clientId,
+          SiteId: siteId,
+          Role: d.role,
+          SiteRoles: siteId ? [{ SiteId: siteId, Role: d.role }] : undefined,
+        })
       : this.api.invite({ userName: d.username.trim() || d.email, firstName: first, lastName: last, email: d.email, mobileNumber: d.phone || null, clientId, role: d.role, siteIds: siteId ? [siteId] : [] });
     call.subscribe({
       next: () => {
-        this.toast.show(editing ? `${d.name.trim()} was updated.` : `Invitation sent to ${d.email}.`);
+        this.toast.show(editing ? `${d.name.trim()} was updated.` : isCreate ? `User ${d.name.trim()} was created successfully.` : `Invitation sent to ${d.email}.`);
         this.form.set(null);
         this.load();
         this.tenantStore.refresh();
@@ -337,7 +351,7 @@ export class UsersComponent {
   save(d: UserDraft): void {
     const editing = this.form()?.user;
     if (this.live) return this.saveLive(editing ?? null, d);
-    const scope = ROLE_SCOPE[d.role];
+    const scope = ROLE_SCOPE[d.role] ?? { tenant: true, site: true };
     const tenant = scope.tenant ? d.tenant : 'Platform';
     const sites = d.role === 'Super Admin' ? ['All Sites'] : d.role === 'Tenant Admin' ? this.tenantSites()[tenant] ?? [] : [d.site];
     if (editing) {
@@ -350,14 +364,17 @@ export class UsersComponent {
       );
       this.toast.show(`${d.name.trim()} was updated.`);
     } else {
+      const isCreate = d.mode === 'create';
       const user: User = {
         id: `u${Date.now()}`, name: d.name.trim(), username: d.username.trim(), email: d.email, phone: d.phone || '—', role: d.role, tenant, sites,
-        status: 'Invited', lastLogin: null, createdOn: new Date().toISOString().slice(0, 10), twoFactor: false, invitationExpiry: d.invitationExpiry,
-        events: [{ when: 'Just now', actor: 'Super Admin', text: `Invitation recorded (expires in ${d.invitationExpiry}), simulated` }, { when: 'Just now', actor: 'Super Admin', text: 'Account created' }],
+        status: isCreate ? 'Active' : 'Invited', lastLogin: null, createdOn: new Date().toISOString().slice(0, 10), twoFactor: false, invitationExpiry: isCreate ? undefined : d.invitationExpiry,
+        events: isCreate
+          ? [{ when: 'Just now', actor: 'Super Admin', text: 'User created directly with password' }, { when: 'Just now', actor: 'Super Admin', text: 'Account created' }]
+          : [{ when: 'Just now', actor: 'Super Admin', text: `Invitation recorded (expires in ${d.invitationExpiry}), simulated` }, { when: 'Just now', actor: 'Super Admin', text: 'Account created' }],
       };
       this.demo.update((l) => [user, ...l]);
       this.page.set(1);
-      this.toast.show(`Invitation recorded for ${user.name}. No email was sent in this prototype.`);
+      this.toast.show(isCreate ? `User ${user.name} was created successfully.` : `Invitation recorded for ${user.name}. No email was sent in this prototype.`);
     }
     this.form.set(null);
   }
