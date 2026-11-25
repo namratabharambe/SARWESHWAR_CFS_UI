@@ -1,6 +1,7 @@
 import { NewOperatorComponent } from '../../dialogs/task-new-operator';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { forkJoin, map } from 'rxjs';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { StackViewComponent } from '../../dialogs/task-stack';
 import { TierElevationComponent } from 'app/features/yard-map/Components/tier-elevation.component';
@@ -216,8 +217,6 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                         <div class="text-slate-700 dark:text-slate-300">Move {{ s.t.container }} → {{ slot(s.t.dest, s.t.containerSize) }}</div>
                         @if (!s.unlocked && s.t.status !== 'Completed') {
                           <div class="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>{{ s.main ? 'Unlocks after the Sub tasks complete' : 'Unlocks after the Sub above completes' }}</div>
-                        } @else if (s.unlocked) {
-                          <button class="mt-1 rounded-md bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-emerald-700" (click)="completeStep(s.t)">Mark Complete</button>
                         }
                       </div>
                     </li>
@@ -273,7 +272,11 @@ export class TaskDetailComponent {
   readonly historyCount = signal(0);
   /** Opened right after creating the task: Back goes to the main Tasks page (cards + list), not the empty create form. */
   readonly backTo = history.state?.fromCreate ? '/tasks' : '';
-  readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+  /** The task in the URL; follows it, so clicking Main / Sub in Dependencies shows that task's details on this page. */
+  private readonly idInUrl = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  get id(): string {
+    return this.idInUrl();
+  }
   private readonly api = inject(TaskApi);
   private readonly ref = inject(TaskRef);
   private readonly search = inject(ContainerSearch);
@@ -309,7 +312,21 @@ export class TaskDetailComponent {
   });
 
   constructor() {
-    this.reload();
+    // Each task shown on this page (first, or another step picked in Dependencies): fresh data, Details tab.
+    effect(() => {
+      this.idInUrl();
+      untracked(() => {
+        this.served.set(undefined);
+        this.loading.set(true);
+        this.group.set([]);
+        this.audit.set([]);
+        this.auditError.set('');
+        this.container.set(undefined);
+        this.editing.set(false);
+        this.tab.set('details');
+        this.reload();
+      });
+    });
   }
 
   /** Loads the task, its container, its cascading group and its audit trail. */
@@ -337,16 +354,6 @@ export class TaskDetailComponent {
       return { t: x, main: x === main, unlocked: x.unlocked ?? (!blocker && x.status !== 'Completed' && x.status !== 'Failed') };
     });
   });
-  completeStep(t: Task): void {
-    const id = t.id;
-    this.store.completeThrough(t).subscribe({
-      next: () => {
-        this.say(`${id} completed`);
-        this.reload();
-      },
-      error: (err) => this.say(apiError(err, `${id} could not be completed.`), 'error'),
-    });
-  }
   readonly blockers = computed(() =>
     (this.t()?.dependsOn ?? []).map((id) => this.store.tasks().find((x) => x.id === id)).filter((x): x is Task => !!x && x.status !== 'Completed'),
   );
