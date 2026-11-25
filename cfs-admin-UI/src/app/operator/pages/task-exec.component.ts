@@ -1,9 +1,12 @@
-import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { CameraScanComponent } from '../camera-scan.component';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OperatorStore, STARTABLE, hhmm, stamp } from '../operator.store';
+import { OperatorPrefs } from '../operator-prefs';
 import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
 import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
 import { RouteLayerComponent } from '../route-layer.component';
@@ -17,32 +20,34 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
   imports: [CameraScanComponent, YardMapComponent, RouteLayerComponent, RouterLink, StackViewComponent, MapFullscreenComponent],
   template: `
     @if (task(); as t) {
-      <div class="exec">
+      <div class="exec" [class.nomap]="!show('map')">
         <!-- Left: task information and the current step -->
         <section class="info">
           <div class="op-card">
+            @if (row('d.count') || row('d.priority')) {
             <div class="op-row op-between">
-              <span class="op-chip">Task {{ index() + 1 }} of {{ s.pending().length }}</span>
-              <span class="op-chip" [class]="'op-chip ' + t.priority.toLowerCase()">{{ t.priority }} Priority</span>
+              @if (row('d.count')) {<span class="op-chip">Task {{ index() + 1 }} of {{ s.pending().length }}</span>}
+              @if (row('d.priority')) {<span class="op-chip" [class]="'op-chip ' + t.priority.toLowerCase()">{{ t.priority }} Priority</span>}
             </div>
+            }
             <h2 class="cid op-mono">{{ t.container }}</h2>
-            <p class="op-muted">{{ t.id }} &middot; {{ t.type }} &middot; Due {{ time(t.due) }}</p>
+            @if (row('d.idLine')) {<p class="op-muted">{{ t.id }} &middot; {{ t.type }} &middot; Due {{ time(t.due) }}</p>}
             <div class="op-grid c2 co">
               <div class="pt"><span class="op-label">Pickup</span><b>{{ slot(t.source, t.containerSize) }}</b></div>
               <div class="pt"><span class="op-label">Destination</span><b>{{ slot(t.dest, t.containerSize) }}</b></div>
             </div>
             <dl class="meta">
-              <dt>Equipment</dt><dd>{{ t.equipment || '-' }}</dd>
-              <dt>Operator</dt><dd>{{ t.operator }}</dd>
-              <dt>Site</dt><dd>{{ t.site || '-' }}</dd>
-              <dt>SLA</dt><dd>{{ t.sla }}</dd>
-              <dt>Status</dt><dd>{{ t.status }}</dd>
-              @if (t.notes) { <dt>Notes</dt><dd>{{ t.notes }}</dd> }
+              @if (row('d.equipment')) {<dt>Equipment</dt><dd>{{ t.equipment || '-' }}</dd>}
+              @if (row('d.operator')) {<dt>Operator</dt><dd>{{ t.operator }}</dd>}
+              @if (row('d.site')) {<dt>Site</dt><dd>{{ t.site || '-' }}</dd>}
+              @if (row('d.sla')) {<dt>SLA</dt><dd>{{ t.sla }}</dd>}
+              @if (row('d.status')) {<dt>Status</dt><dd>{{ t.status }}</dd>}
+              @if (t.notes && row('d.notes')) { <dt>Notes</dt><dd>{{ t.notes }}</dd> }
             </dl>
           </div>
 
           <div class="tabs3" role="tablist">
-            @for (x of tabs; track x[0]) {
+            @for (x of shownTabs(); track x[0]) {
               <button type="button" role="tab" [attr.aria-selected]="tab() === x[0]" [class.on]="tab() === x[0]" (click)="tab.set(x[0])"><span class="material-icons">{{ x[1] }}</span>{{ x[2] }}</button>
             }
           </div>
@@ -67,17 +72,32 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
           } @else if (tab() === 'stack') {
             <div class="op-card tcard"><app-stack-view [no]="task()?.container ?? ''" [dest]="task()?.dest ?? ''" [planner]="false" /></div>
           } @else if (!canWork()) {
+            <!-- Same progress bar for every status: all done when Completed, not started while waiting -->
+            @if (show('progress')) {
+            <ol class="op-card steps" aria-label="Progress">
+              @for (n of steps; track n; let i = $index) {
+                <li [class.done]="t.status === 'Completed' || i < stage()" [class.cur]="t.status !== 'Completed' && !waitFor() && i === stage()"><b>{{ t.status === 'Completed' || i < stage() ? '✓' : i + 1 }}</b><span>{{ n }}</span></li>
+              }
+            </ol>
+            }
             <div class="op-card notice" [class.hold]="t.status === 'On Hold'">
-              <span class="material-icons">{{ t.status === 'On Hold' ? 'block' : 'info' }}</span>
-              <div><b>{{ t.status === 'On Hold' ? 'Move blocked' : 'Task ' + t.status }}</b><p class="op-muted">{{ t.status === 'On Hold' ? 'This container is on hold and cannot be moved.' : 'No actions are available for this task.' }}</p></div>
+              <span class="material-icons">{{ t.status === 'On Hold' ? 'block' : waitFor() ? 'lock' : t.status === 'Completed' ? 'task_alt' : 'info' }}</span>
+              @if (waitFor(); as w) {
+                <div><b>{{ s.stepName(t) }} is locked</b><p class="op-muted">Complete {{ s.stepName(w) }} ({{ w.id }}, {{ w.container }}: {{ w.status }}) first. You can view this step's details; Start unlocks when {{ s.stepName(w) }} is done.</p></div>
+                <button class="op-btn" disabled title="Unlocks when the previous step is completed"><span class="material-icons">lock</span>Start</button>
+              } @else {
+                <div><b>{{ t.status === 'On Hold' ? 'Move blocked' : 'Task ' + t.status }}</b><p class="op-muted">{{ t.status === 'On Hold' ? 'This container is on hold and cannot be moved.' : t.status === 'Completed' ? 'This step is done.' : 'No actions are available for this task.' }}</p></div>
+              }
               @if (t.status === 'On Hold') { <a class="op-btn danger" [routerLink]="['/stacker-operator/blocked', t.id]">View hold</a> }
             </div>
           } @else {
+          @if (show('progress')) {
           <ol class="op-card steps" aria-label="Progress">
             @for (n of steps; track n; let i = $index) {
               <li [class.done]="i < stage()" [class.cur]="i === stage()"><b>{{ i < stage() ? '✓' : i + 1 }}</b><span>{{ n }}</span></li>
             }
           </ol>
+          }
 
           <div class="op-card">
             @switch (stage()) {
@@ -88,9 +108,8 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
                 <ul class="checks">
                   @for (c of checks(); track c[0]) { <li [class.ok]="verified()"><span class="material-icons">{{ verified() ? 'check_circle' : 'radio_button_unchecked' }}</span><span>{{ c[0] }}</span><b>{{ c[1] }}</b></li> }
                 </ul>
-                @if (scanBlocked()) { <p class="op-muted">Scan blocked: no yard event for {{ t.container }}.</p> }
                 <div class="op-grid c2">
-                  <button class="op-btn ghost" [disabled]="checking() || verified() || scanBlocked()" (click)="openCamera()"><span class="material-icons">photo_camera</span> {{ checking() ? 'Checking...' : 'Scan Container' }}</button>
+                  <button class="op-btn ghost" [disabled]="checking() || verified()" (click)="openCamera()"><span class="material-icons">photo_camera</span> {{ checking() ? 'Checking...' : 'Scan Container' }}</button>
                   <button class="op-btn green" [disabled]="!verified()" (click)="confirmPickup()">Confirm Pickup{{ verified() ? ' (' + left() + 's)' : '' }}</button>
                 </div>
               }
@@ -112,20 +131,21 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
                 <div class="guide">
                   <span>Follow route to {{ stage() === 0 ? 'pickup' : 'destination' }} location<br /><b>{{ stage() === 0 ? '120 m ahead' : '80 m ahead' }}</b></span>
                 </div>
-                @if (stage() === 2 && dropBlocked()) { <p class="op-muted">Drop blocked: no yard event for {{ t.container }}.</p> }
-                <button class="op-btn green block" [disabled]="stage() === 2 && (checking() || dropBlocked())" (click)="arrived()">{{ stage() === 0 ? 'Arrived at Pickup' : checking() ? 'Checking...' : 'Confirm Drop' }}</button>
+                <button class="op-btn green block" [disabled]="stage() === 2 && checking()" (click)="arrived()">{{ stage() === 0 ? 'Arrived at Pickup' : checking() ? 'Checking...' : 'Confirm Drop' }}</button>
               }
             }
           </div>
-          <button class="op-btn ghost block" (click)="cancel()">Cancel Task</button>
+          @if (show('cancel')) {<button class="op-btn ghost block" (click)="cancel()">Cancel Task</button>}
           }
         </section>
 
         <!-- Right: yard map follows the current step -->
+        @if (show('map')) {
         <section class="op-card mapcol">
           <div class="op-row op-between"><span class="op-label">Yard map &middot; {{ steps[stage()] }}</span><span class="op-chip blue">Pickup {{ slot(t.source, t.containerSize) }} &rarr; Drop {{ slot(t.dest, t.containerSize) }}</span></div>
           <div class="mapbox" #box><app-yard-map #ym /><op-route-layer [yard]="ym" [source]="slot(t.source, t.containerSize)" [dest]="slot(t.dest, t.containerSize)" [stage]="stage()" /><app-map-fullscreen [target]="box" /></div>
         </section>
+        }
       </div>
 
       @if (camera()) {
@@ -135,7 +155,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
   `,
   styles: `
     .exec { display: grid; gap: 16px; grid-template-columns: 1fr; align-items: start; }
-    @media (min-width: 1024px) { .exec { grid-template-columns: minmax(340px, 440px) 1fr; } .mapcol { position: sticky; top: 80px; } .mapbox { height: calc(100vh - 220px); min-height: 640px; } }
+    @media (min-width: 1024px) { .exec { grid-template-columns: minmax(340px, 440px) 1fr; } .exec.nomap { grid-template-columns: minmax(340px, 720px); } .mapcol { position: sticky; top: 80px; } .mapbox { height: calc(100vh - 220px); min-height: 640px; } }
     .info { display: grid; gap: 12px; } .meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 0; font-size: 13px; } .meta dt { color: var(--muted); } .meta dd { margin: 0; text-align: right; font-weight: 600; color: var(--head); }
     .cid { font-size: 26px; font-weight: 800; color: var(--head); margin: 12px 0 2px; }
     .co { margin-top: 12px; } .pt { display: grid; gap: 2px; background: var(--inset); border-radius: 10px; padding: 10px; } .pt b { font-size: 16px; color: var(--head); }
@@ -171,14 +191,29 @@ export class TaskExecComponent {
   readonly slot = slotLabel;
   readonly s = inject(OperatorStore);
   private readonly router = inject(Router);
-  private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
-  readonly task = computed(() => this.s.task(this.id));
+  /** The task id in the URL; follows it when another step of a cascading chain is opened from the header. */
+  private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  readonly task = computed(() => this.s.task(this.id()));
   readonly steps = STEPS;
   readonly stamp = stamp;
   private readonly route = inject(ActivatedRoute);
   readonly tabs = [['task', 'play_circle', 'Task'], ['scan', 'qr_code_scanner', 'Scans'], ['history', 'history', 'History'], ['stack', 'view_in_ar', 'Stack Details']] as const;
+  private readonly prefs = inject(OperatorPrefs);
+  /** Operator Settings > Task screen: sections and buttons switched on there. */
+  show = (k: string) => this.prefs.shows('task', k);
+  /** Tabs switched on in Settings (the Task tab always shows). */
+  /** A row of the task card: shown when "Task card details" and that row's own switch are both on. */
+  row = (k: string) => this.show('details') && this.show(k);
+  /** Tabs switched on in Settings; the Task tab can be switched off too (then the first tab left opens). */
+  readonly shownTabs = computed(() => this.tabs.filter((x) => this.show(x[0] === 'scan' ? 'scansTab' : x[0] + 'Tab')));
   readonly tab = signal<'task' | 'scan' | 'history' | 'stack'>((['scan', 'history', 'stack'] as const).find((x) => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'task');
-  readonly canWork = computed(() => STARTABLE.includes(this.task()?.status ?? 'Cancelled'));
+  /** Earlier step of the cascading task still to be completed: this step can be viewed, not worked on. */
+  readonly waitFor = computed(() => {
+    const t = this.task();
+    // An earlier step of this cascading task, or a step of the operator's unfinished cascading task (finish that first).
+    return t ? (this.s.waitingFor(t) ?? this.s.finishFirst(t)) : undefined;
+  });
+  readonly canWork = computed(() => STARTABLE.includes(this.task()?.status ?? 'Cancelled') && !this.waitFor());
   /** Scans of this task's container. */
   readonly scans = computed(() => this.s.scans().filter((r) => r.container === this.task()?.container));
   /** This task's own history: creation, then every status change. */
@@ -201,8 +236,6 @@ export class TaskExecComponent {
   readonly dropChecks = [['Container ID Match', '95%'], ['Correct Destination', '100%'], ['Position Accuracy', '±0.4 m'], ['Height & Level', 'OK'], ['No Obstructions', 'Clear']];
   private readonly api = inject(TaskApi);
   readonly checking = signal(false);
-  /** Set when the operator answers No to "continue without a yard event": Scan Container stays disabled. */
-  readonly scanBlocked = signal(false);
   /** Seconds left to press Confirm Pickup; at 0 the pickup is confirmed automatically. */
   readonly left = signal(30);
   private timer?: ReturnType<typeof setInterval>;
@@ -213,12 +246,31 @@ export class TaskExecComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
+    // The open tab was switched off in Settings (e.g. the Task tab): open the first tab still shown.
+    effect(() => {
+      const shown = this.shownTabs();
+      if (shown.length && !shown.some((x) => x[0] === this.tab())) untracked(() => this.tab.set(shown[0][0]));
+    });
+    // Each task opened on this screen (first, or another step of the chain): fresh screen state, then open it.
+    effect(() => {
+      this.id();
+      untracked(() => {
+        clearInterval(this.timer);
+        this.verified.set(false);
+        this.camera.set(false);
+        this.left.set(30);
+        this.open();
+      });
+    });
+  }
+
+  private open(): void {
     const t = this.task();
     const direct = this.route.snapshot.queryParamMap.has('tab');
     // Opened by link / URL: another operator's task is not shown.
     if (t && !this.s.canOpen(t)) { this.s.deny(t); void this.router.navigate(['/stacker-operator/tasks'], { queryParams: { tab: 'all' }, replaceUrl: true }); return; }
     if (t?.status === 'On Hold' && !direct) void this.router.navigate(['/stacker-operator/blocked', t.id], { replaceUrl: true });
-    else if (t && STARTABLE.includes(t.status) && !direct) this.s.start(t);
+    else if (t && STARTABLE.includes(t.status) && !direct && !this.s.waitingFor(t) && !this.s.finishFirst(t)) this.s.start(t); // a locked step only opens to view
   }
 
   /** Go to Pickup / Move to Destination done. Reaching the pickup sets the task to Arrived at Pickup. */
@@ -228,8 +280,6 @@ export class TaskExecComponent {
     this.stage.set(1);
   }
 
-  /** Set when the operator answers No at the destination: Confirm Drop stays disabled. */
-  readonly dropBlocked = signal(false);
   /**
    * Confirm Drop (Drop Container): checks GET /yard-events for the container. There: the task is completed.
    * Not there: Yes completes it anyway, No blocks the button.
@@ -242,7 +292,7 @@ export class TaskExecComponent {
       next: (found) => {
         this.checking.set(false);
         if (found) return this.drop();
-        this.askWithoutEvent(t.container, 'Drop the container at the destination and try again.', () => this.drop(), () => this.dropBlocked.set(true));
+        this.askWithoutEvent(t.container, 'Drop the container at the destination and try again.', () => this.drop(), () => undefined); // No: stays here, Confirm Drop can be pressed again
       },
       error: (e) => {
         this.checking.set(false);
@@ -257,7 +307,7 @@ export class TaskExecComponent {
     this.stage.set(2);
   }
 
-  /** No yard event for the container: Yes goes on to the next step (Pickup Done), No blocks Scan Container. */
+  /** No yard event for the container: Yes goes on to the next step; No just closes, so the operator can scan / drop again. */
   private askWithoutEvent(container: string, hint: string, yes: () => void, no: () => void): void {
     this.s.confirm({
       icon: 'report', tone: 'warn', title: 'No yard event found',
@@ -289,7 +339,7 @@ export class TaskExecComponent {
     this.api.hasYardEvent(t.container).subscribe({
       next: (found) => {
         this.checking.set(false);
-        if (!found) return this.askWithoutEvent(t.container, 'Scan again when the container is on the spreader.', () => this.stage() === 1 && this.confirmPickup(), () => this.scanBlocked.set(true));
+        if (!found) return this.askWithoutEvent(t.container, 'Scan again when the container is on the spreader.', () => this.stage() === 1 && this.confirmPickup(), () => undefined); // No: stays here, Scan Container can be used again
         this.verified.set(true);
         this.left.set(30);
         clearInterval(this.timer);
@@ -314,9 +364,19 @@ export class TaskExecComponent {
 
   drop(): void {
     const t = this.task()!;
+    const rest = this.s.stepsAfter(t); // before complete(): the list still shows this step as open
     this.s.complete(t);
-    const next = this.s.pending().find((x) => x.id !== t.id && STARTABLE.includes(x.status));
-    this.s.confirm({ icon: 'check_circle', tone: 'ok', title: 'Task Complete', body: `${t.container} moved to ${t.dest}.`, actions: [...(next ? [{ label: 'Next Task', run: () => void this.router.navigate(['/stacker-operator/task', next.id]) }] : []), { label: 'Back to Tasks', tone: 'ghost' as const, run: () => void this.router.navigate(['/stacker-operator/tasks']) }] });
+    // A step of a cascading task: the only way on is the next step of the same task, until the Main task is done.
+    if (rest.length) {
+      const n = rest[0];
+      return this.s.confirm({
+        icon: 'check_circle', tone: 'ok', title: `${this.s.stepName(t)} Complete`,
+        body: `${t.container} moved to ${t.dest}. Next: ${this.s.stepName(n)} of this cascading task, ${n.container} from ${n.source} to ${n.dest}. ${rest.length} step${rest.length === 1 ? '' : 's'} left.`,
+        actions: [{ label: `Continue: ${this.s.stepName(n)}`, run: () => void this.router.navigate(['/stacker-operator/task', n.id]) }],
+      });
+    }
+    const next = this.s.pending().find((x) => x.id !== t.id && STARTABLE.includes(x.status) && !this.s.chainOf(t).some((y) => y.id === x.id));
+    this.s.confirm({ icon: 'check_circle', tone: 'ok', title: this.s.chainOf(t).length > 1 ? 'Cascading Task Complete' : 'Task Complete', body: `${t.container} moved to ${t.dest}.`, actions: [...(next ? [{ label: 'Next Task', run: () => void this.router.navigate(['/stacker-operator/task', next.id]) }] : []), { label: 'Back to Tasks', tone: 'ghost' as const, run: () => void this.router.navigate(['/stacker-operator/tasks']) }] });
   }
 
   cancel(): void {

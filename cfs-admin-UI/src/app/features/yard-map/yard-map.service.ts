@@ -48,6 +48,33 @@ export const TOP_TIER = 3;
 /** A tier as shown: 0 is the ground level "G", the rest their number. */
 export const tierName = (tier: number): string => (tier === 0 ? 'G' : String(tier));
 
+export interface TierRow { level: number; name: string; label: string; items: { no: string; size: 20 | 40 }[]; halves: { name: string; no: string }[] }
+/**
+ * Level / Tier panel of a slot, top level first, from its real tiers. A 40 ft container fills a whole level of its
+ * block; 20 ft containers on a 40 ft block share a level, each on its own half (e.g. B-23-F, B-25-F).
+ * Used by the Yard Map slot popup and the task's Stack Details tab.
+ */
+export function tierRowsOf(s: Pick<ParkingSlot, 'name' | 'isoCode' | 'tiers'> | null | undefined): TierRow[] {
+  if (!s) return [];
+  const tiers = s.tiers ?? [];
+  const halves = s.isoCode === '40FT' ? (dropSlots(s.name)?.names ?? []) : [];
+  // Levels G, 1, 2, 3 (more when a container sits higher), top first.
+  const max = Math.max(TOP_TIER, ...tiers.map((t) => t.tier));
+  return Array.from({ length: max + 1 }, (_, i) => max - i).map((level) => {
+    const at = tiers.filter((t) => t.tier === level);
+    const twenty = at.filter((t) => t.size === 20);
+    return {
+      level,
+      name: tierName(level),
+      label: level === 0 ? 'Ground' : level === max ? 'Top' : 'Stack',
+      items: at.filter((t) => t.size === 40).map((t) => ({ no: t.containerNo, size: t.size })),
+      // Shared level: each half of the 40 ft block with the 20 ft container on it (— when that half is empty).
+      halves: twenty.length && halves.length ? halves.map((name) => ({ name, no: twenty.find((t) => t.location === name)?.containerNo ?? '—' })) : [],
+      ...(twenty.length && !halves.length ? { items: twenty.map((t) => ({ no: t.containerNo, size: t.size })) } : {}),
+    };
+  });
+}
+
 /** Default map view of the yard (Yard Map, rules map): Block A on top, warehouse level, whole yard at zoom 19. */
 export const YARD_VIEW = { center: [18.90299, 73.04634] as [number, number], zoom: 19, bearing: 276 };
 

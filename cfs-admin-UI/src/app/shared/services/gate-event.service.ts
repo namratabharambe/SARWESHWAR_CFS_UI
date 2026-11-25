@@ -191,8 +191,9 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
       (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_site_id') : '') ||
       DEFAULT_FALLBACK_SITE_ID;
 
-    const headers = new HttpHeaders()
-      .set('X-Site-Id', effectiveSiteId);
+    const clientId = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') || DEFAULT_FALLBACK_CLIENT_ID;
+    // Same site + client headers as GET /gate/visits (the gateway scopes visits by both).
+    const headers = new HttpHeaders().set('X-Site-Id', effectiveSiteId).set('X-Client-Id', clientId);
 
     const url = `${this.gateBaseUrl}/gate/visits/${encodeURIComponent(visitId)}`;
     return this.http.get<VisitListItemDto>(url, { headers }).pipe(catchError(() => of(null as any)));

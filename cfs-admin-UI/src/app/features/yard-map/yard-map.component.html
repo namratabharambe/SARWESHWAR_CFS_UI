@@ -888,7 +888,7 @@
 
             <div class="mt-2 flex flex-col gap-1.5 font-mono text-xs">
               @for (r of tierRows(); track r.level) {
-                <button type="button" (click)="selectTier(r.level)"
+                <div role="button" tabindex="0" (click)="selectTier(r.level)" (keydown.enter)="selectTier(r.level)"
                   class="yard-tier-btn flex flex-col gap-1 rounded-lg border px-3 py-1.5 text-left cursor-pointer"
                   [class.active-tier]="selectedTier() === r.level"
                   [class.bg-brand]="selectedTier() === r.level" [class.text-white]="selectedTier() === r.level" [class.border-brand]="selectedTier() === r.level"
@@ -902,13 +902,16 @@
                       <span class="text-[9.5px] font-bold">Empty Level</span>
                     }
                   </span>
+                  <!-- each container: view-details icon in the right corner opens its inventory record -->
                   @for (c of r.items; track c.no) {
-                    <span class="text-[9.5px] font-bold">{{ c.no }} · {{ c.size }} ft{{ c.size === 40 && selectedSlot()?.isoCode === '40FT' ? ' (full block)' : '' }}</span>
+                    <span class="flex items-center gap-2 text-[9.5px] font-bold">{{ c.no }} · {{ c.size }} ft{{ c.size === 40 && selectedSlot()?.isoCode === '40FT' ? ' (full block)' : '' }}
+                      <button type="button" class="ml-auto shrink-0 cursor-pointer rounded p-0.5 leading-none hover:bg-black/10" (click)="$event.stopPropagation(); openInventory(c.no)" title="View details" aria-label="View details"><span class="material-icons text-[15px]">visibility</span></button></span>
                   }
                   @for (half of r.halves; track half.name) {
-                    <span class="text-[9.5px] font-bold">{{ half.name }}: {{ half.no }}{{ half.no !== '—' ? ' · 20 ft' : '' }}</span>
+                    <span class="flex items-center gap-2 text-[9.5px] font-bold">{{ half.name }}: {{ half.no }}{{ half.no !== '—' ? ' · 20 ft' : '' }}
+                      @if (half.no !== '—') {<button type="button" class="ml-auto shrink-0 cursor-pointer rounded p-0.5 leading-none hover:bg-black/10" (click)="$event.stopPropagation(); openInventory(half.no)" title="View details" aria-label="View details"><span class="material-icons text-[15px]">visibility</span></button>}</span>
                   }
-                </button>
+                </div>
               }
             </div>
           </div>

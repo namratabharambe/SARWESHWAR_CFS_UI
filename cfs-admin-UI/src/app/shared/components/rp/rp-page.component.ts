@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, input, output, ViewEncapsulation } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, input, output, ViewEncapsulation } from '@angular/core';
+import { Location } from '@angular/common';
+import { Router, RouterLink } from '@angular/router';
 
 /**
  * Frame for a report screen. Inside a domain page (tabs above) it shows only the filters and Export button; standalone
@@ -18,7 +19,7 @@ import { RouterLink } from '@angular/router';
         @if (heading()) {
           <div class="flex items-center gap-2">
             @if (backLink()) {
-              <a class="rp-icon-btn" [routerLink]="backLink()" [attr.aria-label]="backLabel()" [title]="backLabel()"><span class="material-icons-outlined">arrow_back</span></a>
+              <button type="button" class="rp-icon-btn" (click)="back()" [attr.aria-label]="backLabel()" [title]="backLabel()"><span class="material-icons-outlined">arrow_back</span></button>
             }
             <h1 class="rp-title">{{ title() }}</h1>
           </div>
@@ -43,6 +44,13 @@ export class RpPageComponent {
   public readonly heading = input<boolean>(false);
   public readonly backLink = input<string>('');
   public readonly backLabel = input<string>('Back to all reports');
+  private readonly location = inject(Location);
+  private readonly router = inject(Router);
+  /** Back = the previous screen; `backLink` only when the page was opened directly (no earlier screen in the app). */
+  public back(): void {
+    if ((history.state?.navigationId ?? 0) > 1) this.location.back();
+    else void this.router.navigateByUrl(this.backLink());
+  }
   public readonly exportable = input<boolean>(false);
   public readonly exported = output<void>();
 }

@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { RulesStore, mapRule, parkingLocations, ruleBody } from './rules.store';
+import { CONTAINER_TYPES, HANDLING, MOVEMENTS, RulesStore, mapRule, parkingLocations, ruleBody } from './rules.store';
 
 /** The sample rule of the YardOps API document (section 1.3), as the API would return it. */
 const API_RULE = {
@@ -38,6 +38,14 @@ describe('RulesStore (YardOps rules API)', () => {
       movementCategories: ['Import'], specialHandling: ['Reefer Monitoring'], blocks: ['A'], slots: { A: ['A-1-A-1', 'A-1-A-2'] },
       groundSlots: 2, priority: 'High', active: true,
     });
+  });
+
+  it('sends only the selected Rule Category field as container_type / movement_category / special_handling', () => {
+    const { id, created, updated, ...draft } = mapRule(API_RULE);
+    expect(ruleBody({ ...draft, containerTypes: ['Reefer', 'High Cube'] })).toMatchObject({ container_type: 'Reefer, High Cube', movement_category: null, special_handling: null });
+    expect(ruleBody({ ...draft, category: 'Movement Categories' })).toMatchObject({ container_type: null, movement_category: 'Import', special_handling: null });
+    expect(ruleBody({ ...draft, category: 'Special Handling' })).toMatchObject({ container_type: null, movement_category: null, special_handling: 'Reefer Monitoring' });
+    expect(mapRule({ category: 'Container Types', container_type: 'Reefer, High Cube' }).containerTypes).toEqual(['Reefer', 'High Cube']);
   });
 
   it('loads the list with page and pageSize, from a paged envelope', () => {
@@ -78,7 +86,11 @@ describe('RulesStore (YardOps rules API)', () => {
   it('reads options, blocks and slot allocations', () => {
     store.loadOptions();
     http.expectOne(at('/rules/options')).flush({ containerTypes: ['Reefer'], containerSizes: ['20FT'], movementCategories: ['Import'], specialHandling: ['Hazmat'], priorities: ['Urgent', 'High'] });
-    expect(store.options()).toEqual({ containerTypes: ['Reefer'], sizes: ['20FT'], movements: ['Import'], handling: ['Hazmat'], priorities: ['Urgent', 'High'] });
+    // Container Type / Movement Category / Special Handling are the fixed business lists; sizes and priorities come from the API.
+    expect(store.options()).toEqual({ containerTypes: CONTAINER_TYPES, sizes: ['20FT'], movements: MOVEMENTS, handling: HANDLING, priorities: ['Urgent', 'High'] });
+    expect([CONTAINER_TYPES.length, MOVEMENTS.length, HANDLING.length]).toEqual([8, 13, 12]);
+    expect(HANDLING).toContain('Over-Dimensional Cargo (ODC)');
+    expect(HANDLING).toContain('Heavy Lift (> 25 MT)');
 
     store.loadBlocks();
     http.expectOne(at('/yard/blocks')).flush([{ block: 'A', totalSlots: 108, emptySlots: 90 }, { block: 'B', totalSlots: 95, emptySlots: 60 }]);

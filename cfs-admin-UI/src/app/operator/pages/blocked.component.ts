@@ -1,4 +1,6 @@
 import { Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Task } from 'app/features/tasks/task-store';
@@ -43,8 +45,8 @@ import { OperatorStore, stamp } from '../operator.store';
 export class BlockedComponent {
   readonly slot = slotLabel;
   private readonly s = inject(OperatorStore);
-  private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
-  readonly task = () => this.s.task(this.id);
+  private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  readonly task = () => this.s.task(this.id());
   readonly stamp = stamp;
   /** The status change that put the task on hold. */
   held = (t: Task) => [...(t.log ?? [])].reverse().find((e) => e.to === 'On Hold');

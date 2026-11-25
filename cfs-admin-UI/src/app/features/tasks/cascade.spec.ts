@@ -3,19 +3,37 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
-import { TaskApi, mapContainerMove } from './task-api';
+import { TaskApi, mapContainerMove, mapTask, sizeFt } from './task-api';
 
-describe('POST /tasks/cascading', () => {
-  it('sends the Swagger body (no empty or extra fields) and reads the tasks of the answer', async () => {
+describe('POST /tasks/linked', () => {
+  it('sends the backend body as is and reads the created tasks', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const api = TestBed.inject(TaskApi);
     const http = TestBed.inject(HttpTestingController);
-    const done = firstValueFrom(api.createCascading('sudu6755180', { source: 'F-2-A-G', destination: '' }));
-    const req = http.expectOne((r) => r.url.endsWith('/tasks/cascading'));
-    expect(req.request.body).toEqual({ containerNo: 'SUDU6755180', source: 'F-2-A-G' });
-    req.flush({ groupId: 'GRP-3408408D', tasks: [{ id: 'TSK-001011', seq: 1, status: 'UNASSIGNED', containerNo: 'SUDU6755180', source: 'F-2-A-G', destination: 'B-04-01' }] });
-    const tasks = await done;
-    expect(tasks.map((t) => t.id)).toEqual(['TSK-001011']);
+    const body = {
+      TargetContainerNo: 'TCKU6170290',
+      Notes: 'Planned linked dig-out and pickup task chain',
+      Tasks: [
+        { Type: 'REHANDLE', Priority: 'HIGH', ContainerNo: 'HAMU1452904', ContainerSize: '40FT', Source: 'B-2-B-2', Destination: 'B-2-A-G', Notes: 'Dig-out step 1: Move blocking container' },
+        { Type: 'PICKUP', Priority: 'MEDIUM', ContainerNo: 'TCKU6170290', ContainerSize: '40FT', Source: 'B-1-B-G', Destination: 'GATE', Notes: 'Main target pickup task' },
+      ],
+    };
+    const done = firstValueFrom(api.createLinked(body));
+    const req = http.expectOne((r) => r.url.endsWith('/tasks/linked'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(body);
+    req.flush({ tasks: [{ id: 'TSK-001020', containerNo: 'HAMU1452904' }, { id: 'TSK-001021', containerNo: 'TCKU6170290' }] });
+    expect((await done).map((t) => t.id)).toEqual(['TSK-001020', 'TSK-001021']);
+  });
+
+  it('reads a linked main task with its subTasks from GET /tasks', () => {
+    const t = mapTask({ id: 'TSK-001015', type: 'PICKUP', status: 'WAITING', groupId: 'GRP-8431957B', subTasks: [{ id: 'TSK-001013', type: 'REHANDLE', status: 'UNASSIGNED' }, { id: 'TSK-001014', type: 'REHANDLE', status: 'WAITING' }] });
+    expect(t.subTasks?.map((s) => `${s.id} ${s.type} ${s.status}`)).toEqual(['TSK-001013 Rehandle Unassigned', 'TSK-001014 Rehandle Waiting']);
+    expect(mapTask({ id: 'X', subTasks: null }).subTasks).toBeUndefined();
+  });
+
+  it('writes sizes the way the linked API takes them', () => {
+    expect([sizeFt('40'), sizeFt("40' Dry"), sizeFt(20), sizeFt('')]).toEqual(['40FT', '40FT', '20FT', undefined]);
   });
 });
 
@@ -60,5 +78,24 @@ describe('Parking AI cascading pick', () => {
 
   it('has no cascade for a normal allocation', () => {
     expect(mapContainerMove({ mode: 'ALLOCATION', recommended_slot: { parking_location: 'B-2-B-3', ai_score: 99.9 }, candidates: [] }).cascade).toBeUndefined();
+  });
+});
+
+describe('task list order of a cascading task', () => {
+  it('lists Main on top and its Sub tasks by dependency: the bottom row is done first', async () => {
+    const { taskLines } = await import('./task-models');
+    const t = (id: string, dependsOn: string[] = []) => ({ id, operator: 'Unassigned', dependsOn }) as any;
+    // GET /tasks: TSK-001015 (Main, pickup) waits for 014; 014 (dig-out step 2) waits for 013 (step 1).
+    const main = { ...t('TSK-001015', ['TSK-001014']), subTasks: [t('TSK-001013'), t('TSK-001014', ['TSK-001013'])] };
+    expect(taskLines([main]).map((l) => `${l.role} ${l.t.id}`)).toEqual(['Main TSK-001015', 'Sub TSK-001014', 'Sub TSK-001013']);
+  });
+});
+
+describe('cascading chain in work order (stacker operator header)', () => {
+  it('runs first Sub ... last Sub, then Main', async () => {
+    const { chainOrder } = await import('./task-models');
+    const t = (id: string, dependsOn: string[] = []) => ({ id, operator: 'Unassigned', dependsOn }) as any;
+    const main = { ...t('TSK-001015', ['TSK-001014']), subTasks: [t('TSK-001014', ['TSK-001013']), t('TSK-001013')] };
+    expect(chainOrder(main).map((x) => x.id)).toEqual(['TSK-001013', 'TSK-001014', 'TSK-001015']);
   });
 });

@@ -6,7 +6,7 @@ import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Container, SettingsStore, TaskStore, TPriority, apiError } from '../../task-store';
-import { CascadeStep, TaskApi, asList, pick } from '../../task-api';
+import { CascadeStep, LinkedTaskItem, LinkedTasksRequest, TaskApi, asList, pick, sizeFt } from '../../task-api';
 import { Alt } from '../../task-models';
 import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 
@@ -284,19 +284,58 @@ export class CascadingPlannerComponent {
   }
 
   /** Creates every dig-out task and the final task in one call (POST /tasks/cascading). */
+  /**
+   * Body of POST /tasks/linked from the plan on screen: one REHANDLE per container above (to the buffer slot picked,
+   * in dig-out order), then the target's PICKUP (to its final slot when one is chosen, else to the GATE).
+   */
+  linkedBody(t: Found): LinkedTasksRequest {
+    const sizeOf = (no: string) => sizeFt(this.steps().find((s) => s.containerNo === no)?.size ?? this.blockers().find((b) => b.no === no)?.sizeType);
+    const plan = this.plan();
+    const moves = plan.filter((p) => p.containerNo !== t.no);
+    const main = plan.find((p) => p.containerNo === t.no);
+    return {
+      TargetContainerNo: t.no,
+      Notes: 'Planned linked dig-out and pickup task chain',
+      Tasks: [
+        ...moves.map((p, i): LinkedTaskItem => ({
+          Type: 'REHANDLE',
+          Priority: p.priority.toUpperCase(),
+          ContainerNo: p.containerNo,
+          ...(sizeOf(p.containerNo) ? { ContainerSize: sizeOf(p.containerNo) } : {}),
+          Source: p.source,
+          Destination: p.dest,
+          Notes: `Dig-out step ${i + 1}: Move blocking container`,
+        })),
+        {
+          Type: 'PICKUP',
+          Priority: (main?.priority ?? 'Medium').toUpperCase(),
+          ContainerNo: t.no,
+          ...(sizeFt(t.sizeType) ? { ContainerSize: sizeFt(t.sizeType) } : {}),
+          Source: main?.source || t.cascade?.target || t.location,
+          Destination: main?.dest || t.suggested.slot || 'GATE',
+          Notes: 'Main target pickup task',
+        },
+      ],
+    };
+  }
+
   create(): void {
     const t = this.target();
     if (!t) return;
     if (t.hold) return void this.notifier.show(`Container ${t.no} is on hold (${t.hold}). Request approval before moving it.`, 'warning');
+    const body = this.linkedBody(t);
+    const missing = body.Tasks.find((x) => !x.ContainerNo || !x.Source || !x.Destination);
+    if (missing) return void this.createError.set(`Move for ${missing.ContainerNo || 'a container'} has no ${!missing.Source ? 'source' : 'destination'} slot. Pick one before creating the tasks.`);
     this.creating.set(true);
     this.createError.set('');
-    this.api.createCascading(t.no, { source: t.cascade?.target || t.location, destination: t.suggested.slot }).subscribe({
+    // POST /tasks/linked: the dig-out moves and the target's task, created together as one chain.
+    this.api.createLinked(body).subscribe({
       next: (tasks) => {
         this.creating.set(false);
         this.store.refresh();
-        const ids = tasks.map((x) => x.id);
-        this.notifier.show(`${ids.length} linked tasks created${ids.length ? ` (${ids[0]} – ${ids[ids.length - 1]})` : ''}`);
-        setTimeout(() => this.router.navigate(['/tasks/list'], { queryParams: { type: 'Cascading' } }), 1200);
+        const ids = tasks.map((x) => x.id).filter(Boolean);
+        this.notifier.show(`${ids.length || body.Tasks.length} linked tasks created${ids.length ? ` (${ids[0]} – ${ids[ids.length - 1]})` : ''}`);
+        setTimeout(() => this.router.navigate(['/tasks/list']), 1200);
       },
       error: (err) => {
         this.creating.set(false);

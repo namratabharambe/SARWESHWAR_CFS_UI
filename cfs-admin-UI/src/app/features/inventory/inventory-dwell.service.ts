@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { map, of, Subscription } from 'rxjs';
+import { catchError, map, Observable, of, shareReplay, Subscription, tap } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { DashboardService } from '../dashboard/services/dashboard.service';
 import { GateEventService } from 'shared/services/gate-event.service';
@@ -47,6 +47,20 @@ export class InventoryDwellService {
   /** Loads every gate visit (once per site / client): call from screens that read visits. */
   public ensureVisits(): void {
     this.wantVisits.set(true);
+  }
+  /**
+   * Gate visits of ONE container (GET /gate/visits?containerNumber=&page=1&pageSize=10), merged into the visits this
+   * service holds, so its history and photos work without loading every visit page. Emits that container's visits.
+   */
+  public loadContainer(containerNo: string): Observable<any[]> {
+    const no = containerNo.replace(/\s+/g, '').toUpperCase();
+    return this.gate.getVisits({ containerNumber: no, page: 1, pageSize: 10 }).pipe(
+      map((r: any) => (r?.items ?? r?.Items ?? []) as any[]),
+      tap((items) => this.visits.update((v) => uniqueVisits([...v, ...items]))),
+      map(() => this.visits().filter((v) => this.numbersOf(v).includes(no))),
+      catchError(() => of([] as any[])),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
   }
   private visitsSub?: Subscription;
   /** Stops an unfinished visit load (the Dashboard's aging widget calls it when left); the next ensureVisits() reloads. */

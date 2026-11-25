@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
@@ -77,7 +77,11 @@ describe('inventory screens (sample data)', () => {
     const { ContainerDetailComponent } = await import('./container-detail.component');
     const fixture = TestBed.createComponent(ContainerDetailComponent);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Container not found');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Loading container NOPE0000000'); // asks for just this container first
+    TestBed.inject(HttpTestingController).match((r) => r.url.endsWith('/containers') && r.params.get('search') === 'NOPE0000000').forEach((r) => r.flush({ items: [] }));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Container not found');
   });
 
   it('renders advanced search, dwell monitoring and the shell', async () => {
@@ -91,5 +95,41 @@ describe('inventory screens (sample data)', () => {
       fixture.detectChanges();
       expect((fixture.nativeElement as HTMLElement).children.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('container photos from GET /gate/visits/{visitId}', () => {
+  it('reads the gate camera images of the container (live response shape)', async () => {
+    const { photosOfVisit } = await import('./container-detail.component');
+    const img = (type: string, cam: string) => ({ id: type, imageType: type, cameraId: cam, capturedAt: '2026-11-24T11:46:42Z', imageUrl: `https://blob/VISIT_${type}.jpg` });
+    const visit = {
+      visitId: 'VISIT-20261124-F1D11A0D', containerNumber: 'MSMU3228290',
+      events: [{ eventType: 'GATE_OUT', images: [img('FRONT', 'gate-out-2'), img('REAR', 'gate-out-1'), img('LEFT', 'gate-out-3')] }],
+      containers: [{ containerNumber: 'MSMU3228290', images: [img('FRONT', 'gate-out-2')] }],
+    };
+    const photos = photosOfVisit(visit, 'MSMU3228290');
+    expect([...new Set(photos.map((p) => p.url))]).toEqual(['https://blob/VISIT_FRONT.jpg', 'https://blob/VISIT_REAR.jpg', 'https://blob/VISIT_LEFT.jpg']);
+    expect(photos[0]).toMatchObject({ label: 'FRONT', group: 'Gate Out' });
+  });
+});
+
+describe('Photos tab loads the gate visit images', () => {
+  it('finds the visit of the container and shows GET /gate/visits/{visitId} images', async () => {
+    setup();
+    const { ContainerDetailComponent } = await import('./container-detail.component');
+    const fixture = TestBed.createComponent(ContainerDetailComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    Array.from(el.querySelectorAll<HTMLButtonElement>('[role=tab]')).find((t) => t.textContent?.trim() === 'Photos')!.click();
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const list = http.expectOne((r) => r.url.endsWith('/gate/visits') && r.params.get('containerNumber') === 'GESU1234567');
+    expect([list.request.params.get('page'), list.request.params.get('pageSize')]).toEqual(['1', '10']); // one small call, not every page
+    list.flush({ items: [{ visitId: 'VISIT-1', containerNumber: 'GESU1234567' }] });
+    const byId = http.expectOne((r) => r.url.endsWith('/gate/visits/VISIT-1'));
+    expect(byId.request.headers.has('X-Client-Id')).toBe(true);
+    byId.flush({ visitId: 'VISIT-1', events: [{ eventType: 'GATE_IN', images: [{ id: 'a', imageType: 'FRONT', imageUrl: 'https://blob/a.jpg' }, { id: 'b', imageType: 'REAR', imageUrl: 'https://blob/b.jpg' }] }] });
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('img')).map((i) => i.getAttribute('src'))).toContain('https://blob/a.jpg');
   });
 });

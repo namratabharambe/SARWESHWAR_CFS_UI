@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, HostListener, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter, map, of, skip, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -154,6 +154,7 @@ export class GateEventsComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router, { optional: true });
+  private readonly locationSvc = inject(Location);
 
   public readonly gateMode = signal<'all' | 'in' | 'out'>('all');
   public readonly selectedKpiFilter = signal<string>('All');
@@ -507,6 +508,11 @@ export class GateEventsComponent implements OnInit {
   }
 
   /** View Details / row click: Truck Queue -> Inbound > Arrival Details, Departure Requests -> Outbound > Departure Validation. */
+  /** Row menu "Create Task": the Create Task form with this container number filled in. */
+  public createTask(e: GateEventItem): void {
+    this.openRowMenu.set(null);
+    void this.router?.navigate(['/tasks/create'], { queryParams: { container: e.containerNo } });
+  }
   public viewDetails(e: GateEventItem): void {
     this.openRowMenu.set(null);
     const path = this.gateMode() === 'out' ? '/gate-events/out/validation' : '/gate-events/in/details';
@@ -1798,6 +1804,8 @@ export class GateEventsComponent implements OnInit {
   public closeDetails(): void {
     // On a detail page, Back returns to the list it was opened from (All, or the section's Truck Queue / Departure Requests).
     if (this.isDetailRoute) {
+      // Opened from another screen of the app (Inventory, a task, the list...): go back to exactly that screen.
+      if ((history.state?.navigationId ?? 0) > 1) return void this.locationSvc.back();
       if (history.state?.fromAll) {
         this.router?.navigate(['/gate-events']);
         return;
@@ -2043,8 +2051,9 @@ export class GateEventsComponent implements OnInit {
     this.flagForInspection(event);
   }
 
+  /** Create Task (event detail, arrival details, departure validation): the task form with this container filled in. */
   public createTaskForEvent(event: GateEventItem): void {
-    this.showToast(`Reach-stacker movement task dispatch ticket created for container ${event.containerNo}.`);
+    this.createTask(event);
   }
 
   public openGateInModal(): void {

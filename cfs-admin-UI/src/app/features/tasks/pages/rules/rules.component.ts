@@ -65,6 +65,8 @@ const blank = (): Draft => ({
       .drawer { position: fixed; top: 50%; left: 50%; z-index: 1501; width: min(980px, calc(100vw - 24px)); max-height: calc(100vh - 32px); transform: translate(-50%, -50%); display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px -16px rgba(4, 29, 60, 0.5); animation: popIn 0.18s ease-out; }
       .drawer.narrow { width: min(620px, calc(100vw - 24px)); }
       @keyframes popIn { from { opacity: 0; transform: translate(-50%, -48%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+      /* Field of a rule category that is not selected: shown, not editable */
+      .locked { opacity: 0.45; pointer-events: none; }
       .lbl { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 700; color: #3d5670; }
       .err { margin-top: 4px; font-size: 12px; color: #d23c3c; }
       .meta { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #5a758d; }
@@ -199,13 +201,14 @@ const blank = (): Draft => ({
                 <input id="rn" name="name" class="field" [class.bad]="errors().name" [(ngModel)]="draft.name" placeholder="e.g. Reefer Container" />
                 @if (errors().name) {<p class="err">{{ errors().name }}</p>}</div>
               <div><label class="lbl" for="rc">Rule Category *</label>
-                <app-dropdown [options]="categoryOptions" [value]="draft.category" (valueChange)="draft.category = $event" [fullWidth]="true" /></div>
+                <app-dropdown [options]="categoryOptions" [value]="draft.category" (valueChange)="setCategory($event)" [fullWidth]="true" />
+                <p class="mt-1.5 text-xs text-[#5a758d]">Only the field of the selected category can be filled in below.</p></div>
               <div><label class="lbl" for="rd">Description</label>
                 <textarea id="rd" name="description" rows="2" class="field" [(ngModel)]="draft.description" placeholder="Short description"></textarea></div>
-              <div><span class="lbl">Container Type</span><app-multi-select [options]="containerTypes" [(value)]="draft.containerTypes" placeholder="Select container types" /></div>
+              <div [class.locked]="draft.category !== 'Container Types'" [attr.aria-disabled]="draft.category !== 'Container Types'"><span class="lbl">Container Type</span><app-multi-select [options]="containerTypes" [(value)]="draft.containerTypes" [placeholder]="draft.category === 'Container Types' ? 'Select container types' : 'Only for the Container Types category'" /></div>
               <div><span class="lbl">Container Size</span><app-multi-select [options]="sizes" [(value)]="draft.sizes" placeholder="Select sizes" /></div>
-              <div><span class="lbl">Movement Category</span><app-multi-select [options]="movements" [(value)]="draft.movements" placeholder="Select movement categories" /></div>
-              <div><span class="lbl">Special Handling</span><app-multi-select [options]="handling" [(value)]="draft.handling" placeholder="Select special handling" />
+              <div [class.locked]="draft.category !== 'Movement Categories'" [attr.aria-disabled]="draft.category !== 'Movement Categories'"><span class="lbl">Movement Category</span><app-multi-select [options]="movements" [(value)]="draft.movements" [placeholder]="draft.category === 'Movement Categories' ? 'Select movement categories' : 'Only for the Movement Categories category'" /></div>
+              <div [class.locked]="draft.category !== 'Special Handling'" [attr.aria-disabled]="draft.category !== 'Special Handling'"><span class="lbl">Special Handling</span><app-multi-select [options]="handling" [(value)]="draft.handling" [placeholder]="draft.category === 'Special Handling' ? 'Select special handling' : 'Only for the Special Handling category'" />
                 <p class="mt-1.5 text-xs text-[#5a758d]">Attributes combine — e.g. 40 FT + High Cube + Reefer + Import Loaded.</p></div>
               <div><span class="lbl">Applicable Yard Blocks *</span><app-multi-select [options]="areas" prefix="Block " [disabled]="fullBlocks()" [(value)]="draft.areas" (valueChange)="onBlocksChange()" [invalid]="!!errors().areas" placeholder="Select blocks" />
                 @if (errors().areas) {<p class="err">{{ errors().areas }}</p>}</div>
@@ -395,6 +398,13 @@ export class RulesComponent {
   });
 
   readonly categoryOptions = CATEGORIES.map((c) => ({ value: c, label: c }));
+  /** Rule Category picks which one of Container Type / Movement Category / Special Handling can be filled; the others are cleared. */
+  setCategory(c: string): void {
+    this.draft.category = c as RuleCategory;
+    if (c !== 'Container Types') this.draft.containerTypes = [];
+    if (c !== 'Movement Categories') this.draft.movements = [];
+    if (c !== 'Special Handling') this.draft.handling = [];
+  }
   readonly categories = CATEGORIES;
   // Dropdown lists: GET /rules/options and GET /yard/blocks (the built-in lists until those answer).
   get priorityOptions() { return this.store.options().priorities.map((p) => ({ value: p, label: p })); }
