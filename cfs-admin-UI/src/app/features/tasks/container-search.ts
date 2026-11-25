@@ -62,9 +62,12 @@ export function fromInventory(r: any): Found {
     hint: location || 'At gate',
     gate: { status: String(r.yardStatus ?? ''), at },
     gatedOut,
+    containerType: real(r.containerType) || undefined,
+    movementCategory: real(r.movementCategory) || undefined,
+    specialHandling: real(r.specialHandling) || undefined,
+    category: { containerType: real(r.containerType), movementCategory: real(r.movementCategory), specialHandling: real(r.specialHandling) },
     suggested: { slot: '', score: 0, tags: [] },
     alternatives: [],
-    category: { containerType: real(r.containerType), movementCategory: real(r.movementCategory), specialHandling: real(r.specialHandling) },
   };
 }
 
@@ -152,14 +155,14 @@ export class ContainerSearch {
           top_k: 3,
           // The task type picked on Create Task, sent exactly as the screen shows it.
           ...(opts.taskType ? { task_type: opts.taskType } : {}),
-          ...((inv?.containerType ?? inv?.type ?? c?.containerType ?? base.containerType)
-            ? { container_type: String(inv?.containerType ?? inv?.type ?? c?.containerType ?? base.containerType) }
+          ...((real(inv?.containerType) || real(inv?.type) || real(c?.containerType) || real(base.containerType))
+            ? { container_type: real(inv?.containerType) || real(inv?.type) || real(c?.containerType) || real(base.containerType) }
             : {}),
-          ...((inv?.movementCategory ?? inv?.movement_category ?? c?.movementCategory ?? (base as any).movementCategory)
-            ? { movement_category: String(inv?.movementCategory ?? inv?.movement_category ?? c?.movementCategory ?? (base as any).movementCategory) }
+          ...((real(inv?.movementCategory) || real(c?.movementCategory) || real(base.movementCategory))
+            ? { movement_category: real(inv?.movementCategory) || real(c?.movementCategory) || real(base.movementCategory) }
             : {}),
-          ...((inv?.specialHandling ?? inv?.special_handling ?? c?.specialHandling ?? (base as any).specialHandling)
-            ? { special_handling: String(inv?.specialHandling ?? inv?.special_handling ?? c?.specialHandling ?? (base as any).specialHandling) }
+          ...((real(inv?.specialHandling) || real(c?.specialHandling) || real(base.specialHandling))
+            ? { special_handling: real(inv?.specialHandling) || real(c?.specialHandling) || real(base.specialHandling) }
             : {}),
         };
         const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));
@@ -188,8 +191,8 @@ export class ContainerSearch {
             sizeType: size,
             isoCode: iso,
             containerType: typeLabel(real(inv?.containerType) || real(inv?.type) || containerTypeOf(iso, size)),
-            movementCategory: inv?.movementCategory ?? inv?.movement_category ?? (base as any).movementCategory,
-            specialHandling: inv?.specialHandling ?? inv?.special_handling ?? (base as any).specialHandling,
+            movementCategory: real(inv?.movementCategory) || real(base.movementCategory) || undefined,
+            specialHandling: real(inv?.specialHandling) || real(base.specialHandling) || undefined,
             hold,
             above: steps.length ? steps.map((s) => s.containerNo) : above,
             suggested: move?.suggested ?? base.suggested,
