@@ -270,7 +270,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
               @for (l of lines(); track l.t.id) {
                 @let t = l.t;
                 @let sub = l.role === 'Sub';
-                <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" (click)="viewTask(t)">
+                <!-- One task = one block: a cascading task's rows share one colour, light up together and open the Main task -->
+                <tr class="cursor-pointer" [class]="hoverGroup() === l.gi ? 'bg-sky-50 dark:bg-sky-950/40' : l.gi % 2 ? 'bg-slate-50 dark:bg-slate-800/30' : 'bg-white dark:bg-transparent'"
+                  (mouseenter)="hoverGroup.set(l.gi)" (mouseleave)="hoverGroup.set(-1)" (click)="viewTask(l.head)">
                   @if (l.span) {<td class="px-3 py-2.5" [attr.rowspan]="l.span"><a [routerLink]="['/tasks', t.id]" (click)="$event.stopPropagation()" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a></td>}
                   <td class="px-2 py-2.5 font-semibold" [title]="sub ? t.id : ''" [class]="sub ? 'text-amber-600' : l.role ? 'text-violet-600' : 'text-slate-400'">{{ l.role || '—' }}</td>
                   @if (shows('type') && l.span) {<td class="px-2 py-2.5" [attr.rowspan]="l.span">{{ t.type }}</td>}
@@ -454,7 +456,20 @@ export class TaskListComponent {
   readonly pageCount = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize())));
   readonly rows = computed(() => (this.serverMode() ? this.serverRows() : this.filtered().slice((this.page() - 1) * this.pageSize(), this.page() * this.pageSize())));
   /** Main task with its Sub tasks under it; Task ID, Type, Priority and Operator merged over the group. */
-  readonly lines = computed(() => taskLines(this.rows(), this.store.tasks()));
+  /**
+   * Table lines, each with its task's number on the page (`gi`, for the alternating row colour and the shared hover) and
+   * `head`, the task a click opens: the Main task of a cascading task, else the task itself.
+   */
+  readonly lines = computed(() => {
+    let gi = -1;
+    let head: Task | undefined;
+    return taskLines(this.rows(), this.store.tasks()).map((l) => {
+      if (l.span) { gi++; head = l.t; }
+      return { ...l, gi, head: head! };
+    });
+  });
+  /** Task (gi) under the mouse: all its rows are highlighted together. */
+  readonly hoverGroup = signal(-1);
   readonly rangeStart = computed(() => (this.total() ? (this.page() - 1) * this.pageSize() + 1 : 0));
   readonly rangeEnd = computed(() => Math.min(this.page() * this.pageSize(), this.total()));
   readonly allOnPageSelected = computed(() => this.rows().length > 0 && this.rows().every((t) => this.selected().has(t.id)));

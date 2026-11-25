@@ -27,7 +27,7 @@ function setup(tab?: string) {
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap(tab ? { tab } : {})) } },
-      { provide: OperatorStore, useValue: { tasks, myTasks: computed(() => tasks().filter(canOpen)), canOpen, mine: (t: Task) => t.operator === 'Ravi', deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
+      { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: computed(() => tasks().filter(canOpen)), canOpen, mine: (t: Task) => t.operator === 'Ravi', deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
     ],
   });
   const f = TestBed.createComponent(TasksComponent);
@@ -98,7 +98,7 @@ describe('Stacker operator task tabs', () => {
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ tab: 'completed' })) } },
-        { provide: OperatorStore, useValue: { tasks, myTasks: tasks, canOpen: () => true, mine: () => true, deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
+        { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: tasks, canOpen: () => true, mine: () => true, deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
       ],
     });
     const f = TestBed.createComponent(TasksComponent);
@@ -106,5 +106,25 @@ describe('Stacker operator task tabs', () => {
     expect(f.componentInstance.lines().map((l) => l.t.id)).toEqual(['M2', 'S3', 'S4']);
     expect(f.componentInstance.counts().completed).toBe(1);
     expect(f.componentInstance.counts().assigned).toBe(1); // the unfinished chain stays with the open work
+  });
+
+  it('a cascading task is one block: same colour group, and a click on any of its rows opens the step to work on', () => {
+    const s1 = task('TSK-001013', 'Completed', 'Ravi');
+    const s2 = task('TSK-001014', 'Assigned', 'Ravi', { dependsOn: ['TSK-001013'] });
+    const main = task('TSK-001015', 'Waiting', 'Ravi', { dependsOn: ['TSK-001014'], subTasks: [s1, s2] });
+    const tasks = signal<Task[]>([main, s2, s1, task('TSK-001012', 'Unassigned')]);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ tab: 'all' })) } },
+        { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: tasks, canOpen: () => true, mine: () => true, deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
+      ],
+    });
+    const f = TestBed.createComponent(TasksComponent);
+    f.detectChanges();
+    // Group 0 = Main + its Subs; Sub 1 is done, so every row of the group opens Sub 2 (TSK-001014). TSK-001012 is group 1.
+    expect(f.componentInstance.lines().map((l) => `${l.t.id}:${l.gi}:${l.open.id}`)).toEqual([
+      'TSK-001015:0:TSK-001014', 'TSK-001014:0:TSK-001014', 'TSK-001013:0:TSK-001014', 'TSK-001012:1:TSK-001012',
+    ]);
   });
 });

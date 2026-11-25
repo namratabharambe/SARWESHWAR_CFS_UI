@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { PRIORITIES, STATUSES, Task, TYPES, taskLines } from 'app/features/tasks/task-store';
+import { PRIORITIES, STATUSES, Task, TYPES, chainOrder, taskLines } from 'app/features/tasks/task-store';
 import { OperatorStore, STATUS_ICON, hhmm } from '../operator.store';
 import { OperatorPrefs } from '../operator-prefs';
 
@@ -106,7 +106,9 @@ const SELECT =
           <tbody>
             @for (l of lines(); track l.t.id) {
               @let t = l.t;
-              <tr class="trow" [routerLink]="link(t)" (click)="guard(t)" title="Open {{ t.container }}">
+              <!-- One task = one block: a cascading task's rows share one colour, light up together and open as one -->
+              <tr class="trow" [class.alt]="l.gi % 2" [class.hov]="hoverGroup() === l.gi" (mouseenter)="hoverGroup.set(l.gi)" (mouseleave)="hoverGroup.set(-1)"
+                [routerLink]="link(l.open)" (click)="guard(l.open)" title="Open {{ l.open.container }}">
                 <!-- First column: Start (not started yet) or Resume (started, then left) -->
                 @if (col('start')) {<td (click)="$event.stopPropagation()">@if (go(t)) {<button type="button" class="startbtn" [disabled]="!!s.waitingFor(t) || !!s.finishFirst(t)" [class.resume]="go(t) === 'Resume'" (click)="$event.preventDefault(); $event.stopPropagation(); begin(t)" [title]="s.finishFirst(t) ? 'Finish your cascading task first: ' + s.stepName(s.finishFirst(t)!) + ' (' + s.finishFirst(t)!.id + ')' : s.waitingFor(t) ? 'Locked: complete ' + s.stepName(s.waitingFor(t)!) + ' first' : go(t) === 'Resume' ? 'Continue this task where you left off' : 'Assign this task to me and start it'"><span class="material-icons">{{ go(t) === 'Resume' ? 'replay' : 'play_arrow' }}</span>{{ go(t) }}</button>}</td>}
                 @if (l.span) {<td class="nowrap" [attr.rowspan]="l.span">{{ t.id }}</td>}
@@ -164,7 +166,8 @@ const SELECT =
     .gtable { width: 100%; border-collapse: collapse; text-align: center; font-size: 12px; min-width: 1100px; }
     .gtable th { background: var(--inset); color: var(--head); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 14px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
     .gtable td { padding: 12px; border-top: 1px solid var(--line); } .nowrap { white-space: nowrap; } .mono { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: var(--head); white-space: nowrap; }
-    .trow { cursor: pointer; transition: background .12s; } .trow:hover { background: color-mix(in srgb, var(--blue) 6%, transparent); }
+    .trow { cursor: pointer; transition: background .12s; } .trow.alt { background: color-mix(in srgb, var(--muted) 8%, transparent); }
+    .trow.hov { background: color-mix(in srgb, var(--blue) 10%, transparent); }
     .empty { padding: 36px; color: var(--muted); }
     .gtable td { border: 1px solid var(--line); } .role { font-weight: 700; } .role.main { color: #7c3aed; } .role.sub { color: #d97706; } .role.none { color: var(--muted); }
     .pill { display: inline-flex; border: 1px solid; border-radius: 6px; padding: 2px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
@@ -243,7 +246,24 @@ export class TasksComponent {
   });
 
   /** List view: a cascading task as Main with its Sub tasks under it (same as the admin Task List). */
-  readonly lines = computed(() => taskLines(this.shown()));
+  /**
+   * List lines, each with its task's number (`gi`: alternating colour, shared hover) and `open`, what a click opens: for a
+   * cascading task the step to work on now (first unfinished step in work order; the Main once all Sub tasks are done),
+   * else the task itself.
+   */
+  readonly lines = computed(() => {
+    let gi = -1;
+    let open: Task | undefined;
+    return taskLines(this.shown()).map((l) => {
+      if (l.span) {
+        gi++;
+        const steps = l.t.subTasks?.length ? chainOrder(l.t).map((x) => this.s.task(x.id) ?? x) : [l.t];
+        open = steps.find((x) => x.status !== 'Completed') ?? l.t;
+      }
+      return { ...l, gi, open: open! };
+    });
+  });
+  readonly hoverGroup = signal(-1);
   /** Tasks on screen, a cascading group counted once. */
   readonly shownCount = computed(() => this.lines().filter((l) => l.span).length);
   icon = (st: Task['status']) => STATUS_ICON[st];
