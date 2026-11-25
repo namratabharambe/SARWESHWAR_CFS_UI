@@ -50,7 +50,9 @@ function slotTip(s: ParkingSlot, id: string, occ: boolean, sel: boolean, rule?: 
   const tiers = (s.tiers ?? []).slice().sort((a, b) => b.tier - a.tier)
     .map((t) => `<div>Tier ${t.tier === 0 ? 'G' : t.tier} · ${esc(t.containerNo)} · ${t.size} ft</div>`).join('');
   const boxes = tiers || (s.containerNumber ? `<div>${esc(s.containerNumber)}</div>` : '');
-  return `<div style="font:12px/1.45 Inter,sans-serif"><b>${esc(id)}</b> · ${occ ? 'Occupied' : 'Empty'}<br>${state}${boxes ? `<div style="margin-top:4px;font-family:ui-monospace,monospace;font-size:11px">${boxes}</div>` : ''}</div>`;
+  // Two separate facts: what is in the slot now (Yard), and whether this rule can take it (Rule).
+  const yard = occ ? '<span style="color:#b91c1c">Containers in slot</span>' : '<span style="color:#047857">No containers</span>';
+  return `<div style="font:12px/1.45 Inter,sans-serif"><b>${esc(id)}</b><br>Yard: ${yard}<br>Rule: ${state}${boxes ? `<div style="margin-top:4px;font-family:ui-monospace,monospace;font-size:11px">${boxes}</div>` : ''}</div>`;
 }
 /** Angle (deg) of the slot's long edge on screen, kept between -90 and 90 so the name never reads upside down. */
 function slotAngle(pts: [number, number][]): number {

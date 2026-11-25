@@ -31,6 +31,8 @@ export interface Task {
   containerSize?: string;
   /** ISO type code of the container (45G1, 22R1...); its type (Dry / Reefer...) is derived from it on create. */
   containerIso?: string;
+  /** From the inventory record (Create Task): sent so the backend has them on the task. */
+  category?: { containerType: string; movementCategory: string; specialHandling: string };
   source: string;
   dest: string;
   equipment: string;

@@ -36,8 +36,7 @@ export class DashboardComponent {
   public readonly inventoryService = inject(InventoryService);
 
   constructor() {
-    // Defer the heavy inventory container list slightly so dashboard KPIs, summary and first visit batch load instantly without queue contention.
-    setTimeout(() => this.inventoryService.ensureAll(), 150);
+    // No every-page inventory load here: the KPI cards use GET /gate/counts, the Shipping Line widget one page of containers.
     // Gate activity loads here, on the Dashboard only, and stops when the user leaves (e.g. to Gate Events).
     effect(() => {
       const siteId = this.auth.selectedSiteId();
@@ -157,7 +156,6 @@ export class DashboardComponent {
     this.showContextToast('Context updated');
     this.repository.loadAll(clientId, siteId);
     this.dashboardService.loadGateActivities(siteId, clientId);
-    this.inventoryService.loadLiveGateData(this.inventoryService.activeGateMode());
   }
 
   private showContextToast(msg: string): void {

@@ -168,6 +168,12 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
                         {{ g.status || 'Gate event' }}{{ g.truck ? ' · Truck ' + g.truck : '' }}{{ g.driver ? ' · ' + g.driver : '' }}{{ g.at ? ' · Gate in ' + g.at : '' }}
                       </div>
                     }
+                    <!-- From the inventory record; — when it has none (sent with the task either way) -->
+                    <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+                      <dt class="text-slate-500">Container Type</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.containerType || '—' }}</dd>
+                      <dt class="text-slate-500">Movement Category</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.movementCategory || '—' }}</dd>
+                      <dt class="text-slate-500">Special Handling</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.specialHandling || '—' }}</dd>
+                    </dl>
                   </div>
                   <div class="h-20 w-36 rounded-lg bg-gradient-to-br from-blue-500 to-blue-800 shadow-inner"
                     style="background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.12) 0 3px, transparent 3px 14px), linear-gradient(135deg,#2563eb,#1e3a8a)"></div>
@@ -891,7 +897,7 @@ export class CreateTaskComponent {
     // One call: the server also creates the dig-out tasks (each waiting for the previous one) when the container is buried.
     this.creating.set(true);
     const body = (dest: string) => ({
-      type, priority: this.priority, status: bl.length ? 'Waiting' as TStatus : status, container: cn.no, containerSize: cn.sizeType, containerIso: cn.isoCode, source, dest,
+      type, priority: this.priority, status: bl.length ? 'Waiting' as TStatus : status, container: cn.no, containerSize: cn.sizeType, containerIso: cn.isoCode, category: cn.category, source, dest,
       equipment: this.prefs.shows('fields', 'equipment') ? this.equipment : '', equipmentId: this.prefs.shows('fields', 'equipment') ? this.ref.equipmentId(this.equipment) : undefined,
       operator: this.operator || 'Unassigned', operatorId: this.ref.operatorId(this.operator), due: Number.isNaN(dueMs) ? undefined : dueMs,
       ...(this.overriding ? { overrideReason: this.reason.trim() } : {}),

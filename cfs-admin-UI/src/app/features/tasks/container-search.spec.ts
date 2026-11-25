@@ -112,3 +112,13 @@ describe('Create Task sends the size the UI shows', () => {
     expect(taskBody({ container: 'X', containerSize: '20' })['containerType']).toBeUndefined();
   });
 });
+
+describe('Create Task: Container Type / Movement Category / Special Handling from the inventory', () => {
+  it('reads them from GET /inventory/containers ("-" = none) and sends them with the task', () => {
+    const f = fromInventory(row('HLHU8426339', { containerType: '-', movementCategory: 'Loaded In', specialHandling: 'Heavy Lift (> 25 MT)' }));
+    expect(f.category).toEqual({ containerType: '', movementCategory: 'Loaded In', specialHandling: 'Heavy Lift (> 25 MT)' });
+    const b = taskBody({ container: 'HLHU8426339', containerSize: '40', containerIso: '45G1', category: f.category });
+    expect(b).toMatchObject({ containerType: 'DRY', movementCategory: 'Loaded In', specialHandling: 'Heavy Lift (> 25 MT)' });
+    expect(taskBody({ container: 'X', category: { containerType: 'Import', movementCategory: '', specialHandling: '' } })).toMatchObject({ containerType: 'Import', movementCategory: null, specialHandling: null });
+  });
+});

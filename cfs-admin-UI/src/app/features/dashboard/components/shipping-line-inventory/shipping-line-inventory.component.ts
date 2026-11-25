@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { InventoryService } from 'shared/services/inventory.service';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { catchError, map, of } from 'rxjs';
+import { InventoryApiService, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
+import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { sizeOf } from 'shared/types/inventory/inventory-view';
 
 const DEMO: [string, number, number, number][] = [
@@ -57,7 +60,14 @@ const MAX_LINES = 8;
   `,
 })
 export class ShippingLineInventoryComponent {
-  private readonly list = inject(InventoryService).containers;
+  /**
+   * One call, GET /inventory/containers?page=1&pageSize=200 (not every page of the inventory).
+   * ponytail: counts the 200 newest records; a per-line count API would make it exact for any yard size.
+   */
+  private readonly list = toSignal(
+    inject(InventoryApiService).containers({ page: 1, pageSize: 200 }).pipe(map((r) => rowsOf(r).map(toInventoryItem)), catchError(() => of([] as ContainerInventoryItem[]))),
+    { initialValue: [] as ContainerInventoryItem[] },
+  );
 
   /** Containers still in the yard, counted per shipping line; the busiest lines first. */
   private readonly live = computed(() => {

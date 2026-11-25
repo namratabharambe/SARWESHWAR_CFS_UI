@@ -18,6 +18,12 @@ const str = (r: any, ...keys: string[]): string | undefined => {
   return v === undefined ? undefined : String(v);
 };
 
+/** Container Type, Movement Category, Special Handling: those with a real value ("-" / empty means none). */
+const details = (r: any): { label: string; value: string }[] =>
+  ([['Container Type', 'containerType'], ['Movement', 'movementCategory'], ['Special Handling', 'specialHandling']] as const)
+    .map(([label, k]) => ({ label, value: (str(r, k) ?? '').trim() }))
+    .filter((d) => d.value && d.value !== '-');
+
 /** Rows of a list response: a bare array, or the array under items/data/results. */
 export const rowsOf = (res: any): any[] => (Array.isArray(res) ? res : (pick(res, 'items', 'data', 'results', 'containers') ?? []));
 
@@ -97,6 +103,7 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
     isoCode: str(r, 'isoCode'),
     tareWeight: str(r, 'tareWeightKg', 'tareWeight'),
     gateLocation: str(r, 'gateLocation'),
+    details: details(r),
   };
 }
 

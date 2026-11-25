@@ -376,6 +376,12 @@ export function taskBody(t: Partial<Task>): Record<string, unknown> {
   const type = containerTypeOf(t.containerIso, t.containerSize);
   if (type) b['containerType'] = type;
   if (t.containerIso) b['isoCode'] = t.containerIso.toUpperCase();
+  // Inventory Container Type / Movement Category / Special Handling (null when the inventory has none).
+  if (t.category) {
+    if (t.category.containerType) b['containerType'] = t.category.containerType;
+    b['movementCategory'] = t.category.movementCategory || null;
+    b['specialHandling'] = t.category.specialHandling || null;
+  }
   if (t.source) b['source'] = t.source;
   if (t.dest) b['destination'] = t.dest;
   // An id when the name is in the registered lists, else the typed name itself.

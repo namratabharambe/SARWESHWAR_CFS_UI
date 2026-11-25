@@ -16,7 +16,6 @@
 .op-slot-host { background: none; border: 0; }
 .op-slot { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
 .op-slot.hot { color: #ffc20e; font-weight: 800; }
-.op-car { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #ffc20e; border: 3px solid #111827; box-shadow: 0 0 0 4px rgba(255, 194, 14, .35); }
 .op-route-flow { stroke-dasharray: 1 14; animation: op-flow 1.2s linear infinite; }
 @keyframes op-flow { to { stroke-dashoffset: -15; } }
 @media (prefers-reduced-motion: reduce) { .op-route-flow { animation: none; } }

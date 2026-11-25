@@ -209,6 +209,12 @@ export interface VisitsPagedResponse {
 }
 
 export interface GateCountsResponse {
+  /** Containers in the yard now (GET /gate/counts `InYard`). */
+  inYard?: number;
+  /** e.g. "3.3 days" (GET /gate/counts `avgDwellTime`). */
+  avgDwellTime?: string;
+  /** Open alerts (GET /gate/counts `activeAlert`). */
+  activeAlert?: number;
   clientId?: string;
   siteId?: string;
   userId?: string;
@@ -305,6 +311,9 @@ export function normalizeGateCounts(raw: any): GateCountsResponse {
     pendingReview,
     inReviewCount: pendingReview,
     totalCount,
+    inYard: toNum(data.InYard ?? data.inYard),
+    avgDwellTime: data.avgDwellTime != null && String(data.avgDwellTime).trim() ? String(data.avgDwellTime) : undefined,
+    activeAlert: toNum(data.activeAlert ?? data.activeAlerts),
   };
 }
 
