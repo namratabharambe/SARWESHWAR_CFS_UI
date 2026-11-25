@@ -13,7 +13,7 @@ import { TaskBoardComponent } from '../board/board.component';
 import { PageHeaderComponent, TaskActionsComponent, ViewToggleComponent } from '../../dialogs/task-header';
 import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
 import { TaskHistoryComponent } from '../../dialogs/task-history';
-import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError } from '../../task-store';
+import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError, taskLines } from '../../task-store';
 import { TaskApi, TaskQuery, statusOut } from '../../task-api';
 import { TaskPrefs } from '../../task-prefs';
 
@@ -38,6 +38,12 @@ const PRIORITY_CLS: Record<string, string> = { High: 'bg-red-400 text-white', Me
 const STATUS_CLS: Record<string, string> = {
   'In Progress': 'bg-sky-400 text-white', 'Arrived at Pickup': 'bg-indigo-400 text-white', 'Pickup Done': 'bg-teal-500 text-white', Assigned: 'bg-emerald-500 text-white', Waiting: 'bg-orange-400 text-white', 'On Hold': 'bg-yellow-300 text-slate-800',
   Completed: 'bg-slate-400 text-white', Failed: 'bg-red-400 text-white', Unassigned: 'bg-slate-200 text-slate-700', Cancelled: 'bg-slate-300 text-slate-600',
+};
+/** Plain coloured text (no badge) for Priority and Status, like the Cascading column. */
+const PRIORITY_TXT: Record<string, string> = { High: 'text-red-600', Medium: 'text-amber-600', Low: 'text-sky-600' };
+const STATUS_TXT: Record<string, string> = {
+  'In Progress': 'text-sky-600', 'Arrived at Pickup': 'text-indigo-600', 'Pickup Done': 'text-teal-600', Assigned: 'text-emerald-600', Waiting: 'text-orange-500', 'On Hold': 'text-yellow-600',
+  Completed: 'text-slate-500', Failed: 'text-red-600', Unassigned: 'text-slate-600 dark:text-slate-300', Cancelled: 'text-slate-400',
 };
 const SLA_CLS: Record<string, string> = { 'On Track': 'bg-emerald-200 text-emerald-800', 'In Time': 'bg-emerald-200 text-emerald-800', Overdue: 'bg-red-400 text-white' };
 
@@ -143,6 +149,14 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
       th {
         white-space: nowrap;
       }
+      table th,
+      table td {
+        border: 1px solid #e2e8f0;
+      }
+      :host-context(.dark) table th,
+      :host-context(.dark) table td {
+        border-color: #334155;
+      }
     `,
   ],
   template: `
@@ -247,58 +261,43 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
           <table class="w-full text-left text-[13px] text-slate-800 dark:text-slate-200">
             <thead class="bg-slate-100 text-[13px] font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
               <tr>
-                <th class="w-10 px-3 py-3"><input type="checkbox" [checked]="allOnPageSelected()" (change)="toggleAll($any($event.target).checked)" aria-label="Select all" /></th>
-                <th class="px-2 py-3">Task ID</th>@if (shows('type')) {<th class="px-2 py-3">Type</th>}@if (shows('priority')) {<th class="px-2 py-3">Priority</th>}@if (shows('status')) {<th class="px-2 py-3">Status</th>}
+                <th class="px-3 py-3">Task ID</th><th class="px-2 py-3">Cascading</th>@if (shows('type')) {<th class="px-2 py-3">Type</th>}@if (shows('priority')) {<th class="px-2 py-3">Priority</th>}@if (shows('status')) {<th class="px-2 py-3">Status</th>}
                 @if (shows('container')) {<th class="px-2 py-3">Container No.</th>}@if (shows('source')) {<th class="px-2 py-3">Source</th>}@if (shows('dest')) {<th class="px-2 py-3">Destination</th>}@if (shows('equipment')) {<th class="px-2 py-3">Equipment</th>}
-                @if (shows('operator')) {<th class="px-2 py-3">Operator</th>}@if (shows('due')) {<th class="px-2 py-3">Due Time</th>}@if (shows('sla')) {<th class="px-2 py-3">SLA</th>}@if (shows('created')) {<th class="px-2 py-3">Created</th>}@if (shows('updated')) {<th class="px-2 py-3">Updated</th>}<th class="relative px-2 py-3 text-center" (click)="$event.stopPropagation()">
-                  <span class="inline-flex items-center gap-1">Actions
-                    <button type="button" class="relative rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleMenu('bulk')" title="Bulk actions" aria-label="Bulk actions" aria-haspopup="menu">
-                      <span class="material-icons text-lg">more_vert</span>
-                      @if (selected().size) {<span class="absolute -right-1 -top-1 rounded-full bg-brand px-1 text-[9px] font-bold leading-4 text-white">{{ selected().size }}</span>}
-                    </button>
-                  </span>
-                  @if (menu() === 'bulk') {
-                    <div class="menu font-normal">
-                      <div class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Bulk actions{{ selected().size ? ' (' + selected().size + ' selected)' : '' }}</div>
-                      <button [disabled]="!selected().size" (click)="openAssign(selectedIds())">Assign to operator…</button>
-                      <button [disabled]="!selected().size" (click)="bulkPriority('High')">Set priority: High</button>
-                      <button [disabled]="!selected().size" (click)="bulkPriority('Medium')">Set priority: Medium</button>
-                      <button [disabled]="!selected().size" (click)="bulkPriority('Low')">Set priority: Low</button>
-                      <button [disabled]="!selected().size" (click)="cancelTasks(selectedIds())">Cancel tasks</button>
-                      @if (!selected().size) {<div class="px-2.5 py-1 text-[11px] text-slate-500">Tick rows first to enable these.</div>}
-                    </div>
-                  }
-                </th>
+                @if (shows('operator')) {<th class="px-2 py-3">Operator</th>}@if (shows('due')) {<th class="px-2 py-3">Due Time</th>}@if (shows('sla')) {<th class="px-2 py-3">SLA</th>}@if (shows('created')) {<th class="px-2 py-3">Created</th>}@if (shows('updated')) {<th class="px-2 py-3">Updated</th>}@if (shows('actions')) {<th class="px-2 py-3 text-center">Actions</th>}
               </tr>
             </thead>
             <tbody>
-              @for (t of rows(); track t.id) {
-                <tr class="cursor-pointer border-t border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40" (click)="viewTask(t)">
-                  <td class="px-3 py-2.5" (click)="$event.stopPropagation()"><input type="checkbox" [checked]="selected().has(t.id)" (change)="toggle(t.id)" [attr.aria-label]="'Select ' + t.id" /></td>
-                  <td class="px-2 py-2.5"><a [routerLink]="['/tasks', t.id]" (click)="$event.stopPropagation()" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a></td>
-                  @if (shows('type')) {<td class="px-2 py-2.5">{{ t.type }}</td>}
-                  @if (shows('priority')) {<td class="px-2 py-2.5"><span class="chip" [class]="pCls[t.priority]">{{ t.priority }}</span></td>}
-                  @if (shows('status')) {<td class="px-2 py-2.5"><span class="chip" [class]="stCls[t.status]">{{ t.status }}</span></td>}
+              @for (l of lines(); track l.t.id) {
+                @let t = l.t;
+                @let sub = l.role === 'Sub';
+                <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" (click)="viewTask(t)">
+                  @if (l.span) {<td class="px-3 py-2.5" [attr.rowspan]="l.span"><a [routerLink]="['/tasks', t.id]" (click)="$event.stopPropagation()" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a></td>}
+                  <td class="px-2 py-2.5 font-semibold" [title]="sub ? t.id : ''" [class]="sub ? 'text-amber-600' : l.role ? 'text-violet-600' : 'text-slate-400'">{{ l.role || '—' }}</td>
+                  @if (shows('type') && l.span) {<td class="px-2 py-2.5" [attr.rowspan]="l.span">{{ t.type }}</td>}
+                  @if (shows('priority') && l.span) {<td class="px-2 py-2.5 font-semibold" [attr.rowspan]="l.span" [class]="pTxt[t.priority]">{{ t.priority }}</td>}
+                  @if (shows('status')) {<td class="px-2 py-2.5 font-semibold" [class]="stTxt[t.status]">{{ t.status }}</td>}
                   @if (shows('container')) {<td class="px-2 py-2.5">{{ t.container }}</td>}
                   @if (shows('source')) {<td class="px-2 py-2.5">{{ slot(t.source, t.containerSize) }}</td>}
                   @if (shows('dest')) {<td class="px-2 py-2.5">{{ slot(t.dest, t.containerSize) }}</td>}
                   @if (shows('equipment')) {<td class="px-2 py-2.5">{{ t.equipment }}</td>}
-                  @if (shows('operator')) {<td class="px-2 py-2.5">{{ t.operator }}</td>}
+                  @if (shows('operator') && l.span) {<td class="px-2 py-2.5" [attr.rowspan]="l.span">{{ l.op }}</td>}
                   @if (shows('due')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.due) }}</td>}
                   @if (shows('sla')) {<td class="px-2 py-2.5"><span class="chip" [class]="slaCls[t.sla]">{{ t.sla }}</span></td>}
                   @if (shows('created')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.created) }}</td>}
                   @if (shows('updated')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.updated ?? t.created) }}</td>}
+                  @if (shows('actions')) {
                   <td class="relative px-2 py-2.5 text-center" (click)="$event.stopPropagation()">
                     <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleRowMenu('row-' + t.id, $event)" aria-label="Row actions"><span class="material-icons text-lg">more_vert</span></button>
                     @if (menu() === 'row-' + t.id) {
                       <div class="menu row-menu" [style.top.px]="rowPos().top" [style.left.px]="rowPos().left">
                         <button (click)="viewTask(t)">View Details</button>
                         <button (click)="openHistory(t)">View History</button>
-                        <button (click)="openAssign([t.id])">{{ t.operator === 'Unassigned' ? 'Assign' : 'Reassign' }}</button>
+                        <button (click)="openAssign(l.ids)">{{ l.op === 'Unassigned' ? 'Assign' : 'Reassign' }}{{ l.ids.length > 1 ? ' (whole cascading task)' : '' }}</button>
                         <button [disabled]="t.status === 'Completed'" (click)="cancelTasks([t.id])">Cancel task</button>
                       </div>
                     }
                   </td>
+                  }
                 </tr>
               } @empty {
                 <tr><td colspan="20" class="py-12 text-center text-slate-500">No tasks match the current filters.</td></tr>
@@ -383,6 +382,8 @@ export class TaskListComponent {
   ]);
   readonly pCls = PRIORITY_CLS;
   readonly stCls = STATUS_CLS;
+  readonly pTxt = PRIORITY_TXT;
+  readonly stTxt = STATUS_TXT;
   readonly slaCls = SLA_CLS;
   readonly fmt = fmt;
 
@@ -452,6 +453,8 @@ export class TaskListComponent {
   readonly total = computed(() => (this.serverMode() ? this.serverTotal() : this.filtered().length));
   readonly pageCount = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize())));
   readonly rows = computed(() => (this.serverMode() ? this.serverRows() : this.filtered().slice((this.page() - 1) * this.pageSize(), this.page() * this.pageSize())));
+  /** Main task with its Sub tasks under it; Task ID, Type, Priority and Operator merged over the group. */
+  readonly lines = computed(() => taskLines(this.rows(), this.store.tasks()));
   readonly rangeStart = computed(() => (this.total() ? (this.page() - 1) * this.pageSize() + 1 : 0));
   readonly rangeEnd = computed(() => Math.min(this.page() * this.pageSize(), this.total()));
   readonly allOnPageSelected = computed(() => this.rows().length > 0 && this.rows().every((t) => this.selected().has(t.id)));

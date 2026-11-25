@@ -117,6 +117,8 @@ export function mapTask(r: any): Task {
   };
   t.parent = t.groupId;
   if (Array.isArray(deps)) t.dependsOn = deps.map((d: any) => String(typeof d === 'object' ? pick(d, 'id', 'taskId') : d));
+  const subs = pick(r, 'subTasks', 'SubTasks');
+  if (Array.isArray(subs) && subs.length) t.subTasks = subs.map(mapTask);
   if (history) t.log = mapHistory(history);
   if (Array.isArray(steps)) {
     t.steps = steps.map((s: any, i: number): TaskStep => {
@@ -235,6 +237,28 @@ export function mapContainerMove(res: any): Recommendation {
   const alts = rankedAlts(r?.recommended_slot, r?.candidates ?? []);
   return { suggested: alts[0], alternatives: alts.slice(1), raw: r, cascade: mapCascade(r) };
 }
+
+/** One task of POST /tasks/linked (field names as the backend's Swagger). */
+export interface LinkedTaskItem {
+  Type: string; // REHANDLE (dig-out moves), PICKUP (the target)
+  Priority: string; // HIGH / MEDIUM / LOW
+  ContainerNo: string;
+  ContainerSize?: string; // "40FT"
+  Source: string;
+  Destination: string;
+  Notes?: string;
+}
+/** Body of POST /tasks/linked: the target container and its task chain, dig-out moves first. */
+export interface LinkedTasksRequest {
+  TargetContainerNo: string;
+  Notes?: string;
+  Tasks: LinkedTaskItem[];
+}
+/** "40", "40' Dry", 40 -> "40FT" (the form the linked-task API uses); undefined when no size is known. */
+export const sizeFt = (s: unknown): string | undefined => {
+  const n = /(20|40|45)/.exec(String(s ?? ''))?.[1];
+  return n ? `${n}FT` : undefined;
+};
 
 /** One dig-out move of a cascading pick: a container above the target, where it is, and where the AI would put it. */
 export interface CascadeStep {
@@ -502,16 +526,14 @@ export class TaskApi {
     return this.http.post<any>(this.url('/tasks/cascading/plan'), { containerNo, ...extra }).pipe(map(unwrap));
   }
   /**
-   * POST /tasks/cascading with the body Swagger uses: { containerNo, source, destination } (empty values left out, no
-   * other fields: an unreadable field made the server see an empty body, "Container number cannot be empty").
-   * The answer is { groupId, tasks: [...] }.
+   * POST /tasks/linked: one call creates the whole chain, in order: each dig-out move, then the target's own task.
+   * Body exactly as the backend's Swagger shows it (PascalCase). Reads the created tasks from the answer (`tasks`,
+   * `Tasks`, `items`, or a plain list).
    */
-  createCascading(containerNo: string, extra: { source?: string; destination?: string } = {}): Observable<Task[]> {
-    const body: Record<string, string> = { containerNo: containerNo.trim().toUpperCase() };
-    if (extra.source?.trim()) body['source'] = extra.source.trim();
-    if (extra.destination?.trim()) body['destination'] = extra.destination.trim();
-    return this.http.post<any>(this.url('/tasks/cascading'), body).pipe(map((r) => asList(pick(unwrap(r), 'tasks') ?? r).map(mapTask)));
+  createLinked(body: LinkedTasksRequest): Observable<Task[]> {
+    return this.http.post<any>(this.url('/tasks/linked'), body).pipe(map((r) => asList(pick(unwrap(r), 'tasks', 'Tasks') ?? r).map(mapTask)));
   }
+
   /** Where each DROP task places its container (GET /tasks/drop-locations); reads every page. */
   dropLocations(): Observable<DropLocation[]> {
     const SIZE = 200;

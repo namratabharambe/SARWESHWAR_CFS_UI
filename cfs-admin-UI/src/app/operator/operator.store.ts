@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { concat, defer } from 'rxjs';
-import { Task, TaskStore, TStatus, apiError } from 'app/features/tasks/task-store';
+import { Task, TaskStore, TStatus, apiError, chainOrder } from 'app/features/tasks/task-store';
 import { AuthService } from 'core/auth/auth.service';
 import { ALERTS, Scan, SCANS } from './operator.data';
 import { activeTask, operatorKey, setActiveTask } from './active-task';
@@ -59,8 +59,63 @@ export class OperatorStore {
     const id = this.auth.getUserId();
     return (t.operator ?? '').trim().toLowerCase() === this.name().trim().toLowerCase() || (!!id && t.operatorId === id);
   }
-  /** Who can open a task: its own operator; an unassigned task anyone can pick up. */
+  /** The whole cascading task (Main + all Sub tasks, latest status) that `t` belongs to; just [t] for a normal task. */
+  chainOf(t: Task): Task[] {
+    const all = this.tasks();
+    const main = all.find((m) => m.id === t.id && m.subTasks?.length) ?? all.find((m) => m.subTasks?.some((x) => x.id === t.id));
+    return main ? [main, ...(main.subTasks ?? [])].map((x) => all.find((y) => y.id === x.id) ?? x) : [t];
+  }
+  /**
+   * The earlier step of a cascading task that is not completed yet, so `t` cannot be worked on (only viewed) until it is.
+   * Work order: first Sub ... last Sub, then Main. Undefined for a normal task or when every earlier step is done.
+   */
+  waitingFor(t: Task): Task | undefined {
+    const chain = this.chainOf(t);
+    if (chain.length < 2) return undefined;
+    const order = chainOrder(chain[0]).map((x) => chain.find((y) => y.id === x.id) ?? x);
+    return order.slice(0, order.findIndex((x) => x.id === t.id)).find((x) => x.status !== 'Completed');
+  }
+  /** The steps of `t`'s cascading task after `t` that are not completed yet, in work order (empty for a normal task). */
+  stepsAfter(t: Task): Task[] {
+    const chain = this.chainOf(t);
+    if (chain.length < 2) return [];
+    const order = chainOrder(chain[0]).map((x) => chain.find((y) => y.id === x.id) ?? x);
+    return order.slice(order.findIndex((x) => x.id === t.id) + 1).filter((x) => x.status !== 'Completed');
+  }
+  /**
+   * A cascading task this operator has started (a step done or in progress) and not finished: it has to be completed,
+   * Main included, before any other task can be started. Its remaining steps, in work order; empty when there is none.
+   */
+  readonly unfinishedChain = computed(() => {
+    for (const m of this.tasks().filter((x) => x.subTasks?.length)) {
+      const chain = this.chainOf(m);
+      if (!chain.some((x) => this.mine(x))) continue;
+      const started = chain.some((x) => x.status === 'Completed' || WORKING.includes(x.status));
+      const left = chainOrder(chain[0]).map((x) => chain.find((y) => y.id === x.id) ?? x).filter((x) => x.status !== 'Completed');
+      if (started && left.length) return left;
+    }
+    return [] as Task[];
+  });
+  /** Set when another task cannot be started yet: the step of the unfinished cascading task to finish first. */
+  finishFirst(t: Task): Task | undefined {
+    const left = this.unfinishedChain();
+    return left.length && !left.some((x) => x.id === t.id) ? left[0] : undefined;
+  }
+  /** "Sub 1", "Sub 2" ... "Main": a step's name in its cascading task (work order). */
+  stepName(t: Task): string {
+    const chain = this.chainOf(t);
+    if (chain.length < 2) return t.id;
+    const order = chainOrder(chain[0]);
+    const i = order.findIndex((x) => x.id === t.id);
+    return i === order.length - 1 ? 'Main' : `Sub ${i + 1}`;
+  }
+  /**
+   * Who can open a task: its own operator; an unassigned task anyone can pick up. A cascading task is ONE job for ONE
+   * operator: once any of its steps has an operator, every step belongs to that operator only.
+   */
   canOpen(t: Task): boolean {
+    const owner = this.chainOf(t).find((x) => x.operator && x.operator !== 'Unassigned');
+    if (owner) return this.mine(owner);
     return t.status === 'Unassigned' || this.mine(t);
   }
   /** This operator's tasks: their assigned / completed ones plus the unassigned ones anyone can take. */
@@ -110,6 +165,11 @@ export class OperatorStore {
    */
   start(t: Task): void {
     const me = t.operator === 'Unassigned' ? this.name() : t.operator;
+    // Cascading task: the operator who starts any step takes the whole chain. Every other step without an operator
+    // (Unassigned, or Waiting for the step before it) is assigned to them in one call, the same bulk assign the
+    // Task List uses for a cascading task.
+    const rest = this.chainOf(t).filter((x) => x.id !== t.id && (!x.operator || x.operator === 'Unassigned')).map((x) => x.id);
+    if (rest.length) this.store.assign(rest, me).subscribe({ error: (e) => this.fail(e) });
     const go =
       t.status === 'Unassigned' ? concat(this.store.setStatus(t.id, 'Assigned', me), defer(() => this.store.setStatus(t.id, 'In Progress', me)))
       : t.status === 'Assigned' ? this.store.setStatus(t.id, 'In Progress', me)

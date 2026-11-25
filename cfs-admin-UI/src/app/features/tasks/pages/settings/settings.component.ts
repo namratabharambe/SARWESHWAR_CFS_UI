@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { BackLinkComponent } from '../../dialogs/task-header';
-import { COLUMNS, FIELDS, PrefItem, TaskPrefs, VISUALS } from '../../task-prefs';
+import { COLUMNS, DETAIL, FIELDS, PrefItem, TaskPrefs, VISUALS } from '../../task-prefs';
 
 /** Task display settings: simple on/off switches for what the Task screens show. */
 @Component({
@@ -30,7 +30,7 @@ import { COLUMNS, FIELDS, PrefItem, TaskPrefs, VISUALS } from '../../task-prefs'
         <button type="button" class="h-9 cursor-pointer rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800" (click)="prefs.reset()">Reset to default</button>
       </div>
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         @for (g of groups; track g.id) {
           <section class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0b1324]">
             <div class="mb-3 flex items-center gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -61,10 +61,11 @@ export class RehandleSettingsComponent {
   readonly prefs = inject(TaskPrefs);
   readonly groups = [
     { id: 'visuals' as const, icon: 'dashboard', title: 'Dashboard visuals', hint: 'Cards and charts on the Task Workbench', items: VISUALS },
-    { id: 'columns' as const, icon: 'table_chart', title: 'List columns', hint: 'Columns in the task list and fields on Task Detail (Task ID and Actions always show)', items: COLUMNS },
+    { id: 'columns' as const, icon: 'table_chart', title: 'List columns', hint: 'Columns in the task list and fields on Task Detail (Task ID always shows)', items: COLUMNS },
     { id: 'fields' as const, icon: 'edit_note', title: 'Create Task form', hint: 'Fields on the Create Task screen', items: FIELDS },
+    { id: 'detail' as const, icon: 'article', title: 'Task Detail screen', hint: 'Buttons, tabs and sections when a task is opened (Details tab always shows)', items: DETAIL },
   ];
-  flip(g: 'visuals' | 'columns' | 'fields', i: PrefItem): void {
+  flip(g: 'visuals' | 'columns' | 'fields' | 'detail', i: PrefItem): void {
     this.prefs.set(g, i.key, !this.prefs.shows(g, i.key));
   }
 }

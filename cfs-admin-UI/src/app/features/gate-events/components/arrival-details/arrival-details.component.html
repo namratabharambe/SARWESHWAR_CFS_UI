@@ -16,6 +16,10 @@
       <a [routerLink]="nextId() ? ['/gate-events/in/details', nextId()] : null" [class.pointer-events-none]="!nextId()"
         [class.opacity-40]="!nextId()" [attr.aria-disabled]="!nextId()" title="Next event" aria-label="Next event"
         class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand dark:border-slate-700 dark:text-slate-300">›</a>
+      <!-- Create Task: the task form with this container filled in (same as Inventory) -->
+      <a [routerLink]="['/tasks/create']" [queryParams]="{ container: (event().containerNo || '').replace(' ', '') }" title="Create a task for this container"
+        class="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-bold text-white hover:bg-brand-dark">
+        <span class="material-icons-outlined text-base">add_task</span>Create Task</a>
       <div class="relative">
         <button type="button" (click)="menuOpen.set(!menuOpen())" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" aria-label="More actions"
           class="flex h-8 w-8 items-center justify-center rounded-lg text-lg font-black text-slate-500 hover:bg-slate-100 cursor-pointer dark:hover:bg-slate-800">⋮</button>

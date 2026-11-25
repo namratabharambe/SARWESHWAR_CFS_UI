@@ -27,6 +27,7 @@ export const OPERATOR_ROUTES: Routes = [
       page('navigation', () => import('./pages/navigation.component').then((m) => m.NavigationComponent)),
       page('twin', () => import('./pages/twin.component').then((m) => m.TwinComponent)),
       page('stack', () => import('./pages/stack.component').then((m) => m.StackComponent)),
+      page('settings', () => import('./pages/settings.component').then((m) => m.SettingsComponent)),
       page('sessions', () => import('./pages/sessions.component').then((m) => m.SessionsComponent)),
       { path: '**', redirectTo: '' },
     ],

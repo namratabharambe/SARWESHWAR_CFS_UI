@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MoveContainerModalComponent } from '../components/move-container-modal/move-container-modal.component';
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { InventoryService } from 'shared/services/inventory.service';
+import { InventoryApiService, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
+import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { conditionOf, fmtDateTime, isGateOut, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
 import { ALERT_ROWS, AUDIT_ROWS, CUSTOMS_ROWS, DOC_TYPES, DocItem, Hold, profileOf } from '../inventory-detail.data';
 import { InventoryDwellService } from '../inventory-dwell.service';
@@ -22,7 +24,7 @@ interface ContainerPhoto { url: string; label: string; at: string; group: string
 const norm = (s: unknown): string => String(s ?? '').replace(/\s+/g, '').toUpperCase();
 
 /** The images a gate visit holds for one container: per event (Gate In / Gate Out), per container and visit-wide. */
-function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
+export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
   const no = norm(containerNo);
   const visitId = v.visitId ?? v.VisitId;
   const out: ContainerPhoto[] = [];
@@ -61,6 +63,7 @@ function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
           <span [class]="'rp-pill ' + (status() === 'Gate-Out' ? 'gray' : 'green')">{{ status() }}</span>
           <span [class]="'rp-pill ' + (gateOut() ? 'gray' : 'green')">{{ gateOut() ? 'Gate Out' : 'In Yard' }}</span>
           <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'printCard', c })"><span class="material-icons-outlined">print</span>Print Container Card</button>
+          <button type="button" class="rp-btn" (click)="createTask(c.containerNo)"><span class="material-icons-outlined">add_task</span>Create Task</button>
           <div class="relative">
             <button type="button" class="rp-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">More Actions<span class="material-icons-outlined">expand_more</span></button>
             @if (menu()) {
@@ -101,10 +104,7 @@ function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
               </div>
               <div class="rp-card">
                 <h3 class="rp-card-title mb-2">Current Location</h3>
-                <div class="relative h-36 overflow-hidden rounded-lg" style="background: #0f2851 url('assets/images/cfs-yard-map.jpg') center / cover">
-                  <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-white px-2 py-1 text-xs font-black text-slate-900 shadow">{{ slot() }}</span>
-                </div>
-                <dl class="mt-3 grid gap-1.5" style="grid-template-columns: auto 1fr">
+                <dl class="grid gap-1.5" style="grid-template-columns: auto 1fr">
                   <dt style="color: var(--rp-muted)">Yard Block</dt><dd class="font-bold">{{ slot() }}</dd>
                   <dt style="color: var(--rp-muted)">Block / Row / Bay / Tier</dt><dd class="font-bold">{{ slotParts() }}</dd>
                   <dt style="color: var(--rp-muted)">Zone<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().zone }}</dd>
@@ -326,6 +326,10 @@ function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
           }
         }
       </rp-page>
+    } @else if (quickLoading()) {
+      <rp-page [title]="no()" [heading]="true" backLink="/inventory" backLabel="Back to inventory">
+        <div class="rp-card">Loading container {{ no() }}…</div>
+      </rp-page>
     } @else {
       <rp-page title="Container not found" [heading]="true" backLink="/inventory" backLabel="Back to inventory">
         <div class="rp-card">No container matches “{{ no() }}”. It may not be loaded yet, or it has left the inventory.</div>
@@ -347,6 +351,10 @@ export class ContainerDetailComponent {
   public readonly docTypes = DOC_TYPES;
 
   /** Prints only the card shown in the Container Card tab. */
+  /** Create Task form with this container number filled in. */
+  public createTask(no: string): void {
+    void this.router.navigate(['/tasks/create'], { queryParams: { container: no } });
+  }
   public printCard(host: HTMLElement): void {
     const card = host.querySelector<HTMLElement>('.cc');
     if (card) printElement(card, this.no());
@@ -362,8 +370,12 @@ export class ContainerDetailComponent {
   /** Re-reads the inventory signal so holds/moves made elsewhere show up here. */
   public readonly c = computed(() => {
     this.inventory.containers();
-    return this.store.find(this.no());
+    return this.store.find(this.no()) ?? this.quick();
   });
+  /** This one container, asked for straight away (GET /inventory/containers?search=no), so the page does not wait for
+   *  the whole inventory list to load. The full list replaces it once it is in. */
+  private readonly quick = signal<ContainerInventoryItem | undefined>(undefined);
+  public readonly quickLoading = signal(true);
 
   public readonly status = computed(() => statusOf(this.c()!));
   public readonly gateOut = computed(() => isGateOut(this.c()!));
@@ -419,8 +431,19 @@ export class ContainerDetailComponent {
   public readonly photo = computed(() => this.shownPhotos()[this.photoIdx()] ?? this.shownPhotos()[0]);
 
   constructor() {
-    this.inventory.ensureAll();
-    this.dwell.ensureVisits();
+    const no = this.no().replace(/\s+/g, '').toUpperCase();
+    inject(InventoryApiService).containers({ search: no, page: 1, pageSize: 10 }).subscribe({
+      next: (r) => {
+        // Newest stay of this container.
+        const rows = rowsOf(r).map(toInventoryItem).filter((x) => x.containerNo.replace(/\s+/g, '').toUpperCase() === no);
+        this.quick.set(rows.sort((a, b) => String(b.arrivalDate ?? '').localeCompare(String(a.arrivalDate ?? '')))[0]);
+        this.quickLoading.set(false);
+      },
+      error: () => this.quickLoading.set(false),
+    });
+    // Only this container: no every-page load of the inventory (pageSize 200) or of the gate visits.
+    this.visits$ = this.dwell.loadContainer(no);
+    this.visits$.subscribe();
     effect(() => {
       const c = this.c();
       if (c) this.store.loadDetail(c);
@@ -430,25 +453,32 @@ export class ContainerDetailComponent {
     });
   }
 
+  /** This container's gate visits (GET /gate/visits?containerNumber=&page=1&pageSize=10), loaded once. */
+  private visits$: Observable<any[]> = of([]);
+  /**
+   * Photos: for each visit of this container, GET /gate/visits/{visitId} and its camera images (events[].images,
+   * containers[].images). The visit list row's own images are used when that call fails; inventory API photos only
+   * when the gate has none.
+   */
   private loadPhotos(containerNo: string): void {
-    // Photos from the inventory API when it has any; otherwise the gate visits' own images.
-    const own = this.store.photosFor(this.c()!);
-    if (own) {
-      this.photos.set(own);
-      this.photosState.set('done');
-      return;
-    }
-    const ids = this.dwell.visitIdsOf(containerNo);
-    if (!ids.length) return;
     this.photosState.set('loading');
-    forkJoin(ids.map((id) => this.gateApi.getVisitById(id))).subscribe({
-      next: (visits) => {
-        const seen = new Set<string>();
-        this.photos.set(visits.flatMap((v) => (v ? photosOfVisit(v, containerNo) : [])).filter((p) => !seen.has(p.url) && !!seen.add(p.url)));
-        this.photosState.set('done');
-      },
-      error: () => this.photosState.set('done'),
-    });
+    const idOf = (v: any) => String(v?.visitId ?? v?.VisitId ?? '');
+    this.visits$
+      .pipe(
+        switchMap((listed) => {
+          const ids = [...new Set(listed.map(idOf).filter(Boolean))];
+          return ids.length ? forkJoin(ids.map((id) => this.gateApi.getVisitById(id).pipe(map((v) => [v, listed.find((l) => idOf(l) === id)])))) : of([]);
+        }),
+      )
+      .subscribe({
+        next: (pairs) => {
+          const seen = new Set<string>();
+          const gate = pairs.flatMap(([v, l]) => [...(v ? photosOfVisit(v, containerNo) : []), ...(l ? photosOfVisit(l, containerNo) : [])]).filter((p) => !seen.has(p.url) && !!seen.add(p.url));
+          this.photos.set(gate.length ? gate : (untracked(() => this.store.photosFor(this.c()!)) ?? []));
+          this.photosState.set('done');
+        },
+        error: () => this.photosState.set('done'),
+      });
   }
 
   /** Fields the gate data does not carry: shown from sample values and tagged Demo. */

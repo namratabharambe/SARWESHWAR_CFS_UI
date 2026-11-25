@@ -2,6 +2,11 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { OPERATOR } from '../operator.data';
 import { OperatorStore } from '../operator.store';
+import { OperatorPrefs } from '../operator-prefs';
+import { Task, taskLines } from 'app/features/tasks/task-store';
+
+/** Number of tasks, a cascading task (Main + its Sub tasks) counted once, as on the Tasks tabs. */
+const tasksCount = (list: Task[]) => taskLines(list).filter((l) => l.span).length;
 
 /** Screen 02: operator home with six touch tiles. */
 @Component({
@@ -25,7 +30,7 @@ import { OperatorStore } from '../operator.store';
     </section>
     <div class="tiles">
       @for (t of tiles(); track t.label) {
-        <a class="tile" [routerLink]="t.link" [style.--c]="t.color">
+        <a class="tile" [class.alerts]="t.key === 'alerts'" [routerLink]="t.link" [style.--c]="t.color">
           @if (t.badge) { <b>{{ t.badge }}</b> }
           <span class="material-icons">{{ t.icon }}</span>{{ t.label }}
         </a>
@@ -46,26 +51,30 @@ import { OperatorStore } from '../operator.store';
     .tile { position: relative; background: var(--c); color: #fff; border-radius: 16px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-weight: 700; font-size: 17px; text-decoration: none; text-align: center; }
     .tile .material-icons { font-size: 38px; }
     .tile b { position: absolute; top: 10px; right: 10px; background: var(--red); border: 2px solid #fff; border-radius: 999px; min-width: 26px; padding: 1px 6px; font-size: 13px; }
-    .tile:nth-child(5) b { background: var(--yellow); color: #000; }
+    .tile.alerts b { background: var(--yellow); color: #000; }
   `,
 })
 export class HomeComponent {
   readonly s = inject(OperatorStore);
   readonly op = OPERATOR;
   /** [label, value, icon, colour, tasks-page query params when the card opens the task list] */
-  readonly kpis = (): [string, number, string, string, Record<string, string | null>?][] => [
-    ['Total Tasks', this.s.tasks().length, 'format_list_numbered', '#7c3aed', { tab: 'all' }],
-    ['Pending Tasks', this.s.pending().length, 'assignment', '#0066ff', { tab: null }],
+  private readonly prefs = inject(OperatorPrefs);
+  /** Cards and tiles switched on in Settings (key per item, see operator-prefs). */
+  readonly kpis = () => this.allKpis().filter((_, i) => this.prefs.shows('kpis', ['total', 'pending', 'completed', 'alerts', 'queue'][i]));
+  private readonly allKpis = (): [string, number, string, string, Record<string, string | null>?][] => [
+    ['Total Tasks', tasksCount(this.s.tasks()), 'format_list_numbered', '#7c3aed', { tab: 'all' }],
+    ['Pending Tasks', tasksCount(this.s.pending()), 'assignment', '#0066ff', { tab: null }],
     ['Completed Today', this.s.completedToday(), 'task_alt', '#12a150'],
     ['Alerts', this.s.alerts.length, 'notifications_active', '#e5322d'],
     ['Waiting to Send', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],
   ];
-  readonly tiles = () => [
-    { label: 'Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: this.s.pending().length },
-    { label: 'Scan Container', icon: 'qr_code_scanner', link: '/stacker-operator/scan', color: '#12a150', badge: 0 },
-    { label: 'Manual Move', icon: 'swap_horiz', link: '/stacker-operator/manual-move', color: '#d97706', badge: 0 },
-    { label: 'Container Search', icon: 'search', link: '/stacker-operator/search', color: '#475569', badge: 0 },
-    { label: 'Alerts', icon: 'notifications', link: '/stacker-operator/alerts', color: '#e5322d', badge: this.s.alerts.length },
-    { label: 'Break / Status', icon: 'free_breakfast', link: '/stacker-operator/profile', color: '#7c3aed', badge: 0 },
+  readonly tiles = () => this.allTiles().filter((t) => this.prefs.shows('tiles', t.key));
+  private readonly allTiles = () => [
+    { key: 'tasks', label: 'Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: 0 },
+    { key: 'scan', label: 'Scan Container', icon: 'qr_code_scanner', link: '/stacker-operator/scan', color: '#12a150', badge: 0 },
+    { key: 'manual', label: 'Manual Move', icon: 'swap_horiz', link: '/stacker-operator/manual-move', color: '#d97706', badge: 0 },
+    { key: 'search', label: 'Container Search', icon: 'search', link: '/stacker-operator/search', color: '#475569', badge: 0 },
+    { key: 'alerts', label: 'Alerts', icon: 'notifications', link: '/stacker-operator/alerts', color: '#e5322d', badge: this.s.alerts.length },
+    { key: 'status', label: 'Break / Status', icon: 'free_breakfast', link: '/stacker-operator/profile', color: '#7c3aed', badge: 0 },
   ];
 }

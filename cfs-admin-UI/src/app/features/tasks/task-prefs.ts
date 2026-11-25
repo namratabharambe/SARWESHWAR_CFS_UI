@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiUrlService } from 'core/services/api.url.service';
 
-export interface PrefItem { key: string; label: string; locked?: boolean }
+export interface PrefItem { key: string; label: string; locked?: boolean; children?: PrefItem[] }
 
 /** What can be shown or hidden. `locked` items are always on (the task cannot work without them). */
 export const VISUALS: PrefItem[] = [
@@ -16,6 +16,7 @@ export const COLUMNS: PrefItem[] = [
   { key: 'container', label: 'Container No.' }, { key: 'source', label: 'Source' }, { key: 'dest', label: 'Destination' },
   { key: 'equipment', label: 'Equipment' }, { key: 'operator', label: 'Operator' }, { key: 'due', label: 'Due Time' },
   { key: 'sla', label: 'SLA' }, { key: 'created', label: 'Created' }, { key: 'updated', label: 'Updated' },
+  { key: 'actions', label: 'Actions' },
 ];
 export const FIELDS: PrefItem[] = [
   { key: 'type', label: 'Task Type' }, { key: 'priority', label: 'Priority' }, // Status is always shown on Create Task, so it has no switch here
@@ -24,9 +25,17 @@ export const FIELDS: PrefItem[] = [
   { key: 'equipment', label: 'Equipment' },
 ];
 
-type Group = 'visuals' | 'columns' | 'fields';
+/** Task Detail screen (opened from the list): its buttons, tabs and sections. */
+export const DETAIL: PrefItem[] = [
+  { key: 'edit', label: 'Edit button' }, { key: 'optimize', label: 'Optimize again button' }, { key: 'historyBtn', label: 'History button' },
+  { key: 'cancel', label: 'Cancel task button' }, { key: 'steps', label: 'Task Steps' }, { key: 'dependencies', label: 'Dependencies' },
+  { key: 'historyTab', label: 'History tab' }, { key: 'audit', label: 'Audit Trail (History tab)' },
+  { key: 'stackTab', label: 'Stack Details tab' }, { key: 'tiers', label: 'Level / Tier Elevation (Stack Details tab)' },
+];
+
+type Group = 'visuals' | 'columns' | 'fields' | 'detail';
 const KEY = 'task-display-prefs';
-const HIDDEN_DEFAULT: Record<Group, string[]> = { visuals: [], columns: ['created', 'updated'], fields: [] };
+const HIDDEN_DEFAULT: Record<Group, string[]> = { visuals: [], columns: ['created', 'updated'], fields: [], detail: [] };
 
 /**
  * Display choices for the Task module, stored as the list of HIDDEN keys so new items default to shown. Kept in the
@@ -45,7 +54,7 @@ export class TaskPrefs {
         const h = (res?.data ?? res?.result ?? res)?.hidden;
         if (!h || typeof h !== 'object') return; // nothing saved for this user yet
         const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
-        this.hidden.set({ visuals: list(h.visuals) ?? this.hidden().visuals, columns: list(h.columns) ?? this.hidden().columns, fields: list(h.fields) ?? this.hidden().fields });
+        this.hidden.set({ visuals: list(h.visuals) ?? this.hidden().visuals, columns: list(h.columns) ?? this.hidden().columns, fields: list(h.fields) ?? this.hidden().fields, detail: list(h.detail) ?? this.hidden().detail });
         this.keep();
       },
       error: () => undefined, // the browser copy stays

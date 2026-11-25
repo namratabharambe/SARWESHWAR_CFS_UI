@@ -33,6 +33,13 @@
   .op-back { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--head); cursor: pointer; }
   .op-back:hover { background: var(--inset); }
 
+  /* Cascading task progress in the header: Sub 1 > Sub 2 > Main */
+  .op-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .op-chain .step { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; text-decoration: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .op-chain .step .material-icons { font-size: 18px; } .op-chain .step b { color: var(--head); } .op-chain .step small { font-size: 11px; }
+  .op-chain .step.done .material-icons { color: #12a150; } .op-chain .step.active .material-icons { color: var(--blue); }
+  .op-chain .step.here { background: color-mix(in srgb, var(--blue) 12%, transparent); outline: 1.5px solid var(--blue); }
+  .op-chain .arrow { font-size: 18px; color: var(--muted); } .op-chain .done-count { margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--muted); }
   .op-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--muted); text-decoration: none; }
   .op-icon:hover { background: var(--inset); color: var(--head); }
   .op-icon.on { background: var(--blue); border-color: var(--blue); color: #fff; }

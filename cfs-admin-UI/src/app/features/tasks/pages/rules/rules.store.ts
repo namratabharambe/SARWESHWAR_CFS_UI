@@ -32,10 +32,18 @@ export interface Rule {
 }
 
 export const YARD_AREAS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
-export const CONTAINER_TYPES = ['Standard Dry', 'High Cube', 'Reefer', 'Tank', 'Open Top', 'Flat Rack', 'Platform', 'Ventilated', 'Insulated', 'Bulk'];
+// The three Rule Category lists (as given by the business; these are always the choices in the rule form).
+export const CONTAINER_TYPES = ['Import', 'Export', 'Bond', 'Domestic', 'Empty', 'Buffer', 'Transhipment', 'Auction'];
 export const CONTAINER_SIZES = ['20 FT', '40 FT', '45 FT'];
-export const MOVEMENTS = ['Import Loaded', 'Export Loaded', 'Import Empty', 'Export Empty', 'Transshipment', 'Domestic', 'DPD'];
-export const HANDLING = ['Hazardous / DG', 'Customs Hold', 'Customs Examination', 'Damaged', 'ODC', 'Temperature-Controlled'];
+export const MOVEMENTS = [
+  'Loaded In', 'Loaded Out', 'Empty In', 'Empty Out', 'CFS Movement', 'Party Movement', 'Port Movement', 'Factory Stuffing',
+  'Dock Stuffing', 'Factory Destuffing', 'CFS Destuffing', 'Rail Movement', 'Internal Shifting',
+];
+export const HANDLING = [
+  'Reefer Plug-In & Monitoring', 'Pre-Trip Inspection (PTI)', 'Over-Dimensional Cargo (ODC)', 'Heavy Lift (> 25 MT)',
+  'Lashing, Choking & Securing', 'Tarpaulin Covering & Lashing', 'Fumigation & De-Fumigation', 'Seal Cutting / Resealing',
+  'Weighment & VGM Certification', 'Joint Customs/Insurance Survey', 'Container Washing & Cleaning', 'Scrap Radiation Scanning',
+];
 export const CATEGORIES: RuleCategory[] = ['Container Types', 'Movement Categories', 'Special Handling'];
 export const PRIORITIES: RulePriority[] = ['Critical', 'High', 'Medium', 'Low'];
 
@@ -97,6 +105,10 @@ const CATEGORY_ICON: Record<string, string> = { 'Container Types': 'inventory_2'
 const names = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? String(pick(x, 'name', 'label', 'value', 'code') ?? '') : String(x ?? ''))).filter(Boolean) : []);
 
 /** A rule as the API returns it -> the screen's Rule. The PDF gives request fields only, so alternates are read too. */
+/** "Reefer, High Cube" (the backend's single-string fields) -> ['Reefer', 'High Cube']. */
+const csv = (v: unknown): string[] => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
+const either = (a: string[], b: string[]) => (a.length ? a : b);
+
 export function mapRule(x: any): Rule {
   const category = String(pick(x, 'category') ?? 'Container Types') as RuleCategory;
   const icon = String(pick(x, 'icon') ?? '');
@@ -110,10 +122,10 @@ export function mapRule(x: any): Rule {
     description: String(pick(x, 'description') ?? ''),
     icon: ICONS[icon] ?? (/^[a-z0-9_]+$/.test(icon) && icon.includes('_') ? icon : CATEGORY_ICON[category] ?? 'rule'),
     tone: TONES.includes(tone) ? tone : 'blue',
-    containerTypes: names(pick(x, 'containerTypes')),
+    containerTypes: either(names(pick(x, 'containerTypes')), csv(pick(x, 'container_type', 'containerType'))),
     sizes: names(pick(x, 'containerSizes', 'sizes')),
-    movements: names(pick(x, 'movementCategories', 'movements')),
-    handling: names(pick(x, 'specialHandling', 'handling')),
+    movements: either(names(pick(x, 'movementCategories', 'movements')), csv(pick(x, 'movement_category', 'movementCategory'))),
+    handling: either(names(pick(x, 'specialHandling', 'handling')), csv(pick(x, 'special_handling'))),
     areas: names(pick(x, 'blocks', 'areas')).map((b) => b.toUpperCase()),
     grids,
     slots: Number(pick(x, 'groundSlots', 'slotCount') ?? Object.values(grids).reduce((n, v) => n + v.length, 0)),
@@ -135,6 +147,10 @@ export function ruleBody(r: Omit<Rule, 'id' | 'created' | 'updated'>): Record<st
   return {
     name: r.name, category: r.category, description: r.description || null,
     containerTypes: r.containerTypes, containerSizes: r.sizes, movementCategories: r.movements, specialHandling: r.handling,
+    // Backend fields (Optional[str]): only the selected category's field has a value; several picks are comma separated.
+    container_type: (r.category === 'Container Types' && r.containerTypes.join(', ')) || null,
+    movement_category: (r.category === 'Movement Categories' && r.movements.join(', ')) || null,
+    special_handling: (r.category === 'Special Handling' && r.handling.join(', ')) || null,
     blocks: r.areas, slots: r.grids ?? {}, groundSlots: r.slots,
     // Parking locations of the selected slots (F-1-A), per block and as one list.
     parkingLocationsByBlock: Object.fromEntries(Object.entries(r.grids ?? {}).map(([b, v]) => [b, parkingLocations(v)])),
@@ -183,10 +199,11 @@ export class RulesStore {
         const o = res?.data ?? res?.result ?? res ?? {};
         const or = (v: string[], fallback: string[]) => (v.length ? v : fallback);
         this.options.set({
-          containerTypes: or(names(pick(o, 'containerTypes')), CONTAINER_TYPES),
+          // Container Type / Movement Category / Special Handling: always the business lists above, not the API's.
+          containerTypes: CONTAINER_TYPES,
           sizes: or(names(pick(o, 'containerSizes', 'sizes')), CONTAINER_SIZES),
-          movements: or(names(pick(o, 'movementCategories', 'movements')), MOVEMENTS),
-          handling: or(names(pick(o, 'specialHandling', 'handling')), HANDLING),
+          movements: MOVEMENTS,
+          handling: HANDLING,
           priorities: or(names(pick(o, 'priorities', 'priority')), PRIORITIES),
         });
       },

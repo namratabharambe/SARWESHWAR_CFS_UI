@@ -16,7 +16,7 @@ import {
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { buildGateLayer } from './gate-layer';
-import { dropSlots, mergeFortyFootSlots, SLOT_TIERS, slotUsage, tierName, TOP_TIER, YARD_VIEW, YardMapService } from './yard-map.service';
+import { dropSlots, mergeFortyFootSlots, SLOT_TIERS, slotUsage, tierName, tierRowsOf, TOP_TIER, YARD_VIEW, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
   ParkingSlotStatus,
@@ -524,31 +524,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.searchOpen.set(false);
   }
 
-  /**
-   * Level / Tier panel of the selected slot, top level first, from its real tiers. A 40 ft container fills a whole
-   * level of its block; 20 ft containers on a 40 ft block share a level, each on its own half (e.g. B-23-F, B-25-F).
-   */
-  public readonly tierRows = computed(() => {
-    const s = this.selectedSlot();
-    if (!s) return [] as { level: number; name: string; label: string; items: { no: string; size: 20 | 40 }[]; halves: { name: string; no: string }[] }[];
-    const tiers = s.tiers ?? [];
-    const halves = s.isoCode === '40FT' ? (dropSlots(s.name)?.names ?? []) : [];
-    // Levels G, 1, 2, 3 (more when a container sits higher), top first.
-    const max = Math.max(TOP_TIER, ...tiers.map((t) => t.tier));
-    return Array.from({ length: max + 1 }, (_, i) => max - i).map((level) => {
-      const at = tiers.filter((t) => t.tier === level);
-      const twenty = at.filter((t) => t.size === 20);
-      return {
-        level,
-        name: tierName(level),
-        label: level === 0 ? 'Ground' : level === max ? 'Top' : 'Stack',
-        items: at.filter((t) => t.size === 40).map((t) => ({ no: t.containerNo, size: t.size })),
-        // Shared level: each half of the 40 ft block with the 20 ft container on it (— when that half is empty).
-        halves: twenty.length && halves.length ? halves.map((name) => ({ name, no: twenty.find((t) => t.location === name)?.containerNo ?? '—' })) : [],
-        ...(twenty.length && !halves.length ? { items: twenty.map((t) => ({ no: t.containerNo, size: t.size })) } : {}),
-      };
-    });
-  });
+  /** Level / Tier panel of the selected slot, top level first (see tierRowsOf). */
+  public readonly tierRows = computed(() => tierRowsOf(this.selectedSlot()));
   public readonly topTier = computed(() => Math.max(0, ...(this.selectedSlot()?.tiers ?? []).map((t) => t.tier)));
 
   /** The slots as drawn: a 40 ft container's two 20 ft slots become one block named by the even stack (B-23-F + B-25-F = B-24-F). */
@@ -1698,6 +1675,10 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public selectTier(tier: number): void {
     this.selectedTier.set(tier);
     this.triggerToast(`Viewing Level / Tier ${tier} specification`);
+  }
+  /** Tier popup "View details": the container's inventory record. */
+  public openInventory(no: string): void {
+    void this.router.navigate(['/inventory/container', no]);
   }
 
   public closeDetailBox(): void {

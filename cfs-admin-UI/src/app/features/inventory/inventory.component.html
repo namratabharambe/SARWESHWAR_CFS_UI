@@ -343,6 +343,7 @@
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'createHold', c })">Create Hold</button></li>
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="locate(c)">Locate on Yard Map</button></li>
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'printCard', c })">Print Container Card</button></li>
+                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" [routerLink]="['/tasks/create']" [queryParams]="{ container: c.containerNo }">Create Task</button></li>
                     </ul>
                   }
                 </td>

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
 import { ContainerSearch, Found, isGatedOut } from '../../container-search';
@@ -640,7 +640,8 @@ export class CreateTaskComponent {
   /** Blockers that still have no active Cascading task: the main task cannot be created until they do. */
   readonly showSummary = signal(true);
   readonly showTree = signal(true);
-  readonly pending = computed(() => this.blockers().filter((b) => !this.store.tasks().some((t) => t.type === 'Cascading' && t.container === b.no && t.status !== 'Cancelled' && t.status !== 'Failed')));
+  // Dig-out moves made by Create Linked Tasks (POST /tasks/linked) are REHANDLE tasks; older ones were Cascading.
+  readonly pending = computed(() => this.blockers().filter((b) => !this.store.tasks().some((t) => (t.type === 'Cascading' || t.type === 'Rehandle') && t.container === b.no && t.status !== 'Cancelled' && t.status !== 'Failed')));
   readonly pendingNames = computed(() => this.pending().map((b) => b.no).join(', '));
 
   /** The dependency chain this task needs, built as soon as a container is selected. */
@@ -657,6 +658,9 @@ export class CreateTaskComponent {
   }
 
   constructor() {
+    // "Create Task" from Inventory / Gate Events: /tasks/create?container=XXXX fills the container number.
+    const preset = inject(ActivatedRoute).snapshot.queryParamMap.get('container');
+    if (preset) this.query = preset.trim().toUpperCase();
     // Status starts Unassigned; a status the current fields do not offer falls back to Unassigned.
     effect(() => {
       if (!this.statuses().includes(this.status)) this.status = 'Unassigned';
