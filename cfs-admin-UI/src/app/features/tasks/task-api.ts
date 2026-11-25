@@ -199,6 +199,9 @@ export interface ContainerMoveRequest {
   top_k: number;
   /** Task type exactly as Create Task shows it (Pickup, Drop, Rehandle, Cascading, Empty), sent as is. */
   task_type?: string;
+  container_type?: string;
+  movement_category?: string;
+  special_handling?: string;
 }
 /** One Parking AI candidate slot (container-move `candidates`, or a cascading step's `suggested_buffer_slots`). */
 function candidateAlt(c: any): Alt {

@@ -18,6 +18,10 @@ export interface Found extends Container {
   isoCode?: string;
   /** Container type from the inventory record (Dry, Reefer, Tank...), else from the ISO code. */
   containerType?: string;
+  /** Movement category (Import Loaded, Export CFS, etc.). */
+  movementCategory?: string;
+  /** Special handling instructions (Customs Examination, Hazardous, etc.). */
+  specialHandling?: string;
   /** The Parking AI container-move request the suggestions came from (Re-run Optimization sends it again). */
   moveRequest?: ContainerMoveRequest;
   /** Parking AI cascading pick for a container under others: each blocker and the AI's buffer slots (Cascading planner). */
@@ -148,6 +152,15 @@ export class ContainerSearch {
           top_k: 3,
           // The task type picked on Create Task, sent exactly as the screen shows it.
           ...(opts.taskType ? { task_type: opts.taskType } : {}),
+          ...((inv?.containerType ?? inv?.type ?? c?.containerType ?? base.containerType)
+            ? { container_type: String(inv?.containerType ?? inv?.type ?? c?.containerType ?? base.containerType) }
+            : {}),
+          ...((inv?.movementCategory ?? inv?.movement_category ?? c?.movementCategory ?? (base as any).movementCategory)
+            ? { movement_category: String(inv?.movementCategory ?? inv?.movement_category ?? c?.movementCategory ?? (base as any).movementCategory) }
+            : {}),
+          ...((inv?.specialHandling ?? inv?.special_handling ?? c?.specialHandling ?? (base as any).specialHandling)
+            ? { special_handling: String(inv?.specialHandling ?? inv?.special_handling ?? c?.specialHandling ?? (base as any).specialHandling) }
+            : {}),
         };
         const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));
         return forkJoin({ aboveDetail: detail$, move: move$ }).pipe(
@@ -175,6 +188,8 @@ export class ContainerSearch {
             sizeType: size,
             isoCode: iso,
             containerType: typeLabel(real(inv?.containerType) || real(inv?.type) || containerTypeOf(iso, size)),
+            movementCategory: inv?.movementCategory ?? inv?.movement_category ?? (base as any).movementCategory,
+            specialHandling: inv?.specialHandling ?? inv?.special_handling ?? (base as any).specialHandling,
             hold,
             above: steps.length ? steps.map((s) => s.containerNo) : above,
             suggested: move?.suggested ?? base.suggested,
