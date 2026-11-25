@@ -33,6 +33,8 @@ export interface ContainerInventoryItem {
   isoCode?: string;
   tareWeight?: string;
   gateLocation?: string;
+  /** Container Type / Movement Category / Special Handling from GET /inventory/containers; only the ones with a value. */
+  details?: { label: string; value: string }[];
   arrivalDate?: string;
   /** When the container left (gate out); empty while it is in the yard. */
   gateOutDate?: string;

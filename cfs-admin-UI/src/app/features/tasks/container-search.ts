@@ -22,7 +22,11 @@ export interface Found extends Container {
   moveRequest?: ContainerMoveRequest;
   /** Parking AI cascading pick for a container under others: each blocker and the AI's buffer slots (Cascading planner). */
   cascade?: Cascade;
+  /** GET /inventory/containers `containerType` / `movementCategory` / `specialHandling` ('' when the API sends "-"). */
+  category?: ContainerCategory;
 }
+
+export interface ContainerCategory { containerType: string; movementCategory: string; specialHandling: string }
 
 /** DRY / OPEN_TOP / reefer -> Dry / Open Top / Reefer. */
 const typeLabel = (t: unknown): string | undefined =>
@@ -56,6 +60,7 @@ export function fromInventory(r: any): Found {
     gatedOut,
     suggested: { slot: '', score: 0, tags: [] },
     alternatives: [],
+    category: { containerType: real(r.containerType), movementCategory: real(r.movementCategory), specialHandling: real(r.specialHandling) },
   };
 }
 
@@ -170,7 +175,7 @@ export class ContainerSearch {
             hint: fromInventory ? base.hint : c?.location || base.hint,
             sizeType: size,
             isoCode: iso,
-            containerType: typeLabel(inv?.containerType ?? inv?.type ?? containerTypeOf(iso, size)),
+            containerType: typeLabel(real(inv?.containerType) || real(inv?.type) || containerTypeOf(iso, size)),
             hold,
             above: steps.length ? steps.map((s) => s.containerNo) : above,
             suggested: move?.suggested ?? base.suggested,

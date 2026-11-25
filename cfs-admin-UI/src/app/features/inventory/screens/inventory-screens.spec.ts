@@ -133,3 +133,15 @@ describe('Photos tab loads the gate visit images', () => {
     expect(Array.from(el.querySelectorAll('img')).map((i) => i.getAttribute('src'))).toContain('https://blob/a.jpg');
   });
 });
+
+describe('Inventory list: Container Details', () => {
+  it('keeps only Container Type / Movement / Special Handling that have a value', async () => {
+    const { toInventoryItem } = await import('shared/services/inventory-api.service');
+    const row = { containerNo: 'OWIJ7359930', sizeType: '40', containerType: '-', movementCategory: '-', specialHandling: '-' };
+    expect(toInventoryItem(row).details).toEqual([]); // all "-": nothing shown
+    expect(toInventoryItem({ ...row, movementCategory: 'Loaded In', specialHandling: 'Heavy Lift (> 25 MT)' }).details).toEqual([
+      { label: 'Movement', value: 'Loaded In' },
+      { label: 'Special Handling', value: 'Heavy Lift (> 25 MT)' },
+    ]);
+  });
+});

@@ -378,15 +378,28 @@ export class RulesComponent {
     this.store.loadBlocks();
   }
 
-  readonly yardSlots = this.yard.slots;
+  /**
+   * Containers really in the yard (completed tasks), the same as the Yard Map. Open drop tasks only reserve a slot; they
+   * used to show here as "Occupied" although nothing is there yet.
+   */
+  readonly yardSlots = this.yard.placedSlots;
   emptyIn = (b: string) => (this.cellsOf()[b] ?? []).filter((c) => !c.occupied).length;
 
   /** Ground slots of every block, from the yard map (with which ones hold a container now). */
-  readonly cellsOf = computed(() => Object.fromEntries(this.store.blocks().map((b) => [b, blockCells(this.yard.slots(), b)])) as Record<string, GridCell[]>);
-  /** Slots that another rule already holds (the rule being edited does not count). */
+  readonly cellsOf = computed(() => Object.fromEntries(this.store.blocks().map((b) => [b, blockCells(this.yardSlots(), b)])) as Record<string, GridCell[]>);
+  /**
+   * Slots that another EXISTING rule holds (the rule being edited does not count): the slots saved on each rule, plus
+   * GET /rules/slot-allocations entries of rules that still exist. A deleted rule frees its slots, even if the
+   * allocation list still has them.
+   */
   readonly takenByOthers = computed(() => {
     const self = this.drawer()?.id;
-    return Object.fromEntries(Object.entries(this.store.allotted()).filter(([, a]) => a.ruleId !== self).map(([slot, a]) => [slot, a.ruleName || a.ruleId]));
+    const others = this.store.rules().filter((r) => r.id !== self);
+    const byId = new Map(others.map((r) => [r.id, r.name]));
+    const out: Record<string, string> = {};
+    for (const [slot, a] of Object.entries(this.store.allotted())) if (byId.has(a.ruleId)) out[slot] = a.ruleName || byId.get(a.ruleId)!;
+    for (const r of others) for (const id of Object.values(r.grids ?? {}).flat()) out[id.toUpperCase()] = r.name;
+    return out;
   });
 
   /** Blocks whose every slot another rule already holds: nothing left to give a new rule. */
@@ -601,7 +614,7 @@ export class RulesComponent {
   /** Runs one API call for a card action, then reloads the list. */
   private act(call: ReturnType<RulesStore['remove']>, done: string, kind: 'success' | 'info' = 'success', after?: () => void): void {
     call.subscribe({
-      next: () => { this.toast.show(done, kind); after?.(); this.store.load(); },
+      next: () => { this.toast.show(done, kind); after?.(); this.store.load(); this.store.loadAllocations(); }, // a deleted rule frees its slots
       error: (err) => this.toast.show(apiError(err, 'The change could not be saved.'), 'error'),
     });
   }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { InventoryDwellService } from '../../../inventory/inventory-dwell.service';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 
@@ -54,10 +54,7 @@ const C = 2 * Math.PI * R;
 export class ContainerAgingComponent {
   private readonly dwell = inject(InventoryDwellService);
 
-  constructor() {
-    this.dwell.ensureVisits();
-    inject(DestroyRef).onDestroy(() => this.dwell.stopVisits()); // don't keep loading visits after leaving the Dashboard
-  }
+  // Counts come from GET /inventory/dwell/summary (one call); every gate visit page is not loaded for this widget.
   readonly r = R;
   readonly hover = signal('');
   readonly hovered = computed(() => this.slices().find((x) => x.label === this.hover()) ?? null);

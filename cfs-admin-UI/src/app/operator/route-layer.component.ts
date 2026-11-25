@@ -2,12 +2,11 @@ import { Component, DestroyRef, afterNextRender, computed, effect, inject, input
 import * as L from 'leaflet';
 import type { YardMapComponent } from 'app/features/yard-map/yard-map.component';
 import { YardMapService } from 'app/features/yard-map/yard-map.service';
-import { LL, Spot, buildGrid, endSpot, findRoute, slotLabel, startPoint, usable } from './yard-routing';
+import { LL, Spot, buildGrid, endSpot, findRoute, slotLabel, usable } from './yard-routing';
 
 const esc = (t: string) => t.replace(/[<>&"]/g, '');
 const pin = (kind: 'Pickup' | 'Destination', label: string, color: string, icon: string) =>
   L.divIcon({ className: 'op-pin-host', iconSize: [0, 0], html: `<div class="op-pin" style="--c:${color}"><b><i class="material-icons">${icon}</i></b><span><em>${kind}</em> ${esc(label)}</span></div>` });
-const car = L.divIcon({ className: 'op-pin-host', iconSize: [0, 0], html: '<div class="op-car"></div>' });
 /** Slot labels appear from this zoom level (slots are ~5 x 3 m, so they are big enough to read from here). */
 const LABEL_ZOOM = 20;
 
@@ -15,7 +14,6 @@ const LABEL_ZOOM = 20;
  * Draws the task's route on the real Yard Map's own Leaflet map, so it pans and zooms with the map:
  *  - a Pickup pin and a Destination pin, labelled with the exact yard slot (e.g. "Pickup B-25-F"),
  *  - the route from pickup to destination along the yard aisles (gates at their real Gate In / Gate Out spot), with direction arrows,
- *  - the stacker marker for the current step,
  *  - when zoomed in, a Block-Bay-Row label (C-27-A) on every slot square, with the two task slots highlighted.
  * The map is read from the embedded Yard Map component; the Yard Map module itself is not changed.
  */
@@ -119,25 +117,17 @@ export class RouteLayerComponent {
 
     // Route over the open aisles between the blocks (see yard-routing.ts), so a gate pickup / drop leaves or enters the
     // yard through the real gate. If routing fails for any reason, fall back to a straight line.
-    let start: LL = [a.ll[0] - 0.0004, a.ll[1] - 0.0004];
-    let approach: LL[] = stage === 0 ? [start, a.ll] : [];
+    // Only the pickup -> destination route is drawn: no stacker dot and no dashed "approach" line to the pickup (the
+    // stacker's real position is not tracked, so they only confused).
     this.line = [a.ll, b.ll];
     try {
-      const grid = buildGrid(this.slots());
-      this.line = findRoute(grid, a.ll, b.ll);
-      if (stage === 0) {
-        start = startPoint(grid);
-        approach = findRoute(grid, start, a.ll);
-      }
+      this.line = findRoute(buildGrid(this.slots()), a.ll, b.ll);
     } catch (e) {
       console.error('Route could not be calculated, drawing a straight line.', e);
     }
-    if (approach.length) L.polyline(approach, { color: '#64748b', weight: 4, dashArray: '2 9', opacity: 0.9, interactive: false }).addTo(this.group);
     L.polyline(this.line, { color: '#ffffff', weight: 11, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(this.group);
     L.polyline(this.line, { color: '#1a73e8', weight: 6, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(this.group);
     L.polyline(this.line, { color: '#8ab4f8', weight: 3, lineCap: 'round', className: 'op-route-flow', interactive: false }).addTo(this.group);
-    const at: LL = stage === 0 ? start : stage === 2 ? this.line[Math.floor(this.line.length / 2)] : stage === 3 ? b.ll : a.ll;
-    L.marker(at, { icon: car, zIndexOffset: 1100, interactive: false }).addTo(this.group);
     this.drawArrows();
 
     // camera follows the step
@@ -146,7 +136,7 @@ export class RouteLayerComponent {
     this.lastKey = key;
     if (stage === 1) this.map.flyTo(a.ll, 20.5, { duration: 1 });
     else if (stage === 3) this.map.flyTo(b.ll, 20.5, { duration: 1 });
-    else this.map.flyToBounds(L.latLngBounds([...(stage === 0 ? approach : []), ...this.line]), { padding: [70, 70], maxZoom: 20, duration: 1 });
+    else this.map.flyToBounds(L.latLngBounds([...this.line]), { padding: [70, 70], maxZoom: 20, duration: 1 });
   }
 
   /** Direction arrows every ~90 px along the path; re-spaced on zoom so they stay readable. */

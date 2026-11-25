@@ -227,12 +227,18 @@ export class DashboardService {
     const dwell = this.avgDwell();
     const alerts = this.activeAlertCount();
     const fmt = (n: number) => n.toLocaleString('en-US');
+    // KPI cards come from GET /gate/counts; a value the API does not send falls back to the loaded gate activity.
+    const c = this.gateCounts();
+    const api = (n: number | undefined, fallback: number) => (typeof n === 'number' ? n : fallback);
+    const dwellApi = /^\s*([\d.]+)\s*(\D*)$/.exec(c?.avgDwellTime ?? '');
     return [
-      { id: 'total-containers', label: 'Total Gate Events', value: fmt(this.rangeGateIn() + this.rangeGateOut()), trendText: 'Gate in + gate out in range', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
-      { id: 'in-yard', label: 'In Yard', value: fmt(this.inYardCount()), trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
-      { id: 'gate-in', label: 'Gate In', value: fmt(this.rangeGateIn()), trendText: gateIn.text, trendDirection: gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
-      { id: 'gate-out', label: 'Gate Out', value: fmt(this.rangeGateOut()), trendText: gateOut.text, trendDirection: gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
-      {
+      { id: 'total-containers', label: 'Total Gate Events', value: fmt(api(c?.totalCount, this.rangeGateIn() + this.rangeGateOut())), trendText: c?.totalCount != null ? 'Gate in + gate out' : 'Gate in + gate out in range', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
+      { id: 'in-yard', label: 'In Yard', value: fmt(api(c?.inYard, this.inYardCount())), trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
+      { id: 'gate-in', label: 'Gate In', value: fmt(api(c?.totalGateIn, this.rangeGateIn())), trendText: c?.todayGateIn != null ? `${fmt(c.todayGateIn)} today` : gateIn.text, trendDirection: c?.todayGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
+      { id: 'gate-out', label: 'Gate Out', value: fmt(api(c?.totalGateOut, this.rangeGateOut())), trendText: c?.todayGateOut != null ? `${fmt(c.todayGateOut)} today` : gateOut.text, trendDirection: c?.todayGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
+      dwellApi
+        ? { id: 'avg-dwell', label: 'Avg Dwell Time', value: dwellApi[1], unit: dwellApi[2].trim() || 'days', trendText: `${fmt(api(c?.inYard, this.inYardCount()))} in yard`, iconType: 'clock', colorTheme: 'gray', route: '/inventory' }
+        : {
         id: 'avg-dwell',
         label: 'Avg Dwell Time',
         value: dwell ? String(dwell.value) : '—',
@@ -242,7 +248,9 @@ export class DashboardService {
         colorTheme: 'gray',
         route: '/inventory',
       },
-      alerts > 0
+      typeof c?.activeAlert === 'number'
+        ? { id: 'alerts', label: 'Active Alerts', value: fmt(c.activeAlert), trendText: 'Open alerts', iconType: 'exception', colorTheme: 'red', route: '/alerts' }
+        : alerts > 0
         ? { id: 'alerts', label: 'Active Alerts', value: fmt(alerts), trendText: 'Open alerts', iconType: 'exception', colorTheme: 'red', route: '/alerts' }
         : { id: 'alerts', label: 'Active Alerts', value: fmt(DEMO_ACTIVE_ALERTS), trendText: '↓ 28% vs yesterday', trendDirection: 'positive', iconType: 'exception', colorTheme: 'red', route: '/alerts', demo: true },
     ];
@@ -607,21 +615,15 @@ export class DashboardService {
       },
     });
 
-    // Load visits: first fetch page 1 for instant (<200ms) UI display, then let full deduplicated load complete in background.
     const query = { siteId: activeSiteId, clientId: activeClientId };
-    gateService.getVisits({ ...query, page: 1, pageSize: 200 }).subscribe({
-      next: (res) => {
-        const firstItems: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-        if (firstItems.length > 0 && this._visits().length === 0) {
-          this.applyVisitsToDashboard(firstItems, res?.totalCount || firstItems.length);
-        }
-      },
-      error: () => {},
-    });
 
+    // ponytail: one page (the 200 newest visits) for the charts and live feed; the KPI cards use GET /gate/counts.
+    // Every visit page (pageSize 200, page 1..N) is no longer loaded. Ask for a per-day counts API if the charts need
+    // whole-history totals.
     this.visitsSub?.unsubscribe();
     this.visitsSub = gateService
-      .getAllVisits(query)
+      .getVisits({ ...query, page: 1, pageSize: 200 })
+      .pipe(map((r: any) => ({ items: (r?.items ?? []) as VisitListItemDto[], totalCount: Number(r?.totalCount ?? r?.items?.length ?? 0) })))
       .subscribe({
         next: ({ items, totalCount }) => {
           this.applyVisitsToDashboard(items, totalCount);

@@ -264,13 +264,14 @@
             <th class="px-4 py-3.5 whitespace-nowrap">Dwell (Days)</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Hold</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Condition</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">Container Details</th>
             <th class="px-4 py-3.5 whitespace-nowrap text-right">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
           @if (inventoryService.tableLoading()) {
             <tr>
-              <td colspan="14" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+              <td colspan="15" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 <div class="flex flex-col items-center justify-center gap-2">
                   <span class="material-icons animate-spin text-2xl text-brand">refresh</span>
                   <p>Loading live container inventory data...</p>
@@ -331,6 +332,11 @@
                   <span class="inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold"
                     [ngClass]="conditionOf(c) === 'Good' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'">{{ conditionOf(c) }}</span>
                 </td>
+                <!-- Only the fields that have a value (Container Type / Movement / Special Handling); — when none has -->
+                <td class="px-4 py-3 text-xs">
+                  @for (d of c.details ?? []; track d.label) {<div class="whitespace-nowrap"><span class="text-slate-500 dark:text-slate-400">{{ d.label }}:</span> <b class="text-slate-700 dark:text-slate-200">{{ d.value }}</b></div>}
+                  @empty {<span class="text-slate-400">—</span>}
+                </td>
 
                 <td class="relative whitespace-nowrap px-4 py-3 text-right" (click)="$event.stopPropagation()">
                   <button type="button" class="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Row actions" [attr.aria-expanded]="rowMenu() === c.id" (click)="toggleRowMenu($event, c.id)">
@@ -350,7 +356,7 @@
               </tr>
             } @empty {
               <tr>
-                <td colspan="14" class="empty-state-cell p-8 text-center">
+                <td colspan="15" class="empty-state-cell p-8 text-center">
                   <div class="empty-message-box flex flex-col items-center justify-center gap-2">
                     <span class="empty-icon text-3xl">🔍</span>
                     <strong class="text-sm font-semibold text-slate-900 dark:text-white">No containers match your filter criteria</strong>

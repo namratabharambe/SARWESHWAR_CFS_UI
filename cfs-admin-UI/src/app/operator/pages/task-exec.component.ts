@@ -4,6 +4,7 @@ import { map } from 'rxjs';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { CameraScanComponent } from '../camera-scan.component';
 import { TaskApi } from 'app/features/tasks/task-api';
+import { Task } from 'app/features/tasks/task-store';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OperatorStore, STARTABLE, hhmm, stamp } from '../operator.store';
 import { OperatorPrefs } from '../operator-prefs';
@@ -36,6 +37,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
               <div class="pt"><span class="op-label">Pickup</span><b>{{ slot(t.source, t.containerSize) }}</b></div>
               <div class="pt"><span class="op-label">Destination</span><b>{{ slot(t.dest, t.containerSize) }}</b></div>
             </div>
+            @if (anyMeta(t)) {
             <dl class="meta">
               @if (row('d.equipment')) {<dt>Equipment</dt><dd>{{ t.equipment || '-' }}</dd>}
               @if (row('d.operator')) {<dt>Operator</dt><dd>{{ t.operator }}</dd>}
@@ -44,13 +46,16 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
               @if (row('d.status')) {<dt>Status</dt><dd>{{ t.status }}</dd>}
               @if (t.notes && row('d.notes')) { <dt>Notes</dt><dd>{{ t.notes }}</dd> }
             </dl>
+            }
           </div>
 
-          <div class="tabs3" role="tablist">
+          @if (shownTabs().length) {
+          <div class="tabs3" role="tablist" [style.--n]="shownTabs().length">
             @for (x of shownTabs(); track x[0]) {
               <button type="button" role="tab" [attr.aria-selected]="tab() === x[0]" [class.on]="tab() === x[0]" (click)="tab.set(x[0])"><span class="material-icons">{{ x[1] }}</span>{{ x[2] }}</button>
             }
           </div>
+          }
 
           @if (tab() === 'scan') {
             <div class="op-card tcard">
@@ -170,7 +175,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
     .mapcol { display: grid; gap: 10px; } .mapbox { height: 520px; }
     .guide { margin: 10px 0 12px; background: var(--blue); color: #fff; border-radius: 12px; padding: 14px 16px; font-size: 16px; } .guide b { font-size: 26px; }
     .ocr { margin-top: 8px; }
-    .tabs3 { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+    .tabs3 { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
     .tabs3 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; background: transparent; color: var(--muted); font: 700 13px Inter, sans-serif; cursor: pointer; }
     .tabs3 button.on { background: var(--blue); color: #fff; } .tabs3 .material-icons { font-size: 18px; }
     .tcard { padding: 0; overflow-x: auto; }
@@ -204,6 +209,8 @@ export class TaskExecComponent {
   /** Tabs switched on in Settings (the Task tab always shows). */
   /** A row of the task card: shown when "Task card details" and that row's own switch are both on. */
   row = (k: string) => this.show('details') && this.show(k);
+  /** At least one detail row is on (else the list is left out, so no empty gap). */
+  anyMeta = (t: Task) => ['d.equipment', 'd.operator', 'd.site', 'd.sla', 'd.status'].some((k) => this.row(k)) || (!!t.notes && this.row('d.notes'));
   /** Tabs switched on in Settings; the Task tab can be switched off too (then the first tab left opens). */
   readonly shownTabs = computed(() => this.tabs.filter((x) => this.show(x[0] === 'scan' ? 'scansTab' : x[0] + 'Tab')));
   readonly tab = signal<'task' | 'scan' | 'history' | 'stack'>((['scan', 'history', 'stack'] as const).find((x) => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'task');
