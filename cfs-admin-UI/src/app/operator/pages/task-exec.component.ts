@@ -11,14 +11,14 @@ import { OperatorPrefs } from '../operator-prefs';
 import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
 import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
 import { RouteLayerComponent } from '../route-layer.component';
-import { StackViewComponent } from 'app/features/tasks/dialogs/task-stack';
+import { TierElevationComponent } from 'app/features/yard-map/Components/tier-elevation.component';
 
 const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Container'];
 
 /** Screens 04-06: guided execution (route map, OCR + sensor pickup check, RTK drop sign-off). */
 @Component({
   selector: 'op-task-exec',
-  imports: [CameraScanComponent, YardMapComponent, RouteLayerComponent, RouterLink, StackViewComponent, MapFullscreenComponent],
+  imports: [CameraScanComponent, YardMapComponent, RouteLayerComponent, RouterLink, TierElevationComponent, MapFullscreenComponent],
   template: `
     @if (task(); as t) {
       <div class="exec" [class.nomap]="!show('map')">
@@ -75,7 +75,8 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
               }
             </ol>
           } @else if (tab() === 'stack') {
-            <div class="op-card tcard"><app-stack-view [no]="task()?.container ?? ''" [dest]="task()?.dest ?? ''" [planner]="false" /></div>
+            <!-- Same as Task Details > Stack Details: the Yard Map's Level / Tier Elevation card for the container's slot -->
+            <div class="op-card"><app-tier-elevation [no]="t.container" [slot]="t.status === 'Completed' ? t.dest : t.source" /></div>
           } @else if (!canWork()) {
             <!-- Same progress bar for every status: all done when Completed, not started while waiting -->
             @if (show('progress')) {

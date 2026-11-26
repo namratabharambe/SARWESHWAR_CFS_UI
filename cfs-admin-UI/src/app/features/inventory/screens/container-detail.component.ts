@@ -495,6 +495,8 @@ export class ContainerDetailComponent {
       ['Container No.', c.containerNo], ['Size / Type', c.sizeType], ['ISO Code', c.isoCode ?? '—'], ['Seal No.', c.sealNo ?? '—'],
       ['Tare Weight', c.tareWeight ? (/^[\d.]+$/.test(c.tareWeight) ? `${Number(c.tareWeight).toLocaleString('en-US')} kg` : c.tareWeight) : '—'], ['Gate Location', c.gateLocation ?? '—'],
       ['Max Gross', `${p.maxGross.toLocaleString('en-US')} kg`], ['Payload', `${p.payload.toLocaleString('en-US')} kg`], ['Manufacture Date', p.manufactured],
+      // Container Details (same as the Inventory list): — when the API has none
+      ...(['Container Type', 'Movement', 'Special Handling'].map((l) => [l === 'Movement' ? 'Movement Category' : l, c.details?.find((d) => d.label === l)?.value || '—']) as [string, string][]),
     ];
   });
 

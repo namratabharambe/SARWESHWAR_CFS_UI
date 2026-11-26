@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { Cascade, ContainerMoveRequest, TaskApi, containerTypeOf } from './task-api';
-import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
+import { InventoryApiService, realValue, rowsOf } from 'shared/services/inventory-api.service';
 import { Container } from './task-models';
 
 const EMPTY_CONTAINER = { sizeType: '', location: '', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
@@ -37,7 +37,8 @@ const typeLabel = (t: unknown): string | undefined =>
   t ? String(t).replace(/_/g, ' ').toLowerCase().replace(/\w/g, (ch) => ch.toUpperCase()) : undefined;
 
 const OUT_STATUS = /depart|exit|gate.?out|left/i;
-const real = (v: unknown): string => (v == null || String(v).trim() === '-' ? '' : String(v).trim());
+/** A real value, or '' for none: null, "-", and the "STRING" / "null" placeholders the API sends for a database null. */
+const real = (v: unknown): string => realValue(v);
 /** When a stay last changed: its gate-out, else gate-in, else last update. */
 const stayTime = (r: any): number => Date.parse(r.gateOutAt ?? r.gateInAt ?? r.lastUpdatedAt ?? '') || 0;
 

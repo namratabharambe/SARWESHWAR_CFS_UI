@@ -5,15 +5,17 @@ import {
   effect,
   input,
   output,
+  inject,
   signal,
 } from '@angular/core';
+import { YARD_KPIS, YardPrefs } from '../../yard-prefs';
 import { FormsModule } from '@angular/forms';
 import {
   DEFAULT_CASCADING_MOVE_CONFIG,
   DEFAULT_TASK_AUTO_ASSIGNMENT_CONFIG,
 } from './yard-settings.models';
 
-export type SettingsSection = 'auto-assignment' | 'cascading-moves';
+export type SettingsSection = 'auto-assignment' | 'cascading-moves' | 'display';
 
 @Component({
   selector: 'app-yard-settings',
@@ -28,6 +30,9 @@ export class YardSettingsComponent {
   public readonly initialSection = input<SettingsSection>('auto-assignment');
   public readonly activeSection = signal<SettingsSection>('auto-assignment');
   public readonly closed = output<void>();
+  /** Display: the Yard Map KPI cards (on / off). */
+  public readonly prefs = inject(YardPrefs);
+  public readonly kpis = YARD_KPIS;
 
   // Feedback toast
   public readonly toastMessage = signal<string>('');
