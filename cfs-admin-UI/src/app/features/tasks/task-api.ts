@@ -494,6 +494,25 @@ export class TaskApi {
     );
   }
 
+  /** GET /yard-events: stacker pick / drop events (sensor, GPS, spot, camera images), one page. */
+  yardEvents(page = 1, pageSize = 30): Observable<{ items: any[]; total: number | null }> {
+    return this.http.get<any>(this.url('/yard-events'), { params: this.params({ Page: page, PageSize: pageSize }), observe: 'response' }).pipe(
+      map((res) => {
+        const r = res.body;
+        const items = asList(r);
+        // Total events: body totalCount / total, else the X-Total-Count or X-Pagination header; null when the API sends none.
+        const fromHeader = () => {
+          const h = res.headers.get('X-Total-Count') ?? res.headers.get('x-total-count');
+          if (h) return Number(h);
+          try { return Number(pick(JSON.parse(res.headers.get('X-Pagination') ?? '{}'), 'totalCount', 'TotalCount', 'total')); } catch { return NaN; }
+        };
+        const body = Array.isArray(r) ? NaN : Number(pick(unwrap(r), 'totalCount', 'total') ?? NaN);
+        const total = !isNaN(body) ? body : fromHeader();
+        return { items, total: !isNaN(total) && total >= 0 ? total : null };
+      }),
+    );
+  }
+
   // ---- 16-19 Containers
   searchContainers(q: string): Observable<Container[]> {
     return this.http.get<any>(this.url('/containers/search'), { params: this.params({ Q: q, Limit: 10 }) }).pipe(map((r) => asList(r).map(mapContainer)));
