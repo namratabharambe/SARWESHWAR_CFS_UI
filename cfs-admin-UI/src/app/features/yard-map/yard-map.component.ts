@@ -17,6 +17,8 @@ import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { buildGateLayer } from './gate-layer';
 import { YARD_KPIS, YardPrefs } from './yard-prefs';
+import { TaskApi } from '../tasks/task-api';
+import { YardEvent, mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
 import { dropSlots, mergeFortyFootSlots, SLOT_TIERS, slotUsage, tierName, tierRowsOf, TOP_TIER, YARD_VIEW, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
@@ -64,6 +66,16 @@ const YARD_TAB_SLUGS: Record<string, string> = {
   'Yard Map Overview': '', 'Location Master': 'locations', 'Zone & Category': 'zones', 'Gate Master': 'gates',
   'Equipment Master': 'equipment', 'Assignment Rules': 'assignment-rules', 'Utilization & Heatmap': 'heatmap', Setting: 'settings',
 };
+
+/** A container drop from Yard Events: a yellow dot centred exactly on its GPS point (14 px, anchor in the middle). */
+const DROP_DOT = L.divIcon({
+  className: 'yard-drop-event',
+  iconSize: [14, 14],
+  iconAnchor: [7, 7],
+  tooltipAnchor: [0, -7],
+  popupAnchor: [0, -7],
+  html: '<span style="display:block;width:14px;height:14px;border-radius:50%;background:#facc15;border:2px solid #111827;box-sizing:border-box;box-shadow:0 0 0 2px rgba(250,204,21,.35)"></span>',
+});
 
 /** A quick-search suggestion on the Yard Map. */
 export interface SearchHit { kind: 'container' | 'slot' | 'block'; no: string; slot: ParkingSlot; tier?: number; size?: number; slots?: ParkingSlot[] }
@@ -178,6 +190,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Show the info tooltip when hovering blocks and slots. */
   public readonly layerHover = signal<boolean>(true);
   public readonly layerGpsLive = signal<boolean>(true);
+  /** Yard events: the stacker's container drops (yellow dots) from GET /yard-events. */
+  public readonly layerYardEvents = signal<boolean>(true);
 
   // Map layer state (Default to Pure High-Resolution Satellite)
   public readonly activeBaseLayer = signal<'google-satellite' | 'google-hybrid' | 'esri-satellite' | 'google-street'>('google-satellite');
@@ -706,6 +720,44 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.initializeLeafletMap();
   }
 
+  /** Stacker drop events (GET /yard-events, DROP only) drawn at their GPS position. */
+  private dropEventLayer: L.LayerGroup | null = null;
+  private readonly taskApi = inject(TaskApi);
+  /** Number of drop events on the map (legend). */
+  public readonly dropEventCount = signal(0);
+
+  /**
+   * GET /yard-events?Page=1&PageSize=30, Event = DROP: a dark blue circle where the stacker put each container down
+   * (its GPS latitude / longitude). Hover shows the container number.
+   */
+  private loadDropEvents(): void {
+    this.taskApi.yardEvents(1, 30).subscribe({
+      next: (r) => {
+        const layer = this.dropEventLayer;
+        if (!this.map || !layer) return;
+        layer.clearLayers();
+        const drops = r.items.map(mapYardEvent).filter((e) => (e.status === 'DROP' || e.drop) && e.lat != null && e.lng != null);
+        for (const e of drops) {
+          const no = e.container && e.container !== 'UNKNOWN' ? e.container : 'Unknown container';
+          const esc = (v: string) => v.replace(/[<>&"]/g, '');
+          const row = (k: string, v: string) => (v ? `<tr><td style="color:#64748b;padding-right:8px">${k}</td><td style="font-weight:700">${esc(v)}</td></tr>` : '');
+          L.marker([e.lat!, e.lng!], { icon: DROP_DOT, zIndexOffset: 500, keyboard: false })
+            // Hover (like a slot's hover): container no., size, parking location and the event.
+            .bindTooltip(
+              `<div style="font:12px/1.45 Inter,sans-serif"><b style="font-family:ui-monospace,monospace">${esc(no)}</b><table style="margin-top:2px">` +
+                row('Size', e.size) + row('Parking spot', e.spot) + row('Event', e.status || 'DROP') + `</table></div>`,
+              { direction: 'top' },
+            )
+            // Click (like a slot's click): the full details in the card at the top right of the map.
+            .on('click', () => this.openDrop(e))
+            .addTo(layer);
+        }
+        this.dropEventCount.set(drops.length);
+      },
+      error: () => this.dropEventCount.set(0),
+    });
+  }
+
   public ngOnDestroy(): void {
     if (this.lodUpdateTimer) {
       clearTimeout(this.lodUpdateTimer);
@@ -742,6 +794,11 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.blockBadgeLayerGroup = L.layerGroup().addTo(this.map);
     this.markerLayerGroup = L.layerGroup().addTo(this.map);
     this.highlightCircleGroup = L.layerGroup().addTo(this.map);
+    // Drop dots are markers: the marker pane sits above the slot squares (hover / click reach the dot) and is rotated
+    // with the map, so a dot stays on its GPS point at every zoom level.
+    this.dropEventLayer = L.layerGroup();
+    if (this.layerYardEvents()) this.dropEventLayer.addTo(this.map);
+    this.loadDropEvents();
 
     // Gate In / Gate Out from api/yard/geofences (shared helper, same look on every map); follows the Gate checkbox
     this.yardService.loadGates().subscribe((gates) => {
@@ -931,7 +988,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       | 'gate'
       | 'routes'
       | 'gpsLive'
-      | 'hover',
+      | 'hover'
+      | 'yardEvents',
   ): void {
     switch (layer) {
       case 'blocks':
@@ -975,6 +1033,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         break;
       case 'hover':
         this.layerHover.update((v) => !v);
+        break;
+      case 'yardEvents':
+        this.layerYardEvents.update((v) => !v);
+        if (this.map && this.dropEventLayer) {
+          if (this.layerYardEvents()) this.dropEventLayer.addTo(this.map);
+          else this.map.removeLayer(this.dropEventLayer);
+        }
         break;
     }
   }
@@ -1702,6 +1767,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public selectAndHighlightSlot(slot: ParkingSlot): void {
+    this.selectedDrop?.set(null); // a slot's details replace a drop's
     this.filterDropdownOpen.set(false);
     this.selectedTier.set(slot.tierLevel ?? 1);
     this.yardService.selectSlot(slot);
@@ -1722,6 +1788,18 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public closeDetailBox(): void {
     this.yardService.selectSlot(null);
     this.renderGpsPolygons();
+  }
+
+  /** Drop dot clicked: its details in the top-right card (where a slot's details open); a selected slot is closed. */
+  public readonly selectedDrop = signal<YardEvent | null>(null);
+  public openDrop(e: YardEvent): void {
+    if (this.selectedSlot()) this.closeDetailBox();
+    this.selectedDrop.set(e);
+  }
+  /** Time of a yard event as the card shows it. */
+  public eventTime(at: string): string {
+    const d = new Date(at);
+    return isNaN(d.getTime()) ? '—' : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
   }
 
   public zoomIn(): void {

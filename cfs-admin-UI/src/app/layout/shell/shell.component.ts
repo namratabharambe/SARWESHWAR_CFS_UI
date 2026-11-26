@@ -31,10 +31,11 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
     ],
   },
   {
-    label: 'Task views', show: /^\/tasks(\/(list|board|rules))?$/,
+    label: 'Task views', show: /^\/tasks(\/(list|board|rules|yard-events))?$/,
     tabs: [
       { label: 'Tasks', link: '/tasks', match: /^\/tasks(\/(list|board))?$/ },
       { label: 'Rules', link: '/tasks/rules', match: /^\/tasks\/rules/ },
+      { label: 'Yard Events', link: '/tasks/yard-events', match: /^\/tasks\/yard-events/ },
     ],
   },
   {

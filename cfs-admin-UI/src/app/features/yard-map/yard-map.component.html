@@ -1,4 +1,4 @@
-<div class="flex flex-col w-full gap-2 p-2.5 pb-8 bg-[#f8fafc] dark:bg-[#070c18] text-slate-800 dark:text-slate-100 font-sans antialiased box-border">
+<div class="flex flex-col w-full gap-2 p-2.5 pb-3 bg-[#f8fafc] dark:bg-[#070c18] text-slate-800 dark:text-slate-100 font-sans antialiased box-border">
   <!-- TOP HEADER (COMPACT) -->
   @if (!isMapMaximized()) {
     <div class="flex items-center justify-between gap-3 shrink-0">
@@ -483,7 +483,7 @@
     [class.hover-info-off]="!layerHover()"
     [class]="isMapMaximized()
       ? 'yard-map-main-card fixed inset-0 z-[2000] overflow-hidden bg-slate-950'
-      : 'yard-map-main-card relative z-10 w-full min-h-[620px] h-[calc(100vh-200px)] rounded-2xl overflow-hidden bg-slate-950'">
+      : 'yard-map-main-card relative z-10 w-full min-h-[680px] h-[calc(100vh-150px)] rounded-2xl overflow-hidden bg-slate-950'">
     <!-- Leaflet map canvas -->
     <div #leafletMapContainer class="h-full w-full"></div>
 
@@ -671,6 +671,17 @@
               <span>GPS / Live</span>
             </label>
 
+            <!-- Yard events: container drops (yellow dots) from Tasks > Yard Events -->
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                [checked]="layerYardEvents()"
+                (change)="toggleLayer('yardEvents')"
+                class="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+              <span class="h-2.5 w-2.5 rounded-full bg-[#facc15] ring-1 ring-slate-800 shrink-0"></span>
+              <span>Yard Events</span>
+            </label>
+
             <!-- Hover info: off hides the tooltip shown when hovering blocks and slots -->
             <label class="flex items-center gap-2 cursor-pointer select-none">
               <input
@@ -726,6 +737,10 @@
               <span class="h-2.5 w-2.5 rounded-xs bg-[#64748b] shrink-0"></span>
               <span>Under Maintenance</span>
             </div>
+            <div class="flex items-center gap-2" title="Stacker drop events (GPS) from Yard Events; hover a circle for the container">
+              <span class="h-2.5 w-2.5 rounded-full bg-[#facc15] ring-1 ring-slate-800 shrink-0"></span>
+              <span>Container drop (GPS){{ dropEventCount() ? ' · ' + dropEventCount() : '' }}</span>
+            </div>
           </div>
         }
       </div>
@@ -768,6 +783,42 @@
               {{ hoveredSlot() ? (hoveredSlot()?.name + ' – ' + siteSelection()) : siteSelection() }}
             </span>
           </div>
+        </div>
+      </div>
+    }
+
+    <!-- YARD EVENT (container drop) DETAIL CARD: same place and look as a slot's details; information only, no image -->
+    @if (selectedDrop(); as d) {
+      <div (wheel)="$event.stopPropagation()" (mousedown)="$event.stopPropagation()"
+        class="yard-floating-card animate-in fade-in zoom-in-95 slide-in-from-right-4 absolute right-3 top-3 z-[450] w-full max-w-sm max-h-[calc(100%-24px)] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/98 p-4 text-slate-800 shadow-2xl backdrop-blur-md dark:border-slate-800 dark:bg-[#111a2e]/98 dark:text-white">
+        <div class="yard-detail-card mb-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg border border-amber-300/80 bg-amber-100 text-amber-700 shadow-2xs dark:border-amber-700 dark:bg-amber-950/80 dark:text-amber-400">
+                <span class="material-icons text-sm">download</span>
+              </span>
+              <span class="font-mono text-lg font-black tracking-wider text-slate-900 dark:text-white">{{ d.container && d.container !== 'UNKNOWN' ? d.container : 'Unknown container' }}</span>
+              <span class="rounded-md border border-amber-200 bg-amber-100 px-1.5 py-0.5 font-mono text-[9.5px] font-black uppercase tracking-wider text-amber-800">{{ d.status || 'DROP' }}</span>
+            </div>
+            <button type="button" (click)="selectedDrop.set(null)" title="Close"
+              class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span class="material-icons text-base">close</span>
+            </button>
+          </div>
+        </div>
+        <div class="yard-detail-card rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
+          <div class="mb-2 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-400"><span class="material-icons text-xs">info</span>YARD EVENT DETAILS</div>
+          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5 text-xs dark:border-slate-700 dark:bg-slate-800">
+            <dt class="text-slate-500">Parking spot</dt><dd class="font-mono font-bold">{{ d.spot || '—' }}</dd>
+            <dt class="text-slate-500">Size</dt><dd class="font-bold">{{ d.size || '—' }}</dd>
+            <dt class="text-slate-500">Event</dt><dd class="font-bold">{{ d.type || d.status }}</dd>
+            <dt class="text-slate-500">Time</dt><dd class="font-bold">{{ eventTime(d.at) }}</dd>
+            <dt class="text-slate-500">Device</dt><dd class="font-bold">{{ d.device || '—' }}</dd>
+            <dt class="text-slate-500">Sensor</dt><dd class="font-bold">{{ d.sensor || '—' }}</dd>
+            <dt class="text-slate-500">Distance</dt><dd class="font-bold">{{ d.distanceMm != null ? d.distanceMm + ' mm' : '—' }}</dd>
+            <dt class="text-slate-500">Detected</dt><dd class="font-bold">{{ d.drop ? 'Drop' : d.pickup ? 'Pickup' : '—' }}</dd>
+            <dt class="text-slate-500">GPS</dt><dd class="font-mono font-bold">{{ d.lat != null && d.lng != null ? d.lat.toFixed(6) + ', ' + d.lng.toFixed(6) : '—' }}</dd>
+          </dl>
         </div>
       </div>
     }

@@ -15,12 +15,13 @@ import { RulesComponent } from './pages/rules/rules.component';
 export const TASKS_ROUTES: Routes = [
   {
     path: '',
-    // Tasks | Rules tabs live in the app top bar (shell.component)
+    // Tasks | Rules | Yard Events tabs live in the app top bar (shell.component)
     children: [
       { path: '', component: TaskWorkbenchComponent }, // Screen 01
       { path: 'list', component: TaskListComponent }, // Screen 02
       { path: 'board', component: TaskListComponent, data: { view: 'board' } }, // Screen 08
       { path: 'rules', component: RulesComponent },
+      { path: 'yard-events', loadComponent: () => import('./pages/yard-events/yard-events.component').then((m) => m.YardEventsComponent) },
     ],
   },
   { path: 'create', component: CreateTaskComponent }, // Screen 03
