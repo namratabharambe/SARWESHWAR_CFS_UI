@@ -49,27 +49,9 @@ describe('InventoryComponent', () => {
     expect(inventoryService.containers().length).toBe(initialCount + 1);
   });
 
-  it('should toggle selection and select all properly', () => {
-    inventoryService.containers.set([
-      { id: 'c-1', containerNo: 'MSKU 123456 1', sizeType: "40' HC", line: 'MSK', fullEmpty: 'Full', cargoType: 'Import', currentLocation: 'In Yard', block: 'A', row: '01', bay: '01', tier: '01', yardStatus: 'In Yard', lastAction: 'Gated In', arrivalDate: new Date().toISOString(), lastUpdated: 'Today', daysInYard: 2, holds: '-' },
-      { id: 'c-2', containerNo: 'MSKU 654321 2', sizeType: "20' GP", line: 'MSK', fullEmpty: 'Empty', cargoType: 'Empty', currentLocation: 'In Yard', block: 'B', row: '02', bay: '02', tier: '02', yardStatus: 'In Yard', lastAction: 'Gated In', arrivalDate: new Date().toISOString(), lastUpdated: 'Today', daysInYard: 1, holds: '-' },
-    ]);
-
-    expect(component.isAllSelected()).toBe(false);
-    const firstContainer = inventoryService.paginatedContainers()[0];
-    expect(firstContainer).toBeTruthy();
-
-    component.toggleSelect(firstContainer.id);
-    expect(component.isSelected(firstContainer.id)).toBe(true);
-    expect(component.selectedCount()).toBe(1);
-
-    component.toggleSelectAll();
-    expect(component.isAllSelected()).toBe(true);
-    expect(component.selectedCount()).toBe(inventoryService.paginatedContainers().length);
-
-    component.toggleSelectAll();
-    expect(component.isAllSelected()).toBe(false);
-    expect(component.selectedCount()).toBe(0);
+  it('has no selection checkboxes in the list', () => {
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('table input[type="checkbox"]')).toBeNull();
   });
 
   it('should filter containers when KPI card is selected', () => {
@@ -102,15 +84,9 @@ describe('InventoryComponent', () => {
     expect(filtered[0].id).toBe('c-1');
   });
 
-  it('should call exportDataToCsv with selected IDs on exportCsv', () => {
-    inventoryService.containers.set([
-      { id: 'c-1', containerNo: 'MSKU 123456 1', sizeType: "40' HC", line: 'MSK', fullEmpty: 'Full', cargoType: 'Import', currentLocation: 'In Yard', block: 'A', row: '01', bay: '01', tier: '01', yardStatus: 'In Yard', lastAction: 'Gated In', arrivalDate: new Date().toISOString(), lastUpdated: 'Today', daysInYard: 2, holds: '-' },
-    ]);
+  it('Export exports the (filtered) inventory list', () => {
     const spy = vi.spyOn(inventoryService, 'exportDataToCsv');
-    const firstContainer = inventoryService.paginatedContainers()[0];
-    component.toggleSelect(firstContainer.id);
-
     component.exportCsv();
-    expect(spy).toHaveBeenCalledWith(component.selectedIds());
+    expect(spy).toHaveBeenCalledWith();
   });
 });

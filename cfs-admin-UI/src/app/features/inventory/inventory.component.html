@@ -20,17 +20,17 @@
         class="flex h-9 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
         <span class="material-icons text-sm">add</span><span>{{ 'INVENTORY.ADD_CONTAINER' | translate }}</span>
       </button>
-        <!-- Export Button (Single smart button with checkbox count) -->
+        <!-- Export: the inventory list (with the filters applied) as CSV -->
         <button type="button"
           class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
           (click)="exportCsv()"
-          [title]="selectedIds().size > 0 ? ('Export ' + selectedIds().size + ' selected container(s) as CSV') : 'Export container inventory as CSV'">
+          title="Export container inventory as CSV">
           <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <path fill-rule="evenodd"
               d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
               clip-rule="evenodd" />
           </svg>
-          <span>{{ selectedIds().size > 0 ? 'Export (' + selectedIds().size + ')' : 'Export' }}</span>
+          <span>Export</span>
         </button>
       <button type="button" (click)="showCards.set(!showCards())" [title]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'"
         class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-all hover:bg-slate-50 hover:text-brand dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-300">
@@ -243,15 +243,11 @@
     }
 
     <div class="table-responsive-wrapper overflow-x-auto">
-      <table class="inventory-table w-full text-left text-xs text-slate-700 dark:text-slate-300">
+      <!-- Every column (header and rows) centred -->
+      <table class="inventory-table w-full text-center text-xs text-slate-700 dark:text-slate-300">
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="col-checkbox px-4 py-3.5">
-              <input type="checkbox"
-                class="gate-checkbox h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand"
-                [checked]="isAllSelected()" (change)="toggleSelectAll()" title="Select all" />
-            </th>
             <th class="px-4 py-3.5 whitespace-nowrap">Container No.</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Size</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Type</th>
@@ -265,13 +261,13 @@
             <th class="px-4 py-3.5 whitespace-nowrap">Hold</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Condition</th>
             <th class="px-4 py-3.5 whitespace-nowrap">Container Details</th>
-            <th class="px-4 py-3.5 whitespace-nowrap text-right">Actions</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
           @if (inventoryService.tableLoading()) {
             <tr>
-              <td colspan="15" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+              <td colspan="14" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 <div class="flex flex-col items-center justify-center gap-2">
                   <span class="material-icons animate-spin text-2xl text-brand">refresh</span>
                   <p>Loading live container inventory data...</p>
@@ -282,22 +278,9 @@
             @for (c of inventoryService.paginatedContainers(); track c.id) {
               <tr
                 (click)="openDetail(c)"
-                class="h-14 cursor-pointer transition-colors duration-150 hover:bg-[#F4F9FF] dark:hover:bg-blue-950/20"
-                [class.bg-blue-50/40]="isSelected(c.id)"
-                [class.dark:bg-blue-950/20]="isSelected(c.id)">
-                <td class="col-checkbox px-4 py-3.5" (click)="$event.stopPropagation()">
-                  <input type="checkbox"
-                    class="gate-checkbox h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                    [checked]="isSelected(c.id)" (change)="toggleSelect(c.id)" />
-                </td>
-
+                class="h-14 cursor-pointer transition-colors duration-150 hover:bg-[#F4F9FF] dark:hover:bg-blue-950/20">
                 <td class="whitespace-nowrap px-4 py-3">
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400">{{ c.containerNo }}</span>
-                    <button type="button" (click)="toggleStar(c.id, $event)" class="text-amber-400 hover:scale-110 cursor-pointer" [title]="c.isStarred ? 'Starred' : 'Star container'">
-                      <span class="material-icons text-sm">{{ c.isStarred ? 'star' : 'star_border' }}</span>
-                    </button>
-                  </div>
+                  <span class="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400">{{ c.containerNo }}</span>
                 </td>
 
                 <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-400">{{ sizeLabel(c) }}</td>
@@ -338,7 +321,7 @@
                   @empty {<span class="text-slate-400">—</span>}
                 </td>
 
-                <td class="relative whitespace-nowrap px-4 py-3 text-right" (click)="$event.stopPropagation()">
+                <td class="relative whitespace-nowrap px-4 py-3 text-center" (click)="$event.stopPropagation()">
                   <button type="button" class="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Row actions" [attr.aria-expanded]="rowMenu() === c.id" (click)="toggleRowMenu($event, c.id)">
                     <span class="material-icons text-base">more_vert</span>
                   </button>
@@ -356,7 +339,7 @@
               </tr>
             } @empty {
               <tr>
-                <td colspan="15" class="empty-state-cell p-8 text-center">
+                <td colspan="14" class="empty-state-cell p-8 text-center">
                   <div class="empty-message-box flex flex-col items-center justify-center gap-2">
                     <span class="empty-icon text-3xl">🔍</span>
                     <strong class="text-sm font-semibold text-slate-900 dark:text-white">No containers match your filter criteria</strong>

@@ -1,14 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { downloadCsv, kpiSection } from 'shared/components/rp/rp-export';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Subscription, catchError, last, of } from 'rxjs';
+import { RouterLink } from '@angular/router';
+import { InventoryApiService, pick, realValue, rowsOf } from 'shared/services/inventory-api.service';
+import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
+import { downloadCsv } from 'shared/components/rp/rp-export';
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
-import { InventoryService } from 'shared/services/inventory.service';
 import { InventoryDwellService } from '../inventory-dwell.service';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
-import { EMPTY_ADVANCED, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
 
-const DAY_MS = 86_400_000;
 const TIER_ICONS = ['schedule', 'warning_amber', 'hourglass_top', 'event_busy', 'crisis_alert'] as const;
 const TIER_TONES = ['green', 'green', 'amber', 'orange', 'red'] as const;
 
@@ -17,142 +17,191 @@ const TIERS = DWELL_BUCKETS;
 
 const n = (v: number): string => v.toLocaleString('en-US');
 
+/** GET /inventory/containers rows -> the Containers In Yard list (gated-out stays left out). */
+const inYardRows = (rows: any[]) =>
+  rows
+    .filter((x: any) => !x.gateOutAt && !/gate.?out/i.test(String(x.yardStatus ?? ''))) // in the yard only
+    .map((x: any) => ({
+      no: String(x.containerNo ?? x.containerNumber ?? ''),
+      iso: realValue(x.isoCode),
+      days: Number(x.daysInYard ?? x.dwellDays ?? 0) || 0,
+      size: realValue(x.sizeType),
+      status: realValue(x.yardStatus) || realValue(x.status),
+      gateIn: String(x.gateInAt ?? ''),
+    }));
+
 /**
- * Screen 07: Dwell Monitoring & Aging Analysis. Counts, aging list and heatmap come from the gate visits (the same dwell
- * data as the Inventory Dwell Time card); the change arrows compare with the yard a week ago. Block, location and status
- * are looked up in the container list when the container is there, otherwise shown as unassigned.
+ * Screen 07: Dwell Monitoring & Aging Analysis: containers per dwell tier (GET /inventory/dwell/summary, else the gate
+ * visits); the change arrows compare with the yard a week ago.
  */
 @Component({
   selector: 'app-dwell-monitoring',
   standalone: true,
-  imports: [RouterLink, RpPageComponent, ...RP_UI],
+  imports: [RpPageComponent, RouterLink, PaginationComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`.dwell-list th, .dwell-list td { text-align: center !important; }`],
   template: `
     <rp-page title="Dwell Monitoring & Aging Analysis" [heading]="true" [exportable]="true" (exported)="export()">
       <rp-kpis [items]="kpis()" />
 
-      <section class="rp-grid" style="--cols: 3">
-        <div class="rp-card rp-span-2">
-          <div class="rp-card-head"><h3 class="rp-card-title">Dwell Time Heatmap (Containers Count)</h3></div>
-          <div class="grid gap-1" style="grid-template-columns: 84px repeat(5, minmax(0, 1fr))">
-            @for (row of heatmap(); track row.block) {
-              <span class="self-center text-xs font-bold">{{ row.block }}{{ row.block === 'Unassigned' ? '' : ' Block' }}</span>
-              @for (cell of row.cells; track $index) {
-                <span class="flex h-11 items-center justify-center rounded-md text-xs font-black text-white" [style.background]="cell.color" [style.opacity]="cell.opacity" [title]="cell.count + ' containers'">{{ cell.count }}</span>
-              }
+      <!-- Containers in the yard (GET /inventory/containers, gated-out stays hidden), 10 per page -->
+      <section class="rp-card mt-4 !p-0 overflow-hidden">
+        <div class="rp-card-head flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
+          <h3 class="rp-card-title">Containers In Yard</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Search: container no. (sent to the API as search) -->
+            <div class="relative flex w-64 items-center">
+              <span class="material-icons-outlined pointer-events-none absolute left-3 text-base text-slate-400">search</span>
+              <input type="text" [value]="q()" (input)="onSearch($any($event.target).value)" placeholder="Search container no..." aria-label="Search containers"
+                class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+              @if (q()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="onSearch('')" aria-label="Clear search">✕</button>}
+            </div>
+            <!-- Filter: Dwell (Days), sent to the API as dwellMin / dwellMax -->
+            <label class="flex items-center gap-1.5 text-xs font-bold" style="color: var(--rp-muted)">Dwell (Days)
+              <select class="h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none" [value]="dwellRange()" (change)="setDwell($any($event.target).value)"
+                [class]="dwellRange() ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'">
+                <option value="">All</option>
+                @for (t of tiers; track t.label) {<option [value]="t.label">{{ t.label }} days</option>}
+              </select>
+            </label>
+            @if (q() || dwellRange()) {
+              <button type="button" (click)="onSearch(''); setDwell('')" class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">✕ Clear</button>
             }
-            <span></span>
-            @for (t of tiers; track t.label) {<span class="text-center text-[10px] font-semibold" style="color: var(--rp-muted)">{{ t.label }} Days</span>}
           </div>
-          <div class="rp-legend mt-3">@for (t of tiers; track t.label) {<span><i [style.background]="t.color"></i>{{ t.label }}</span>}</div>
         </div>
-        <div class="rp-card">
-          <div class="rp-card-head"><h3 class="rp-card-title">Top Aging Containers (> 14 Days)</h3><button type="button" class="text-xs font-bold" style="color: var(--rp-accent)" (click)="viewAll()">View All</button></div>
-          <table class="rp-table">
-            <thead><tr><th>Container No.</th><th class="num">Dwell</th><th>Yard Location</th><th>Status</th></tr></thead>
+        <div class="rp-table-wrap">
+          <!-- Every column (header and rows) centred -->
+          <table class="rp-table dwell-list">
+            <thead><tr><th>Container No.</th><th>ISO Code</th><th>Dwell Time</th><th>Container Size</th><th>Status</th><th>Gate In</th></tr></thead>
             <tbody>
-              @for (c of aging(); track c.containerNo) {
+              @for (c of rows(); track c.no + c.gateIn) {
                 <tr>
-                  <td><a [routerLink]="['/inventory/container', c.containerNo]">{{ c.containerNo }}</a></td>
-                  <td class="num">{{ c.days }}</td><td>{{ c.location }}</td>
-                  <td><span [class]="'rp-pill ' + (c.hold ? 'red' : 'green')">{{ c.status }}</span></td>
+                  <td><a [routerLink]="['/inventory/container', c.no]">{{ c.no }}</a></td>
+                  <td>{{ c.iso || '—' }}</td>
+                  <td>{{ c.days }} {{ c.days === 1 ? 'day' : 'days' }}</td>
+                  <td>{{ c.size ? c.size + ' ft' : '—' }}</td>
+                  <td><span class="rp-pill green">{{ c.status || 'In Yard' }}</span></td>
+                  <td>{{ fmt(c.gateIn) }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="4" class="ctr">No containers older than 14 days.</td></tr>
+                <tr><td colspan="6" class="ctr">{{ listLoading() ? 'Loading containers…' : listError() || (q() || dwellRange() ? 'No containers match the search / filter.' : 'No containers in the yard.') }}</td></tr>
               }
             </tbody>
           </table>
         </div>
+        <app-pagination [totalItems]="total()" [currentPage]="page()" [pageSize]="pageSize()" [pageSizeOptions]="[10, 30, 50, 100]"
+          itemLabel="containers" (pageChange)="page.set($event)" (pageSizeChange)="pageSize.set($event); page.set(1)" />
       </section>
     </rp-page>
   `,
 })
 export class DwellMonitoringComponent {
-  public readonly inventory = inject(InventoryService);
-  private readonly router = inject(Router);
+  private readonly dwell = inject(InventoryDwellService);
+  private readonly api = inject(InventoryApiService);
+
+  // ---- Containers In Yard list: GET /inventory/containers?page=&pageSize= (+ search, dwellMin / dwellMax), one page per call.
+  public readonly page = signal(1);
+  public readonly pageSize = signal(10);
+  /** Search text (container no.) and the Dwell (Days) range ('' = all); both go to the API. */
+  public readonly q = signal('');
+  private readonly query = signal(''); // q, debounced
+  public readonly dwellRange = signal('');
+  public readonly tiers = TIERS;
+  private searchTimer?: ReturnType<typeof setTimeout>;
+  public onSearch(v: string): void {
+    this.q.set(v);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => { this.query.set(v.trim()); this.page.set(1); }, v ? 300 : 0);
+  }
+  public setDwell(v: string): void {
+    this.dwellRange.set(TIERS.some((t) => t.label === v) ? v : '');
+    this.page.set(1);
+  }
+  public readonly rows = signal<{ no: string; iso: string; days: number; size: string; status: string; gateIn: string }[]>([]);
+  public readonly total = signal(0);
+  public readonly listLoading = signal(false);
+  public readonly listError = signal('');
+  private listSub?: Subscription;
+  public readonly fmt = (iso: string) => {
+    const d = new Date(iso);
+    return iso && !isNaN(d.getTime()) ? d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '') : '—';
+  };
 
   constructor() {
-    this.inventory.ensureAll();
-    this.dwell.ensureVisits();
+    effect(() => {
+      const page = this.page();
+      const pageSize = this.pageSize();
+      const filters = this.listFilters();
+      untracked(() => {
+        this.listSub?.unsubscribe();
+        this.listLoading.set(true);
+        this.listError.set('');
+        // ponytail: the API has no working in-yard filter yet (status=inyard and location=In Yard both return nothing), so
+        // the page is asked for unfiltered and gated-out stays are hidden here; send the in-yard filter once the backend has one.
+        this.listSub = this.api
+          .containers({ page, pageSize, ...filters })
+          .subscribe({
+          next: (r) => {
+            const items = inYardRows(rowsOf(r));
+            this.rows.set(items);
+            this.total.set(Number(pick(r, 'total', 'totalCount') ?? items.length) || items.length);
+            this.listLoading.set(false);
+          },
+          error: () => { this.rows.set([]); this.listLoading.set(false); this.listError.set('Containers could not be loaded.'); },
+        });
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.listSub?.unsubscribe());
   }
 
-  public readonly tiers = TIERS;
-  private readonly dwell = inject(InventoryDwellService);
-
-  /** Containers in the yard now and a week ago, each with whole days since Gate In. */
-  private readonly yard = computed(() => this.dwell.yardAt(Date.now()));
-  private readonly yardBefore = computed(() => this.dwell.yardAt(Date.now() - 7 * DAY_MS));
-  private readonly tally = (list: { days: number }[], min: number, max: number): number => list.filter((c) => c.days >= min && c.days <= max).length;
-
-  /** Block, location and status of a container, when the container list has it. */
-  private readonly known = computed(() => new Map(this.inventory.containers().map((c) => [c.containerNo.replace(/\s+/g, '').toUpperCase(), c])));
-
-  /** "↑ 12%" against a week ago; nothing to compare when the yard was empty then. */
-  private delta(now: number, before: number): string {
-    if (!before) return now ? 'New' : '0%';
-    const p = Math.round(((now - before) / before) * 100);
-    return `${p > 0 ? '↑' : p < 0 ? '↓' : ''} ${Math.abs(p)}%`.trim();
-  }
-
+  /**
+   * Dwell cards: GET /inventory/dwell/summary (one call). The gate visits are not loaded here any more (that was every
+   * visit page, 200 at a time, only for a fallback count and the "vs last week" arrows).
+   */
   public readonly kpis = computed<RpKpiData[]>(() => {
     const api = this.dwell.apiTiers();
-    const ready = this.dwell.ready() || !!api;
-    const v = (x: number) => (ready ? n(x) : '—');
-    const total = api?.total ?? this.dwell.totalAt(Date.now());
+    const v = (x: number | undefined) => (api && x != null ? n(x) : '—');
     return [
-      { label: 'Total Containers', value: v(total), icon: 'inventory_2', tone: 'blue', delta: api ? '' : ready ? this.delta(total, this.dwell.totalAt(Date.now() - 7 * DAY_MS)) : '', deltaTone: 'flat' },
-      ...TIERS.map((t, i) => {
-        const now = api ? api.counts[i] : this.tally(this.yard(), t.min, t.max);
-        const before = this.tally(this.yardBefore(), t.min, t.max);
-        return {
-          label: `${t.label} Days`, value: v(now), icon: TIER_ICONS[i], tone: TIER_TONES[i], delta: api ? '' : ready ? this.delta(now, before) : '',
-          deltaTone: i < 2 ? 'flat' : now > before ? 'bad' : 'good',
-        } satisfies RpKpiData;
-      }),
+      { label: 'Total Containers', value: v(api?.total), icon: 'inventory_2', tone: 'blue', delta: '', deltaTone: 'flat' },
+      ...TIERS.map((t, i) => ({ label: `${t.label} Days`, value: v(api?.counts[i]), icon: TIER_ICONS[i], tone: TIER_TONES[i], delta: '', deltaTone: 'flat' }) satisfies RpKpiData),
     ];
   });
 
-  /** Yard blocks (up to eight; containers not in the container list are "Unassigned") by dwell tier; cell shade follows the count. */
-  public readonly heatmap = computed(() => {
-    const api = this.dwell.apiHeatmap();
-    if (api) {
-      const top = Math.max(1, ...api.flatMap((r) => r.counts));
-      return api.slice(0, 8).map((r) => ({ block: r.name || 'Unassigned', cells: TIERS.map((t, k) => ({ count: r.counts[k], color: t.color, opacity: 0.35 + 0.65 * (r.counts[k] / top) })) }));
-    }
-    const known = this.known();
-    const list = this.yard().map((c) => ({ days: c.days, block: known.get(c.containerNo)?.block || 'Unassigned' }));
-    const blocks = [...new Set(list.map((c) => c.block))].sort().slice(0, 8);
-    const counts = blocks.map((b) => TIERS.map((t) => list.filter((c) => c.block === b && c.days >= t.min && c.days <= t.max).length));
-    const top = Math.max(1, ...counts.flat());
-    return blocks.map((block, i) => ({ block, cells: TIERS.map((t, k) => ({ count: counts[i][k], color: t.color, opacity: 0.35 + 0.65 * (counts[i][k] / top) })) }));
+  /** The list's API filters: search and the dwell range (dwellMin / dwellMax). */
+  private readonly listFilters = computed(() => {
+    const search = this.query();
+    const tier = TIERS.find((t) => t.label === this.dwellRange());
+    return {
+      ...(search ? { search } : {}),
+      ...(tier ? { dwellMin: tier.min, ...(Number.isFinite(tier.max) ? { dwellMax: tier.max } : {}) } : {}),
+    };
   });
 
-  public readonly aging = computed(() => {
-    const api = this.dwell.apiAging();
-    return api ? api.slice(0, 5).map((c) => ({ ...c, hold: '' })) : this.agingFromVisits();
-  });
-
-  private readonly agingFromVisits = computed(() =>
-    [...this.yard()]
-      .filter((c) => c.days > 14)
-      .sort((a, b) => b.days - a.days)
-      .slice(0, 5)
-      .map((c) => {
-        const k = this.known().get(c.containerNo);
-        return { containerNo: c.containerNo, days: c.days, location: k ? locationCode(k) : '—', hold: k?.holds ?? '', status: k ? k.holds || statusOf(k) : 'In Yard' };
-      }),
-  );
-
-  public viewAll(): void {
-    this.inventory.setAdvanced({ ...EMPTY_ADVANCED, dwellMin: '15' });
-    void this.router.navigate(['/inventory']);
-  }
-
+  public readonly exporting = signal(false);
+  /**
+   * Export: the report header and the KPIs, then the WHOLE Containers In Yard list (every page, with the search and the
+   * Dwell filter applied), not only the page on screen.
+   */
   public export(): void {
-    downloadCsv('dwell-monitoring', 'Dwell Monitoring & Aging Analysis', 'Current yard', [
-      kpiSection(this.kpis()),
-      { title: 'Dwell Time Heatmap (containers per block and tier)', head: ['Block', ...TIERS.map((t) => `${t.label} Days`)], rows: this.heatmap().map((r) => [r.block, ...r.cells.map((c) => c.count)]) },
-      { title: 'Top Aging Containers (> 14 Days)', head: ['Container No.', 'Dwell Days', 'Yard Location', 'Status'], rows: this.aging().map((c) => [c.containerNo, c.days, c.location, c.status]) },
-    ]);
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    this.api
+      .allContainers(this.listFilters())
+      .pipe(last(), catchError(() => of([] as any[])))
+      .subscribe((all) => {
+        const list = inYardRows(all);
+        const filter = [this.query() && `search "${this.query()}"`, this.dwellRange() && `dwell ${this.dwellRange()} days`].filter(Boolean).join(', ');
+        downloadCsv('dwell-monitoring', 'Dwell Monitoring & Aging Analysis', 'Current yard', [
+          // KPIs: Metric and Value only (no Change / Data Source columns).
+          { title: 'KPIs', head: ['Metric', 'Value'], rows: this.kpis().map((k) => [k.label, k.value]) },
+          {
+            title: `Containers In Yard (${list.length})${filter ? ' - ' + filter : ''}`,
+            head: ['Container No.', 'ISO Code', 'Dwell Time (Days)', 'Container Size', 'Status', 'Gate In'],
+            // Gate In as text (="26 Nov 2026 14:22"): Excel would turn a date into a number and show ##### in a narrow column.
+            rows: list.map((c) => [c.no, c.iso || '-', c.days, c.size ? c.size + ' ft' : '-', c.status || 'In Yard', c.gateIn ? `="${this.fmt(c.gateIn)}"` : '-']),
+          },
+        ]);
+        this.exporting.set(false);
+      });
   }
 }

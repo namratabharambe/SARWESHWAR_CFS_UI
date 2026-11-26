@@ -62,10 +62,13 @@ const SUB_TABS: Record<Section, SubTab[]> = {
         <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-[28px] md:text-3xl font-black tracking-tight leading-tight text-[#0f2851] dark:text-white">Gate Events</h1>
 
+        <!-- Manual Entry adds a gate movement: not offered on the Gate Pass list -->
+        @if (!onGatePass()) {
         <a routerLink="/gate-events/manual" title="Add a gate movement that was missed"
           class="flex items-center gap-2 self-start rounded-xl bg-brand-accent px-4 py-2 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 md:justify-self-end">
           <span class="material-icons text-base">edit_note</span><span>Manual Entry</span>
         </a>
+        }
         </div>
 
         <!-- Sub-options of the selected section, page actions on the right -->
@@ -126,6 +129,8 @@ export class GateEventsLayoutComponent {
   });
 
   public readonly subTabs = computed(() => SUB_TABS[this.section()]);
+  /** On the Gate Pass tab (/gate-events/passes). */
+  public readonly onGatePass = computed(() => this.segments()[0] === 'passes');
 
   /** Active sub-option: the segment after the section when it names one, else the main list. */
   public readonly sub = computed(() => {

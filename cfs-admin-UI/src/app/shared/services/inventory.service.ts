@@ -15,6 +15,7 @@ import { InventoryApiService, pick, rowsOf, toInventoryItem } from 'shared/servi
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
 import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters } from 'shared/types/inventory/inventory-view';
+import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
@@ -83,7 +84,7 @@ export class InventoryService {
     return (
       this.activeGateMode() === 'ALL' && this.selectedKpiFilter() === 'All' && !this.advanced() &&
       (['status', 'type', 'block', 'hold', 'cargo'] as const).every((k) => !q[k] || q[k] === 'All') &&
-      (this.filter().shippingLine ?? 'All') === 'All' && !this.dateFilter() && !this.sizeFilter() && !this.locationFilter() &&
+      (this.filter().shippingLine ?? 'All') === 'All' && !this.dateFilter() && !this.sizeFilter() && !this.locationFilter() && !this.dwellFilter() &&
       !this.rangeFrom() && !this.rangeTo() && this.sortBy() === 'date-desc'
     );
   });
@@ -210,6 +211,8 @@ export class InventoryService {
   public readonly containerFilter = signal<string>('');
   public readonly sizeFilter = signal<string>('');
   public readonly locationFilter = signal<string>('');
+  /** Dwell (Days) filter: a dwell range label from DWELL_BUCKETS ('0-3', '4-7', '8-14', '15-30', '> 30'); '' = all. */
+  public readonly dwellFilter = signal<string>('');
   public readonly rangeFrom = signal<string>('');
   public readonly rangeTo = signal<string>('');
   public readonly sortBy = signal<string>('date-desc');
@@ -767,6 +770,8 @@ export class InventoryService {
     if (containerQ) list = list.filter((c) => c.containerNo.replace(/\s+/g, '').toLowerCase().includes(containerQ));
     if (this.sizeFilter()) list = list.filter((c) => c.sizeType === this.sizeFilter());
     if (this.locationFilter()) list = list.filter((c) => this.locationOf(c) === this.locationFilter());
+    const dwell = DWELL_BUCKETS.find((b) => b.label === this.dwellFilter());
+    if (dwell) list = list.filter((c) => c.daysInYard >= dwell.min && c.daysInYard <= dwell.max);
 
     const rangeStart = parseAnyDate(this.rangeFrom())?.setHours(0, 0, 0, 0);
     const rangeEnd = parseAnyDate(this.rangeTo())?.setHours(23, 59, 59, 999);

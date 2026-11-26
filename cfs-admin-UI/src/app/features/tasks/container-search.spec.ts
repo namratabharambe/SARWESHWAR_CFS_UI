@@ -138,3 +138,23 @@ describe('Parking AI container-move: Container Type / Movement Category / Specia
     expect(body.special_handling).toBeUndefined(); // "STRING" (a database null) is not sent
   });
 });
+
+describe('Container Type is never By Cargo', () => {
+  it('ESLU4243699: cargoType Import but containerType "-" sends no container_type and shows the ISO type on the card', async () => {
+    let body: any;
+    const r = row('ESLU4243699', { sizeType: '40', isoCode: '45G1', cargoType: 'Import', status: 'Import', containerType: '-', movementCategory: '-', specialHandling: '-' });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: InventoryApiService, useValue: { containers: () => of({ items: [r] }), containerDetail: () => of({ containerType: 'DRY', cargoType: 'Import' }) } },
+        { provide: TaskApi, useValue: { container: () => of({ no: 'ESLU4243699', containerType: 'DRY', sizeType: '40', location: 'GATE', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] }), holds: () => of([]), containerMove: (q: any) => ((body = q), of(undefined)) } },
+      ],
+    });
+    const s = TestBed.inject(ContainerSearch);
+    const hit = (await firstValueFrom(s.search('ESLU')))[0];
+    expect(hit.category).toEqual({ containerType: '', movementCategory: '', specialHandling: '' });
+    const full = await firstValueFrom(s.load(hit, { taskType: 'Pickup' }));
+    expect(body.container_type).toBeUndefined(); // not "Import" (By Cargo), not "DRY" (ISO)
+    expect(full.containerType).toBe('Dry'); // card line: 40 · Dry (45G1)
+    expect(full.category?.containerType).toBe('');
+  });
+});
