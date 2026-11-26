@@ -16,6 +16,7 @@ import {
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { buildGateLayer } from './gate-layer';
+import { YARD_KPIS, YardPrefs } from './yard-prefs';
 import { dropSlots, mergeFortyFootSlots, SLOT_TIERS, slotUsage, tierName, tierRowsOf, TOP_TIER, YARD_VIEW, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
@@ -64,6 +65,9 @@ const YARD_TAB_SLUGS: Record<string, string> = {
   'Equipment Master': 'equipment', 'Assignment Rules': 'assignment-rules', 'Utilization & Heatmap': 'heatmap', Setting: 'settings',
 };
 
+/** A quick-search suggestion on the Yard Map. */
+export interface SearchHit { kind: 'container' | 'slot' | 'block'; no: string; slot: ParkingSlot; tier?: number; size?: number; slots?: ParkingSlot[] }
+
 @Component({
   selector: 'app-yard-map',
   standalone: true,
@@ -88,6 +92,10 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   public readonly yardService = inject(YardMapService);
+  private readonly prefs = inject(YardPrefs);
+  /** KPI card switched on in Yard Map > Settings > Display. */
+  public kpi = (k: string): boolean => this.prefs.shows(k);
+  public readonly kpiCount = computed(() => YARD_KPIS.filter((c) => this.prefs.shows(c.key)).length);
   public readonly auth = inject(AuthService);
   public readonly repository = inject(AdminRepository);
 
@@ -483,29 +491,48 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   // ---- Quick search (magnifier next to the filter): containers on any tier and slot names, with suggestions
   public readonly searchOpen = signal(false);
   public readonly quickSearch = signal('');
+  /**
+   * Quick search suggestions: blocks ("B", "Block B"), slots (name or code, with or without dashes: B-2-B, B2B) and
+   * containers on any tier. A query that looks like a block / slot lists those first, else containers first.
+   */
   public readonly searchSuggestions = computed(() => {
     const q = this.norm(this.quickSearch());
-    if (!q) return [] as { kind: 'container' | 'slot'; no: string; slot: ParkingSlot; tier?: number; size?: number }[];
-    const containers: { kind: 'container'; no: string; slot: ParkingSlot; tier?: number; size?: number }[] = [];
-    const slots: { kind: 'slot'; no: string; slot: ParkingSlot }[] = [];
+    if (!q) return [] as SearchHit[];
+    const blockQ = q.replace(/^BLOCK/, '');
+    const containers: SearchHit[] = [];
+    const slots: SearchHit[] = [];
+    const blocks = new Map<string, ParkingSlot[]>();
     for (const s of this.mappedSlots()) {
       for (const t of (s.tiers ?? []).slice().sort((a, b) => b.tier - a.tier)) {
         if (this.norm(t.containerNo).includes(q)) containers.push({ kind: 'container', no: t.containerNo, slot: s, tier: t.tier, size: t.size });
       }
       if (!s.tiers?.length && s.containerNumber && this.norm(s.containerNumber).includes(q)) containers.push({ kind: 'container', no: s.containerNumber, slot: s });
-      if (this.norm(s.name).includes(q)) slots.push({ kind: 'slot', no: s.name, slot: s });
+      if (this.norm(s.name).includes(q) || (s.code && this.norm(s.code).includes(q))) slots.push({ kind: 'slot', no: s.name, slot: s });
+      const b = (s.block ?? '').toUpperCase();
+      if (b && blockQ && b.startsWith(blockQ)) blocks.set(b, [...(blocks.get(b) ?? []), s]);
     }
-    // Exact / starts-with matches first, then the rest; containers before slots.
+    // Exact / starts-with matches first, then the rest.
     const rank = (v: string) => (this.norm(v) === q ? 0 : this.norm(v).startsWith(q) ? 1 : 2);
     containers.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no));
     slots.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no, undefined, { numeric: true }));
-    return [...containers, ...slots].slice(0, 12);
+    const blockHits: SearchHit[] = [...blocks]
+      .sort(([a], [b]) => Number(a !== blockQ) - Number(b !== blockQ) || a.localeCompare(b, undefined, { numeric: true }))
+      .map(([b, list]) => ({ kind: 'block', no: `Block ${b}`, slot: list[0], slots: list }));
+    // "B", "Block B", "B-2", "B-2-B": blocks and slots first; a container number: containers first.
+    const placeLike = /^BLOCK/.test(q) || /^[A-Z]{1,2}\d{0,3}[A-Z]?\d?$/.test(q);
+    return (placeLike ? [...blockHits, ...slots, ...containers] : [...containers, ...blockHits, ...slots]).slice(0, 12);
   });
 
-  public toggleSearch(event?: Event): void {
-    event?.stopPropagation();
-    this.searchOpen.update((v) => !v);
-    if (this.searchOpen()) setTimeout(() => document.getElementById('yard-quick-search')?.focus(), 0);
+  /** Block picked in the quick search ('' = none): all its slots are drawn with the highlight border. */
+  public readonly searchedBlock = signal('');
+  /** ✕ in the search field: clears the text and the block highlight. */
+  public clearSearch(): void {
+    this.quickSearch.set('');
+    this.searchOpen.set(false);
+    if (this.searchedBlock()) {
+      this.searchedBlock.set('');
+      this.renderGpsPolygons();
+    }
   }
 
   /** Enter picks the first suggestion. */
@@ -515,7 +542,17 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     else if (this.quickSearch().trim()) this.triggerToast(`Nothing on the map matches "${this.quickSearch().trim()}".`);
   }
 
-  public pickSuggestion(s: { kind: 'container' | 'slot'; no: string; slot: ParkingSlot; tier?: number }): void {
+  public pickSuggestion(s: SearchHit): void {
+    this.searchedBlock.set(s.kind === 'block' ? (s.slot.block ?? '').toUpperCase() : '');
+    this.renderGpsPolygons(); // draw (or clear) the block's highlight border
+    if (s.kind === 'block') {
+      // A whole block: zoom to it and outline all its slots; no single slot selected.
+      this.map?.flyToBounds(L.latLngBounds((s.slots ?? [s.slot]).map((x) => [x.lat, x.lng] as [number, number])), { padding: [40, 40], maxZoom: 19.5, duration: 1.0 });
+      this.triggerToast(`${s.no}: ${s.slots?.length ?? 1} slots`);
+      this.quickSearch.set(s.no);
+      this.searchOpen.set(false);
+      return;
+    }
     this.selectAndHighlightSlot(s.slot);
     if (s.tier != null) this.selectedTier.set(s.tier); // open the tier the container is on (0 = G)
     this.map?.flyTo([s.slot.lat, s.slot.lng], 20.5, { duration: 1.0 });
@@ -1032,6 +1069,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const currentSelected = this.selectedSlot();
     const currentLoc = this.filterLocation();
     const activeCluster = this.selectedBlockCluster();
+    const searchedBlock = this.searchedBlock();
     const slotsToRender = this.displayedSlots();
     const renderedSlotKeys = new Set<string>();
 
@@ -1043,6 +1081,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
       const latLngs: [number, number][] = slot.polygonPoints.map((p) => [p.lat, p.lng]);
       const isSlotSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
+      // Block found with the quick search: every slot of the block gets the highlight border.
+      const inSearchedBlock = !!searchedBlock && (slot.block ?? '').toUpperCase() === searchedBlock;
 
       const isOccupied = slot.status === 'occupied';
       const use = slotUsage(slot);
@@ -1052,11 +1092,11 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
       // High-visibility parking location overlay with clear boundaries; the fill shows the Legend state.
       const showZones = this.layerZones();
-      let strokeColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : blockColor.stroke;
+      let strokeColor = !showZones ? 'transparent' : isSlotSelected || inSearchedBlock ? '#facc15' : blockColor.stroke;
       let fillColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : use.state === 'available' ? blockColor.fill : use.color;
       let fillOpacity = !showZones ? 0 : isSlotSelected ? 0.70 : use.state === 'available' ? 0.18 : 0.6;
-      let weight = !showZones ? 0 : isSlotSelected ? 3.5 : 2.0;
-      let opacity = !showZones ? 0 : isSlotSelected ? 1.0 : 0.95;
+      let weight = !showZones ? 0 : isSlotSelected ? 3.5 : inSearchedBlock ? 3.0 : 2.0;
+      let opacity = !showZones ? 0 : isSlotSelected || inSearchedBlock ? 1.0 : 0.95;
 
       const polygon = L.polygon(latLngs, {
         color: strokeColor,

@@ -30,7 +30,7 @@ export const DETAIL: PrefItem[] = [
   { key: 'edit', label: 'Edit button' }, { key: 'optimize', label: 'Optimize again button' }, { key: 'historyBtn', label: 'History button' },
   { key: 'cancel', label: 'Cancel task button' }, { key: 'steps', label: 'Task Steps' }, { key: 'dependencies', label: 'Dependencies' },
   { key: 'historyTab', label: 'History tab' }, { key: 'audit', label: 'Audit Trail (History tab)' },
-  { key: 'stackTab', label: 'Stack Details tab' }, { key: 'tiers', label: 'Level / Tier Elevation (Stack Details tab)' },
+  { key: 'stackTab', label: 'Stack Details tab' },
 ];
 
 type Group = 'visuals' | 'columns' | 'fields' | 'detail';

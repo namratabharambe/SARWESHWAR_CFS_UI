@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { forkJoin, map } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
-import { StackViewComponent } from '../../dialogs/task-stack';
 import { TierElevationComponent } from 'app/features/yard-map/Components/tier-elevation.component';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
@@ -36,7 +35,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
 @Component({
   selector: 'app-task-detail',
   standalone: true,
-  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent, NewOperatorComponent, StackViewComponent, TierElevationComponent],
+  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent, NewOperatorComponent, TierElevationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -94,11 +93,8 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
           </div>
 
           @if (tab() === 'stack') {
-            <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <section class="panel"><app-stack-view [no]="t.container" [dest]="t.dest" [planner]="false" /></section>
-              <!-- same card as the Yard Map slot popup -->
-              @if (d('tiers')) {<section class="panel"><app-tier-elevation [no]="t.container" [slot]="t.status === 'Completed' ? t.dest : t.source" /></section>}
-            </div>
+            <!-- The Yard Map's Level / Tier Elevation card for the container's slot -->
+            <section class="panel max-w-xl"><app-tier-elevation [no]="t.container" [slot]="t.status === 'Completed' ? t.dest : t.source" /></section>
           }
           <!-- always mounted so the History badge shows its count before the tab is opened -->
           <div [class.hidden]="tab() !== 'history'">

@@ -19,10 +19,18 @@ const str = (r: any, ...keys: string[]): string | undefined => {
 };
 
 /** Container Type, Movement Category, Special Handling: those with a real value ("-" / empty means none). */
+/**
+ * A real value, or '' for "no value": empty, "-", and the placeholders the API sends for a null in the database
+ * ("string", "null", "undefined", "n/a").
+ */
+export const realValue = (v: unknown): string => {
+  const s = v == null ? '' : String(v).trim();
+  return /^(-|string|null|undefined|n\/a)$/i.test(s) ? '' : s;
+};
 const details = (r: any): { label: string; value: string }[] =>
   ([['Container Type', 'containerType'], ['Movement', 'movementCategory'], ['Special Handling', 'specialHandling']] as const)
-    .map(([label, k]) => ({ label, value: (str(r, k) ?? '').trim() }))
-    .filter((d) => d.value && d.value !== '-');
+    .map(([label, k]) => ({ label, value: realValue(pick(r, k)) }))
+    .filter((d) => d.value);
 
 /** Rows of a list response: a bare array, or the array under items/data/results. */
 export const rowsOf = (res: any): any[] => (Array.isArray(res) ? res : (pick(res, 'items', 'data', 'results', 'containers') ?? []));

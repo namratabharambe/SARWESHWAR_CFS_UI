@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { Cascade, ContainerMoveRequest, TaskApi, containerTypeOf } from './task-api';
-import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
+import { InventoryApiService, realValue, rowsOf } from 'shared/services/inventory-api.service';
 import { Container } from './task-models';
 
 const EMPTY_CONTAINER = { sizeType: '', location: '', detail: '', suggested: { slot: '', score: 0, tags: [] }, alternatives: [] };
@@ -60,7 +60,7 @@ export function fromInventory(r: any): Found {
     gatedOut,
     suggested: { slot: '', score: 0, tags: [] },
     alternatives: [],
-    category: { containerType: real(r.containerType), movementCategory: real(r.movementCategory), specialHandling: real(r.specialHandling) },
+    category: { containerType: realValue(r.containerType), movementCategory: realValue(r.movementCategory), specialHandling: realValue(r.specialHandling) },
   };
 }
 
@@ -148,6 +148,10 @@ export class ContainerSearch {
           top_k: 3,
           // The task type picked on Create Task, sent exactly as the screen shows it.
           ...(opts.taskType ? { task_type: opts.taskType } : {}),
+          // Container Type / Movement Category / Special Handling from the inventory (list row, else detail); null when none.
+          container_type: base.category?.containerType || realValue(inv?.containerType) || null,
+          movement_category: base.category?.movementCategory || realValue(inv?.movementCategory) || null,
+          special_handling: base.category?.specialHandling || realValue(inv?.specialHandling) || null,
         };
         // One call per container load.
         const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));

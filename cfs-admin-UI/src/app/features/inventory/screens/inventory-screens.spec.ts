@@ -145,3 +145,12 @@ describe('Inventory list: Container Details', () => {
     ]);
   });
 });
+
+describe('Container Details: database nulls sent as "STRING"', () => {
+  it('shows only real values; STRING / null / - count as no value', async () => {
+    const { toInventoryItem } = await import('shared/services/inventory-api.service');
+    const c = toInventoryItem({ containerNo: 'X', containerType: 'DOMESTIC', movementCategory: 'STRING', specialHandling: 'string' });
+    expect(c.details).toEqual([{ label: 'Container Type', value: 'DOMESTIC' }]);
+    expect(toInventoryItem({ containerNo: 'Y', containerType: null, movementCategory: '-', specialHandling: 'null' }).details).toEqual([]);
+  });
+});

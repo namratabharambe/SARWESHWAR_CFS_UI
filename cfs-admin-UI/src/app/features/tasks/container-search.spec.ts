@@ -122,3 +122,18 @@ describe('Create Task: Container Type / Movement Category / Special Handling fro
     expect(taskBody({ container: 'X', category: { containerType: 'Import', movementCategory: '', specialHandling: '' } })).toMatchObject({ containerType: 'Import', movementCategory: null, specialHandling: null });
   });
 });
+
+describe('Parking AI container-move: Container Type / Movement Category / Special Handling', () => {
+  it('sends the inventory values in the payload (null when the inventory has none)', async () => {
+    let body: any;
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: InventoryApiService, useValue: { containers: () => of({ items: [row('HLHU8426339', { containerType: 'IMPORT', movementCategory: 'LOADED OUT', specialHandling: 'STRING' })] }), containerDetail: () => of(undefined) } },
+        { provide: TaskApi, useValue: { container: () => of(undefined), holds: () => of([]), containerMove: (r: any) => ((body = r), of(undefined)) } },
+      ],
+    });
+    const s = TestBed.inject(ContainerSearch);
+    await firstValueFrom(s.load((await firstValueFrom(s.search('HLHU')))[0], { taskType: 'Pickup' }));
+    expect(body).toMatchObject({ container_number: 'HLHU8426339', task_type: 'Pickup', container_type: 'IMPORT', movement_category: 'LOADED OUT', special_handling: null });
+  });
+});
