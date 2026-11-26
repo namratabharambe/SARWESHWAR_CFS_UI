@@ -34,7 +34,7 @@ export interface ContainerCategory { containerType: string; movementCategory: st
 
 /** DRY / OPEN_TOP / reefer -> Dry / Open Top / Reefer. */
 const typeLabel = (t: unknown): string | undefined =>
-  t ? String(t).replace(/_/g, ' ').toLowerCase().replace(/\w/g, (ch) => ch.toUpperCase()) : undefined;
+  t ? String(t).replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase()) : undefined;
 
 const OUT_STATUS = /depart|exit|gate.?out|left/i;
 /** A real value, or '' for none: null, "-", and the "STRING" / "null" placeholders the API sends for a database null. */
@@ -48,15 +48,9 @@ export function extractContainerType(source: any): string {
     const found = source.details.find((d: any) => /container.?type/i.test(d?.label ?? ''));
     if (found?.value && real(found.value)) return real(found.value);
   }
-  return (
-    real(source.containerType) ||
-    real(source.ContainerType) ||
-    real(source.container_type) ||
-    real(source.type) ||
-    real(source.category?.containerType) ||
-    real(source.cargoType) ||
-    ''
-  );
+  // Only the inventory's Container Type (Container Details). Never By Cargo (cargoType) or the ISO / YardOps "type":
+  // a container without a Container Type sends none.
+  return real(source.containerType) || real(source.ContainerType) || real(source.container_type) || real(source.category?.containerType) || '';
 }
 
 export function extractMovementCategory(source: any): string {
@@ -115,7 +109,6 @@ export function fromInventory(r: any): Found {
     hint: location || 'At gate',
     gate: { status: String(r.yardStatus ?? ''), at },
     gatedOut,
-    containerType: cType || undefined,
     movementCategory: mCategory || undefined,
     specialHandling: sHandling || undefined,
     category: { containerType: cType, movementCategory: mCategory, specialHandling: sHandling },
@@ -196,11 +189,9 @@ export class ContainerSearch {
         // AI suggestions: Parking AI container-move only (best slot + the other slots it returns). It plans from the same
         // place the screen shows (the inventory location, e.g. B-2-B-2, or GATE when not placed yet).
         const shown = (fromInventory ? base.location : c?.location || base.location) || 'GATE';
-        const cType =
-          extractContainerType(inv) ||
-          extractContainerType(base) ||
-          extractContainerType(c) ||
-          '';
+        // Container Type from the inventory only (detail, else the search row's Container Details); the YardOps record's
+        // containerType is the ISO type (Dry / Reefer), not this.
+        const cType = base.category ? base.category.containerType : extractContainerType(inv);
         const mCategory =
           extractMovementCategory(inv) ||
           extractMovementCategory(base) ||
@@ -253,7 +244,7 @@ export class ContainerSearch {
               hint: fromInventory ? base.hint : c?.location || base.hint,
               sizeType: size,
               isoCode: iso,
-              containerType: typeLabel(cType || containerTypeOf(iso, size)),
+              containerType: typeLabel(containerTypeOf(iso, size)), // the ISO type (Dry / Reefer ...), shown as 40 · Dry (45G1)
               movementCategory: mCategory || undefined,
               specialHandling: sHandling || undefined,
               category: { containerType: cType, movementCategory: mCategory, specialHandling: sHandling },

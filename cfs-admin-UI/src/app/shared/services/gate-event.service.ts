@@ -268,6 +268,23 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
   }
 
   /**
+   * GET /gate-passes?page=&pageSize=: one page of gate passes. total is the API's count, or null when it sends none.
+   */
+  public getGatePasses(page = 1, pageSize = 30): Observable<{ items: any[]; total: number | null }> {
+    const siteId = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_site_id') : '') || DEFAULT_FALLBACK_SITE_ID;
+    const clientId = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') || DEFAULT_FALLBACK_CLIENT_ID;
+    const headers = new HttpHeaders().set('X-Site-Id', siteId).set('X-Client-Id', clientId);
+    const params = new HttpParams().set('page', page).set('pageSize', pageSize);
+    return this.http.get<any>(`${this.gateBaseUrl}/gate-passes`, { params, headers }).pipe(
+      map((r) => {
+        const items: any[] = Array.isArray(r) ? r : (r?.items ?? r?.Items ?? r?.data ?? r?.results ?? []);
+        const total = Array.isArray(r) ? NaN : Number(r?.totalCount ?? r?.TotalCount ?? r?.total ?? NaN);
+        return { items, total: isNaN(total) ? null : total };
+      }),
+    );
+  }
+
+  /**
    * Fetches gate activity counts from GET /gate/counts
    * Headers: X-Site-Id, X-Client-Id
    */

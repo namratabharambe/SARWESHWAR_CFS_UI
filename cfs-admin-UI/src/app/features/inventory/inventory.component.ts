@@ -16,6 +16,7 @@ import { DateRangePickerComponent } from 'shared/components/molecules/date-picke
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { TranslatePipe } from 'shared/pipes';
+import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 
 @Component({
   selector: 'app-inventory',
@@ -189,55 +190,18 @@ export class InventoryComponent {
 
   /** Dwell Time: real gate-visit data, as of the date picked above (now by default). */
   public readonly dwellBars = inject(InventoryDwellService).dwell;
-  public readonly selectedIds = signal<Set<string>>(new Set());
-  public readonly selectedCount = computed<number>(() => this.selectedIds().size);
-
-  public readonly isAllSelected = computed<boolean>(() => {
-    const current = this.inventoryService.paginatedContainers();
-    if (!current.length) return false;
-    const selected = this.selectedIds();
-    return current.every((c) => selected.has(c.id));
-  });
-
   public readonly pageSizeOptions = [
     { value: 10, label: '10 per page' },
     { value: 25, label: '25 per page' },
     { value: 50, label: '50 per page' },
   ];
 
-  public toggleSelectAll(): void {
-    const current = this.inventoryService.paginatedContainers();
-    const selected = new Set(this.selectedIds());
-    if (this.isAllSelected()) {
-      current.forEach((c) => selected.delete(c.id));
-    } else {
-      current.forEach((c) => selected.add(c.id));
-    }
-    this.selectedIds.set(selected);
-  }
-
-  public toggleSelect(id: string): void {
-    const selected = new Set(this.selectedIds());
-    if (selected.has(id)) {
-      selected.delete(id);
-    } else {
-      selected.add(id);
-    }
-    this.selectedIds.set(selected);
-  }
-
-  public isSelected(id: string): boolean {
-    return this.selectedIds().has(id);
-  }
-
   public selectGateMode(mode: 'ALL' | 'GATE_IN' | 'GATE_OUT'): void {
     this.inventoryService.setGateMode(mode);
-    this.selectedIds.set(new Set());
   }
 
   public selectKpiCard(kpi: string): void {
     this.inventoryService.selectKpiCard(kpi);
-    this.selectedIds.set(new Set());
   }
 
   public readonly sortOptions = [
@@ -263,6 +227,12 @@ export class InventoryComponent {
         { label: 'Gate Out', value: 'Gate Out' },
       ],
     },
+    {
+      key: 'dwell',
+      label: 'Dwell (Days)',
+      type: 'select',
+      options: [{ label: 'All', value: 'All' }, ...DWELL_BUCKETS.map((b) => ({ label: `${b.label} days`, value: b.label }))],
+    },
     { key: 'date', label: 'Date', type: 'date' },
     { key: 'range', label: 'Date range', type: 'daterange' },
   ]);
@@ -274,6 +244,7 @@ export class InventoryComponent {
       q_status: q.status, q_size: q.size, q_type: q.type, q_line: q.line, q_block: q.block, q_hold: q.hold, q_cargo: q.cargo ?? 'All',
       containerNo: s.containerFilter(),
       location: s.locationFilter(),
+      dwell: s.dwellFilter(),
       date: s.dateFilter(),
       rangeFrom: s.rangeFrom(),
       rangeTo: s.rangeTo(),
@@ -324,6 +295,7 @@ export class InventoryComponent {
     s.sizeFilter.set('');
     for (const k of ['status', 'size', 'type', 'line', 'block', 'hold', 'cargo'] as const) s.setQuick(k, v['q_' + k] || 'All');
     s.locationFilter.set(v['location'] ?? '');
+    s.dwellFilter.set(v['dwell'] ?? '');
     s.sortBy.set(e.sort || 'date-desc');
     if (!v['date'] && (v['rangeFrom'] || v['rangeTo'])) {
       s.setDateRange(v['rangeFrom'] ?? '', v['rangeTo'] ?? '');
@@ -332,7 +304,6 @@ export class InventoryComponent {
       s.rangeTo.set('');
       s.setDateFilter(v['date'] ?? '');
     }
-    this.selectedIds.set(new Set());
   }
 
   public resetFilters(): void {
@@ -367,9 +338,6 @@ export class InventoryComponent {
     this.inventoryService.moveContainer(evt.id, evt.location);
   }
 
-  public toggleStar(id: string, event: MouseEvent): void {
-    this.inventoryService.toggleStar(id, event);
-  }
 
   public refresh(): void {
     const inv = this.inventoryService;
@@ -382,7 +350,7 @@ export class InventoryComponent {
   }
 
   public exportCsv(): void {
-    this.inventoryService.exportDataToCsv(this.selectedIds());
+    this.inventoryService.exportDataToCsv();
   }
 
   public setPage(page: number): void {

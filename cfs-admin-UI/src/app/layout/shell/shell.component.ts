@@ -51,6 +51,7 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
       { label: 'All', link: '/gate-events', match: /^\/gate-events$/ },
       { label: 'Inbound', link: '/gate-events/in', match: /^\/gate-events\/in(\/|$)/ },
       { label: 'Outbound', link: '/gate-events/out', match: /^\/gate-events\/out(\/|$)/ },
+      { label: 'Gate Pass', link: '/gate-events/passes', match: /^\/gate-events\/passes(\/|$)/ },
     ],
   },
   {

@@ -46,6 +46,9 @@ export const GATE_EVENTS_ROUTES: Routes = [
       { path: 'out/exceptions', component: GateEventsComponent, data: { mode: 'out', view: 'exceptions' } },
       { path: 'out/review', component: GateEventsComponent, data: { mode: 'out', detail: true, view: 'review' } },
       { path: 'out/review/:visitId', component: GateEventsComponent, data: { mode: 'out', detail: true, view: 'review' } },
+
+      // Gate Pass: the gate passes list (GET /gate-passes), 30 per page.
+      { path: 'passes', loadComponent: () => import('./gate-passes/gate-passes.component').then((m) => m.GatePassesComponent) },
     ],
   },
 ];

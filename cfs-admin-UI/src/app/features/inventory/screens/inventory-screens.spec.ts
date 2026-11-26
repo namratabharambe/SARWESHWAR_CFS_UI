@@ -154,3 +154,81 @@ describe('Container Details: database nulls sent as "STRING"', () => {
     expect(toInventoryItem({ containerNo: 'Y', containerType: null, movementCategory: '-', specialHandling: 'null' }).details).toEqual([]);
   });
 });
+
+describe('Inventory filter: Dwell (Days)', () => {
+  it('keeps only the containers whose dwell is in the chosen range', () => {
+    setup();
+    const s = TestBed.inject(InventoryService);
+    const all = s.filteredContainers().length;
+    s.dwellFilter.set('15-30');
+    const hit = s.filteredContainers();
+    expect(hit.length).toBeLessThan(all);
+    expect(hit.every((c) => c.daysInYard >= 15 && c.daysInYard <= 30)).toBe(true);
+    expect(s.serverPaged()).toBe(false); // a dwell range is applied to the whole list
+    s.dwellFilter.set('');
+    expect(s.filteredContainers().length).toBe(all);
+  });
+});
+
+describe('Dwell Monitoring: Containers In Yard list', () => {
+  it('asks GET /inventory/containers?page=1&pageSize=10 and lists container, ISO, dwell, size, status, gate in (gated-out hidden)', async () => {
+    setup();
+    const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
+    const f = TestBed.createComponent(DwellMonitoringComponent);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const req = http.expectOne((r) => r.url.endsWith('/inventory/containers') && r.params.get('page') === '1' && r.params.get('pageSize') === '10' && !r.params.has('search'));
+    expect(req.request.params.has('location')).toBe(false); // no in-yard filter on the API yet
+    expect([req.request.params.get('page'), req.request.params.get('pageSize')]).toEqual(['1', '10']);
+    req.flush({
+      items: [
+        { containerNo: 'TRHU2574347', sizeType: '20', isoCode: '22G1', yardStatus: 'In Yard', gateInAt: '2026-11-26T08:52:07.405+00:00', gateOutAt: null, daysInYard: 3 },
+        { containerNo: 'OWIJ7359930', sizeType: '40', isoCode: '45G1', yardStatus: 'Gate Out', gateInAt: '2026-11-25T10:46:06Z', gateOutAt: '2026-11-25T10:46:06Z', daysInYard: 0 },
+      ],
+      total: 57,
+    });
+    f.detectChanges();
+    const text = (f.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('TRHU2574347');
+    expect(text).toContain('22G1');
+    expect(text).toContain('3 days');
+    expect(text).toContain('20 ft');
+    expect(text).not.toContain('OWIJ7359930'); // gated out: not in the yard
+    expect(text).toContain('of 57 containers');
+    // No gate visits are loaded for this page (that was every page, 200 at a time).
+    expect(http.match((r) => r.url.includes('/gate/visits')).length).toBe(0);
+  });
+});
+
+describe('Dwell Monitoring list: search and Dwell (Days)', () => {
+  it('sends search and the dwell range to GET /inventory/containers', async () => {
+    vi.useFakeTimers();
+    setup();
+    const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
+    const f = TestBed.createComponent(DwellMonitoringComponent);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const list = (r: any) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10';
+    http.match(list).forEach((r) => r.flush({ items: [], total: 0 }));
+    const c = f.componentInstance;
+
+    c.setDwell('15-30');
+    f.detectChanges();
+    let req = http.expectOne(list);
+    expect([req.request.params.get('dwellMin'), req.request.params.get('dwellMax'), req.request.params.get('page')]).toEqual(['15', '30', '1']);
+    req.flush({ items: [], total: 0 });
+
+    c.setDwell('> 30');
+    f.detectChanges();
+    req = http.expectOne(list);
+    expect([req.request.params.get('dwellMin'), req.request.params.get('dwellMax')]).toEqual(['31', null]); // no upper limit
+    req.flush({ items: [], total: 0 });
+
+    c.onSearch('TRHU');
+    vi.advanceTimersByTime(300);
+    f.detectChanges();
+    req = http.expectOne(list);
+    expect(req.request.params.get('search')).toBe('TRHU');
+    vi.useRealTimers();
+  });
+});
