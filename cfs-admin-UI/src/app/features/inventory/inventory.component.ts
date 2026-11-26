@@ -113,7 +113,7 @@ export class InventoryComponent {
     const uniq = (f: (c: ContainerInventoryItem) => string | undefined, extra: string[]) =>
       ['All', ...[...new Set([...list.map(f), ...extra].filter((v): v is string => !!v && v !== '-'))].sort()];
     return [
-      { key: 'status' as const, label: 'Status', options: ['All', 'In Yard', 'Import', 'Export', 'Gate-Out', 'Outbound', 'Special Hold'] },
+      { key: 'status' as const, label: 'Status', options: ['All', 'In Yard', 'Overstay', 'Gate Out'] }, // Status filter: In Yard, Overstay, Gate Out only
       { key: 'cargo' as const, label: 'By Cargo', options: ['All', 'Import', 'Export', 'Empty', 'Hazardous'] },
       { key: 'size' as const, label: 'Size', options: ['All', '20', '40', '45'] },
       { key: 'type' as const, label: 'Type', options: ['All', 'Dry', 'HC', 'Reefer', 'Tank'] },
