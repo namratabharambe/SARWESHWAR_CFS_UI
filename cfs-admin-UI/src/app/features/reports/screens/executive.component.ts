@@ -1,22 +1,28 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject } from '@angular/core';
+import { AuthService } from 'core/auth/auth.service';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { C, INVENTORY_STATUS, lastDays, wave } from '../reports-demo.data';
-import { downloadCsv, kpiSection, seriesSection, sliceSection } from 'shared/components/rp/rp-export';
-import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { downloadCsv, downloadExcel, kpiSection, seriesSection, sliceSection } from 'shared/components/rp/rp-export';
+import { RpExportFormat, RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 
-/** Screen 1: Executive KPI Dashboard. Gate In/Out, trend and yard inventory are live; occupancy, alerts delta and the rest are demo. */
+/** Screen 1: Executive KPI Dashboard. KPI cards come from GET /gate/counts; trend and yard inventory use live/demo data. */
 @Component({
   selector: 'app-report-executive',
   standalone: true,
   imports: [DecimalPipe, RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <rp-page title="Executive KPI Dashboard" [exportable]="true" (exported)="export()">
+    <rp-page
+      title="Executive KPI Dashboard"
+      [exportable]="true"
+      [exportFormats]="true"
+      (exported)="export('csv')"
+      (exportedFormat)="export($event)">
       <ng-container filters>
         <app-date-range-preset-picker [(value)]="data.range" />
       </ng-container>
@@ -50,8 +56,27 @@ const n = (v: number): string => v.toLocaleString('en-US');
     </rp-page>
   `,
 })
-export class ExecutiveComponent {
+export class ExecutiveComponent implements OnInit {
   public readonly data = inject(ReportsDataService);
+  private readonly auth = inject(AuthService, { optional: true });
+  private filterEffectInitialized = false;
+
+  constructor() {
+    effect(() => {
+      this.data.range();
+      this.auth?.selectedSiteId();
+      this.auth?.selectedClientId();
+      if (!this.filterEffectInitialized) {
+        this.filterEffectInitialized = true;
+        return;
+      }
+      this.data.loadForRange();
+    });
+  }
+
+  public ngOnInit(): void {
+    this.data.loadForRange();
+  }
 
   public readonly occupancy = [
     { label: 'Occupied', value: 68, color: C.blue },
@@ -60,14 +85,40 @@ export class ExecutiveComponent {
 
   public readonly kpis = computed<RpKpiData[]>(() => {
     const d = this.data;
+    const counts = d.gateCounts();
     const real = d.hasGateData();
+
+    const hasTotalCount = typeof counts?.totalCount === 'number';
+    const hasTotalIn = typeof counts?.totalGateIn === 'number';
+    const hasTotalOut = typeof counts?.totalGateOut === 'number';
+    const rawInYard = counts?.InYard ?? counts?.inYard;
+    const hasInYard = typeof rawInYard === 'number';
+    const rawDwell = counts?.avgDwellTime;
+    const hasDwell = typeof rawDwell === 'string' && rawDwell.trim() !== '';
+    const rawAlerts = counts?.activeAlert ?? counts?.activeAlerts;
+    const hasAlerts = typeof rawAlerts === 'number';
+
+    const totalContainers = hasTotalCount
+      ? counts!.totalCount!
+      : hasTotalIn || hasTotalOut
+        ? (counts?.totalGateIn ?? 0) + (counts?.totalGateOut ?? 0)
+        : d.totalContainers() || 1428;
+
+    const gateIn = hasTotalIn ? counts!.totalGateIn! : real ? d.gateIn() : 892;
+    const gateOut = hasTotalOut ? counts!.totalGateOut! : real ? d.gateOut() : 286;
+    const inYard = hasInYard ? rawInYard! : d.yard().total || 240;
+    const dwellNumericOnly = hasDwell && /^\d+(\.\d+)?$/.test(rawDwell!.trim());
+    const dwellValue = hasDwell ? rawDwell!.trim() : '2.4';
+    const dwellUnit = hasDwell ? (dwellNumericOnly ? 'days' : undefined) : 'days';
+    const activeAlerts = hasAlerts ? rawAlerts! : d.activeAlerts() || 98;
+
     return [
-      { label: 'Total Containers', value: n(d.totalContainers() || 1428), icon: 'inventory_2', tone: 'blue', delta: '↑ 1.2% vs last month', demo: !d.totalContainers() },
-      { label: 'Gate In', value: n(real ? d.gateIn() : 892), icon: 'login', tone: 'green', delta: '↑ 1.5%', demo: !real },
-      { label: 'Gate Out', value: n(real ? d.gateOut() : 286), icon: 'logout', tone: 'amber', delta: '↓ 1.2%', deltaTone: 'bad', demo: !real },
-      { label: 'Gate On-Site', value: n(d.yard().total || 240), icon: 'local_shipping', tone: 'sky', delta: '↑ 1.0%', demo: !d.yard().total },
-      { label: 'Avg Dwell Time', value: '2.4', unit: 'days', icon: 'schedule', tone: 'gray', delta: '↓ 12%', demo: true },
-      { label: 'Active Alerts', value: n(d.activeAlerts() || 98), icon: 'warning_amber', tone: 'red', delta: '↑ 21%', deltaTone: 'bad', demo: !d.activeAlerts() },
+      { label: 'Total Containers', value: n(totalContainers), icon: 'inventory_2', tone: 'blue', delta: '↑ 1.2% vs last month', demo: !hasTotalCount && !hasTotalIn && !hasTotalOut && !d.totalContainers() },
+      { label: 'Gate In', value: n(gateIn), icon: 'login', tone: 'green', delta: '↑ 1.5%', demo: !hasTotalIn && !real },
+      { label: 'Gate Out', value: n(gateOut), icon: 'logout', tone: 'amber', delta: '↓ 1.2%', deltaTone: 'bad', demo: !hasTotalOut && !real },
+      { label: 'Gate On-Site', value: n(inYard), icon: 'local_shipping', tone: 'sky', delta: '↑ 1.0%', demo: !hasInYard && !d.yard().total },
+      { label: 'Avg Dwell Time', value: dwellValue, unit: dwellUnit, icon: 'schedule', tone: 'gray', delta: '↓ 12%', demo: !hasDwell },
+      { label: 'Active Alerts', value: n(activeAlerts), icon: 'warning_amber', tone: 'red', delta: '↑ 21%', deltaTone: 'bad', demo: !hasAlerts && !d.activeAlerts() },
     ];
   });
 
@@ -102,13 +153,19 @@ export class ExecutiveComponent {
     };
   });
 
-  public export(): void {
+  public export(format: RpExportFormat = 'csv'): void {
     const t = this.trend();
-    downloadCsv('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.range().label, [
+    const sections = [
       kpiSection(this.kpis()),
       seriesSection('Container Movement Trend (per day)', t.labels, [...t.bars, ...t.lines]),
       sliceSection('Yard Inventory', this.inventory().slices),
       sliceSection('Yard Occupancy (Demo)', this.occupancy),
-    ]);
+    ];
+
+    if (format === 'excel') {
+      downloadExcel('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.range().label, sections);
+    } else {
+      downloadCsv('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.range().label, sections);
+    }
   }
 }

@@ -232,8 +232,8 @@ export class InventoryApiService {
   }
 
   // 5. Dwell analytics
-  public dwellSummary(tierDays: number[] = [3, 7, 15, 30]): Observable<any> {
-    const key = tierDays.join(',');
+  public dwellSummary(tierDays: number[] = [3, 7, 15, 30], from?: string, to?: string): Observable<any> {
+    const key = `${tierDays.join(',')}|${from ?? ''}|${to ?? ''}`;
     const cached = this.cachedDwellSummary.get(key);
     if (cached && cached.expiresAt > Date.now()) {
       return of(cached.data);
@@ -242,7 +242,10 @@ export class InventoryApiService {
     if (inFlight) {
       return inFlight;
     }
-    const obs = this.http.get(`${this.base}/dwell/summary`, { params: this.tiers(tierDays) }).pipe(
+    let params = this.tiers(tierDays);
+    if (from) params = params.set('from', from);
+    if (to) params = params.set('to', to);
+    const obs = this.http.get(`${this.base}/dwell/summary`, { params }).pipe(
       tap((data) => this.cachedDwellSummary.set(key, { data, expiresAt: Date.now() + 20_000 })),
       finalize(() => this.inFlightDwellSummary.delete(key)),
       shareReplay({ bufferSize: 1, refCount: true }),

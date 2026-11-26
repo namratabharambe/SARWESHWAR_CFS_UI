@@ -71,7 +71,7 @@ export const CATALOG_DOMAINS: CatalogDomain[] = [
   },
   {
     id: 'containers', title: 'Containers & Inventory', blurb: 'Status, aging, location, yard map', icon: 'inventory_2', tone: 'sky', tab: 'Containers',
-    reports: [{ key: 'dwell-aging', tab: 'Dwell Time & Aging', built: true }, soon('Container Status Summary'), soon('Long-Stay Containers')],
+    reports: [{ key: 'dwell-aging', tab: 'Dwell Time & Aging', built: true }],
   },
   {
     id: 'customs', title: 'Customs & Compliance', blurb: 'Hold, clearance, custom release', icon: 'gavel', tone: 'red', tab: 'Compliance',

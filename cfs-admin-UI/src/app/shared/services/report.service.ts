@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, map, of } from 'rxjs';
 import {
   ContainerMismatchReportRow,
   CustomsBillingReportRow,
@@ -11,16 +12,26 @@ import {
 } from 'shared/types/report/report.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { AuthService } from 'core/auth/auth.service';
-import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
+import { GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import { isVisitArrival, isVisitDeparture } from 'shared/utils/date-filter.util';
 
-/** Off while the backend holds test data: the page shows empty / 0 instead. */
-const LIVE_DATA_ENABLED = false;
+export interface GateOperationsQueryOptions {
+  page?: number;
+  pageSize?: number;
+  siteId?: string;
+  clientId?: string;
+  from?: string;
+  to?: string;
+  eventType?: string;
+  loadAll?: boolean;
+}
 
 @Injectable({ providedIn: 'root' })
 export class ReportService {
   private readonly gateEventService = inject(GateEventService, { optional: true });
   private readonly authService = inject(AuthService, { optional: true });
+  private loadSeq = 0;
+  private countsKey = '';
 
   // Active Report Category
   public readonly selectedCategory = signal<ReportCategory>('gate-operations');
@@ -34,157 +45,377 @@ export class ReportService {
     searchQuery: '',
   });
 
-  // Live Database Gate Counts
+  // Live Database Gate Counts & Paging Metadata
   public readonly gateCounts = signal<GateCountsResponse | null>(null);
+  public readonly gateVisitsTotal = signal<number | null>(null);
+  public readonly isLoading = signal<boolean>(false);
 
   // Toast feedback
   public readonly toastMessage = signal<string | null>(null);
 
-  constructor() {
-    if (this.gateEventService && this.authService) {
-      effect(() => {
-        const sId = this.authService?.selectedSiteId();
-        const cId = this.authService?.selectedClientId();
-        this.loadGateOperationsData(sId, cId);
-      });
+  public loadGateOperationsData(
+    optionsOrSiteId?: GateOperationsQueryOptions | string,
+    clientIdArg?: string,
+    fromArg?: string,
+    toArg?: string,
+  ): void {
+    const opts: GateOperationsQueryOptions =
+      typeof optionsOrSiteId === 'object' && optionsOrSiteId !== null
+        ? optionsOrSiteId
+        : { siteId: optionsOrSiteId, clientId: clientIdArg, from: fromArg, to: toArg };
+
+    if (!this.gateEventService) {
+      this.gateOperationsData.set([]);
+      this.gateVisitsTotal.set(null);
+      return;
     }
-  }
 
-  public loadGateOperationsData(siteId?: string, clientId?: string, from?: string, to?: string): void {
-    // ponytail: live loading is off while the API holds test data; set LIVE_DATA_ENABLED to true to bring it back.
-    this.gateOperationsData.set([]);
-    this.gateCounts.set(null);
-    if (!LIVE_DATA_ENABLED) return;
-    if (!this.gateEventService) return;
-    const activeSiteId = siteId || this.authService?.getActiveSiteId() || undefined;
-    const activeClientId = clientId || this.authService?.getActiveClientId() || undefined;
+    const activeSiteId = opts.siteId || this.authService?.getActiveSiteId() || undefined;
+    const activeClientId = opts.clientId || this.authService?.getActiveClientId() || undefined;
+    const page = opts.page ?? 1;
+    const pageSize = opts.pageSize ?? 10;
 
-    // Fetch database gate counts directly from GET /gate/counts
-    this.gateEventService.getGateCounts(activeSiteId, activeClientId).subscribe({
-      next: (counts) => {
-        if (counts) {
-          this.gateCounts.set(counts);
-        }
-      },
-      error: () => {},
-    });
-
-    this.gateEventService
-      .getVisits({
-        page: 1,
-        pageSize: 200,
-        siteId: activeSiteId,
-        clientId: activeClientId,
-        from,
-        to,
-      })
-      .subscribe({
-        next: (res) => {
-          const rawItems: any[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-          if (rawItems && rawItems.length > 0) {
-            const mapped: GateOperationsReportRow[] = [];
-            rawItems.forEach((v: any, idx: number) => {
-              const eventsList: any[] = Array.isArray(v.events) ? v.events : (Array.isArray(v.Events) ? v.Events : []);
-              const inEvent = eventsList.find((e: any) => {
-                const t = String(e.eventType ?? e.EventType ?? '').toUpperCase();
-                return t.includes('IN') || t.includes('ENTER');
-              });
-              const outEvent = eventsList.find((e: any) => {
-                const t = String(e.eventType ?? e.EventType ?? '').toUpperCase();
-                return t.includes('OUT') || t.includes('EXIT');
-              });
-
-              const hasIn = Boolean(inEvent || isVisitArrival(v));
-              const hasOut = Boolean(outEvent || isVisitDeparture(v));
-
-              // Real database damage, held, review, or exception flags
-              const isDatabaseException = Boolean(
-                v.hasDamage ||
-                v.isDamaged ||
-                v.damageFlag ||
-                v.damageDetected ||
-                (v.damageCount && v.damageCount > 0) ||
-                inEvent?.damageDetected || inEvent?.damageFlag ||
-                outEvent?.damageDetected || outEvent?.damageFlag ||
-                eventsList.some((e: any) => e.damageDetected || e.damageFlag || e.hasDamage) ||
-                String(v.status || '').toUpperCase().includes('HOLD') ||
-                String(v.status || '').toUpperCase().includes('HELD') ||
-                String(v.status || '').toUpperCase().includes('REVIEW') ||
-                String(v.ocrStatus || '').toUpperCase().includes('EXCEPTION')
-              );
-
-              const rawConf = v.containerConfidence ?? inEvent?.detectedContainerConfidence ?? outEvent?.detectedContainerConfidence ?? 0.95;
-              const conf = rawConf > 1 ? rawConf / 100 : rawConf;
-              const isException = isDatabaseException || conf < 0.85;
-
-              const buildRow = (direction: 'IN' | 'OUT', ev: any, suffix: string): GateOperationsReportRow => {
-                const containerNo =
-                  v.containerNumber || ev?.detectedContainerNumber || (v.containers?.[0]?.containerNumber) || '-';
-                const truckNo =
-                  v.truckNumber && v.truckNumber !== 'NA'
-                    ? v.truckNumber
-                    : ev?.detectedTruckNumber || '-';
-                const driverName = v.driverName || ev?.detectedDriverName || '-';
-                const shippingLine = v.shippingLine || containerNo.substring(0, 3) || 'MSC';
-                const capturedAt =
-                  ev?.capturedAt ?? (direction === 'OUT' ? (v.departedAt ?? v.createdAt) : (v.arrivedAt ?? v.createdAt)) ?? new Date();
-                const dObj = new Date(capturedAt);
-                const dateStr = isNaN(dObj.getTime())
-                  ? 'Today'
-                  : dObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
-                    ' ' +
-                    dObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-
-                const rawVisit = v.visitNumber || v.VisitNumber || v.visitNo || v.VisitNo;
-                const visitNo = rawVisit
-                  ? String(rawVisit)
-                  : (v.visitId && String(v.visitId).length > 8
-                      ? `VST-${dObj.getFullYear() || 2026}-${String(v.visitId).slice(-6).toUpperCase()}`
-                      : `VST-${dObj.getFullYear() || 2026}-${String(idx + 1).padStart(4, '0')}`);
-
-                return {
-                  id: `${v.visitId || `gate-row-${idx}`}${suffix}`,
-                  visitNo,
-                  timestamp: dateStr,
-                  rawDate: isNaN(dObj.getTime()) ? new Date() : dObj,
-                  gateLane: direction === 'OUT' ? 'GATE-02 (Outbound)' : 'GATE-01 (Inbound)',
-                  direction,
-                  truckNo,
-                  driverName,
-                  containerNo,
-                  isoType: v.containerSize ? `${v.containerSize}' Standard` : "40' HC",
-                  shippingLine,
-                  ocrStatus: isException
-                    ? 'Exception'
-                    : (conf >= 0.9 ? 'Auto-Matched' : 'Manual Verified'),
-                  turnaroundMinutes: 0,
-                  weighbridgeKg: 0,
-                  status: isDatabaseException ? 'Held' : (direction === 'OUT' ? 'Gate Passed' : 'Completed'),
-                  dwellTime: '-',
-                  isNonErp: false, // In ERP there is no data, so show 0
-                };
-              };
-
-              if (inEvent && outEvent) {
-                mapped.push(buildRow('OUT', outEvent, '-out'));
-                mapped.push(buildRow('IN', inEvent, '-in'));
-              } else if (hasOut) {
-                mapped.push(buildRow('OUT', outEvent || eventsList[0], ''));
-              } else {
-                mapped.push(buildRow('IN', inEvent || eventsList[0], ''));
-              }
-            });
-
-            mapped.sort((a, b) => {
-              const tB = b.rawDate ? new Date(b.rawDate).getTime() : 0;
-              const tA = a.rawDate ? new Date(a.rawDate).getTime() : 0;
-              return (isNaN(tB) ? 0 : tB) - (isNaN(tA) ? 0 : tA);
-            });
-            this.gateOperationsData.set(mapped);
+    // Fetch gate counts from GET /gate/counts once per site / client
+    const nextCountsKey = `${activeSiteId ?? ''}|${activeClientId ?? ''}`;
+    if (nextCountsKey !== this.countsKey) {
+      this.countsKey = nextCountsKey;
+      this.gateEventService.getGateCounts(activeSiteId, activeClientId).subscribe({
+        next: (counts) => {
+          if (counts) {
+            this.gateCounts.set(counts);
           }
         },
         error: () => {},
       });
+    }
+
+    const seq = ++this.loadSeq;
+    this.isLoading.set(true);
+
+    const query = {
+      siteId: activeSiteId,
+      clientId: activeClientId,
+      from: opts.from,
+      to: opts.to,
+      eventType: opts.eventType,
+    };
+
+    const source$ = opts.loadAll
+      ? this.gateEventService.getAllVisits(query).pipe(
+          map((res) => ({
+            rows: this.mapVisitsToGateOperationRows(res?.items ?? [], opts.eventType),
+            totalCount: null as number | null,
+          })),
+        )
+      : this.gateEventService.getVisits({ ...query, page, pageSize }).pipe(
+          map((res: any) => {
+            const rawItems: any[] = res?.items ?? res?.Items ?? res?.data?.items ?? (Array.isArray(res) ? res : []);
+            const total = res?.totalCount ?? res?.TotalCount ?? res?.data?.totalCount;
+            return {
+              rows: this.mapVisitsToGateOperationRows(rawItems, opts.eventType),
+              totalCount: typeof total === 'number' ? total : rawItems.length,
+            };
+          }),
+        );
+
+    source$.subscribe({
+      next: ({ rows, totalCount }) => {
+        if (seq !== this.loadSeq) return;
+        this.isLoading.set(false);
+        this.gateVisitsTotal.set(totalCount);
+        this.gateOperationsData.set(rows);
+      },
+      error: () => {
+        if (seq !== this.loadSeq) return;
+        this.isLoading.set(false);
+        this.gateVisitsTotal.set(null);
+        this.gateOperationsData.set([]);
+      },
+    });
+  }
+
+  /** Fetches every matching visit across pages (used when exporting all records in server-paged mode). */
+  public fetchAllGateOperationsData(options?: Omit<GateOperationsQueryOptions, 'page' | 'pageSize' | 'loadAll'>): Observable<GateOperationsReportRow[]> {
+    if (!this.gateEventService) {
+      return of(this.gateOperationsData());
+    }
+    const activeSiteId = options?.siteId || this.authService?.getActiveSiteId() || undefined;
+    const activeClientId = options?.clientId || this.authService?.getActiveClientId() || undefined;
+    return this.gateEventService
+      .getAllVisits({
+        siteId: activeSiteId,
+        clientId: activeClientId,
+        from: options?.from,
+        to: options?.to,
+        eventType: options?.eventType,
+      })
+      .pipe(map((res) => this.mapVisitsToGateOperationRows(res?.items ?? [], options?.eventType)));
+  }
+
+  public mapVisitsToGateOperationRows(rawItems: any[], eventType?: string): GateOperationsReportRow[] {
+    if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+    const seen = new Set<string>();
+    const visits = rawItems.filter((v: any) => {
+      const id = v?.visitId ?? v?.VisitId ?? v?.id ?? v?.Id;
+      if (!id) return true;
+      const key = String(id);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    const mode: 'all' | 'in' | 'out' =
+      eventType === 'GATE_IN' ? 'in' : eventType === 'GATE_OUT' ? 'out' : 'all';
+
+    const mapped: GateOperationsReportRow[] = [];
+
+    visits.forEach((v: any, idx: number) => {
+      const eventsList: any[] = Array.isArray(v.events) ? v.events : Array.isArray(v.Events) ? v.Events : [];
+      const inEvent = eventsList.find((e: any) => {
+        const t = String(e.eventType ?? e.EventType ?? '').toUpperCase();
+        return t.includes('IN') || t.includes('ENTER');
+      });
+      const outEvent = eventsList.find((e: any) => {
+        const t = String(e.eventType ?? e.EventType ?? '').toUpperCase();
+        return t.includes('OUT') || t.includes('EXIT');
+      });
+
+      const hasIn = Boolean(inEvent || isVisitArrival(v));
+      const hasOut = Boolean(outEvent || isVisitDeparture(v));
+      const visitStatus = String(v.status ?? v.Status ?? '').toUpperCase();
+      const isNonErp = Boolean(v.isNonErp ?? v.nonErp ?? v.isNonERP);
+
+      const inTimeRaw = inEvent?.capturedAt ?? inEvent?.CapturedAt ?? v.arrivedAt ?? v.ArrivedAt ?? v.createdAt ?? v.CreatedAt;
+      const outTimeRaw = outEvent?.capturedAt ?? outEvent?.CapturedAt ?? v.departedAt ?? v.DepartedAt;
+      const { dwellText, dwellMinutes } = this.computeDwell(v, inTimeRaw, outTimeRaw);
+
+      const buildRow = (direction: 'IN' | 'OUT', ev: any, suffix: string): GateOperationsReportRow => {
+        const rawContainersList: any[] = [];
+        if (Array.isArray(v.containers) && v.containers.length > 0) {
+          rawContainersList.push(...v.containers);
+        } else if (Array.isArray(v.Containers) && v.Containers.length > 0) {
+          rawContainersList.push(...v.Containers);
+        } else if (
+          eventsList.length > 1 &&
+          eventsList.some((e: any) => Boolean(e.detectedContainerNumber ?? e.DetectedContainerNumber))
+        ) {
+          eventsList.forEach((e: any) => {
+            rawContainersList.push({
+              containerNumber: e.detectedContainerNumber ?? e.DetectedContainerNumber,
+              containerNumberConfidence: e.detectedContainerConfidence ?? e.DetectedContainerConfidence,
+              size: e.detectedContainerSize ?? e.DetectedContainerSize ?? v.containerSize ?? '20 FT',
+            });
+          });
+        } else {
+          const rawCNo =
+            v.containerNumber ??
+            v.ContainerNumber ??
+            ev?.detectedContainerNumber ??
+            ev?.DetectedContainerNumber ??
+            '';
+          const parts = String(rawCNo).split(/[,/|]+/).map((s) => s.trim()).filter(Boolean);
+          if (parts.length > 1) {
+            parts.forEach((p, pIdx) => {
+              rawContainersList.push({
+                containerNumber: p,
+                size: v.containerSize ?? v.ContainerSize ?? '20 FT',
+                containerNumberConfidence: 0.96 - pIdx * 0.02,
+              });
+            });
+          } else {
+            rawContainersList.push({
+              containerNumber: rawCNo || 'MSCU 000000 0',
+              size: v.containerSize ?? v.ContainerSize ?? '40 FT',
+              containerNumberConfidence:
+                v.containerConfidence ??
+                v.ContainerConfidence ??
+                ev?.detectedContainerConfidence ??
+                ev?.DetectedContainerConfidence ??
+                0.95,
+            });
+          }
+        }
+
+        const containerNos = rawContainersList
+          .map((c: any) => c.containerNumber ?? c.ContainerNumber)
+          .filter(Boolean);
+        const containerNo = containerNos.join(', ') || 'MSCU 000000 0';
+
+        const confidences = rawContainersList.map((c: any) => {
+          const raw =
+            c.containerNumberConfidence ??
+            c.ContainerNumberConfidence ??
+            v.containerConfidence ??
+            v.ContainerConfidence ??
+            ev?.detectedContainerConfidence ??
+            ev?.DetectedContainerConfidence ??
+            0.96;
+          return Math.round(raw > 1 ? raw : raw * 100);
+        });
+        const overallConfidence = Math.round(
+          confidences.reduce((sum, val) => sum + val, 0) / (confidences.length || 1),
+        );
+
+        const damageFlag = Boolean(
+          v.hasDamage ||
+          v.isDamaged ||
+          v.damageFlag ||
+          v.damageDetected ||
+          (v.damageCount && v.damageCount > 0) ||
+          ev?.damageDetected ||
+          ev?.damageFlag ||
+          eventsList.some((e: any) => e.damageDetected || e.damageFlag || e.hasDamage) ||
+          rawContainersList.some((c: any) => c.damageFlag || (c.condition && String(c.condition).toLowerCase().includes('damage'))),
+        );
+
+        const rawTruck = v.truckNumber ?? v.TruckNumber;
+        const truckNo =
+          rawTruck && rawTruck !== 'NA'
+            ? rawTruck
+            : ev?.detectedTruckNumber ?? ev?.DetectedTruckNumber ?? 'MH 12 AB 0000';
+
+        const driverName =
+          v.driverName ??
+          v.DriverName ??
+          ev?.detectedDriverName ??
+          ev?.DetectedDriverName ??
+          'Driver (Unassigned)';
+
+        const shippingLine = v.shippingLine || v.ShippingLine || (containerNo !== 'MSCU 000000 0' ? containerNo.substring(0, 3) : 'MSC');
+        const capturedAt =
+          ev?.capturedAt ??
+          ev?.CapturedAt ??
+          (direction === 'OUT'
+            ? (v.departedAt ?? v.DepartedAt ?? v.createdAt ?? v.CreatedAt)
+            : (v.arrivedAt ?? v.ArrivedAt ?? v.createdAt ?? v.CreatedAt)) ??
+          new Date().toISOString();
+        const dObj = new Date(capturedAt);
+        const dateStr = isNaN(dObj.getTime())
+          ? String(capturedAt)
+          : dObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
+            ', ' +
+            dObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+        const rawVisit = v.visitNumber || v.VisitNumber || v.visitNo || v.VisitNo;
+        const visitId = v.visitId || v.VisitId || v.id || v.Id;
+        const visitNo = rawVisit
+          ? String(rawVisit)
+          : visitId && String(visitId).length > 8
+            ? `VST-${dObj.getFullYear() || 2026}-${String(visitId).slice(-6).toUpperCase()}`
+            : `VST-${dObj.getFullYear() || 2026}-${String(idx + 1).padStart(4, '0')}`;
+
+        const needsReview =
+          damageFlag ||
+          overallConfidence < 90 ||
+          visitStatus.includes('REVIEW') ||
+          visitStatus.includes('PENDING') ||
+          visitStatus.includes('HOLD');
+
+        const isOcrException =
+          damageFlag ||
+          overallConfidence < 85 ||
+          String(v.ocrStatus || '').toUpperCase().includes('EXCEPTION') ||
+          visitStatus.includes('HOLD') ||
+          visitStatus.includes('HELD');
+
+        const ocrStatus: GateOperationsReportRow['ocrStatus'] = isOcrException
+          ? 'Exception'
+          : overallConfidence >= 90
+            ? 'Auto-Matched'
+            : 'Manual Verified';
+
+        const status: GateOperationsReportRow['status'] = needsReview ? 'Pending' : 'Active';
+
+        const mappedContainers = rawContainersList.map((c: any, cIdx: number) => ({
+          index: cIdx + 1,
+          containerNo: c.containerNumber ?? c.ContainerNumber ?? 'MSCU 000000 0',
+          confidence: confidences[cIdx] ?? 96,
+        }));
+
+        return {
+          id: `${visitId || `gate-row-${idx}`}${suffix}`,
+          visitNo,
+          timestamp: dateStr,
+          rawDate: isNaN(dObj.getTime()) ? new Date() : dObj,
+          gateLane: direction === 'OUT' ? 'GATE-02 (Outbound)' : 'GATE-01 (Inbound)',
+          direction,
+          truckNo,
+          driverName,
+          containerNo,
+          ocrResult: containerNo,
+          isDualContainer: mappedContainers.length > 1,
+          containers: mappedContainers,
+          isoType: v.containerSize ? `${v.containerSize}' Standard` : "40' HC",
+          shippingLine,
+          ocrStatus,
+          turnaroundMinutes: dwellMinutes,
+          weighbridgeKg: Number(v.weighbridgeKg ?? v.grossWeightKg ?? 0) || 0,
+          status,
+          dwellTime: dwellText,
+          isNonErp,
+        };
+      };
+
+      if (mode === 'in') {
+        if (hasIn || !hasOut) {
+          mapped.push(buildRow('IN', inEvent || eventsList[0], ''));
+        }
+      } else if (mode === 'out') {
+        if (hasOut || !hasIn) {
+          mapped.push(buildRow('OUT', outEvent || eventsList[0], ''));
+        }
+      } else {
+        if (inEvent && outEvent) {
+          mapped.push(buildRow('OUT', outEvent, '-out'));
+          mapped.push(buildRow('IN', inEvent, '-in'));
+        } else if (hasOut) {
+          mapped.push(buildRow('OUT', outEvent || eventsList[0], ''));
+        } else {
+          mapped.push(buildRow('IN', inEvent || eventsList[0], ''));
+        }
+      }
+    });
+
+    mapped.sort((a, b) => {
+      const tB = b.rawDate ? new Date(b.rawDate).getTime() : 0;
+      const tA = a.rawDate ? new Date(a.rawDate).getTime() : 0;
+      return (isNaN(tB) ? 0 : tB) - (isNaN(tA) ? 0 : tA);
+    });
+    return mapped;
+  }
+
+  private computeDwell(visit: any, inTimeRaw: any, outTimeRaw: any): { dwellText: string; dwellMinutes: number } {
+    if (typeof visit.dwellTime === 'string' && visit.dwellTime.trim()) {
+      return { dwellText: visit.dwellTime.trim(), dwellMinutes: Number(visit.turnaroundMinutes ?? visit.dwellMinutes ?? 0) || 0 };
+    }
+    const directMins = Number(visit.dwellMinutes ?? visit.turnaroundMinutes ?? 0);
+    if (directMins > 0) {
+      return { dwellText: this.formatMinutes(directMins), dwellMinutes: Math.round(directMins) };
+    }
+    if (inTimeRaw && outTimeRaw) {
+      const inMs = new Date(inTimeRaw).getTime();
+      const outMs = new Date(outTimeRaw).getTime();
+      if (!isNaN(inMs) && !isNaN(outMs) && outMs >= inMs) {
+        const mins = Math.round((outMs - inMs) / 60_000);
+        return { dwellText: this.formatMinutes(mins), dwellMinutes: mins };
+      }
+    }
+    return { dwellText: '-', dwellMinutes: 0 };
+  }
+
+  private formatMinutes(totalMins: number): string {
+    const mins = Math.max(0, Math.round(totalMins));
+    if (mins >= 1440) {
+      const days = Math.floor(mins / 1440);
+      const hrs = Math.floor((mins % 1440) / 60);
+      return hrs > 0 ? `${days}d ${hrs}h` : `${days}d`;
+    }
+    if (mins >= 60) {
+      const hrs = Math.floor(mins / 60);
+      const rem = mins % 60;
+      return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+    }
+    return `${mins}m`;
   }
 
   // 1. Gate Operations Report Data
@@ -207,7 +438,11 @@ export class ReportService {
       const totalVisits = typeof counts?.totalCount === 'number'
         ? counts.totalCount
         : ((counts?.totalGateIn ?? 0) + (counts?.totalGateOut ?? 0)) || rows.length;
-      const avgTat = rows.length > 0 ? (rows.reduce((sum, r) => sum + r.turnaroundMinutes, 0) / rows.length).toFixed(1) : '0.0';
+      const avgTat = counts?.avgDwellTime
+        ? counts.avgDwellTime
+        : rows.length > 0
+          ? `${(rows.reduce((sum, r) => sum + r.turnaroundMinutes, 0) / rows.length).toFixed(1)} mins`
+          : '0.0 mins';
       const exceptions = counts?.pendingReview ?? counts?.inReviewCount ?? ((counts?.GateinReviewCount ?? 0) + (counts?.GateOutReviewCount ?? 0));
       const totalPassed = totalVisits > 0
         ? Math.max(0, totalVisits - exceptions)
@@ -227,7 +462,7 @@ export class ReportService {
         metric1Trend: `${totalVisits} total`,
         metric1IsPositive: true,
         metric2Label: 'Avg Turnaround (TAT)',
-        metric2Value: `${avgTat} mins`,
+        metric2Value: avgTat,
         metric2Trend: 'TAT efficiency',
         metric2IsPositive: true,
         metric3Label: 'OCR Auto-Match Rate',
@@ -348,6 +583,7 @@ export class ReportService {
         r.driverName.toLowerCase().includes(q) ||
         r.shippingLine.toLowerCase().includes(q) ||
         r.gateLane.toLowerCase().includes(q) ||
+        (r.ocrResult ?? '').toLowerCase().includes(q) ||
         r.ocrStatus.toLowerCase().includes(q) ||
         r.status.toLowerCase().includes(q),
     );

@@ -1,8 +1,7 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, catchError, finalize, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray } from 'rxjs';
 import { BaseApiService } from 'shared/services/base-api.service';
-import { ApiUrlService } from 'core/services/api.url.service';
 import { environment } from 'environment/environment';
 import {
   GateEventsResponse,
@@ -288,7 +287,7 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
    * Fetches gate activity counts from GET /gate/counts
    * Headers: X-Site-Id, X-Client-Id
    */
-  public getGateCounts(siteId?: string, clientId?: string): Observable<GateCountsResponse> {
+  public getGateCounts(siteId?: string, clientId?: string, from?: string, to?: string): Observable<GateCountsResponse> {
     const effectiveSiteId =
       siteId ||
       (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_site_id') : '') ||
@@ -303,8 +302,17 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
       .set('X-Site-Id', effectiveSiteId)
       .set('X-Client-Id', effectiveClientId);
 
+    let params = new HttpParams();
+    if (from) {
+      params = params.set('from', from).set('fromDate', from).set('startDate', from);
+    }
+    if (to) {
+      params = params.set('to', to).set('toDate', to).set('endDate', to);
+    }
+
     const url = `${this.gateBaseUrl}/gate/counts`;
-    return this.http.get<GateCountsResponse>(url, { headers }).pipe(
+    const reqOptions = params.keys().length > 0 ? { headers, params } : { headers };
+    return this.http.get<GateCountsResponse>(url, reqOptions).pipe(
       map((res) => normalizeGateCounts(res)),
       catchError((error) => {
         console.warn('Failed to fetch gate counts from API, falling back to cached counts:', url, error);

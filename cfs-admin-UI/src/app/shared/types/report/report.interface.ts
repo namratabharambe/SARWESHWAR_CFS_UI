@@ -21,9 +21,12 @@ export interface GateOperationsReportRow {
   isoType: string;
   shippingLine: string;
   ocrStatus: 'Auto-Matched' | 'Manual Verified' | 'Exception';
+  ocrResult?: string;
+  isDualContainer?: boolean;
+  containers?: { index: number; containerNo: string; confidence: number }[];
   turnaroundMinutes: number;
   weighbridgeKg: number;
-  status: 'Completed' | 'Gate Passed' | 'Held';
+  status: 'Active' | 'Pending' | 'Completed' | 'Gate Passed' | 'Held';
   dwellTime?: string;
   isNonErp?: boolean;
   rawDate?: string | Date;
