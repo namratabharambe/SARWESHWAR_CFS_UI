@@ -87,7 +87,7 @@ const slotName = (s: { name?: string; code?: string }): string => (s.name || s.c
               <!-- Task Type and Priority first: the task type decides the AI suggestion, so it is picked before the container -->
               <div class="grid grid-cols-2 gap-3">
                 <div><label class="lbl" for="ct-type">Task Type *</label>
-                  <select id="ct-type" class="ctl" [(ngModel)]="type" [class.!border-red-400]="typeMissing()" (ngModelChange)="typeMissing.set(false)">
+                  <select id="ct-type" class="ctl" [ngModel]="type" [class.!border-red-400]="typeMissing()" (ngModelChange)="onTaskTypeChange($event)">
                     <option value="" disabled>Select task type</option>
                     @for (o of types; track o) {<option [value]="o">{{ o }}</option>}
                   </select>
@@ -596,6 +596,7 @@ export class CreateTaskComponent {
   rerunScoring(): void {
     const cn = this.c();
     if (!cn?.moveRequest) return;
+    cn.moveRequest.task_type = this.type;
     this.rerunning.set(true);
     // Re-run with the task type selected now (it may have changed since the first suggestion).
     this.api.containerMove({ ...cn.moveRequest, ...(this.type ? { task_type: this.type } : {}) }).subscribe({
@@ -611,6 +612,15 @@ export class CreateTaskComponent {
         this.notifier.show(apiError(err, `Yard slot suggestions for ${cn.no} could not be refreshed.`), 'error');
       },
     });
+  }
+  onTaskTypeChange(newType: TType): void {
+    this.type = newType;
+    this.typeMissing.set(false);
+    const cn = this.c();
+    if (cn?.moveRequest) {
+      cn.moveRequest.task_type = newType;
+      this.rerunScoring();
+    }
   }
   readonly error = signal('');
   readonly formError = signal('');

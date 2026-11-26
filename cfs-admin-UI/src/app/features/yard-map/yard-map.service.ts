@@ -140,7 +140,7 @@ export function mergeFortyFootSlots(slots: ParkingSlot[]): ParkingSlot[] {
   for (const s of slots) {
     const forty = s.tiers?.find((x) => x.size === 40);
     if (!forty || blockOf.has(s)) continue;
-    const at = dropSlots(forty.location);
+    const at = dropSlots(forty.location, 40);
     const m = /^([A-Z0-9]+)-(\d+)-([A-Z])/i.exec(forty.location.trim());
     if (!at || at.names.length !== 2 || !m) continue;
     const [a, b] = at.names.map((n) => byName.get(slotKey(n)));

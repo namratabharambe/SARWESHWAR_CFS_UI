@@ -18,6 +18,10 @@ export interface Found extends Container {
   isoCode?: string;
   /** Container type from the inventory record (Dry, Reefer, Tank...), else from the ISO code. */
   containerType?: string;
+  /** Movement category (Import Loaded, Export CFS, etc.). */
+  movementCategory?: string;
+  /** Special handling instructions (Customs Examination, Hazardous, etc.). */
+  specialHandling?: string;
   /** The Parking AI container-move request the suggestions came from (Re-run Optimization sends it again). */
   moveRequest?: ContainerMoveRequest;
   /** Parking AI cascading pick for a container under others: each blocker and the AI's buffer slots (Cascading planner). */
@@ -33,9 +37,59 @@ const typeLabel = (t: unknown): string | undefined =>
   t ? String(t).replace(/_/g, ' ').toLowerCase().replace(/\w/g, (ch) => ch.toUpperCase()) : undefined;
 
 const OUT_STATUS = /depart|exit|gate.?out|left/i;
-const real = (v: unknown): string => (v == null || String(v).trim() === '-' ? '' : String(v).trim());
+/** A real value, or '' for none: null, "-", and the "STRING" / "null" placeholders the API sends for a database null. */
+const real = (v: unknown): string => realValue(v);
 /** When a stay last changed: its gate-out, else gate-in, else last update. */
 const stayTime = (r: any): number => Date.parse(r.gateOutAt ?? r.gateInAt ?? r.lastUpdatedAt ?? '') || 0;
+
+export function extractContainerType(source: any): string {
+  if (!source) return '';
+  if (Array.isArray(source.details)) {
+    const found = source.details.find((d: any) => /container.?type/i.test(d?.label ?? ''));
+    if (found?.value && real(found.value)) return real(found.value);
+  }
+  return (
+    real(source.containerType) ||
+    real(source.ContainerType) ||
+    real(source.container_type) ||
+    real(source.type) ||
+    real(source.category?.containerType) ||
+    real(source.cargoType) ||
+    ''
+  );
+}
+
+export function extractMovementCategory(source: any): string {
+  if (!source) return '';
+  if (Array.isArray(source.details)) {
+    const found = source.details.find((d: any) => /movement/i.test(d?.label ?? ''));
+    if (found?.value && real(found.value)) return real(found.value);
+  }
+  return (
+    real(source.movementCategory) ||
+    real(source.MovementCategory) ||
+    real(source.movement_category) ||
+    real(source.movement) ||
+    real(source.category?.movementCategory) ||
+    ''
+  );
+}
+
+export function extractSpecialHandling(source: any): string {
+  if (!source) return '';
+  if (Array.isArray(source.details)) {
+    const found = source.details.find((d: any) => /special/i.test(d?.label ?? ''));
+    if (found?.value && real(found.value)) return real(found.value);
+  }
+  return (
+    real(source.specialHandling) ||
+    real(source.SpecialHandling) ||
+    real(source.special_handling) ||
+    real(source.handling) ||
+    real(source.category?.specialHandling) ||
+    ''
+  );
+}
 
 /**
  * One row of GET /inventory/containers as a search hit. The inventory record already has everything the task screens
@@ -48,6 +102,9 @@ export function fromInventory(r: any): Found {
   const location = real(r.currentLocation) || (slot ? [slot.block, slot.row, slot.bay, slot.tier].map(real).filter(Boolean).join('-') : '');
   const gatedOut = !!r.gateOutAt || OUT_STATUS.test(String(r.yardStatus ?? ''));
   const at = r.gateInAt ? new Date(r.gateInAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : undefined;
+  const cType = extractContainerType(r);
+  const mCategory = extractMovementCategory(r);
+  const sHandling = extractSpecialHandling(r);
   return {
     no,
     sizeType: real(r.sizeType),
@@ -58,9 +115,12 @@ export function fromInventory(r: any): Found {
     hint: location || 'At gate',
     gate: { status: String(r.yardStatus ?? ''), at },
     gatedOut,
+    containerType: cType || undefined,
+    movementCategory: mCategory || undefined,
+    specialHandling: sHandling || undefined,
+    category: { containerType: cType, movementCategory: mCategory, specialHandling: sHandling },
     suggested: { slot: '', score: 0, tags: [] },
     alternatives: [],
-    category: { containerType: realValue(r.containerType), movementCategory: realValue(r.movementCategory), specialHandling: realValue(r.specialHandling) },
   };
 }
 
@@ -136,6 +196,22 @@ export class ContainerSearch {
         // AI suggestions: Parking AI container-move only (best slot + the other slots it returns). It plans from the same
         // place the screen shows (the inventory location, e.g. B-2-B-2, or GATE when not placed yet).
         const shown = (fromInventory ? base.location : c?.location || base.location) || 'GATE';
+        const cType =
+          extractContainerType(inv) ||
+          extractContainerType(base) ||
+          extractContainerType(c) ||
+          '';
+        const mCategory =
+          extractMovementCategory(inv) ||
+          extractMovementCategory(base) ||
+          extractMovementCategory(c) ||
+          '';
+        const sHandling =
+          extractSpecialHandling(inv) ||
+          extractSpecialHandling(base) ||
+          extractSpecialHandling(c) ||
+          '';
+
         const moveRequest: ContainerMoveRequest = {
           container_number: base.no,
           size: /4[05]/.test(size) ? 40 : 20,
@@ -148,12 +224,10 @@ export class ContainerSearch {
           top_k: 3,
           // The task type picked on Create Task, sent exactly as the screen shows it.
           ...(opts.taskType ? { task_type: opts.taskType } : {}),
-          // Container Type / Movement Category / Special Handling from the inventory (list row, else detail); null when none.
-          container_type: base.category?.containerType || realValue(inv?.containerType) || null,
-          movement_category: base.category?.movementCategory || realValue(inv?.movementCategory) || null,
-          special_handling: base.category?.specialHandling || realValue(inv?.specialHandling) || null,
+          ...(cType ? { container_type: cType } : {}),
+          ...(mCategory ? { movement_category: mCategory } : {}),
+          ...(sHandling ? { special_handling: sHandling } : {}),
         };
-        // One call per container load.
         const move$ = this.api.containerMove(moveRequest).pipe(catchError(() => of(undefined)));
         return forkJoin({ aboveDetail: detail$, move: move$ }).pipe(
           map(({ aboveDetail, move }): Found => {
@@ -171,22 +245,25 @@ export class ContainerSearch {
               }));
             }
             return {
-            ...(c ?? {}),
-            ...base,
-            // Where the container is: the inventory record (kept current by the backend, e.g. after a drop task).
-            location: fromInventory ? base.location : c?.location || base.location,
-            detail: fromInventory ? base.detail : c?.detail || base.detail,
-            hint: fromInventory ? base.hint : c?.location || base.hint,
-            sizeType: size,
-            isoCode: iso,
-            containerType: typeLabel(real(inv?.containerType) || real(inv?.type) || containerTypeOf(iso, size)),
-            hold,
-            above: steps.length ? steps.map((s) => s.containerNo) : above,
-            suggested: move?.suggested ?? base.suggested,
-            alternatives: move?.suggested ? move.alternatives : base.alternatives,
-            aboveDetail,
-            moveRequest,
-            cascade: move?.cascade,
+              ...(c ?? {}),
+              ...base,
+              // Where the container is: the inventory record (kept current by the backend, e.g. after a drop task).
+              location: fromInventory ? base.location : c?.location || base.location,
+              detail: fromInventory ? base.detail : c?.detail || base.detail,
+              hint: fromInventory ? base.hint : c?.location || base.hint,
+              sizeType: size,
+              isoCode: iso,
+              containerType: typeLabel(cType || containerTypeOf(iso, size)),
+              movementCategory: mCategory || undefined,
+              specialHandling: sHandling || undefined,
+              category: { containerType: cType, movementCategory: mCategory, specialHandling: sHandling },
+              hold,
+              above: steps.length ? steps.map((s) => s.containerNo) : above,
+              suggested: move?.suggested ?? base.suggested,
+              alternatives: move?.suggested ? move.alternatives : base.alternatives,
+              aboveDetail,
+              moveRequest,
+              cascade: move?.cascade,
             };
           }),
         );

@@ -124,7 +124,7 @@ describe('Create Task: Container Type / Movement Category / Special Handling fro
 });
 
 describe('Parking AI container-move: Container Type / Movement Category / Special Handling', () => {
-  it('sends the inventory values in the payload (null when the inventory has none)', async () => {
+  it('sends the inventory values in the payload (left out when the inventory has none)', async () => {
     let body: any;
     TestBed.configureTestingModule({
       providers: [
@@ -134,6 +134,7 @@ describe('Parking AI container-move: Container Type / Movement Category / Specia
     });
     const s = TestBed.inject(ContainerSearch);
     await firstValueFrom(s.load((await firstValueFrom(s.search('HLHU')))[0], { taskType: 'Pickup' }));
-    expect(body).toMatchObject({ container_number: 'HLHU8426339', task_type: 'Pickup', container_type: 'IMPORT', movement_category: 'LOADED OUT', special_handling: null });
+    expect(body).toMatchObject({ container_number: 'HLHU8426339', task_type: 'Pickup', container_type: 'IMPORT', movement_category: 'LOADED OUT' });
+    expect(body.special_handling).toBeUndefined(); // "STRING" (a database null) is not sent
   });
 });
