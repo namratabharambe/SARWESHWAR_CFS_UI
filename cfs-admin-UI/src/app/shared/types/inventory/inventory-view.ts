@@ -100,6 +100,8 @@ export function lifecycleOf(c: ContainerInventoryItem): Lifecycle {
 /** Matches status for quick and advanced filters, including 'In Yard' container lifecycle/yard status. */
 export function statusMatches(c: ContainerInventoryItem, targetStatus: string): boolean {
   if (!targetStatus || targetStatus === 'All') return true;
+  // Overstay: still in the yard after more than 7 days (the same rule as the list's Overstay yard status).
+  if (targetStatus === 'Overstay') return !isGateOut(c) && c.daysInYard > 7;
   if (targetStatus === 'In Yard') {
     return (
       lifecycleOf(c) === 'In Yard' ||

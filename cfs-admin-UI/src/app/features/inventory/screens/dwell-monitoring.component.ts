@@ -18,6 +18,9 @@ const TIERS = DWELL_BUCKETS;
 const n = (v: number): string => v.toLocaleString('en-US');
 
 /** GET /inventory/containers rows -> the Containers In Yard list (gated-out stays left out). */
+/** A container is overstaying once it has been in the yard more than this many days (same rule as the Inventory list). */
+const OVERSTAY_DAYS = 7;
+
 const inYardRows = (rows: any[]) =>
   rows
     .filter((x: any) => !x.gateOutAt && !/gate.?out/i.test(String(x.yardStatus ?? ''))) // in the yard only
@@ -56,7 +59,7 @@ const inYardRows = (rows: any[]) =>
                 class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
               @if (q()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="onSearch('')" aria-label="Clear search">✕</button>}
             </div>
-            <!-- Filter: Dwell (Days), sent to the API as dwellMin / dwellMax -->
+            <!-- Filter: Dwell (Days): applied to the days in yard of the whole list -->
             <label class="flex items-center gap-1.5 text-xs font-bold" style="color: var(--rp-muted)">Dwell (Days)
               <select class="h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none" [value]="dwellRange()" (change)="setDwell($any($event.target).value)"
                 [class]="dwellRange() ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'">
@@ -64,8 +67,15 @@ const inYardRows = (rows: any[]) =>
                 @for (t of tiers; track t.label) {<option [value]="t.label">{{ t.label }} days</option>}
               </select>
             </label>
-            @if (q() || dwellRange()) {
-              <button type="button" (click)="onSearch(''); setDwell('')" class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">✕ Clear</button>
+            <!-- Filter: Status = In Yard (every container in the list) / Overstay (in the yard more than 7 days) -->
+            <label class="flex items-center gap-1.5 text-xs font-bold" style="color: var(--rp-muted)">Status
+              <select class="h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none" [value]="status()" (change)="setStatus($any($event.target).value)"
+                [class]="status() ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'">
+                <option value="">All</option><option value="In Yard">In Yard</option><option value="Overstay">Overstay (&gt; 7 days)</option>
+              </select>
+            </label>
+            @if (q() || dwellRange() || status()) {
+              <button type="button" (click)="onSearch(''); setDwell(''); setStatus('')" class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">✕ Clear</button>
             }
           </div>
         </div>
@@ -80,11 +90,11 @@ const inYardRows = (rows: any[]) =>
                   <td>{{ c.iso || '—' }}</td>
                   <td>{{ c.days }} {{ c.days === 1 ? 'day' : 'days' }}</td>
                   <td>{{ c.size ? c.size + ' ft' : '—' }}</td>
-                  <td><span class="rp-pill green">{{ c.status || 'In Yard' }}</span></td>
+                  <td>@if (c.days > overstayDays) {<span class="rp-pill red">Overstay</span>} @else {<span class="rp-pill green">{{ c.status || 'In Yard' }}</span>}</td>
                   <td>{{ fmt(c.gateIn) }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="6" class="ctr">{{ listLoading() ? 'Loading containers…' : listError() || (q() || dwellRange() ? 'No containers match the search / filter.' : 'No containers in the yard.') }}</td></tr>
+                <tr><td colspan="6" class="ctr">{{ listLoading() ? 'Loading containers…' : listError() || (q() || dwellRange() || status() ? 'No containers match the search / filter.' : 'No containers in the yard.') }}</td></tr>
               }
             </tbody>
           </table>
@@ -99,7 +109,7 @@ export class DwellMonitoringComponent {
   private readonly dwell = inject(InventoryDwellService);
   private readonly api = inject(InventoryApiService);
 
-  // ---- Containers In Yard list: GET /inventory/containers?page=&pageSize= (+ search, dwellMin / dwellMax), one page per call.
+  // ---- Containers In Yard list: GET /inventory/containers?page=&pageSize= (+ search); with a Dwell / Overstay filter every page, filtered here.
   public readonly page = signal(1);
   public readonly pageSize = signal(10);
   /** Search text (container no.) and the Dwell (Days) range ('' = all); both go to the API. */
@@ -112,6 +122,13 @@ export class DwellMonitoringComponent {
     this.q.set(v);
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => { this.query.set(v.trim()); this.page.set(1); }, v ? 300 : 0);
+  }
+  /** Status filter: '' = all, 'In Yard', 'Overstay' (in the yard more than OVERSTAY_DAYS). */
+  public readonly status = signal<'' | 'In Yard' | 'Overstay'>('');
+  public readonly overstayDays = OVERSTAY_DAYS;
+  public setStatus(v: string): void {
+    this.status.set(v === 'In Yard' || v === 'Overstay' ? v : '');
+    this.page.set(1);
   }
   public setDwell(v: string): void {
     this.dwellRange.set(TIERS.some((t) => t.label === v) ? v : '');
@@ -131,23 +148,38 @@ export class DwellMonitoringComponent {
     effect(() => {
       const page = this.page();
       const pageSize = this.pageSize();
-      const filters = this.listFilters();
+      const search = this.query();
+      const filtered = !!this.dwellRange() || this.status() === 'Overstay';
       untracked(() => {
         this.listSub?.unsubscribe();
         this.listLoading.set(true);
         this.listError.set('');
+        const fail = () => { this.rows.set([]); this.listLoading.set(false); this.listError.set('Containers could not be loaded.'); };
+        if (filtered) {
+          // Dwell range / Overstay: the API ignores dwellMin / dwellMax, so every page is loaded (cached for 20 s, so
+          // paging does not ask again), filtered by days in yard here, and paged 10 at a time on screen.
+          // ponytail: loads the whole inventory while a dwell filter is on; use dwellMin / dwellMax once the API applies them.
+          this.listSub = this.api.allContainers(search ? { search } : {}).pipe(last()).subscribe({
+            next: (all) => {
+              const list = this.applyDays(inYardRows(all));
+              this.total.set(list.length);
+              this.rows.set(list.slice((page - 1) * pageSize, page * pageSize));
+              this.listLoading.set(false);
+            },
+            error: fail,
+          });
+          return;
+        }
         // ponytail: the API has no working in-yard filter yet (status=inyard and location=In Yard both return nothing), so
         // the page is asked for unfiltered and gated-out stays are hidden here; send the in-yard filter once the backend has one.
-        this.listSub = this.api
-          .containers({ page, pageSize, ...filters })
-          .subscribe({
+        this.listSub = this.api.containers({ page, pageSize, ...(search ? { search } : {}) }).subscribe({
           next: (r) => {
             const items = inYardRows(rowsOf(r));
             this.rows.set(items);
             this.total.set(Number(pick(r, 'total', 'totalCount') ?? items.length) || items.length);
             this.listLoading.set(false);
           },
-          error: () => { this.rows.set([]); this.listLoading.set(false); this.listError.set('Containers could not be loaded.'); },
+          error: fail,
         });
       });
     });
@@ -167,15 +199,11 @@ export class DwellMonitoringComponent {
     ];
   });
 
-  /** The list's API filters: search and the dwell range (dwellMin / dwellMax). */
-  private readonly listFilters = computed(() => {
-    const search = this.query();
+  /** Dwell (Days) range and Status = Overstay, applied to the days in yard here (the API does not filter on dwell). */
+  private applyDays<T extends { days: number }>(list: T[]): T[] {
     const tier = TIERS.find((t) => t.label === this.dwellRange());
-    return {
-      ...(search ? { search } : {}),
-      ...(tier ? { dwellMin: tier.min, ...(Number.isFinite(tier.max) ? { dwellMax: tier.max } : {}) } : {}),
-    };
-  });
+    return list.filter((c) => (!tier || (c.days >= tier.min && c.days <= tier.max)) && (this.status() !== 'Overstay' || c.days > OVERSTAY_DAYS));
+  }
 
   public readonly exporting = signal(false);
   /**
@@ -186,11 +214,11 @@ export class DwellMonitoringComponent {
     if (this.exporting()) return;
     this.exporting.set(true);
     this.api
-      .allContainers(this.listFilters())
+      .allContainers(this.query() ? { search: this.query() } : {})
       .pipe(last(), catchError(() => of([] as any[])))
       .subscribe((all) => {
-        const list = inYardRows(all);
-        const filter = [this.query() && `search "${this.query()}"`, this.dwellRange() && `dwell ${this.dwellRange()} days`].filter(Boolean).join(', ');
+        const list = this.applyDays(inYardRows(all));
+        const filter = [this.status() && this.status(), this.query() && `search "${this.query()}"`, this.dwellRange() && `dwell ${this.dwellRange()} days`].filter(Boolean).join(', ');
         downloadCsv('dwell-monitoring', 'Dwell Monitoring & Aging Analysis', 'Current yard', [
           // KPIs: Metric and Value only (no Change / Data Source columns).
           { title: 'KPIs', head: ['Metric', 'Value'], rows: this.kpis().map((k) => [k.label, k.value]) },

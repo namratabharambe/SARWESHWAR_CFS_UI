@@ -35,6 +35,9 @@ interface PlanStep {
 /** The slot name exactly as the Yard Map shows it on the square (e.g. E-21-E). */
 const slotName = (s: { name?: string; code?: string }): string => (s.name || s.code || '').trim().toUpperCase();
 
+/** The yard's two gates, offered first in Source / Destination (the route map draws to the real Gate In / Gate Out). */
+const GATES = ['GATE IN', 'GATE OUT'] as const;
+
 @Component({
   selector: 'app-create-task',
   standalone: true,
@@ -499,13 +502,15 @@ export class CreateTaskComponent {
     const list = usable(all).length ? usable(all) : all; // slots with coordinates first (they can be routed)
     return [...new Set(list.map(slotName).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); // A-1-A, A-2-A ... E-21-E
   });
-  readonly yardOptions = computed(() => this.yardLabels().map((value) => ({ value })));
+  /** Source / Destination choices: the two gates first (as on the Yard Map), then the yard slots block by block. */
+  readonly yardOptions = computed(() => [...GATES, ...this.yardLabels()].map((value) => ({ value })));
   /**
    * The yard slot label a typed location means (exact label or slot code), or '' when it is not a Yard Map slot.
    * A tier may follow the slot: A-1-A-G (ground), A-1-A-1, A-1-A-2 ... is kept as typed, tier included.
    */
   private yardSlot(text: string): string {
-    const t = text.trim().toUpperCase();
+    const t = text.trim().toUpperCase().replace(/\s+/g, ' ');
+    if ((GATES as readonly string[]).includes(t)) return t; // GATE IN / GATE OUT
     const find = (v: string) => this.yard.slots().find((x) => slotName(x).toUpperCase() === v || x.code?.toUpperCase() === v || slotLabel(x) === v);
     const s = find(t);
     if (s) return slotName(s);

@@ -200,35 +200,55 @@ describe('Dwell Monitoring: Containers In Yard list', () => {
   });
 });
 
-describe('Dwell Monitoring list: search and Dwell (Days)', () => {
-  it('sends search and the dwell range to GET /inventory/containers', async () => {
+describe('Dwell Monitoring list: search, Dwell (Days) and Status', () => {
+  const row = (no: string, days: number, out = false) => ({ containerNo: no, isoCode: '22G1', sizeType: '20', yardStatus: out ? 'Gate Out' : 'In Yard', gateInAt: '2026-11-01T00:00:00Z', gateOutAt: out ? '2026-11-02T00:00:00Z' : null, daysInYard: days });
+  const ALL = [row('D2', 2), row('D5', 5), row('D10', 10), row('D20', 20), row('D20OUT', 20, true), row('D40', 40)];
+
+  it('Dwell 15-30 / > 30 and Overstay are applied to the days in yard of the whole list (every page), 10 per page', async () => {
+    setup();
+    const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
+    const f = TestBed.createComponent(DwellMonitoringComponent);
+    f.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.match((r) => r.params.get('pageSize') === '10').forEach((r) => r.flush({ items: [], total: 0 }));
+    const c = f.componentInstance;
+
+    c.setDwell('15-30');
+    f.detectChanges();
+    http.expectOne((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '200').flush({ items: ALL, total: ALL.length });
+    expect(c.rows().map((x) => x.no)).toEqual(['D20']); // the gated-out stay is left out
+    expect(c.total()).toBe(1);
+
+    c.setDwell('> 30');
+    f.detectChanges();
+    expect(c.rows().map((x) => x.no)).toEqual(['D40']); // the whole list is cached: no new call
+
+    c.setDwell('');
+    c.setStatus('Overstay');
+    f.detectChanges();
+    expect(c.rows().map((x) => x.no)).toEqual(['D10', 'D20', 'D40']);
+  });
+
+  it('search goes to the API', async () => {
     vi.useFakeTimers();
     setup();
     const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
     const f = TestBed.createComponent(DwellMonitoringComponent);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    const list = (r: any) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10';
-    http.match(list).forEach((r) => r.flush({ items: [], total: 0 }));
-    const c = f.componentInstance;
-
-    c.setDwell('15-30');
-    f.detectChanges();
-    let req = http.expectOne(list);
-    expect([req.request.params.get('dwellMin'), req.request.params.get('dwellMax'), req.request.params.get('page')]).toEqual(['15', '30', '1']);
-    req.flush({ items: [], total: 0 });
-
-    c.setDwell('> 30');
-    f.detectChanges();
-    req = http.expectOne(list);
-    expect([req.request.params.get('dwellMin'), req.request.params.get('dwellMax')]).toEqual(['31', null]); // no upper limit
-    req.flush({ items: [], total: 0 });
-
-    c.onSearch('TRHU');
+    http.match((r) => r.params.get('pageSize') === '10').forEach((r) => r.flush({ items: [], total: 0 }));
+    f.componentInstance.onSearch('TRHU');
     vi.advanceTimersByTime(300);
     f.detectChanges();
-    req = http.expectOne(list);
-    expect(req.request.params.get('search')).toBe('TRHU');
+    expect(http.expectOne((r) => r.params.get('pageSize') === '10').request.params.get('search')).toBe('TRHU');
     vi.useRealTimers();
+  });
+});
+
+describe('Inventory filter: Status options', () => {
+  it('Gate Out keeps only gated-out containers', async () => {
+    const { statusMatches } = await import('shared/types/inventory/inventory-view');
+    const c = (out: boolean) => ({ id: 'x', containerNo: 'X', sizeType: '40', line: '-', fullEmpty: 'Full', cargoType: 'Import', currentLocation: out ? 'Gate Out' : 'In Yard', block: '-', row: '-', bay: '-', tier: '-', yardStatus: out ? 'Gate Out' : 'In Yard', lastAction: '', lastUpdated: '', daysInYard: 3, holds: '-', gateOutDate: out ? '2026-11-20' : undefined }) as any;
+    expect([statusMatches(c(true), 'Gate Out'), statusMatches(c(false), 'Gate Out')]).toEqual([true, false]);
   });
 });
