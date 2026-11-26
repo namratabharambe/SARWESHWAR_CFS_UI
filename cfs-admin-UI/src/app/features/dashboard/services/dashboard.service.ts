@@ -232,10 +232,12 @@ export class DashboardService {
     const api = (n: number | undefined, fallback: number) => (typeof n === 'number' ? n : fallback);
     const dwellApi = /^\s*([\d.]+)\s*(\D*)$/.exec(c?.avgDwellTime ?? '');
     return [
-      { id: 'total-containers', label: 'Total Gate Events', value: fmt(api(c?.totalCount, this.rangeGateIn() + this.rangeGateOut())), trendText: c?.totalCount != null ? 'Gate in + gate out' : 'Gate in + gate out in range', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
+      // Gate In / Gate Out / Total: the last 24 hours (GET /gate/counts todayGateIn / todayGateOut are counted over the
+      // last 24 hours); the all-time totals are on the second line. Without counts, the loaded activity is used.
+      { id: 'total-containers', label: 'Total Gate Events (Last 24 Hrs)', value: fmt(c?.todayGateIn != null || c?.todayGateOut != null ? (c?.todayGateIn ?? 0) + (c?.todayGateOut ?? 0) : this.rangeGateIn() + this.rangeGateOut()), trendText: c?.totalCount != null ? `${fmt(c.totalCount)} in total` : 'Gate in + gate out', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
       { id: 'in-yard', label: 'In Yard', value: fmt(api(c?.inYard, this.inYardCount())), trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
-      { id: 'gate-in', label: 'Gate In', value: fmt(api(c?.totalGateIn, this.rangeGateIn())), trendText: c?.todayGateIn != null ? `${fmt(c.todayGateIn)} today` : gateIn.text, trendDirection: c?.todayGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
-      { id: 'gate-out', label: 'Gate Out', value: fmt(api(c?.totalGateOut, this.rangeGateOut())), trendText: c?.todayGateOut != null ? `${fmt(c.todayGateOut)} today` : gateOut.text, trendDirection: c?.todayGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
+      { id: 'gate-in', label: 'Gate In (Last 24 Hrs)', value: fmt(api(c?.todayGateIn, this.rangeGateIn())), trendText: c?.totalGateIn != null ? `${fmt(c.totalGateIn)} in total` : gateIn.text, trendDirection: c?.totalGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
+      { id: 'gate-out', label: 'Gate Out (Last 24 Hrs)', value: fmt(api(c?.todayGateOut, this.rangeGateOut())), trendText: c?.totalGateOut != null ? `${fmt(c.totalGateOut)} in total` : gateOut.text, trendDirection: c?.totalGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
       dwellApi
         ? { id: 'avg-dwell', label: 'Avg Dwell Time', value: dwellApi[1], unit: dwellApi[2].trim() || 'days', trendText: `${fmt(api(c?.inYard, this.inYardCount()))} in yard`, iconType: 'clock', colorTheme: 'gray', route: '/inventory' }
         : {

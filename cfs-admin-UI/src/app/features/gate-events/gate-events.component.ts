@@ -173,6 +173,8 @@ export class GateEventsComponent implements OnInit {
   public readonly containerFilter = signal<string>('');
   public readonly sizeFilter = signal<string>('');
   public readonly statusFilter = signal<string>('');
+  /** Time filter: '' = all time, 'last24' = the last 24 hours (as the KPI counts), 'today' = since midnight. */
+  public readonly timeFilter = signal<'' | 'last24' | 'today'>('');
   public readonly rangeFrom = signal<string>('');
   public readonly rangeTo = signal<string>('');
   public readonly sortBy = signal<string>('date-desc');
@@ -191,6 +193,16 @@ export class GateEventsComponent implements OnInit {
     // Direction is a filter only on the "All" tab; Gate In / Gate Out tabs already fix it.
     const onAllTab = this.gateMode() === 'all';
     const fields: FilterField[] = [
+      {
+        key: 'time',
+        label: 'Time',
+        type: 'select',
+        options: [
+          { label: 'All time', value: 'All' },
+          { label: 'Last 24 hrs', value: 'last24' },
+          { label: 'Today', value: 'today' },
+        ],
+      },
       { key: 'date', label: 'Date', type: 'date' },
       { key: 'range', label: 'Date range', type: 'daterange' },
       { key: 'containerNo', label: 'Container No', type: 'text', placeholder: 'e.g. MSCU1234567' },
@@ -221,6 +233,7 @@ export class GateEventsComponent implements OnInit {
   });
 
   public readonly filterValues = computed<FilterValues>(() => ({
+    time: this.timeFilter(),
     date: this.dateFilter(),
     rangeFrom: this.rangeFrom(),
     rangeTo: this.rangeTo(),
@@ -595,6 +608,7 @@ export class GateEventsComponent implements OnInit {
   /** Applies the filter panel: date / range / container / direction go to the API; size / status / sort apply to the loaded rows. */
   public onFilterApply(e: FilterApplyEvent): void {
     const v = e.values;
+    this.timeFilter.set(v['time'] === 'last24' || v['time'] === 'today' ? v['time'] : '');
     this.containerFilter.set(v['containerNo'] ?? '');
     this.sizeFilter.set(v['size'] ?? '');
     this.statusFilter.set(v['status'] ?? '');
@@ -1275,19 +1289,20 @@ export class GateEventsComponent implements OnInit {
 
     const base = {
       todayArrivals: todayIn,
-      arrivalsTrend: todayIn > 0 ? `${todayIn} arrivals today` : '0 arrivals today',
+      arrivalsTrend: `${todayIn} arrivals in the last 24 hrs`,
       todayDepartures: todayOut,
-      departuresTrend: todayOut > 0 ? `${todayOut} departures today` : '0 departures today',
+      departuresTrend: `${todayOut} departures in the last 24 hrs`,
       totalCheckin: inCount,
-      totalCheckinTrend: inCount > 0 ? `${inCount} total gate in` : '0 total gate in',
+      // The gate counts come from the backend for the last 24 hours, so every card says so.
+      totalCheckinTrend: `${inCount} gate in · last 24 hrs`,
       totalCheckout: outCount,
-      totalCheckoutTrend: outCount > 0 ? `${outCount} total gate out` : '0 total gate out',
+      totalCheckoutTrend: `${outCount} gate out · last 24 hrs`,
       totalAll: totalCurrentMode,
-      totalAllTrend: totalCurrentMode > 0 ? `${totalCurrentMode} total operations` : '0 total operations',
+      totalAllTrend: `${totalCurrentMode} operations · last 24 hrs`,
       ocrVerified: verifiedItems,
-      ocrVerifiedPercent: modeDenominator > 0 ? `${Math.round((verifiedItems / modeDenominator) * 100)}% verified` : '100% verified',
+      ocrVerifiedPercent: `${modeDenominator > 0 ? Math.round((verifiedItems / modeDenominator) * 100) : 100}% verified · last 24 hrs`,
       pendingReview: pendingReview,
-      pendingReviewTrend: pendingReview > 0 ? `${pendingReview} pending review` : '0 pending',
+      pendingReviewTrend: `${pendingReview} pending · last 24 hrs`,
       damagedCaptures: damagedCaptures,
       damagedTrend: damagedCaptures > 0 ? `${damagedCaptures} flagged` : '0 detected',
     };
@@ -1529,12 +1544,13 @@ export class GateEventsComponent implements OnInit {
       // Active KPI Card Filter
       if (kpi === 'Total Gate In' && item.direction !== 'IN') return false;
       if (kpi === 'Total Gate Out' && item.direction !== 'OUT') return false;
-      if (kpi === "Today's Gate In") {
-        if (!isCreatedToday(item.createdAt || item.timestamp || item.formattedCreatedAt || item.eventTime) || item.direction !== 'IN') return false;
-      }
-      if (kpi === "Today's Gate Out") {
-        if (!isCreatedToday(item.createdAt || item.timestamp || item.formattedCreatedAt || item.eventTime) || item.direction !== 'OUT') return false;
-      }
+      // Last 24 Hrs cards: the backend counts todayGateIn / todayGateOut over the last 24 hours, so the rows match that.
+      const last24 = this.eventTime(item) >= Date.now() - 24 * 60 * 60 * 1000;
+      if (kpi === 'Last 24 Hrs Gate In' && (!last24 || item.direction !== 'IN')) return false;
+      if (kpi === 'Last 24 Hrs Gate Out' && (!last24 || item.direction !== 'OUT')) return false;
+      // Time filter: Last 24 hrs, or Today (since midnight).
+      if (this.timeFilter() === 'last24' && !last24) return false;
+      if (this.timeFilter() === 'today' && !isCreatedToday(item.createdAt || item.timestamp || item.formattedCreatedAt || item.eventTime)) return false;
       if (kpi === 'OCR Verified' && item.status !== 'Verified') return false;
       if (kpi === 'In Review' && item.status !== 'Review') return false;
 
