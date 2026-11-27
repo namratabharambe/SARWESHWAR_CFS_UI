@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PRIORITIES, STATUSES, Task, TYPES, chainOrder, taskLines } from 'app/features/tasks/task-store';
 import { OperatorStore, STATUS_ICON, hhmm } from '../operator.store';
 import { OperatorPrefs } from '../operator-prefs';
+import { activeTask } from '../active-task';
 
 const SELECT =
   'h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer';
@@ -285,7 +286,9 @@ export class TasksComponent {
     if (!this.s.canOpen(t)) return ''; // e.g. a step of a cascading task another operator has taken
     if (t.status === 'Unassigned') return 'Start';
     if (!this.s.mine(t)) return '';
-    return t.status === 'Assigned' ? 'Start' : ['In Progress', 'Arrived at Pickup', 'Pickup Done'].includes(t.status) ? 'Resume' : '';
+    // Assigned and already started here (Start pressed, then back / logout): Resume, like In Progress.
+    if (t.status === 'Assigned') return activeTask(this.s.key()) === t.id ? 'Resume' : 'Start';
+    return ['In Progress', 'Arrived at Pickup', 'Pickup Done'].includes(t.status) ? 'Resume' : '';
   }
   /** Start: assigns it to the signed-in operator (if unassigned), sets In Progress and opens it. Resume: opens it again. */
   begin(t: Task): void {

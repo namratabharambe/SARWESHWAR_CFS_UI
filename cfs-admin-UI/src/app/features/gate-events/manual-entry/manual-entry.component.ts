@@ -14,7 +14,7 @@ interface Form {
   // Optional extras (none is required)
   gateType: string; type: string; importType: string; igm: string; item: string;
   hazardous: boolean; onHold: boolean; buffer: boolean;
-  area: string; column: string; row: string; height: string; machine: string; trailer: string;
+  area: string; column: string; row: string; height: string; machine: string; trailer: string; seal: string; notes: string;
 }
 
 const CONTAINER_NO = /^[A-Z]{4}\d{7}$/;
@@ -26,7 +26,7 @@ const localNow = () => {
 const blank = (): Form => ({
   containerNo: '', size: '20', damaged: false, time: localNow(), truck: '', driver: '',
   gateType: '', type: '', importType: '', igm: '', item: '', hazardous: false, onHold: false, buffer: false,
-  area: '', column: '', row: '', height: '', machine: '', trailer: '',
+  area: '', column: '', row: '', height: '', machine: '', trailer: '', seal: '', notes: '',
 });
 
 /** Manual container gate-in / gate-out: records a movement the gate missed. Posts to the gate capture endpoint. */
@@ -140,6 +140,8 @@ const blank = (): Form => ({
                 @if (errors().truck) {<p class="err">{{ errors().truck }}</p>}</div>
               <div><label class="lbl" for="dr">Driver name</label><input id="dr" name="driver" class="inp" [(ngModel)]="f.driver" placeholder="Enter driver name" /></div>
               <div><label class="lbl" for="tl">Trailer number</label><input id="tl" name="trailer" class="inp uppercase" [(ngModel)]="f.trailer" placeholder="Enter trailer number" /></div>
+              <div><label class="lbl" for="sl">Seal no.</label><input id="sl" name="seal" class="inp uppercase" [(ngModel)]="f.seal" placeholder="Enter seal number, if available" /></div>
+              <div class="sm:col-span-2"><label class="lbl" for="nt">Notes</label><textarea id="nt" name="notes" class="inp h-20 py-2" [(ngModel)]="f.notes" placeholder="Optional notes"></textarea></div>
             </div>
           </section>
 
@@ -199,6 +201,7 @@ export class ManualEntryComponent {
     const all: Record<string, unknown> = {
       gateType: f.gateType, containerType: f.type, importType: f.importType, igmNumber: f.igm.trim(), itemNumber: f.item.trim(),
       hazardous: f.hazardous || '', onHold: f.onHold || '', buffer: f.buffer || '', machine: f.machine, trailerNumber: f.trailer.trim().toUpperCase(),
+      sealNo: f.seal.trim().toUpperCase(), notes: f.notes.trim(),
     };
     return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== ''));
   }
@@ -215,18 +218,21 @@ export class ManualEntryComponent {
     this.errors.set(e);
     if (Object.keys(e).length) return void this.toast.show('Please fix the highlighted fields.', 'error');
 
+    // POST /gate/events body: the one container goes in both `Containers` and `container`, as the API schema has both.
+    const container = {
+      ContainerNumber: no, ContainerNumberConfidence: 1, Size: `${f.size}FT`, Images: [], damageFlag: f.damaged,
+      location: [f.area, f.column, f.row, f.height].map((x) => x.trim().toUpperCase()).filter(Boolean).join('-') || null,
+      ...this.extras(),
+    };
     const req: GateEventCaptureRequest = {
-      visitId: `MAN-${Date.now()}`,
-      eventType: this.dir(),
-      deviceId: 'MANUAL',
-      capturedAt: new Date(f.time).toISOString(),
-      container: {
-        containerNumber: no, containerNumberConfidence: 1, size: `${f.size}FT`, damageFlag: f.damaged,
-        location: [f.area, f.column, f.row, f.height].map((x) => x.trim().toUpperCase()).filter(Boolean).join('-') || null,
-        ...this.extras(),
-      },
-      truck: { truckNumber: f.truck.trim().toUpperCase() || null },
-      driver: { driverName: f.driver.trim() || null },
+      VisitId: `MAN-${Date.now()}`,
+      EventType: this.dir(),
+      DeviceId: 'MANUAL',
+      CapturedAt: new Date(f.time).toISOString(),
+      Containers: [container],
+      container,
+      Truck: { TruckNumber: f.truck.trim().toUpperCase() || null },
+      Driver: { DriverName: f.driver.trim() || null },
     };
     this.saving.set(true);
     this.gate.captureGateEvent(req).subscribe({
