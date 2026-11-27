@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, concat, defer, filter, forkJoin, fromEvent, interval, last, map, merge, of, switchMap, tap, throwError } from 'rxjs';
+import { Observable, catchError, concat, defer, forkJoin, last, map, of,switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../yard-map/Components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
 import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-models';
@@ -8,8 +8,8 @@ import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-mod
 export * from './task-models';
 
 /** Readable message of a failed API call. */
-/** The steps a task goes through, in order, before Completed. */
-const FLOW: TStatus[] = ['Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done'];
+/** The steps a task goes through, in order, before Completed (operator: Started = Assigned, Pickup = In Progress, Drop = Completed). */
+const FLOW: TStatus[] = ['Assigned', 'In Progress'];
 
 export function apiError(err: any, fallback = 'Something went wrong. Please try again.'): string {
   const status = Number(err?.status ?? -1);
@@ -49,20 +49,14 @@ export class TaskStore {
   private started = false;
 
   /**
-   * The full lists load only once a screen reads `tasks` or `latest` (the Task List table pages on the server and does
-   * not), then refresh every 10 s while the tab is visible and at once when the user comes back to the tab, so status
-   * changes made elsewhere (operator tablet, Swagger) show without a reload.
-   * ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
+   * The full lists load once, when a screen first reads `tasks` or `latest` (the Task List table pages on the server and
+   * does not), then again only after a change made here or a Refresh. No background polling.
+   * ponytail: no live updates from elsewhere (operator tablet); add a push channel (SignalR) if the backend gets one.
    */
   private ensure(): void {
     if (this.started) return;
     this.started = true;
     queueMicrotask(() => this.load()); // not inside the computed that asked
-    if (typeof document !== 'undefined') {
-      merge(interval(10_000), fromEvent(document, 'visibilitychange'))
-        .pipe(filter(() => document.visibilityState === 'visible'))
-        .subscribe(() => this.load(true));
-    }
   }
 
   /** Reloads the tasks (starts the full load if no screen has yet). */
@@ -86,6 +80,14 @@ export class TaskStore {
         this.loading.set(false);
       },
     });
+  }
+
+  /**
+   * A small fingerprint of the server's task list (GET /tasks?view=latest&sort=-updatedAt&page=1&pageSize=1): the total
+   * and the newest change. It changes when a task is created or updated anywhere, so a screen can reload only then.
+   */
+  newestKey(): Observable<string> {
+    return this.api.listPage({ view: 'latest', sort: '-updatedAt', page: 1, pageSize: 1 }).pipe(map((r) => `${r.total}|${r.items[0]?.id ?? ''}|${r.items[0]?.updated ?? ''}|${r.items[0]?.status ?? ''}`));
   }
 
   /** Runs a change, then reloads the lists. */
@@ -145,19 +147,17 @@ export class TaskStore {
   }
 
   /**
-   * Completes a task from the admin screens through every step it has not been through yet (Assigned → In Progress →
-   * Arrived at Pickup → Pickup Done → Completed), one call at a time, so its history follows the operator flow instead of
-   * jumping from Unassigned to Completed. An unassigned task needs an operator first.
+   * Completes a task through every step it has not been through yet (Assigned → In Progress → Completed), one call at a
+   * time, so its history follows the operator flow instead of jumping from Unassigned to Completed. An unassigned task
+   * needs an operator first. Older tasks at Arrived at Pickup / Pickup Done are completed directly.
    */
   completeThrough(t: Task, operator = t.operator): Observable<unknown> {
     const at = (['Unassigned', ...FLOW] as TStatus[]).indexOf(t.status); // -1: Waiting, On Hold … complete directly
     const named = !!operator && operator !== 'Unassigned';
     if (at === 0 && !named) return throwError(() => ({ error: { message: `Assign an operator to ${t.id} before completing it.` } }));
-    const steps = (at < 0 ? [] : FLOW.slice(at)).map((s) => {
-      const call = defer(() => this.api.setStatus(t.id, s, s === 'Assigned' ? this.opId(operator) : undefined, s === 'Assigned' ? operator : undefined));
-      // ponytail: skips Arrived at Pickup / Pickup Done if the server refuses them (not yet confirmed live); drop the catch once it accepts both.
-      return s === 'Arrived at Pickup' || s === 'Pickup Done' ? call.pipe(catchError(() => of(null))) : call;
-    });
+    const steps = (at < 0 ? [] : FLOW.slice(at)).map((s) =>
+      defer(() => this.api.setStatus(t.id, s, s === 'Assigned' ? this.opId(operator) : undefined, s === 'Assigned' ? operator : undefined)),
+    );
     return this.run(concat(...steps, defer(() => this.api.complete(t.id))).pipe(last()));
   }
 

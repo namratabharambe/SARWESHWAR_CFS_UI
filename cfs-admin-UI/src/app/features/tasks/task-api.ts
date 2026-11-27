@@ -640,6 +640,12 @@ export class TaskApi {
   equipment(): Observable<EquipmentDto[]> {
     return this.http.get<any>(this.url('/equipment'), { params: this.params({ Page: 1, PageSize: 200 }) }).pipe(map((r) => asList(r).map(mapEquipment).filter((e) => e.code)));
   }
+  /** One page of GET /equipment (Equipment screen table), with the API's total. */
+  equipmentPage(page = 1, pageSize = 10): Observable<{ items: EquipmentDto[]; total: number }> {
+    return this.http.get<any>(this.url('/equipment'), { params: this.params({ Page: page, PageSize: pageSize }) }).pipe(
+      map((r) => ({ items: asList(r).map(mapEquipment).filter((e) => e.code), total: total(r) })),
+    );
+  }
   createEquipment(e: Partial<EquipmentDto>): Observable<unknown> {
     return this.http.post(this.url('/equipment'), equipmentBody(e));
   }

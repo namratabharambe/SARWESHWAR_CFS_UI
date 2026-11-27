@@ -15,4 +15,12 @@ describe('Create Task: Source / Destination list', () => {
     expect(c.yardSlot('gate  out')).toBe('GATE OUT');
     expect(c.yardSlot('Gate In')).toBe('GATE IN');
   });
+
+  it('labels the task types Drop = Import, Pickup = Export (values sent stay Drop / Pickup)', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(CreateTaskComponent);
+    f.detectChanges();
+    const opts = [...(f.nativeElement as HTMLElement).querySelectorAll('option')].map((o) => [o.value, o.textContent!.trim()]);
+    expect(opts).toEqual(expect.arrayContaining([['Drop', 'Import'], ['Pickup', 'Export'], ['Rehandle', 'Rehandle'], ['Empty', 'Empty']]));
+  });
 });

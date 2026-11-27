@@ -1,3 +1,4 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { NewOperatorComponent } from '../../dialogs/task-new-operator';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { forkJoin, map } from 'rxjs';
@@ -116,7 +117,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
             <section class="panel lg:row-span-2">
               <h2 class="h">Basic Information</h2>
               @if (prefs.shows('columns', 'type')) {
-              <div class="row"><span>Task Type</span><b class="font-normal">{{ t.type }} Move</b></div>
+              <div class="row"><span>Task Type</span><b class="font-normal">{{ typeName(t.type) }} Move</b></div>
               }
               @if (editing() || prefs.shows('columns', 'priority')) {
               <div class="row"><span>Priority</span>
@@ -256,6 +257,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
   `,
 })
 export class TaskDetailComponent {
+  readonly typeName = typeName;
   readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);

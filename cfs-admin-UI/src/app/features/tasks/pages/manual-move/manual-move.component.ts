@@ -1,3 +1,4 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
@@ -91,7 +92,7 @@ import { ContainerSearch, Found } from '../../container-search';
             </div>
           } @else {
             <div class="grid grid-cols-2 gap-4">
-              <div><label class="lbl">Task Type</label><select class="ctl" [(ngModel)]="type">@for (o of types; track o) {<option>{{ o }}</option>}</select></div>
+              <div><label class="lbl">Task Type</label><select class="ctl" [(ngModel)]="type">@for (o of types; track o) {<option [value]="o">{{ typeName(o) }}</option>}</select></div>
               <div><label class="lbl">Priority</label><select class="ctl" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select></div>
               <div class="col-span-2"><label class="lbl">Equipment</label><app-combo [value]="equipmentSel" (valueChange)="onEquipment($event)" [options]="equipmentOptions()" placeholder="Type or select equipment" createLabel="Create new equipment…" (create)="newEquipment()" inputClass="h-[42px] w-full rounded-lg border border-slate-400 bg-white px-3 text-[15px] text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
             </div>
@@ -110,6 +111,7 @@ import { ContainerSearch, Found } from '../../container-search';
   `,
 })
 export class ManualMoveComponent {
+  readonly typeName = typeName;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
   private readonly router = inject(Router);

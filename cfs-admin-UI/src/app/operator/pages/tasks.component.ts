@@ -1,3 +1,4 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { Component, computed, inject, signal } from '@angular/core';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -43,7 +44,7 @@ const SELECT =
               <option value="">Status: All</option>@for (x of statuses; track x) { <option>{{ x }}</option> }
             </select>
             <select [class]="sel" [value]="type()" (change)="type.set($any($event.target).value)" aria-label="Container type">
-              <option value="">Type: All</option>@for (t of types; track t) { <option>{{ t }}</option> }
+              <option value="">Type: All</option>@for (t of types; track t) { <option [value]="t">{{ typeName(t) }}</option> }
             </select>
             @if (activeCount() > 0) {
               <span class="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">{{ activeCount() }} active</span>
@@ -81,7 +82,7 @@ const SELECT =
               <span class="op-chip" [class]="'op-chip ' + t.priority.toLowerCase()">{{ t.priority }}</span>
             </div>
             <div class="op-row op-between">
-              <span class="op-muted">{{ t.id }} &middot; {{ t.type }}</span>
+              <span class="op-muted">{{ t.id }} &middot; {{ typeName(t.type) }}</span>
               <span class="op-chip orange"><span class="material-icons" style="font-size:14px">timer</span>Due {{ time(t.due) }}</span>
             </div>
             <div class="route"><span>{{ slot(t.source, t.containerSize) }}</span><span class="material-icons">arrow_forward</span><span>{{ slot(t.dest, t.containerSize) }}</span></div>
@@ -115,7 +116,7 @@ const SELECT =
                 @if (col('status')) {<td><span [class]="'pill ' + tone(t.status)">{{ t.status }}</span></td>}
                 @if (col('cascading')) {<td class="role" [class]="l.role === 'Sub' ? 'sub' : l.role ? 'main' : 'none'" [title]="l.role === 'Sub' ? t.id : ''">{{ l.role || '—' }}</td>}
                 @if (col('container')) {<td class="mono">{{ t.container }}</td>}
-                @if (col('type') && l.span) {<td [attr.rowspan]="l.span">{{ t.type }}</td>}
+                @if (col('type') && l.span) {<td [attr.rowspan]="l.span">{{ typeName(t.type) }}</td>}
                 @if (col('priority') && l.span) {<td [attr.rowspan]="l.span"><span [class]="'pill ' + (t.priority === 'High' ? 'red' : t.priority === 'Medium' ? 'blue' : 'gray')">{{ t.priority }}</span></td>}
                 @if (col('due')) {<td class="nowrap">{{ time(t.due) }}</td>}
                 @if (col('source')) {<td class="nowrap">{{ slot(t.source, t.containerSize) }}</td>}
@@ -181,6 +182,7 @@ const SELECT =
   `,
 })
 export class TasksComponent {
+  readonly typeName = typeName;
   readonly slot = slotLabel;
   readonly s = inject(OperatorStore);
   private readonly router = inject(Router);

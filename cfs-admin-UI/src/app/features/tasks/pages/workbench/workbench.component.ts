@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { PageHeaderComponent, TaskActionsComponent } from '../../dialogs/task-header';
-import { TaskStore } from '../../task-store';
+import { TaskStore, typeName } from '../../task-store';
 import { TaskApi, enumKey, pick } from '../../task-api';
 import { TaskPrefs } from '../../task-prefs';
 import { TaskListComponent } from '../task-list/task-list.component';
@@ -102,7 +102,7 @@ interface Slice {
                   @for (a of d.arcs; track a.label) {
                     <circle cx="50" cy="50" r="40" fill="none" class="seg" [class.on]="hover() === a.label" [attr.stroke]="a.color"
                       [attr.stroke-width]="hover() === a.label ? 15 : 12" [attr.stroke-dasharray]="a.dash" [attr.stroke-dashoffset]="a.offset"
-                      (mouseenter)="hover.set(a.label)" (mouseleave)="hover.set('')" (click)="drill(d, a.label)"><title>{{ a.label }}: {{ a.value }}</title></circle>
+                      (mouseenter)="hover.set(a.label)" (mouseleave)="hover.set('')" (click)="drill(d, a.label)"><title>{{ typeName(a.label) }}: {{ a.value }}</title></circle>
                   }
                 </svg>
                 <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
@@ -114,7 +114,7 @@ interface Slice {
                 @for (s of d.data; track s.label) {
                   <li class="legend-row" [class.on]="hover() === s.label" (mouseenter)="hover.set(s.label)" (mouseleave)="hover.set('')" (click)="drill(d, s.label)">
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" [style.background]="s.color"></span>
-                    <span class="flex-1 truncate text-slate-600 dark:text-slate-300">{{ s.label }}</span>
+                    <span class="flex-1 truncate text-slate-600 dark:text-slate-300">{{ typeName(s.label) }}</span>
                     <span class="font-bold text-slate-900 dark:text-white">{{ s.value.toLocaleString() }}</span>
                     <span class="w-9 text-right text-slate-400">{{ pct(d, s.value) }}%</span>
                   </li>
@@ -132,6 +132,8 @@ interface Slice {
   `,
 })
 export class TaskWorkbenchComponent {
+  /** Donut / legend label: Drop = Import, Pickup = Export (counts and drill-down keep the real type). */
+  readonly typeName = typeName;
   private readonly router = inject(Router);
   private readonly prefs = inject(TaskPrefs);
   shows = (k: string) => this.prefs.shows('visuals', k);

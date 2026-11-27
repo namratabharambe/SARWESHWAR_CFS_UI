@@ -1,48 +1,61 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
-import { TaskApi, pick } from '../../../tasks/task-api';
+import { Observable, map, tap } from 'rxjs';
+import { EquipmentDto, TaskApi, pick } from '../../../tasks/task-api';
 import { EquipmentRecord, EquipmentStatus, EquipmentType } from './equipment-master.models';
 
 const STATUS_IN: Record<string, EquipmentStatus> = { AVAILABLE: 'Active', ACTIVE: 'Active', IN_SERVICE: 'In Service', MAINTENANCE: 'Maintenance', OFFLINE: 'Offline' };
 const STATUS_OUT: Record<EquipmentStatus, string> = { Active: 'Active', 'In Service': 'Active', Maintenance: 'Maintenance', Offline: 'Offline' };
 const fmt = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '') : (v ?? ''));
 
+const toRecord = (d: EquipmentDto): EquipmentRecord => ({
+  id: d.id,
+  equipmentId: d.code || d.name,
+  type: (d.type || 'Reach Stacker') as EquipmentType,
+  makeModel: String(pick(d.raw, 'makeModel', 'model', 'make') ?? ''),
+  status: STATUS_IN[d.status] ?? 'Active',
+  currentLocation: String(pick(d.raw, 'currentLocation', 'location') ?? ''),
+  lastUpdate: fmt(pick(d.raw, 'lastUpdate', 'updatedAt', 'lastSeenAt')),
+  batteryLevel: pick(d.raw, 'batteryLevel', 'battery') as number | undefined,
+  assignedOperator: String(pick(d.raw, 'assignedOperator', 'operatorName', 'operator') ?? '') || undefined,
+  serialNumber: String(pick(d.raw, 'serialNumber', 'serialNo') ?? '') || undefined,
+});
+
 /**
- * The one list of registered equipment, kept on the server (GET / POST / PUT / DELETE /equipment). Admin > Equipment
- * edits it, and the task screens (Create Task, Manual Move, task filters) read their equipment choices from it.
+ * Registered equipment, kept on the server (GET / POST / PUT / DELETE /equipment). The Equipment screen pages it on the
+ * server (`page`); the task screens' dropdowns (Create Task, Manual Move, task filters) read the full list, which loads
+ * once, only when one of them first reads `equipmentList`.
  */
 @Injectable({ providedIn: 'root' })
 export class EquipmentStore {
   private readonly api = inject(TaskApi);
-  readonly equipmentList = signal<EquipmentRecord[]>([]);
+  private readonly all = signal<EquipmentRecord[]>([]);
+  private started = false;
+  /** Every registered piece of equipment (dropdowns). Reading it starts the one full load. */
+  readonly equipmentList = computed(() => (this.ensure(), this.all()));
   readonly loading = signal(false);
   readonly error = signal('');
+  /** Bumped after every add / edit / delete, so the Equipment screen reloads its page. */
+  readonly changed = signal(0);
 
   /** Every registered piece of equipment, as offered by the task screens. */
   readonly registered = computed(() => this.equipmentList().map((e) => ({ id: e.equipmentId, type: e.type, status: e.status })));
 
-  constructor() {
-    this.load();
+  private ensure(): void {
+    if (this.started) return;
+    this.started = true;
+    queueMicrotask(() => this.load()); // not inside the computed that asked
+  }
+
+  /** One page for the Equipment screen (GET /equipment?Page=&PageSize=). */
+  page(page: number, pageSize: number): Observable<{ items: EquipmentRecord[]; total: number }> {
+    return this.api.equipmentPage(page, pageSize).pipe(map((r) => ({ items: r.items.map(toRecord), total: r.total || r.items.length })));
   }
 
   load(): void {
     this.loading.set(true);
     this.api.equipment().subscribe({
       next: (list) => {
-        this.equipmentList.set(
-          list.map((d): EquipmentRecord => ({
-            id: d.id,
-            equipmentId: d.code || d.name,
-            type: (d.type || 'Reach Stacker') as EquipmentType,
-            makeModel: String(pick(d.raw, 'makeModel', 'model', 'make') ?? ''),
-            status: STATUS_IN[d.status] ?? 'Active',
-            currentLocation: String(pick(d.raw, 'currentLocation', 'location') ?? ''),
-            lastUpdate: fmt(pick(d.raw, 'lastUpdate', 'updatedAt', 'lastSeenAt')),
-            batteryLevel: pick(d.raw, 'batteryLevel', 'battery') as number | undefined,
-            assignedOperator: String(pick(d.raw, 'assignedOperator', 'operatorName', 'operator') ?? '') || undefined,
-            serialNumber: String(pick(d.raw, 'serialNumber', 'serialNo') ?? '') || undefined,
-          })),
-        );
+        this.all.set(list.map(toRecord));
         this.error.set('');
         this.loading.set(false);
       },
@@ -60,13 +73,18 @@ export class EquipmentStore {
     };
   }
 
+  /** After a change: the Equipment screen reloads its page; the full list reloads only if a dropdown already loaded it. */
+  private done = () => {
+    this.changed.update((n) => n + 1);
+    if (this.started) this.load();
+  };
   add(r: Partial<EquipmentRecord>): Observable<unknown> {
-    return this.api.createEquipment(this.body(r)).pipe(tap(() => this.load()));
+    return this.api.createEquipment(this.body(r)).pipe(tap(this.done));
   }
   save(id: string, r: Partial<EquipmentRecord>): Observable<unknown> {
-    return this.api.updateEquipment(id, this.body(r)).pipe(tap(() => this.load()));
+    return this.api.updateEquipment(id, this.body(r)).pipe(tap(this.done));
   }
   remove(id: string): Observable<unknown> {
-    return this.api.deleteEquipment(id).pipe(tap(() => this.load()));
+    return this.api.deleteEquipment(id).pipe(tap(this.done));
   }
 }

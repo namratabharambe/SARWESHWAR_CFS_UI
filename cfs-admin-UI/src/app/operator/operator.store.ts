@@ -1,5 +1,4 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { concat, defer } from 'rxjs';
 import { Task, TaskStore, TStatus, apiError, chainOrder } from 'app/features/tasks/task-store';
 import { AuthService } from 'core/auth/auth.service';
 import { ALERTS, Scan, SCANS } from './operator.data';
@@ -160,8 +159,8 @@ export class OperatorStore {
   }
 
   /**
-   * Opening (or pressing Start on) a task moves it to In Progress in the main module. An unassigned task is first
-   * assigned to the signed-in operator, so its history shows Assigned -> In Progress.
+   * Step 1, Started: opening (or pressing Start on) a task sets it to Assigned, to the signed-in operator when it had none.
+   * Step 2 (Pickup) sets In Progress, step 3 (Drop) Completed.
    */
   start(t: Task): void {
     const me = t.operator === 'Unassigned' ? this.name() : t.operator;
@@ -170,24 +169,19 @@ export class OperatorStore {
     // Task List uses for a cascading task.
     const rest = this.chainOf(t).filter((x) => x.id !== t.id && (!x.operator || x.operator === 'Unassigned')).map((x) => x.id);
     if (rest.length) this.store.assign(rest, me).subscribe({ error: (e) => this.fail(e) });
-    const go =
-      t.status === 'Unassigned' ? concat(this.store.setStatus(t.id, 'Assigned', me), defer(() => this.store.setStatus(t.id, 'In Progress', me)))
-      : t.status === 'Assigned' ? this.store.setStatus(t.id, 'In Progress', me)
-      : null;
+    const go = t.status === 'Unassigned' ? this.store.setStatus(t.id, 'Assigned', me) : null;
     go?.subscribe({ error: (e) => this.fail(e) });
-    if (go || WORKING.includes(t.status)) setActiveTask(this.key(), t.id);
+    if (go || t.status === 'Assigned' || WORKING.includes(t.status)) setActiveTask(this.key(), t.id);
   }
   /** Cancelling from the execution screen puts the task back to Assigned. */
   release(t: Task): void {
     setActiveTask(this.key(), null);
     if (WORKING.includes(t.status)) this.store.setStatus(t.id, 'Assigned').subscribe({ error: (e) => this.fail(e) });
   }
-  /**
-   * An operator step done, shown at once in the Task List: "Arrived at Pickup" after Go to Pickup, "Pickup Done" after
-   * the scan and Confirm Pickup. Never moves a task backwards.
-   */
-  step(t: Task, status: 'Arrived at Pickup' | 'Pickup Done'): void {
-    if (WORKING.indexOf(t.status) < WORKING.indexOf(status)) this.store.setStatus(t.id, status).subscribe({ error: (e) => this.fail(e) });
+  /** Step 2, Pickup (container scanned and confirmed): the task becomes In Progress. Never moves a task backwards. */
+  pickup(t: Task): void {
+    if (t.status === 'Unassigned' || t.status === 'Assigned')
+      this.store.setStatus(t.id, 'In Progress', t.operator === 'Unassigned' ? this.name() : t.operator).subscribe({ error: (e) => this.fail(e) });
   }
 
   /** Completes the task in the main module and logs the pick + drop; counts them as queued if offline. */

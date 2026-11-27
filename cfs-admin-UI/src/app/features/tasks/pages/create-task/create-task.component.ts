@@ -9,7 +9,7 @@ import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 import { BASE, slotDetail } from '../optimize/optimize.component';
 import { PageHeaderComponent } from '../../dialogs/task-header';
 import {
-  NEW_ENTRY, PRIORITIES, SettingsStore, TaskRef, TaskStore, TPriority, TStatus, TType, TYPES, apiError,
+  NEW_ENTRY, PRIORITIES, SettingsStore, TaskRef, TaskStore, TPriority, TStatus, TType, TYPES, apiError, typeName,
 } from '../../task-store';
 import { TaskApi } from '../../task-api';
 import { ComboComponent } from '../../dialogs/task-combo';
@@ -92,7 +92,7 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                 <div><label class="lbl" for="ct-type">Task Type *</label>
                   <select id="ct-type" class="ctl" [ngModel]="type" [class.!border-red-400]="typeMissing()" (ngModelChange)="onTaskTypeChange($event)">
                     <option value="" disabled>Select task type</option>
-                    @for (o of types; track o) {<option [value]="o">{{ o }}</option>}
+                    @for (o of types; track o) {<option [value]="o">{{ typeName(o) }}</option>}
                   </select>
                   @if (typeMissing()) {<p class="mt-1 text-xs font-semibold text-red-600">Select a task type first.</p>}</div>
                 @if (prefs.shows('fields', 'priority')) {
@@ -461,6 +461,7 @@ export class CreateTaskComponent {
 
   /** Task types offered here: Cascading tasks are made in the Cascading Planner, not on Create Task. */
   readonly types = TYPES.filter((t) => t !== 'Cascading');
+  readonly typeName = typeName;
   readonly priorities = PRIORITIES;
   private readonly ref = inject(TaskRef);
   private readonly api = inject(TaskApi);
