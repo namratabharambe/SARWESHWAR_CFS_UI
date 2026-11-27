@@ -197,7 +197,7 @@ export class TaskWorkbenchComponent {
     const raw = [
       {
         key: 'byType', title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',
-        data: by('type', [['Pickup', '#1d6fe0'], ['Drop', '#f5b800'], ['Rehandle', '#f08a24'], ['Cascading', '#e5733a'], ['Empty', '#3b6fb6']]),
+        data: by('type', [['Export', '#10b981'], ['Pickup', '#1d6fe0'], ['Drop', '#f5b800'], ['Rehandle', '#f08a24'], ['Cascading', '#e5733a'], ['Empty', '#3b6fb6']]),
       },
       {
         key: 'byPriority', title: 'By Priority', param: 'priority', center: String(total), sub: 'Tasks', icon: 'flag', subtitle: 'Share of tasks by urgency',

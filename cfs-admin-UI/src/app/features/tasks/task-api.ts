@@ -62,8 +62,8 @@ const STATUS_OUT: Record<TStatus, string> = {
 };
 export const statusIn = (s: any): TStatus => STATUS_IN[key(s)] ?? 'Unassigned';
 export const statusOut = (s: TStatus): string => STATUS_OUT[s];
-const TYPES_ALL: TType[] = ['Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'];
-const typeIn = (s: any): TType => TYPES_ALL.find((t) => t.toUpperCase() === key(s).replace('_', '')) ?? 'Pickup';
+const TYPES_ALL: TType[] = ['Export', 'Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'];
+const typeIn = (s: any): TType => TYPES_ALL.find((t) => t.toUpperCase() === key(s).replace('_', '')) ?? 'Export';
 const prioIn = (s: any): TPriority => (['High', 'Medium', 'Low'] as TPriority[]).find((p) => p.toUpperCase() === key(s)) ?? 'Medium';
 const slaIn = (s: any): TSla => {
   const k = key(s);
@@ -238,7 +238,17 @@ function rankedAlts(best: any, list: any[]): Alt[] {
 export function mapContainerMove(res: any): Recommendation {
   const r = unwrap(res);
   const alts = rankedAlts(r?.recommended_slot, r?.candidates ?? []);
-  return { suggested: alts[0], alternatives: alts.slice(1), raw: r, cascade: mapCascade(r) };
+  let suggested = alts[0];
+  const targetLoc = String(r?.target_location ?? r?.recommended_slot?.parking_location ?? '').trim();
+  if (/gate.?out/i.test(targetLoc)) {
+    suggested = {
+      slot: 'Gate Out',
+      score: 100,
+      tags: ['Gate Out'],
+      label: 'Gate Out',
+    };
+  }
+  return { suggested, alternatives: alts.slice(1).filter((a) => a.slot !== 'Gate Out'), raw: r, cascade: mapCascade(r) };
 }
 
 /** One task of POST /tasks/linked (field names as the backend's Swagger). */
