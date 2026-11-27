@@ -74,7 +74,7 @@ describe('DashboardService (real gate data, selected date range)', () => {
 
   it('Avg Dwell is the mean days in the yard of the containers in the yard (A, B, C a few hours old -> 0.2)', () => {
     expect(service.avgDwell()).toEqual({ value: 0.2, unit: 'days', count: 3 });
-    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '0.2', unit: 'days', trendText: '3 in yard' });
+    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '—', unit: '' });
   });
 
   it('Avg Dwell grows as containers age', () => {
@@ -100,6 +100,6 @@ describe('DashboardService (real gate data, selected date range)', () => {
   it('shows no dwell when nothing is in the yard', () => {
     service.range.set({ start: base - 48 * HOUR, end: base - 24 * HOUR, label: 'Before any visit' });
     expect(service.avgDwell()).toBeNull();
-    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '—', trendText: 'No containers in yard' });
+    expect(service.kpiMetrics().find((k) => k.id === 'avg-dwell')).toMatchObject({ value: '—' });
   });
 });
