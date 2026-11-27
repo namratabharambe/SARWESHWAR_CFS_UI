@@ -8,7 +8,7 @@
     </div>
   }
 
-  <!-- Title row: label on the left, actions (Advanced Search, Add Container, Export) on the right -->
+  <!-- Title row: label on the left, actions (Advanced Search, Add Container) on the right -->
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h1 class="text-[28px] md:text-3xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ 'INVENTORY.TITLE' | translate }}</h1>
     <div class="flex flex-wrap items-center gap-2.5">
@@ -20,18 +20,6 @@
         class="flex h-9 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
         <span class="material-icons text-sm">add</span><span>{{ 'INVENTORY.ADD_CONTAINER' | translate }}</span>
       </button>
-        <!-- Export: the inventory list (with the filters applied) as CSV -->
-        <button type="button"
-          class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
-          (click)="exportCsv()"
-          title="Export container inventory as CSV">
-          <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-            <path fill-rule="evenodd"
-              d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
-              clip-rule="evenodd" />
-          </svg>
-          <span>Export</span>
-        </button>
       <button type="button" (click)="showCards.set(!showCards())" [title]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'"
         class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-all hover:bg-slate-50 hover:text-brand dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-300">
         <span class="material-icons text-xl">{{ showCards() ? 'visibility' : 'visibility_off' }}</span>
@@ -128,7 +116,7 @@
   <!-- Main Table Card Container (Follows Gate Events Module Structure) -->
   <div
     class="inventory-table-card rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
-    <!-- Streamlined Toolbar: Search on Left Corner, Date Selector + Export on Right Corner -->
+    <!-- Streamlined Toolbar: Search on the left, filters on the right -->
     <div
       class="filters-bar-container relative flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#111a2e]">
       <!-- Left Corner: Live Search Box + Filter -->
@@ -169,7 +157,7 @@
       </div>
       </div>
 
-      <!-- Right Corner: Date Selector + Export Button -->
+      <!-- Right Corner: filters -->
       <div class="filter-controls-right flex flex-wrap items-center gap-2.5 shrink-0">
         <button type="button" (click)="toggleFilters()" [attr.aria-expanded]="showFilters()"
           class="flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all cursor-pointer"

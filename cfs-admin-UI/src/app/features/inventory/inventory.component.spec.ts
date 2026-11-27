@@ -83,10 +83,4 @@ describe('InventoryComponent', () => {
     expect(filtered.length).toBe(1);
     expect(filtered[0].id).toBe('c-1');
   });
-
-  it('Export exports the (filtered) inventory list', () => {
-    const spy = vi.spyOn(inventoryService, 'exportDataToCsv');
-    component.exportCsv();
-    expect(spy).toHaveBeenCalledWith();
-  });
 });

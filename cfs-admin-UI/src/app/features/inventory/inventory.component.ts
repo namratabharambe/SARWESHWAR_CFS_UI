@@ -350,10 +350,6 @@ export class InventoryComponent {
     this.inventoryService.showToast('Live container inventory refreshed.');
   }
 
-  public exportCsv(): void {
-    this.inventoryService.exportDataToCsv();
-  }
-
   public setPage(page: number): void {
     this.inventoryService.setPage(page);
   }
