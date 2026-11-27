@@ -23,6 +23,7 @@ import { catchError } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { AlertService } from 'shared/services/alert.service';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
+import { parseDwellSummary } from 'shared/utils/dwell-tiers';
 import {
   isCreatedToday,
   isVisitArrivalToday,
@@ -88,8 +89,9 @@ export class DashboardService {
   private readonly cargoNow = signal<{ importCount: number; exportCount: number; emptyCount: number; hazardousCount: number; total: number } | null>(null);
   private readonly useCargoNow = computed(() => !!this.cargoNow() && this.rangeBounds().end >= Date.now() - HOUR_MS);
 
-  // Live Database Gate Counts
+  // Live Database Gate Counts & Dwell Summary
   public readonly gateCounts = signal<GateCountsResponse | null>(null);
+  public readonly dwellSummary = signal<unknown | null>(null);
 
   // Filter Signals
   public readonly selectedDateRange = signal<string>('Today');
@@ -224,29 +226,27 @@ export class DashboardService {
   public readonly kpiMetrics = computed<DashboardKpiMetric[]>(() => {
     const gateIn = this.trend('IN');
     const gateOut = this.trend('OUT');
-    const dwell = this.avgDwell();
     const alerts = this.activeAlertCount();
     const fmt = (n: number) => n.toLocaleString('en-US');
-    // KPI cards come from GET /gate/counts; a value the API does not send falls back to the loaded gate activity.
+    // Gate Total / Gate In / Gate Out come from GET /gate/counts.
+    // In Yard and Avg Dwell Time come from GET /inventory/dwell/summary.
     const c = this.gateCounts();
+    const ds = parseDwellSummary(this.dwellSummary());
     const api = (n: number | undefined, fallback: number) => (typeof n === 'number' ? n : fallback);
-    const dwellApi = /^\s*([\d.]+)\s*(\D*)$/.exec(c?.avgDwellTime ?? '');
     return [
       // Gate In / Gate Out / Total: the totals from GET /gate/counts (totalGateIn / totalGateOut / totalCount), so the
       // cards match the API; today (todayGateIn / todayGateOut) is on the second line. Without counts,
       // the loaded activity is used.
       { id: 'total-containers', label: 'Total Gate Events', value: fmt(api(c?.totalCount, c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.rangeGateIn() + this.rangeGateOut())), trendText: c?.todayGateIn != null || c?.todayGateOut != null ? `${fmt((c?.todayGateIn ?? 0) + (c?.todayGateOut ?? 0))} today` : 'Gate in + gate out', iconType: 'containers', colorTheme: 'blue', route: '/inventory' },
-      { id: 'in-yard', label: 'In Yard', value: fmt(api(c?.inYard, this.inYardCount())), trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
+      { id: 'in-yard', label: 'In Yard', value: ds.inYard !== null ? fmt(ds.inYard) : '—', trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
       { id: 'gate-in', label: 'Gate In', value: fmt(api(c?.totalGateIn, this.rangeGateIn())), trendText: c?.todayGateIn != null ? `${fmt(c.todayGateIn)} today` : gateIn.text, trendDirection: c?.todayGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
       { id: 'gate-out', label: 'Gate Out', value: fmt(api(c?.totalGateOut, this.rangeGateOut())), trendText: c?.todayGateOut != null ? `${fmt(c.todayGateOut)} today` : gateOut.text, trendDirection: c?.todayGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
-      dwellApi
-        ? { id: 'avg-dwell', label: 'Avg Dwell Time', value: dwellApi[1], unit: dwellApi[2].trim() || 'days', trendText: `${fmt(api(c?.inYard, this.inYardCount()))} in yard`, iconType: 'clock', colorTheme: 'gray', route: '/inventory' }
-        : {
+      {
         id: 'avg-dwell',
         label: 'Avg Dwell Time',
-        value: dwell ? String(dwell.value) : '—',
-        unit: dwell ? dwell.unit : '',
-        trendText: dwell ? `${fmt(dwell.count)} in yard` : 'No containers in yard',
+        value: ds.avgDwellValue ?? '—',
+        unit: ds.avgDwellValue !== null ? ds.avgDwellUnit : '',
+        trendText: ds.inYard !== null ? `${fmt(ds.inYard)} in yard` : '',
         iconType: 'clock',
         colorTheme: 'gray',
         route: '/inventory',
@@ -521,8 +521,10 @@ export class DashboardService {
 
   /** The Dashboard's every-visit load; started by the Dashboard page (not on login) and stopped when it is left. */
   private visitsSub?: Subscription;
+  private dwellSub?: Subscription;
   public stopGateActivities(): void {
     this.visitsSub?.unsubscribe();
+    this.dwellSub?.unsubscribe();
   }
 
   private applyGateCountsToDashboard(counts: GateCountsResponse): void {
@@ -593,6 +595,12 @@ export class DashboardService {
     // containers are listed so each one moves out of its cargo slice into the Hazardous slice: the slices still add up.
     const api = this.inventoryApi;
     if (api) {
+      this.dwellSub?.unsubscribe();
+      this.dwellSub = api.dwellSummary().subscribe({
+        next: (s) => this.dwellSummary.set(s ?? null),
+        error: () => this.dwellSummary.set(null),
+      });
+
       forkJoin({
         s: api.summary(),
         haz: api.containers({ hazardous: 'Yes', location: 'In Yard', page: 1, pageSize: 200 }).pipe(catchError(() => of(null))),

@@ -83,14 +83,70 @@ describe('report screens', () => {
         r.params.has('to'),
     );
     visitsReq.flush({ page: 1, pageSize: 200, totalCount: 0, totalPages: 0, items: [] });
+
+    const invCountsReq = httpMock.expectOne(
+      (r) => r.url.endsWith('/inventory/counts') && r.method === 'GET',
+    );
+    invCountsReq.flush({
+      totalContainers: 365,
+      byCargo: {
+        import: 180,
+        export: 110,
+        empty: 75,
+      },
+    });
+
+    const dwellSummaryReq = httpMock.expectOne(
+      (r) => r.url.includes('/inventory/dwell/summary') && r.method === 'GET',
+    );
+    dwellSummaryReq.flush({
+      tiers: [10, 12, 8, 10, 10],
+      inYard: 50,
+      avgDwellDays: 5.9,
+    });
+
+    const yardSummaryReq = httpMock.expectOne(
+      (r) => r.url.endsWith('/yard/summary') && r.method === 'GET',
+    );
+    yardSummaryReq.flush({
+      totalBlocks: 4,
+      totalSlots: 1000,
+      occupied: 720,
+      available: 280,
+      occupiedPercentage: 72,
+      availablePercentage: 28,
+    });
     fixture.detectChanges();
+
+    expect(fixture.componentInstance.inventory()).toMatchObject({
+      live: true,
+      total: 365,
+      slices: [
+        { label: 'Import', value: 180 },
+        { label: 'Export', value: 110 },
+        { label: 'Empty', value: 75 },
+      ],
+    });
+    expect(fixture.componentInstance.yardOccupancy()).toMatchObject({
+      live: true,
+      center: '72%',
+      caption: '720 / 1,000 slots',
+      footer: '280 available · 4 blocks',
+    });
+    expect(el.textContent).toContain('365');
+    expect(el.textContent).toContain('72%');
+    expect(el.textContent).toContain('720 / 1,000 slots');
+    expect(el.textContent).not.toContain('Transhipment');
+    expect(el.textContent).not.toContain('On Hold');
+    const occupancyCard = Array.from(el.querySelectorAll('.rp-card')).find((c) => c.textContent?.includes('Yard Occupancy'));
+    expect(occupancyCard?.querySelector('.rp-demo')).toBeNull();
 
     const kpis = fixture.componentInstance.kpis();
     expect(kpis.find((k) => k.label === 'Total Containers')?.value).toBe('320');
     expect(kpis.find((k) => k.label === 'Gate In')?.value).toBe('185');
     expect(kpis.find((k) => k.label === 'Gate Out')?.value).toBe('135');
     expect(kpis.find((k) => k.label === 'Gate On-Site')?.value).toBe('50');
-    expect(kpis.find((k) => k.label === 'Avg Dwell Time')?.value).toBe('1.8 days');
+    expect(kpis.find((k) => k.label === 'Avg Dwell Time')).toMatchObject({ value: '5.9', unit: 'days' });
     expect(kpis.find((k) => k.label === 'Active Alerts')?.value).toBe('7');
 
     // Changing date range filter reloads counts and visits with new range params
