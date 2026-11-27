@@ -79,8 +79,10 @@ export const kindOf = (c: ContainerInventoryItem): string => KIND_PATTERNS.find(
  */
 export function typeCounts(summary: unknown): Record<string, number> | null {
   const s = summary as Record<string, unknown> | null;
-  const raw = s && (s['byType'] ?? s['byContainerType'] ?? s['types'] ?? s['containerTypes']);
+  let raw: any = s && (s['byType'] ?? s['byContainerType'] ?? s['types'] ?? s['containerTypes']);
   if (!raw || typeof raw !== 'object') return null;
+  // GET /inventory/counts: byType = { total, reefer: { count }, ..., items: [{ type: 'Open Top', count }] }.
+  if (Array.isArray(raw.items)) raw = raw.items;
   const pairs: [string, unknown][] = Array.isArray(raw)
     ? raw.map((r: any) => [String(r?.type ?? r?.name ?? r?.label ?? r?.key ?? ''), r?.count ?? r?.value ?? r?.total])
     : Object.entries(raw);

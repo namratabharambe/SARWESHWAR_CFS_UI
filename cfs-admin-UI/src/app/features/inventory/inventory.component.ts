@@ -172,7 +172,7 @@ export class InventoryComponent {
   public readonly typeMix = computed(() => {
     // Counts per type from GET /inventory/summary when it sends them (no full list needed); else from the containers
     // already loaded for other filters (the inventory records, like the table, not the gate-visit merge).
-    const fromApi = typeCounts(this.inventoryService.summary());
+    const fromApi = typeCounts(this.inventoryService.counts()) ?? typeCounts(this.inventoryService.summary());
     const api = this.inventoryService.apiContainers();
     const list = api.length ? api : this.inventoryService.containers();
     const countOf = (type: string) => (fromApi ? (fromApi[type.toLowerCase()] ?? 0) : list.filter((c) => kindOf(c) === type).length);
