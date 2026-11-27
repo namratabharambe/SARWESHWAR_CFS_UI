@@ -53,6 +53,9 @@ export type GateDirection = 'IN' | 'OUT';
 export type EventStatus = 'Verified' | 'Review';
 
 /** Inbound Truck Queue (PN120 board M09, screen 2). */
+/** One day in ms: the window of the 24 Hrs KPI cards. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export type QueueTab = 'all' | 'queued' | 'processing' | 'review' | 'exceptions';
 export type QueueStatus = 'Processed' | 'OCR Review' | 'Exception';
 
@@ -391,7 +394,9 @@ export class GateEventsComponent implements OnInit {
       !!this.statusFilter() ||
       this.confidenceFilter() !== 'All' ||
       this.sortBy() !== 'date-desc' ||
-      this.selectedKpiFilter() !== 'All',
+      // Gate In / Gate Out / Today cards go to the API (visitQuery); OCR Verified / In Review are checked here.
+      this.selectedKpiFilter() === 'OCR Verified' ||
+      this.selectedKpiFilter() === 'In Review',
   );
 
   /** Pager total: server count while paging server-side, else the filtered rows. */
@@ -551,6 +556,12 @@ export class GateEventsComponent implements OnInit {
     this.loadGateEvents();
   }
 
+  /** The active card as the filter chip shows it, with its time window: "Total Gate In · 24 Hrs", "Today Gate In · Today". */
+  public readonly kpiChip = computed(() => {
+    const k = this.selectedKpiFilter();
+    return k.startsWith('Total Gate') ? `${k} · 24 Hrs` : k.startsWith('Today') ? `${k} · since midnight` : k;
+  });
+
   public selectKpiCard(kpi: string): void {
     if (this.selectedKpiFilter() === kpi) {
       this.selectedKpiFilter.set('All');
@@ -558,7 +569,7 @@ export class GateEventsComponent implements OnInit {
       this.selectedKpiFilter.set(kpi);
     }
     this.currentPage.set(1);
-    this.ensureRowSource();
+    this.loadGateEvents(); // the card is part of the API query: load that card's events
   }
 
   public readonly fromDate = signal<string | undefined>(undefined);
@@ -650,9 +661,15 @@ export class GateEventsComponent implements OnInit {
     const containerNumber = this.containerFilter().trim() || query || undefined;
 
     const cycle = this.cycleFilter();
-    const eventType = cycle === 'IN' ? 'GATE_IN' : cycle === 'OUT' ? 'GATE_OUT' : undefined;
+    // KPI card clicked: the API is asked for that card's events only: its direction, and its time window: the
+    // "Total Gate In / Out (24 Hrs)" cards the last 24 hours, the Today cards since midnight. A picked date range wins.
+    const kpi = this.selectedKpiFilter().replace(/\s+/g, ' ').trim();
+    const kpiDir = /Gate In$/.test(kpi) ? 'GATE_IN' : /Gate Out$/.test(kpi) ? 'GATE_OUT' : undefined;
+    const eventType = kpiDir ?? (cycle === 'IN' ? 'GATE_IN' : cycle === 'OUT' ? 'GATE_OUT' : undefined);
+    const start = kpi.startsWith('Today') ? new Date().setHours(0, 0, 0, 0) : kpi.startsWith('Total Gate') ? Date.now() - DAY_MS : 0;
+    const since = start && !from ? new Date(start).toISOString() : from;
 
-    return { siteId, clientId, from, to, containerNumber, eventType };
+    return { siteId, clientId, from: since, to, containerNumber, eventType };
   }
 
   private countsKey = '';
@@ -1295,17 +1312,18 @@ export class GateEventsComponent implements OnInit {
       arrivalsTrend: `${todayIn} arrivals today`,
       todayDepartures: todayOut,
       departuresTrend: `${todayOut} departures today`,
+      // Big number: the total from GET /gate/counts; the "· today" line: that API's todayGateIn / todayGateOut.
       totalCheckin: inCount,
-      // todayGateIn / todayGateOut from GET /gate/counts are counted for today, so the cards say so.
-      totalCheckinTrend: `${inCount} gate in · today`,
+      totalCheckinTrend: `${todayIn} gate in · today`,
       totalCheckout: outCount,
-      totalCheckoutTrend: `${outCount} gate out · today`,
+      totalCheckoutTrend: `${todayOut} gate out · today`,
       totalAll: totalCurrentMode,
-      totalAllTrend: `${totalCurrentMode} operations · today`,
+      totalAllTrend: `${mode === 'out' ? todayOut : mode === 'in' ? todayIn : todayIn + todayOut} operations · today`,
+      // The API's OCR verified / review counts are totals (no today figure), so these lines do not say "today".
       ocrVerified: verifiedItems,
-      ocrVerifiedPercent: `${modeDenominator > 0 ? Math.round((verifiedItems / modeDenominator) * 100) : 100}% verified · today`,
+      ocrVerifiedPercent: `${modeDenominator > 0 ? Math.round((verifiedItems / modeDenominator) * 100) : 100}% verified`,
       pendingReview: pendingReview,
-      pendingReviewTrend: `${pendingReview} pending · today`,
+      pendingReviewTrend: `${pendingReview} pending review`,
       damagedCaptures: damagedCaptures,
       damagedTrend: damagedCaptures > 0 ? `${damagedCaptures} flagged` : '0 detected',
     };
@@ -1559,8 +1577,9 @@ export class GateEventsComponent implements OnInit {
       if (targetDir !== 'All' && item.direction !== targetDir) return false;
 
       // Active KPI Card Filter
-      if (kpi === 'Total Gate In' && item.direction !== 'IN') return false;
-      if (kpi === 'Total Gate Out' && item.direction !== 'OUT') return false;
+      // Total Gate In / Out (24 Hrs) cards: that direction in the last 24 hours (as the API was asked).
+      if (kpi === 'Total Gate In' && (item.direction !== 'IN' || this.eventTime(item) < Date.now() - DAY_MS)) return false;
+      if (kpi === 'Total Gate Out' && (item.direction !== 'OUT' || this.eventTime(item) < Date.now() - DAY_MS)) return false;
       // Today cards: GET /gate/counts todayGateIn / todayGateOut count today (since midnight), so the rows match that.
       const last24 = this.eventTime(item) >= Date.now() - 24 * 60 * 60 * 1000;
       const today = isCreatedToday(item.createdAt || item.timestamp || item.formattedCreatedAt || item.eventTime);

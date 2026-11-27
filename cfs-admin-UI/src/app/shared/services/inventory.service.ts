@@ -1099,65 +1099,6 @@ export class InventoryService {
     this.showToast(`Hold status toggled for container.`);
   }
 
-  public exportDataToCsv(selectedIds?: Set<string>): void {
-    const isSelective = !!selectedIds && selectedIds.size > 0;
-    const rows = isSelective
-      ? this.containers().filter((c) => selectedIds.has(c.id))
-      : this.filteredContainers();
-
-    if (!rows.length) {
-      this.showToast('No records available to export.');
-      return;
-    }
-
-    const headers = [
-      'Container No',
-      'Size/Type',
-      'Full/Empty',
-      'Location',
-      'Last Action',
-      'Arrival Date / Last Updated',
-      'Days in Yard',
-      'Customer',
-    ];
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [
-        headers.join(','),
-        ...rows.map((c) =>
-          [
-            c.containerNo,
-            c.sizeType,
-            c.fullEmpty,
-            c.currentLocation,
-            c.lastAction,
-            c.lastUpdated,
-            c.daysInYard,
-            c.customerName || '',
-          ]
-            .map((v) => `"${v}"`)
-            .join(','),
-        ),
-      ].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    const filename = isSelective
-      ? `container-inventory-selected-${rows.length}-${new Date().toISOString().slice(0, 10)}.csv`
-      : `container-inventory-${this.activeGateMode().toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    if (isSelective) {
-      this.showToast(`Exported ${rows.length} selected record${rows.length > 1 ? 's' : ''} to CSV.`);
-    } else {
-      this.showToast('Exported inventory to CSV.');
-    }
-  }
-
   public showToast(msg: string): void {
     this.toastMessage.set(msg);
     setTimeout(() => {
