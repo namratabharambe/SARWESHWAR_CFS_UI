@@ -156,6 +156,10 @@ export class InventoryApiService {
     this.inFlightSummary.set(key, obs);
     return obs;
   }
+  /** GET /inventory/counts: totalContainers, byCargo and byType ({ items: [{ type, count, percentage }] }). */
+  public counts(): Observable<any> {
+    return this.http.get(`${this.base}/counts`);
+  }
   public lookups(): Observable<any> {
     return this.http.get(`${this.base}/lookups`);
   }

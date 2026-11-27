@@ -39,6 +39,8 @@ export class InventoryService {
 
   /** GET /inventory/summary for the active date range; null until (unless) the API answers. */
   public readonly summary = signal<any>(null);
+  /** GET /inventory/counts (Inventory by Type); null until the API answers. */
+  public readonly counts = signal<any>(null);
   /** GET /inventory/lookups: shipping lines and yard blocks for the quick filters. */
   public readonly lookups = signal<{ lines: string[]; blocks: string[] }>({ lines: [], blocks: [] });
   /** Containers from GET /inventory/containers, merged over the gate-visit list when they arrive. */
@@ -376,6 +378,7 @@ export class InventoryService {
     const clientId = this.authService.getActiveClientId() || undefined;
     this.summary.set(null);
     this.api.summary(this.fromDate(), this.toDate()).subscribe({ next: (s) => seq === this.overviewSeq && this.summary.set(s), error: () => {} });
+    this.api.counts().subscribe({ next: (c) => seq === this.overviewSeq && this.counts.set(c), error: () => {} });
     // Fetch database gate counts directly from GET /gate/counts
     this.gateEventService.getGateCounts(siteId, clientId).subscribe({
       next: (counts) => {
