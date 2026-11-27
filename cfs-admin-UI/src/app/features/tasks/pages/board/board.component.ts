@@ -14,10 +14,10 @@ type GroupBy = 'Status' | 'Priority' | 'Type';
 const COLUMNS: Record<GroupBy, string[]> = {
   Status: ['Unassigned', 'Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done'], // Fig 8.1 columns + operator steps
   Priority: ['High', 'Medium', 'Low'],
-  Type: ['Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'],
+  Type: ['Export', 'Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'],
 };
 const TYPE_CLS: Record<string, string> = {
-  Pickup: 'bg-emerald-200 text-emerald-900', Drop: 'bg-teal-500 text-white', Rehandle: 'bg-blue-400 text-white', Cascading: 'bg-purple-300 text-purple-900', Empty: 'bg-slate-300 text-slate-700',
+  Export: 'bg-emerald-200 text-emerald-900', Pickup: 'bg-emerald-200 text-emerald-900', Drop: 'bg-teal-500 text-white', Rehandle: 'bg-blue-400 text-white', Cascading: 'bg-purple-300 text-purple-900', Empty: 'bg-slate-300 text-slate-700',
 };
 const PRI: Record<string, { cls: string; icon: string }> = {
   High: { cls: 'bg-red-200 text-red-800', icon: 'local_fire_department' },

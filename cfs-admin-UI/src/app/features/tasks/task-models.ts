@@ -1,4 +1,4 @@
-export type TType = 'Pickup' | 'Drop' | 'Rehandle' | 'Cascading' | 'Empty';
+export type TType = 'Export' | 'Pickup' | 'Drop' | 'Rehandle' | 'Cascading' | 'Empty';
 export type TPriority = 'High' | 'Medium' | 'Low';
 export type TStatus = 'Unassigned' | 'Assigned' | 'In Progress' | 'Arrived at Pickup' | 'Pickup Done' | 'Waiting' | 'On Hold' | 'Completed' | 'Failed' | 'Cancelled';
 export type TSla = 'On Track' | 'In Time' | 'Overdue';
@@ -67,7 +67,7 @@ export interface Task {
 
 export const TYPES: TType[] = ['Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'];
 /** Label shown for a task type (the value sent to the API stays the same): Drop = Import, Pickup = Export. */
-export const typeName = (t: string): string => (t === 'Drop' ? 'Import' : t === 'Pickup' ? 'Export' : t);
+export const typeName = (t: string): string => (t === 'Drop' ? 'Import' : t === 'Pickup' || t === 'Export' ? 'Export' : t);
 export const PRIORITIES: TPriority[] = ['High', 'Medium', 'Low'];
 export const STATUSES: TStatus[] = ['Unassigned', 'Assigned', 'In Progress', 'Arrived at Pickup', 'Pickup Done', 'Waiting', 'On Hold', 'Completed', 'Failed', 'Cancelled'];
 /** Dropdown value for the "+ Create new ..." entry in operator / equipment lists. */
