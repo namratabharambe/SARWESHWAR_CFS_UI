@@ -92,9 +92,11 @@ export function typeCounts(summary: unknown): Record<string, number> | null {
 }
 
 /** Where the container is in its journey, shown in the Status column. */
-export type Lifecycle = 'Gate In' | 'In Yard' | 'Location Updated' | 'Gate Out';
+export type Lifecycle = 'Gate In' | 'In Yard' | 'Overstay' | 'Location Updated' | 'Gate Out';
 export function lifecycleOf(c: ContainerInventoryItem): Lifecycle {
   if (isGateOut(c)) return 'Gate Out';
+  // The API's yardStatus "Overstay" (in the yard more than 7 days) is shown as it is.
+  if (c.yardStatus === 'Overstay') return 'Overstay';
   if (/moved|relocat|location|restack|shift/i.test(c.lastAction)) return 'Location Updated';
   return c.block ? 'In Yard' : 'Gate In';
 }
@@ -133,7 +135,7 @@ export const conditionOf = (c: ContainerInventoryItem): 'Good' | 'Damaged' => (c
 /** Yard slot as Block-Row-Bay (A-12-03), falling back to the free-text location. */
 /** Yard slot as Block-Row-Bay (A-12-03); '—' when no slot is recorded (gate-only containers carry '-' placeholders). */
 /** Yard location as the API gives it: Block-Row-Bay-Tier, e.g. B-2-B-3 (the tier is left off only when there is none). */
-export const locationCode = (c: ContainerInventoryItem): string => [c.block, c.row, c.bay, c.tier].filter((v) => v && v !== '-').join('-') || '—';
+export const locationCode = (c: ContainerInventoryItem): string => [c.block, c.row, c.bay, c.tier].filter((v) => v && v !== '-').join('-') || c.yardLocation || '—';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function fmtDateTime(raw?: string): string {

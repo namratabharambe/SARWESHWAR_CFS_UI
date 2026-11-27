@@ -17,13 +17,14 @@ const TIERS = DWELL_BUCKETS;
 
 const n = (v: number): string => v.toLocaleString('en-US');
 
-/** GET /inventory/containers rows -> the Containers In Yard list (gated-out stays left out). */
 /** A container is overstaying once it has been in the yard more than this many days (same rule as the Inventory list). */
 const OVERSTAY_DAYS = 7;
 
-const inYardRows = (rows: any[]) =>
+/** Gated out: a gate-out time, or yardStatus Gate Out. */
+const isOut = (x: any) => !!x.gateOutAt || /gate.?out/i.test(String(x.yardStatus ?? ''));
+/** GET /inventory/containers rows -> the list rows, as the API sends them (gated-out ones marked `out`). */
+const listRows = (rows: any[]) =>
   rows
-    .filter((x: any) => !x.gateOutAt && !/gate.?out/i.test(String(x.yardStatus ?? ''))) // in the yard only
     .map((x: any) => ({
       no: String(x.containerNo ?? x.containerNumber ?? ''),
       iso: realValue(x.isoCode),
@@ -31,7 +32,10 @@ const inYardRows = (rows: any[]) =>
       size: realValue(x.sizeType),
       status: realValue(x.yardStatus) || realValue(x.status),
       gateIn: String(x.gateInAt ?? ''),
+      out: isOut(x),
     }));
+/** The same rows, in the yard only (Export). */
+const inYardRows = (rows: any[]) => listRows(rows.filter((x) => !isOut(x)));
 
 /**
  * Screen 07: Dwell Monitoring & Aging Analysis: containers per dwell tier (GET /inventory/dwell/summary, else the gate
@@ -134,7 +138,7 @@ export class DwellMonitoringComponent {
     this.dwellRange.set(TIERS.some((t) => t.label === v) ? v : '');
     this.page.set(1);
   }
-  public readonly rows = signal<{ no: string; iso: string; days: number; size: string; status: string; gateIn: string }[]>([]);
+  public readonly rows = signal<ReturnType<typeof listRows>>([]);
   public readonly total = signal(0);
   public readonly listLoading = signal(false);
   public readonly listError = signal('');
@@ -149,32 +153,20 @@ export class DwellMonitoringComponent {
       const page = this.page();
       const pageSize = this.pageSize();
       const search = this.query();
-      const filtered = !!this.dwellRange() || this.status() === 'Overstay';
+      this.dwellRange(); // re-filter when the dwell range or status filter changes
+      this.status();
       untracked(() => {
         this.listSub?.unsubscribe();
         this.listLoading.set(true);
         this.listError.set('');
         const fail = () => { this.rows.set([]); this.listLoading.set(false); this.listError.set('Containers could not be loaded.'); };
-        if (filtered) {
-          // Dwell range / Overstay: the API ignores dwellMin / dwellMax, so every page is loaded (cached for 20 s, so
-          // paging does not ask again), filtered by days in yard here, and paged 10 at a time on screen.
-          // ponytail: loads the whole inventory while a dwell filter is on; use dwellMin / dwellMax once the API applies them.
-          this.listSub = this.api.allContainers(search ? { search } : {}).pipe(last()).subscribe({
-            next: (all) => {
-              const list = this.applyDays(inYardRows(all));
-              this.total.set(list.length);
-              this.rows.set(list.slice((page - 1) * pageSize, page * pageSize));
-              this.listLoading.set(false);
-            },
-            error: fail,
-          });
-          return;
-        }
-        // ponytail: the API has no working in-yard filter yet (status=inyard and location=In Yard both return nothing), so
-        // the page is asked for unfiltered and gated-out stays are hidden here; send the in-yard filter once the backend has one.
-        this.listSub = this.api.containers({ page, pageSize, ...(search ? { search } : {}) }).subscribe({
+        // One call per page: GET /inventory/containers?page=N&pageSize=10 (+ search), the next page only when it is opened,
+        // filtered to the containers in the yard by yardStatus: In Yard + Overstay (or just Overstay with that filter).
+        // Rows are also checked here, so a gated-out one never shows even if the API ignores yardStatus.
+        // ponytail: the Dwell (Days) range applies to the page on screen (the API ignores dwellMin / dwellMax).
+        this.listSub = this.api.containers({ page, pageSize, ...(search ? { search } : {}), yardStatus: this.status() === 'Overstay' ? 'Overstay' : ['In Yard', 'Overstay'] }).subscribe({
           next: (r) => {
-            const items = inYardRows(rowsOf(r));
+            const items = this.applyDays(listRows(rowsOf(r)));
             this.rows.set(items);
             this.total.set(Number(pick(r, 'total', 'totalCount') ?? items.length) || items.length);
             this.listLoading.set(false);
@@ -202,7 +194,8 @@ export class DwellMonitoringComponent {
   /** Dwell (Days) range and Status = Overstay, applied to the days in yard here (the API does not filter on dwell). */
   private applyDays<T extends { days: number }>(list: T[]): T[] {
     const tier = TIERS.find((t) => t.label === this.dwellRange());
-    return list.filter((c) => (!tier || (c.days >= tier.min && c.days <= tier.max)) && (this.status() !== 'Overstay' || c.days > OVERSTAY_DAYS));
+    return list.filter((c: any) => (!tier || (c.days >= tier.min && c.days <= tier.max)) && !c.out && // in the yard only
+      (this.status() !== 'Overstay' || c.days > OVERSTAY_DAYS));
   }
 
   public readonly exporting = signal(false);

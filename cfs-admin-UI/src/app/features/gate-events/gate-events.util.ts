@@ -3,7 +3,8 @@
 /** Lane from the gate-in camera's device ID ("CAM-L6-IN-01" -> "L6"); the short device ID when it has no lane. */
 export function laneFromDevice(deviceId: string): string {
   const m = /L(?:ANE)?[-_ ]?(\d+)/i.exec(deviceId);
-  return m ? `L${m[1]}` : deviceId ? deviceId.slice(0, 6).toUpperCase() : '—';
+  // No lane number in the id (e.g. EDGE-GATE-01): the whole device id, not a cut-off "EDGE-G".
+  return m ? `L${m[1]}` : deviceId ? deviceId.toUpperCase() : '—';
 }
 
 /** Stable small number from a string, for demo values that must not change between reloads. */

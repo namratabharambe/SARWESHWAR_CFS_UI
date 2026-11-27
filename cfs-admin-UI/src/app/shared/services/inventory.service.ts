@@ -14,7 +14,7 @@ import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
-import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters } from 'shared/types/inventory/inventory-view';
+import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, statusMatches } from 'shared/types/inventory/inventory-view';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
@@ -85,7 +85,8 @@ export class InventoryService {
     const q = this.quick();
     return (
       this.activeGateMode() === 'ALL' && this.selectedKpiFilter() === 'All' && !this.advanced() &&
-      (['status', 'type', 'block', 'hold', 'cargo'] as const).every((k) => !q[k] || q[k] === 'All') &&
+      // Status is sent to the API as yardStatus (and checked on the page), so it pages on the server too.
+      (['type', 'block', 'hold', 'cargo'] as const).every((k) => !q[k] || q[k] === 'All') &&
       (this.filter().shippingLine ?? 'All') === 'All' && !this.dateFilter() && !this.sizeFilter() && !this.locationFilter() && !this.dwellFilter() &&
       !this.rangeFrom() && !this.rangeTo() && this.sortBy() === 'date-desc'
     );
@@ -100,10 +101,15 @@ export class InventoryService {
     this.pageSub?.unsubscribe();
     this.pageLoading.set(true);
     this.pageSub = this.api
-      .containers({ page: this.currentPage(), pageSize: this.pageSize(), search, size: q.size !== 'All' ? q.size : undefined, line: q.line !== 'All' ? q.line : undefined })
+      .containers({
+        page: this.currentPage(), pageSize: this.pageSize(), search, size: q.size !== 'All' ? q.size : undefined, line: q.line !== 'All' ? q.line : undefined,
+        yardStatus: q.status && q.status !== 'All' ? q.status : undefined,
+      })
       .subscribe({
         next: (r) => {
-          this.serverPage.set({ items: oneRowPerStay(rowsOf(r).map(toInventoryItem)), total: Number(pick(r, 'total', 'totalCount') ?? 0) });
+          // The Status filter is also checked on the page, so it is right even if the API ignores yardStatus.
+          const items = oneRowPerStay(rowsOf(r).map(toInventoryItem)).filter((c) => statusMatches(c, q.status));
+          this.serverPage.set({ items, total: Number(pick(r, 'total', 'totalCount') ?? 0) });
           this.pageLoading.set(false);
         },
         error: () => {

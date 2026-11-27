@@ -8,7 +8,7 @@ import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { InventoryService } from 'shared/services/inventory.service';
 import { InventoryApiService, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
-import { conditionOf, fmtDateTime, isGateOut, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
+import { conditionOf, fmtDateTime, isGateOut, lifecycleOf, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
 import { ALERT_ROWS, AUDIT_ROWS, CUSTOMS_ROWS, DOC_TYPES, DocItem, Hold, profileOf } from '../inventory-detail.data';
 import { InventoryDwellService } from '../inventory-dwell.service';
 import { InventoryStoreService } from '../inventory-store.service';
@@ -61,7 +61,7 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
         <ng-container filters>
           <span class="rp-pill blue">{{ c.sizeType }}</span>
           <span [class]="'rp-pill ' + (status() === 'Gate-Out' ? 'gray' : 'green')">{{ status() }}</span>
-          <span [class]="'rp-pill ' + (gateOut() ? 'gray' : 'green')">{{ gateOut() ? 'Gate Out' : 'In Yard' }}</span>
+          <span [class]="'rp-pill ' + yardPill().tone">{{ yardPill().text }}</span>
           <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'printCard', c })"><span class="material-icons-outlined">print</span>Print Container Card</button>
           <button type="button" class="rp-btn" (click)="createTask(c.containerNo)"><span class="material-icons-outlined">add_task</span>Create Task</button>
           <div class="relative">
@@ -115,7 +115,7 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
               <div class="rp-card">
                 <h3 class="rp-card-title mb-2">Status & Condition</h3>
                 <dl class="grid gap-1.5" style="grid-template-columns: auto 1fr">
-                  <dt style="color: var(--rp-muted)">Status</dt><dd><span [class]="'rp-pill ' + (gateOut() ? 'gray' : 'green')">{{ gateOut() ? 'Gate Out' : 'In Yard' }}</span></dd>
+                  <dt style="color: var(--rp-muted)">Status</dt><dd><span [class]="'rp-pill ' + yardPill().tone">{{ yardPill().text }}</span></dd>
                   <dt style="color: var(--rp-muted)">Condition</dt><dd><span [class]="'rp-pill ' + (condition() === 'Good' ? 'green' : 'red')">{{ condition() }}</span></dd>
                   <dt style="color: var(--rp-muted)">Hold Status</dt><dd><span [class]="'rp-pill ' + (activeHolds().length ? 'red' : 'green')">{{ activeHolds().length ? activeHolds().length + ' Active' : 'No Hold' }}</span></dd>
                   <dt style="color: var(--rp-muted)">Hazardous<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">No</dd>
@@ -370,7 +370,9 @@ export class ContainerDetailComponent {
   /** Re-reads the inventory signal so holds/moves made elsewhere show up here. */
   public readonly c = computed(() => {
     this.inventory.containers();
-    return this.store.find(this.no()) ?? this.quick();
+    // The GET /inventory/containers record first (its yardStatus, e.g. Overstay, is what the page shows); the list
+    // built from the gate visits only while that has not come back.
+    return this.quick() ?? this.store.find(this.no());
   });
   /** This one container, asked for straight away (GET /inventory/containers?search=no), so the page does not wait for
    *  the whole inventory list to load. The full list replaces it once it is in. */
@@ -379,6 +381,11 @@ export class ContainerDetailComponent {
 
   public readonly status = computed(() => statusOf(this.c()!));
   public readonly gateOut = computed(() => isGateOut(this.c()!));
+  /** Yard status pill: Gate Out, Overstay (yardStatus from the inventory API) or In Yard. */
+  public readonly yardPill = computed(() => {
+    const l = lifecycleOf(this.c()!);
+    return l === 'Gate Out' ? { text: 'Gate Out', tone: 'gray' } : l === 'Overstay' ? { text: 'Overstay', tone: 'red' } : { text: 'In Yard', tone: 'green' };
+  });
   public readonly condition = computed(() => conditionOf(this.c()!));
   public readonly slot = computed(() => locationCode(this.c()!));
   /** The API's yardSlot parts, e.g. B / 2 / B / 3 ('—' for a part it does not send). */

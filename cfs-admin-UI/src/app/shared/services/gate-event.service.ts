@@ -245,6 +245,13 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     return this.http.post<GateEventCaptureResponse>(this.endpointUrl, request);
   }
 
+  /** PATCH /gate/visits/{visitId}: edit a gate event's container, size, truck, seal and notes (OCR Review & Correction). */
+  public patchVisit(visitId: string, body: { ContainerNumber: string; Size: string; TruckNumber: string; SealNo?: string; Notes?: string }): Observable<unknown> {
+    const ClientId =
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') || DEFAULT_FALLBACK_CLIENT_ID;
+    return this.http.patch(`${this.gateBaseUrl}/gate/visits/${encodeURIComponent(visitId)}`, { ClientId, ...body });
+  }
+
   /**
    * Manual Entry dropdowns: GET /gate/reference/movement-types and /gate/reference/container-types.
    * Each item may be a string or an object; `direction` (IN / OUT) is kept when the API gives it.

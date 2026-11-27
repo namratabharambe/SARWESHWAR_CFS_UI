@@ -81,7 +81,8 @@ interface Slice {
       }
 
       <!-- Row 2: donuts -->
-      <section class="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
+      <!-- Donuts side by side from tablet width (md, 768px) up -->
+      <section class="grid grid-cols-1 gap-3.5 md:grid-cols-3">
         @for (d of donuts(); track d.title) {
          @if (shows(d.key)) {
           <div class="t-card flex flex-col rounded-2xl p-5">
@@ -95,8 +96,9 @@ interface Slice {
               </div>
             </div>
 
-            <div class="flex flex-1 items-center justify-between gap-5" [class.dim]="!!hover()">
-              <div class="relative flex h-36 w-36 shrink-0 items-center justify-center">
+            <!-- Tablet: donut on top, legend under it. Web (lg, 1024px+): donut on the left, legend on the right. -->
+            <div class="flex flex-1 flex-col items-center gap-4 lg:flex-row lg:justify-between" [class.dim]="!!hover()">
+              <div class="relative flex h-36 w-36 shrink-0 items-center justify-center lg:h-32 lg:w-32 xl:h-36 xl:w-36">
                 <svg class="h-full w-full -rotate-90" viewBox="0 0 100 100">
                   <circle cx="50" cy="50" r="40" stroke-width="12" class="fill-transparent stroke-slate-100 dark:stroke-slate-800" />
                   @for (a of d.arcs; track a.label) {
@@ -110,7 +112,7 @@ interface Slice {
                   <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ d.sub }}</span>
                 </div>
               </div>
-              <ul class="min-w-0 flex-1">
+              <ul class="w-full min-w-0 lg:w-auto lg:flex-1">
                 @for (s of d.data; track s.label) {
                   <li class="legend-row" [class.on]="hover() === s.label" (mouseenter)="hover.set(s.label)" (mouseleave)="hover.set('')" (click)="drill(d, s.label)">
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" [style.background]="s.color"></span>
@@ -197,7 +199,10 @@ export class TaskWorkbenchComponent {
     const raw = [
       {
         key: 'byType', title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',
-        data: by('type', [['Export', '#10b981'], ['Pickup', '#1d6fe0'], ['Drop', '#f5b800'], ['Rehandle', '#f08a24'], ['Cascading', '#e5733a'], ['Empty', '#3b6fb6']]),
+        // Export and Pickup are the same type (Pickup is shown as Export): one Export slice with both counts.
+        data: ((s) => [{ ...s[1], value: s[0].value + s[1].value }, ...s.slice(2)])(
+          by('type', [['Export', '#10b981'], ['Pickup', '#1d6fe0'], ['Drop', '#f5b800'], ['Rehandle', '#f08a24'], ['Cascading', '#e5733a'], ['Empty', '#3b6fb6']]),
+        ),
       },
       {
         key: 'byPriority', title: 'By Priority', param: 'priority', center: String(total), sub: 'Tasks', icon: 'flag', subtitle: 'Share of tasks by urgency',
