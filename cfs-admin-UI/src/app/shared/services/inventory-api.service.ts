@@ -56,25 +56,29 @@ export interface ContainerQuery {
   hazardous?: string;
   reefer?: string;
   sort?: string;
+  /** yardStatus filter: "In Yard", "Overstay", "Gate Out"; a list is sent as repeated params (yardStatus=In Yard&yardStatus=Overstay). */
+  yardStatus?: string | string[];
 }
 
 /** Maps one row of GET /inventory/containers to the item the inventory screens use. */
 export function toInventoryItem(r: any): ContainerInventoryItem {
   const containerNo = String(pick(r, 'containerNo', 'containerNumber') ?? '-').toUpperCase();
   const slot = pick(r, 'yardSlot', 'slot') ?? r;
-  const status = str(r, 'status') ?? '';
+  // yardStatus ("In Yard" / "Gate Out") when the API sends it: it changes only when the container is gated out.
+  const status = str(r, 'yardStatus', 'status') ?? '';
   const fullEmpty = /empty/i.test(str(r, 'fullEmpty', 'fullOrEmpty') ?? '') ? 'Empty' : 'Full';
   const location = str(r, 'location', 'currentLocation') ?? '';
   const gateIn = str(r, 'gateInAt', 'gateIn', 'gateInTime', 'arrivalDate');
   const gateOut = str(r, 'gateOutAt', 'gateOut', 'gateOutTime');
-  // Gone once a gate-out time is recorded, even if the status text still says In Yard.
-  const out = /gate.?out/i.test(location) || /gate.?out/i.test(status) || !!gateOut;
+  // Gone only once it is gated out (the status says so, or a gate-out time is recorded). A task that drops it at the
+  // "GATE OUT" location does not gate it out: yardStatus stays In Yard and the location is shown as its yard location.
+  const out = /gate.?out/i.test(status) || !!gateOut;
   const days = Number(pick(r, 'dwellDays', 'daysInYard', 'dwell') ?? 0) || 0;
   const activeHolds = Number(pick(r, 'activeHolds') ?? 0);
   const h = pick(r, 'holds', 'holdType', 'hold') ?? (activeHolds > 0 ? `${activeHolds} active` : undefined);
   const holds = Array.isArray(h) ? h.map((x) => x?.type ?? x).join(', ') || '-' : typeof h === 'boolean' ? (h ? 'Hold' : '-') : h ? String(h) : '-';
   const held = /special hold/i.test(status) || (holds !== '-' && !/^(none|no|n\/a)$/i.test(holds));
-  const rawCargo = str(r, 'cargoType') ?? status;
+  const rawCargo = str(r, 'cargoType') ?? str(r, 'status') ?? status;
   const cargoType = /export/i.test(rawCargo) ? 'Export' : /empty/i.test(rawCargo) || fullEmpty === 'Empty' ? 'Empty' : 'Import';
   const damaged = pick(r, 'damageFlag') === true || /damag/i.test(str(r, 'condition') ?? '');
   const damage = damaged ? (str(r, 'conditionNote') ?? str(r, 'condition') ?? 'Damaged') : undefined;
@@ -86,11 +90,13 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
     fullEmpty,
     cargoType,
     currentLocation: out ? 'Gate Out' : 'In Yard',
+    // Only a task's drop at GATE OUT is shown as the yard location (while still In Yard); other location texts are not.
+    ...(!out && /gate.?out/i.test(location) ? { yardLocation: 'GATE OUT' } : {}),
     block: str(slot, 'block') ?? '-',
     row: str(slot, 'row') ?? '-',
     bay: str(slot, 'bay') ?? '-',
     tier: str(slot, 'tier') ?? '-',
-    yardStatus: out ? 'Gate Out' : /outbound/i.test(status) ? 'Ready Out' : held ? 'Hold' : days > 7 ? 'Overstay' : 'In Yard',
+    yardStatus: out ? 'Gate Out' : /outbound/i.test(status) ? 'Ready Out' : held ? 'Hold' : /overstay/i.test(status) || days > 7 ? 'Overstay' : 'In Yard',
     lastAction: out ? 'Gated Out' : 'Gated In',
     arrivalDate: gateIn,
     gateOutDate: out ? gateOut : undefined,
@@ -123,7 +129,9 @@ export class InventoryApiService {
 
   private params(q: Record<string, unknown> = {}): HttpParams {
     let p = new HttpParams();
-    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null && v !== '') p = p.set(k, String(v));
+    for (const [k, v] of Object.entries(q))
+      if (Array.isArray(v)) for (const x of v) p = p.append(k, String(x));
+      else if (v !== undefined && v !== null && v !== '') p = p.set(k, String(v));
     return p;
   }
   private container(no: string): string {

@@ -171,15 +171,15 @@ describe('Inventory filter: Dwell (Days)', () => {
 });
 
 describe('Dwell Monitoring: Containers In Yard list', () => {
-  it('asks GET /inventory/containers?page=1&pageSize=10 and lists container, ISO, dwell, size, status, gate in (gated-out hidden)', async () => {
+  it('asks one page at a time (page=1&pageSize=10&yardStatus=In Yard&yardStatus=Overstay); a gated-out row never shows', async () => {
     setup();
     const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
     const f = TestBed.createComponent(DwellMonitoringComponent);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
+    http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') !== '10').forEach((r) => r.flush({ items: [], total: 0 })); // the Inventory service's own load
     const req = http.expectOne((r) => r.url.endsWith('/inventory/containers') && r.params.get('page') === '1' && r.params.get('pageSize') === '10' && !r.params.has('search'));
-    expect(req.request.params.has('location')).toBe(false); // no in-yard filter on the API yet
-    expect([req.request.params.get('page'), req.request.params.get('pageSize')]).toEqual(['1', '10']);
+    expect(req.request.params.getAll('yardStatus')).toEqual(['In Yard', 'Overstay']);
     req.flush({
       items: [
         { containerNo: 'TRHU2574347', sizeType: '20', isoCode: '22G1', yardStatus: 'In Yard', gateInAt: '2026-11-26T08:52:07.405+00:00', gateOutAt: null, daysInYard: 3 },
@@ -193,40 +193,46 @@ describe('Dwell Monitoring: Containers In Yard list', () => {
     expect(text).toContain('22G1');
     expect(text).toContain('3 days');
     expect(text).toContain('20 ft');
-    expect(text).not.toContain('OWIJ7359930'); // gated out: not in the yard
+    expect(text).not.toContain('OWIJ7359930'); // gated out: not in the yard (even if the API sends it)
     expect(text).toContain('of 57 containers');
-    // No gate visits are loaded for this page (that was every page, 200 at a time).
-    expect(http.match((r) => r.url.includes('/gate/visits')).length).toBe(0);
+    // Page 2 is one more call of 10 (the next page only when it is opened).
+    f.componentInstance.page.set(2);
+    f.detectChanges();
+    http.expectOne((r) => r.url.endsWith('/inventory/containers') && r.params.get('page') === '2' && r.params.get('pageSize') === '10').flush({ items: [], total: 57 });
   });
 });
 
 describe('Dwell Monitoring list: search, Dwell (Days) and Status', () => {
   const row = (no: string, days: number, out = false) => ({ containerNo: no, isoCode: '22G1', sizeType: '20', yardStatus: out ? 'Gate Out' : 'In Yard', gateInAt: '2026-11-01T00:00:00Z', gateOutAt: out ? '2026-11-02T00:00:00Z' : null, daysInYard: days });
-  const ALL = [row('D2', 2), row('D5', 5), row('D10', 10), row('D20', 20), row('D20OUT', 20, true), row('D40', 40)];
+  const PAGE = [row('D2', 2), row('D5', 5), row('D10', 10), row('D20', 20), row('D20OUT', 20, true), row('D40', 40)];
 
-  it('Dwell 15-30 / > 30 and Overstay are applied to the days in yard of the whole list (every page), 10 per page', async () => {
+  it('Dwell 15-30 / > 30 filter the page on screen; Overstay is sent as yardStatus=Overstay; one call of 10 per page', async () => {
     setup();
     const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
     const f = TestBed.createComponent(DwellMonitoringComponent);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    http.match((r) => r.params.get('pageSize') === '10').forEach((r) => r.flush({ items: [], total: 0 }));
+    const flushPages = () => http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10').forEach((r) => r.flush({ items: PAGE, total: PAGE.length }));
+    http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') !== '10').forEach((r) => r.flush({ items: [], total: 0 }));
+    flushPages();
     const c = f.componentInstance;
 
     c.setDwell('15-30');
     f.detectChanges();
-    http.expectOne((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '200').flush({ items: ALL, total: ALL.length });
-    expect(c.rows().map((x) => x.no)).toEqual(['D20']); // the gated-out stay is left out
-    expect(c.total()).toBe(1);
+    flushPages();
+    expect(c.rows().map((x) => x.no)).toEqual(['D20']); // the gated-out stay is left out when filtering
 
     c.setDwell('> 30');
     f.detectChanges();
-    expect(c.rows().map((x) => x.no)).toEqual(['D40']); // the whole list is cached: no new call
+    flushPages();
+    expect(c.rows().map((x) => x.no)).toEqual(['D40']);
 
     c.setDwell('');
     c.setStatus('Overstay');
     f.detectChanges();
+    expect(http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10').map((r) => (r.flush({ items: PAGE, total: PAGE.length }), r.request.params.getAll('yardStatus')))).toEqual([['Overstay']]);
     expect(c.rows().map((x) => x.no)).toEqual(['D10', 'D20', 'D40']);
+    expect(http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '200').length).toBe(0);
   });
 
   it('search goes to the API', async () => {
@@ -236,7 +242,7 @@ describe('Dwell Monitoring list: search, Dwell (Days) and Status', () => {
     const f = TestBed.createComponent(DwellMonitoringComponent);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    http.match((r) => r.params.get('pageSize') === '10').forEach((r) => r.flush({ items: [], total: 0 }));
+    http.match((r) => r.url.endsWith('/inventory/containers')).forEach((r) => r.flush({ items: [], total: 0 }));
     f.componentInstance.onSearch('TRHU');
     vi.advanceTimersByTime(300);
     f.detectChanges();
@@ -245,10 +251,45 @@ describe('Dwell Monitoring list: search, Dwell (Days) and Status', () => {
   });
 });
 
+describe('Container details: status from GET /inventory/containers', () => {
+  it('shows Overstay (the inventory yardStatus), not the gate visit IN_YARD', async () => {
+    setup('MEDU1122334');
+    const { ContainerDetailComponent } = await import('./container-detail.component');
+    const f = TestBed.createComponent(ContainerDetailComponent);
+    const http = TestBed.inject(HttpTestingController);
+    http
+      .match((r) => r.url.endsWith('/inventory/containers') && r.params.get('search') === 'MEDU1122334')
+      .forEach((r) => r.flush({ items: [{ containerNo: 'MEDU1122334', sizeType: '40', isoCode: '45G1', status: 'Import', currentLocation: '-', yardSlot: null, yardStatus: 'Overstay', lastAction: 'Gated In', gateInAt: '2026-10-06T08:15:39.21+00:00', gateOutAt: null, daysInYard: 52 }], total: 1 }));
+    f.detectChanges();
+    expect(f.componentInstance.yardPill()).toEqual({ text: 'Overstay', tone: 'red' });
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Overstay');
+  });
+});
+
 describe('Inventory filter: Status options', () => {
   it('Gate Out keeps only gated-out containers', async () => {
     const { statusMatches } = await import('shared/types/inventory/inventory-view');
     const c = (out: boolean) => ({ id: 'x', containerNo: 'X', sizeType: '40', line: '-', fullEmpty: 'Full', cargoType: 'Import', currentLocation: out ? 'Gate Out' : 'In Yard', block: '-', row: '-', bay: '-', tier: '-', yardStatus: out ? 'Gate Out' : 'In Yard', lastAction: '', lastUpdated: '', daysInYard: 3, holds: '-', gateOutDate: out ? '2026-11-20' : undefined }) as any;
     expect([statusMatches(c(true), 'Gate Out'), statusMatches(c(false), 'Gate Out')]).toEqual([true, false]);
+  });
+
+  it('In Yard / Overstay / Gate Out page on the server: sent as yardStatus, and the page is checked on screen too', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const s = TestBed.inject(InventoryService);
+    const http = TestBed.inject(HttpTestingController);
+    const rows = [
+      { containerNo: 'A1', yardStatus: 'In Yard', gateInAt: '2026-11-26T00:00:00Z', gateOutAt: null, daysInYard: 2 },
+      { containerNo: 'B2', yardStatus: 'Overstay', gateInAt: '2026-10-14T00:00:00Z', gateOutAt: null, daysInYard: 43 },
+      { containerNo: 'C3', yardStatus: 'Gate Out', gateInAt: '2026-10-15T00:00:00Z', gateOutAt: '2026-10-15T01:00:00Z', daysInYard: 0 },
+    ];
+    for (const [status, want] of [['Overstay', ['B2']], ['Gate Out', ['C3']], ['In Yard', ['A1', 'B2']]] as const) {
+      s.setQuick('status', status);
+      expect(s.serverPaged()).toBe(true);
+      s.loadPage();
+      const req = http.expectOne((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10');
+      expect(req.request.params.get('yardStatus')).toBe(status);
+      req.flush({ items: rows, total: 3 }); // even if the API ignored yardStatus
+      expect(s.paginatedContainers().map((c) => c.containerNo)).toEqual(want);
+    }
   });
 });

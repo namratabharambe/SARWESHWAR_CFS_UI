@@ -234,7 +234,7 @@ describe('report screens', () => {
     });
     expect(el.textContent).toContain('02 Nov 2026');
     expect(el.textContent).toContain('A-2-04-1');
-    expect(el.textContent).toContain('In Yard');
+    expect(el.textContent).toContain('Overstay'); // 24 days in the yard: more than 7 days is Overstay
     expect(el.textContent).toContain('Acme Imports / Global CHA');
     expect(fixture.componentInstance.totalItems()).toBe(25);
     expect(el.querySelector('app-pagination')).toBeTruthy();

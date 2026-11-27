@@ -14,9 +14,8 @@ interface OcrRow {
 const TRANSPORTERS = ['Shree Logistics', 'OM Trans', 'Patel Transport', 'VRL Logistics', 'SafeMove'];
 
 /**
- * Arrival Event Details (PN120 board M09, screen 3) for one inbound event: images, OCR results, additional info,
- * notes, Reject Arrival and Validate & Queue Task. ‹ › step through the Truck Queue order.
- * Validate / Reject only update the screen until the task API exists (board pin 1: the backend must validate first).
+ * Arrival Event Details (PN120 board M09, screen 3) for one inbound event: images, OCR results (✎ Edit opens the
+ * correction form) and additional info, plus Create Task.
  */
 @Component({
   selector: 'app-arrival-details',
@@ -27,17 +26,9 @@ const TRANSPORTERS = ['Shree Logistics', 'OM Trans', 'Patel Transport', 'VRL Log
 })
 export class ArrivalDetailsComponent {
   public readonly event = input.required<GateEventItem>();
-  public readonly prevId = input<string | null>(null);
-  public readonly nextId = input<string | null>(null);
 
   public readonly back = output<void>();
-  public readonly validate = output<GateEventItem>();
-  public readonly reject = output<GateEventItem>();
-  public readonly reRunOcr = output<GateEventItem>();
-  public readonly toast = output<string>();
 
-  public readonly notes = signal('');
-  public readonly menuOpen = signal(false);
   public readonly viewerIndex = signal<number | null>(null);
 
   private readonly inEvent = computed<any>(() => {
@@ -45,7 +36,6 @@ export class ArrivalDetailsComponent {
     return events.find((x) => /IN|ENTER/i.test(String(x.eventType ?? x.EventType ?? ''))) ?? events[0];
   });
 
-  public readonly eventId = computed(() => String(this.inEvent()?.sourceEventId ?? this.event().rawVisit?.visitId ?? this.event().id));
   public readonly lane = computed(() => laneFromDevice(String(this.inEvent()?.deviceId ?? this.inEvent()?.DeviceId ?? '')));
   public readonly capturedAt = computed(() => {
     const t = this.event().timestamp;
@@ -95,18 +85,5 @@ export class ArrivalDetailsComponent {
     if (conf >= 90) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
     if (conf >= 80) return 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300';
     return 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300';
-  }
-
-  public copyEventId(): void {
-    this.menuOpen.set(false);
-    navigator.clipboard?.writeText(this.eventId()).then(
-      () => this.toast.emit(`Event ID ${this.eventId()} copied.`),
-      () => this.toast.emit('Could not copy the event ID.'),
-    );
-  }
-
-  public onReRunOcr(): void {
-    this.menuOpen.set(false);
-    this.reRunOcr.emit(this.event());
   }
 }

@@ -9,6 +9,8 @@ export interface ContainerInventoryItem {
   line: string;
   fullEmpty: ContainerFullEmpty;
   currentLocation: string;
+  /** "GATE OUT" when a task dropped the container there and it has not gated out yet (Yard Location column). */
+  yardLocation?: string;
   block: string;
   row: string;
   bay: string;

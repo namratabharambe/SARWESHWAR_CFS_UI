@@ -1,8 +1,6 @@
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { AuthService } from 'core/auth/auth.service';
 import { DepartureValidationComponent } from './departure-validation.component';
 
 const event: any = {
@@ -21,26 +19,19 @@ const event: any = {
 };
 
 describe('DepartureValidationComponent', () => {
-  it('shows PASS, the lane, event id and the signed-in gatekeeper', () => {
-    TestBed.configureTestingModule({
-      imports: [DepartureValidationComponent],
-      providers: [
-        provideRouter([]),
-        { provide: AuthService, useValue: { userName: signal('John Doe'), userInitials: signal('JD'), userRoleDisplay: signal('Gatekeeper') } },
-      ],
-    });
+  it('shows the lane and expected data with ✎ Edit; no scanned / validation / siren / acknowledgement / incident, Event ID, ⋮ or ‹ ›', () => {
+    TestBed.configureTestingModule({ imports: [DepartureValidationComponent], providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(DepartureValidationComponent);
     fixture.componentRef.setInput('event', event);
     fixture.detectChanges();
     const c = fixture.componentInstance;
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const el = fixture.nativeElement as HTMLElement;
+    const text = el.textContent ?? '';
 
-    expect(c.check().result).toBe('PASS');
     expect(c.lane()).toBe('L5');
-    expect(c.eventId()).toBe('EVT-9');
-    expect(text).toContain('PASS');
-    expect(text).toContain('John Doe');
-    c.acknowledge();
-    expect(c.acknowledgedAt()).not.toBeNull();
+    expect(c.expectedRows()[0]).toEqual({ label: 'Container No.', value: 'MSKU3456789', demo: false });
+    expect(el.querySelector('a[href="/gate-events/out/review/V-1"]')?.textContent).toContain('Edit');
+    for (const gone of ['Scanned at Gate', 'Match Result', 'Validation Result', 'Siren', 'Gatekeeper Acknowledgement', 'Incident Logging', 'Event ID', 'EVT-9', '⋮', '‹', '›'])
+      expect(text).not.toContain(gone);
   });
 });

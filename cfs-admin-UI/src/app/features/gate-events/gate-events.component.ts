@@ -28,6 +28,8 @@ import { ManualGateEntryComponent } from './components/manual-gate-entry/manual-
 import { NonErpContainerComponent } from './components/non-erp-container/non-erp-container.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { AuthService } from 'core/auth/auth.service';
+import { DashboardService } from 'app/features/dashboard/services/dashboard.service';
+import { apiError } from 'app/features/tasks/task-store';
 import { environment } from 'environment/environment';
 import {
   GateEventDetailDto,
@@ -152,6 +154,7 @@ export class GateEventsComponent implements OnInit {
   private readonly gateEventService = inject(GateEventService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly authService = inject(AuthService);
+  private readonly dashboardService = inject(DashboardService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router, { optional: true });
   private readonly locationSvc = inject(Location);
@@ -173,7 +176,7 @@ export class GateEventsComponent implements OnInit {
   public readonly containerFilter = signal<string>('');
   public readonly sizeFilter = signal<string>('');
   public readonly statusFilter = signal<string>('');
-  /** Time filter: '' = all time, 'last24' = the last 24 hours (as the KPI counts), 'today' = since midnight. */
+  /** Time filter: '' = all time, 'last24' = the last 24 hours, 'today' = since midnight (as the Today KPI cards count). */
   public readonly timeFilter = signal<'' | 'last24' | 'today'>('');
   public readonly rangeFrom = signal<string>('');
   public readonly rangeTo = signal<string>('');
@@ -1289,20 +1292,20 @@ export class GateEventsComponent implements OnInit {
 
     const base = {
       todayArrivals: todayIn,
-      arrivalsTrend: `${todayIn} arrivals in the last 24 hrs`,
+      arrivalsTrend: `${todayIn} arrivals today`,
       todayDepartures: todayOut,
-      departuresTrend: `${todayOut} departures in the last 24 hrs`,
+      departuresTrend: `${todayOut} departures today`,
       totalCheckin: inCount,
-      // The gate counts come from the backend for the last 24 hours, so every card says so.
-      totalCheckinTrend: `${inCount} gate in · last 24 hrs`,
+      // todayGateIn / todayGateOut from GET /gate/counts are counted for today, so the cards say so.
+      totalCheckinTrend: `${inCount} gate in · today`,
       totalCheckout: outCount,
-      totalCheckoutTrend: `${outCount} gate out · last 24 hrs`,
+      totalCheckoutTrend: `${outCount} gate out · today`,
       totalAll: totalCurrentMode,
-      totalAllTrend: `${totalCurrentMode} operations · last 24 hrs`,
+      totalAllTrend: `${totalCurrentMode} operations · today`,
       ocrVerified: verifiedItems,
-      ocrVerifiedPercent: `${modeDenominator > 0 ? Math.round((verifiedItems / modeDenominator) * 100) : 100}% verified · last 24 hrs`,
+      ocrVerifiedPercent: `${modeDenominator > 0 ? Math.round((verifiedItems / modeDenominator) * 100) : 100}% verified · today`,
       pendingReview: pendingReview,
-      pendingReviewTrend: `${pendingReview} pending · last 24 hrs`,
+      pendingReviewTrend: `${pendingReview} pending · today`,
       damagedCaptures: damagedCaptures,
       damagedTrend: damagedCaptures > 0 ? `${damagedCaptures} flagged` : '0 detected',
     };
@@ -1496,13 +1499,27 @@ export class GateEventsComponent implements OnInit {
     });
     const cur = this.selectedEventForDetails();
     if (!cur) return;
-    this.selectedEventForDetails.set(apply(cur));
-    this.events.update((list) => list.map((e) => (e.id === cur.id ? apply(e) : e)));
-    this.showToast(
-      c.needsReview
-        ? 'Correction kept for review (preview only: not saved yet).'
-        : 'Correction applied and marked verified (preview only: not saved yet).',
-    );
+    const containerNo = c.container || cur.containerNo;
+    // PATCH /gate/visits/{visitId}; the screen shows the edit once the API has it ("40' HC" is sent as Size "40").
+    this.gateEventService
+      .patchVisit(this.visitIdOf(cur), {
+        ContainerNumber: containerNo,
+        Size: /\d+/.exec(c.sizeType || cur.size || '')?.[0] ?? '',
+        TruckNumber: c.truck || cur.truckNo || 'NA',
+        ...(c.seal ? { SealNo: c.seal } : {}),
+        ...(c.notes.trim() ? { Notes: c.notes.trim() } : {}),
+      })
+      .subscribe({
+        next: () => {
+          this.selectedEventForDetails.set(apply(cur));
+          this.events.update((list) => list.map((e) => (e.id === cur.id ? apply(e) : e)));
+          this.showToast(`Gate event updated: container no. ${containerNo}.`);
+          // Top-bar bell, for whoever is signed in: what they changed.
+          const who = this.authService.userName().trim();
+          this.dashboardService.addNotice('Gate event edited', `${who ? `${who}, you` : 'You'} edited the gate event: container no. ${containerNo}`);
+        },
+        error: (err) => this.showToast(`The gate event could not be updated. ${apiError(err, '')}`.trim()),
+      });
   }
 
   /** Applies the toolbar, filter panel, KPI-card and (Inbound) status-tab filters plus sorting to a list of rows. */
@@ -1544,13 +1561,14 @@ export class GateEventsComponent implements OnInit {
       // Active KPI Card Filter
       if (kpi === 'Total Gate In' && item.direction !== 'IN') return false;
       if (kpi === 'Total Gate Out' && item.direction !== 'OUT') return false;
-      // Last 24 Hrs cards: the backend counts todayGateIn / todayGateOut over the last 24 hours, so the rows match that.
+      // Today cards: GET /gate/counts todayGateIn / todayGateOut count today (since midnight), so the rows match that.
       const last24 = this.eventTime(item) >= Date.now() - 24 * 60 * 60 * 1000;
-      if (kpi === 'Last 24 Hrs Gate In' && (!last24 || item.direction !== 'IN')) return false;
-      if (kpi === 'Last 24 Hrs Gate Out' && (!last24 || item.direction !== 'OUT')) return false;
+      const today = isCreatedToday(item.createdAt || item.timestamp || item.formattedCreatedAt || item.eventTime);
+      if (kpi === 'Today Gate In' && (!today || item.direction !== 'IN')) return false;
+      if (kpi === 'Today Gate Out' && (!today || item.direction !== 'OUT')) return false;
       // Time filter: Last 24 hrs, or Today (since midnight).
       if (this.timeFilter() === 'last24' && !last24) return false;
-      if (this.timeFilter() === 'today' && !isCreatedToday(item.createdAt || item.timestamp || item.formattedCreatedAt || item.eventTime)) return false;
+      if (this.timeFilter() === 'today' && !today) return false;
       if (kpi === 'OCR Verified' && item.status !== 'Verified') return false;
       if (kpi === 'In Review' && item.status !== 'Review') return false;
 
@@ -2048,19 +2066,6 @@ export class GateEventsComponent implements OnInit {
 
   public reRunOcrForEvent(event: GateEventItem): void {
     this.showToast(`Neural OCR re-processed: 98% confidence verified for ${event.containerNo}`);
-  }
-
-  /** Validate & Queue Task: marks the arrival verified on screen. Nothing is saved until the task API exists. */
-  public validateArrival(event: GateEventItem): void {
-    this.approveSingleEvent(event);
-    this.showToast(`Arrival ${event.containerNo} validated and task queued (preview only: not saved yet).`);
-  }
-
-  /** Reject Arrival: marks the arrival for review on screen. Nothing is saved until the API supports it. */
-  public rejectArrival(event: GateEventItem): void {
-    this.events.update((list) => list.map((i) => (i.id === event.id ? { ...i, status: 'Review' as EventStatus } : i)));
-    this.selectedEventForDetails.update((cur) => (cur ? { ...cur, status: 'Review' } : null));
-    this.showToast(`Arrival ${event.containerNo} rejected (preview only: not saved yet).`);
   }
 
   public markExceptionForEvent(event: GateEventItem): void {

@@ -1,157 +1,55 @@
-<!-- Departure Gate Validation (PN120 board M09, screen 9) -->
+<!-- Departure Gate Validation (PN120 board M09, screen 9): laid out like Arrival Event Details -->
 <section class="flex flex-col gap-4 rounded-[14px] border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
-  <!-- Header -->
-  <header class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-3 min-w-0">
-      <button type="button" (click)="back.emit()" title="Back to Departure Requests" aria-label="Back to Departure Requests"
-        class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand cursor-pointer dark:border-slate-700 dark:text-slate-300">←</button>
-      <h2 class="text-lg font-black text-[#0f2851] dark:text-white">Departure Gate Validation</h2>
-      <span class="rounded-md bg-rose-600 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white">Outbound</span>
-      <span class="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
-        title="Lane from the gate-out camera">Lane {{ lane() }}</span>
-      <span class="truncate text-xs text-slate-500 dark:text-slate-400">Event ID: <span class="font-mono font-semibold text-slate-700 dark:text-slate-200">{{ eventId() }}</span></span>
-    </div>
-    <div class="flex items-center gap-2">
-      <a [routerLink]="prevId() ? ['/gate-events/out/validation', prevId()] : null" [class.pointer-events-none]="!prevId()"
-        [class.opacity-40]="!prevId()" [attr.aria-disabled]="!prevId()" title="Previous departure" aria-label="Previous departure"
-        class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand dark:border-slate-700 dark:text-slate-300">‹</a>
-      <a [routerLink]="nextId() ? ['/gate-events/out/validation', nextId()] : null" [class.pointer-events-none]="!nextId()"
-        [class.opacity-40]="!nextId()" [attr.aria-disabled]="!nextId()" title="Next departure" aria-label="Next departure"
-        class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand dark:border-slate-700 dark:text-slate-300">›</a>
-      <div class="relative">
-        <button type="button" (click)="menuOpen.set(!menuOpen())" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" aria-label="More actions"
-          class="flex h-8 w-8 items-center justify-center rounded-lg text-lg font-black text-slate-500 hover:bg-slate-100 cursor-pointer dark:hover:bg-slate-800">⋮</button>
-        @if (menuOpen()) {
-        <div role="menu" class="absolute right-0 z-30 mt-1 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
-          <button type="button" role="menuitem" (click)="copyEventId()"
-            class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Copy Event ID</button>
-          <a role="menuitem" [routerLink]="['/gate-events/out/review', visitId()]"
-            class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">Review &amp; Correction</a>
-        </div>
-        }
-      </div>
-    </div>
+  <header class="flex flex-wrap items-center gap-3">
+    <button type="button" (click)="back.emit()" title="Back to Departure Requests" aria-label="Back to Departure Requests"
+      class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand cursor-pointer dark:border-slate-700 dark:text-slate-300">←</button>
+    <h2 class="text-lg font-black text-[#0f2851] dark:text-white">Departure Gate Validation</h2>
+    <span class="rounded-md bg-rose-600 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white">Outbound</span>
+    <span class="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+      title="Gate-out camera">{{ lane().startsWith('L') && lane().length <= 3 ? 'Lane ' + lane() : lane() }}</span>
   </header>
 
-  <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)]">
-    <!-- Expected from System -->
+  <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+    <!-- Event Images -->
+    <div class="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">Event Images</h3>
+        @if (photos().length) {
+        <button type="button" (click)="viewerIndex.set(0)" class="text-xs font-semibold text-brand underline-offset-2 hover:underline cursor-pointer dark:text-blue-300">View All ({{ photos().length }})</button>
+        }
+      </div>
+      @if (photos()[0]; as p) {
+      <button type="button" (click)="viewerIndex.set(0)" class="relative block overflow-hidden rounded-lg bg-slate-900 cursor-zoom-in" [attr.aria-label]="'Open ' + p.label">
+        @if (p.url) {<img [src]="p.url" [alt]="p.label" class="aspect-[4/3] w-full object-cover" decoding="async" />}
+        @else {<div class="flex aspect-[4/3] items-center justify-center text-xs font-bold text-white/70">{{ p.tag }}</div>}
+      </button>
+      } @else {
+      <div class="flex aspect-[4/3] items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-400 dark:bg-slate-800">No images captured</div>
+      }
+    </div>
+
+    <!-- Expected from System, with ✎ Edit (the same correction form as Gate In: PATCH /gate/visits/{visitId}) -->
     <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <h3 class="mb-2 text-sm font-bold text-[#0f2851] dark:text-white">Expected from System</h3>
-      <dl class="flex flex-col gap-1.5">
+      <div class="mb-2 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">Expected from System</h3>
+        <a [routerLink]="['/gate-events/out/review', visitId()]" class="text-xs font-semibold text-brand hover:underline dark:text-blue-300">✎ Edit</a>
+      </div>
+      <dl class="divide-y divide-slate-100 dark:divide-slate-800">
         @for (r of expectedRows(); track r.label) {
-        <div class="grid grid-cols-[110px_1fr] items-center gap-2 text-xs">
-          <dt class="text-slate-500 dark:text-slate-400">{{ r.label }}</dt>
-          <dd class="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-            <span class="truncate">{{ r.value }}</span>
-            @if (r.demo) {
-            <span class="ml-auto shrink-0 rounded-full border border-dashed border-amber-500 px-1.5 font-sans text-[9px] font-extrabold uppercase text-amber-700 dark:text-amber-300"
-              title="Sample value: live data is not available yet">Demo</span>
-            }
-          </dd>
+        <div class="flex items-center gap-2 py-2 text-xs">
+          <dt class="w-28 shrink-0 text-slate-500 dark:text-slate-400">{{ r.label }}</dt>
+          <dd class="min-w-0 flex-1 truncate font-mono font-semibold text-slate-800 dark:text-slate-100">{{ r.value }}</dd>
+          @if (r.demo) {
+          <span class="rounded-full border border-dashed border-amber-500 px-1.5 text-[9px] font-extrabold uppercase text-amber-700 dark:text-amber-300"
+            title="Sample value: live data is not available yet">Demo</span>
+          }
         </div>
         }
       </dl>
     </div>
-
-    <!-- Scanned at Gate -->
-    <div class="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">Scanned at Gate</h3>
-      @for (row of [
-        { label: 'Container No.', value: check().scanned.container, ok: check().containerOk },
-        { label: 'Truck No.', value: check().scanned.truck, ok: check().truckOk }
-      ]; track row.label) {
-      <div class="grid grid-cols-[100px_1fr_auto] items-center gap-2 text-xs">
-        <span class="text-slate-500 dark:text-slate-400">{{ row.label }}</span>
-        <span class="truncate rounded-md border border-slate-200 px-2.5 py-1.5 font-mono font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
-          [class.text-slate-400]="!row.value">{{ row.value || 'Not read' }}</span>
-        <span class="flex h-7 w-7 items-center justify-center rounded-full text-sm font-black text-white"
-          [class.bg-emerald-500]="row.ok === true" [class.bg-rose-500]="row.ok === false" [class.bg-slate-300]="row.ok === null"
-          [attr.aria-label]="row.ok === true ? 'Matches' : row.ok === false ? 'Does not match' : 'Not compared'">
-          {{ row.ok === true ? '✓' : row.ok === false ? '✕' : '?' }}
-        </span>
-      </div>
-      }
-      <div class="mt-auto flex items-center gap-3 rounded-xl border px-4 py-3"
-        [class.border-emerald-200]="check().match === 'MATCH'" [class.bg-emerald-50]="check().match === 'MATCH'"
-        [class.border-rose-200]="check().match === 'MISMATCH'" [class.bg-rose-50]="check().match === 'MISMATCH'"
-        [class.border-amber-200]="check().match === 'INCOMPLETE'" [class.bg-amber-50]="check().match === 'INCOMPLETE'">
-        <span class="text-xs font-bold text-slate-600">Match Result</span>
-        <span class="flex h-8 w-8 items-center justify-center rounded-full text-base font-black text-white"
-          [class.bg-emerald-600]="check().match === 'MATCH'" [class.bg-rose-600]="check().match === 'MISMATCH'"
-          [class.bg-amber-500]="check().match === 'INCOMPLETE'">{{ check().match === 'MATCH' ? '✓' : check().match === 'MISMATCH' ? '✕' : '!' }}</span>
-        <span class="flex flex-col">
-          <strong class="text-sm" [class.text-emerald-700]="check().match === 'MATCH'" [class.text-rose-700]="check().match === 'MISMATCH'"
-            [class.text-amber-700]="check().match === 'INCOMPLETE'">{{ check().match }}</strong>
-          <span class="text-[11px] text-slate-500">
-            {{ check().match === 'MATCH' ? 'Container and truck verified' : check().match === 'MISMATCH' ? 'Scanned values differ' : 'Scan evidence missing' }}
-          </span>
-        </span>
-      </div>
-    </div>
-
-    <!-- Validation Result -->
-    <div class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">Validation Result</h3>
-      <div class="flex items-center justify-center gap-4 rounded-xl border-2 px-4 py-4" role="status"
-        [class.border-emerald-300]="check().result === 'PASS'" [class.bg-emerald-50]="check().result === 'PASS'"
-        [class.border-rose-300]="check().result === 'STOP'" [class.bg-rose-50]="check().result === 'STOP'">
-        <span class="flex h-12 w-12 items-center justify-center rounded-full text-2xl font-black text-white"
-          [class.bg-emerald-600]="check().result === 'PASS'" [class.bg-rose-600]="check().result === 'STOP'">{{ check().result === 'PASS' ? '✓' : '✋' }}</span>
-        <strong class="text-2xl font-black" [class.text-emerald-700]="check().result === 'PASS'" [class.text-rose-700]="check().result === 'STOP'">{{ check().result }}</strong>
-      </div>
-      <p class="text-center text-xs text-slate-500 dark:text-slate-400">{{ checkedAt() }}</p>
-      @if (check().reasons.length) {
-      <ul class="list-disc pl-5 text-[11px] text-rose-700 dark:text-rose-300">
-        @for (r of check().reasons; track r) { <li>{{ r }}</li> }
-      </ul>
-      }
-      <p class="mt-auto rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10.5px] text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-        Checked: container, truck. Not connected yet: {{ unchecked.join(', ') }}.
-      </p>
-    </div>
-  </div>
-
-  <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-    <!-- Siren / Alarm Control -->
-    <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <h3 class="mb-2 text-sm font-bold text-[#0f2851] dark:text-white">Siren / Alarm Control</h3>
-      <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Siren and alarm">
-        @for (m of [{ id: 'normal', label: 'Normal' }, { id: 'siren', label: 'Siren On' }, { id: 'alarm', label: 'Alarm' }]; track m.id) {
-        <button type="button" role="radio" [attr.aria-checked]="siren() === m.id" (click)="setSiren($any(m.id))"
-          class="h-9 rounded-lg border text-xs font-bold transition-colors cursor-pointer"
-          [class.bg-brand]="siren() === m.id && m.id === 'normal'" [class.border-brand]="siren() === m.id && m.id === 'normal'"
-          [class.bg-rose-600]="siren() === m.id && m.id !== 'normal'" [class.border-rose-600]="siren() === m.id && m.id !== 'normal'"
-          [class.text-white]="siren() === m.id"
-          [class.border-slate-200]="siren() !== m.id" [class.text-slate-600]="siren() !== m.id && m.id !== 'alarm'"
-          [class.text-rose-600]="siren() !== m.id && m.id === 'alarm'" [class.dark:border-slate-700]="siren() !== m.id">
-          {{ m.label }}
-        </button>
-        }
-      </div>
-    </div>
-
-    <!-- Gatekeeper Acknowledgement -->
-    <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <h3 class="mb-2 text-sm font-bold text-[#0f2851] dark:text-white">Gatekeeper Acknowledgement</h3>
-      <div class="flex items-center gap-3">
-        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-black text-brand dark:text-blue-300">{{ auth.userInitials() }}</span>
-        <span class="flex min-w-0 flex-1 flex-col">
-          <strong class="truncate text-xs text-slate-800 dark:text-slate-100">{{ auth.userName() }}</strong>
-          <span class="truncate text-[11px] text-slate-500">{{ auth.userRoleDisplay() }} · {{ ackTime() }}</span>
-        </span>
-        <button type="button" (click)="acknowledge()" [disabled]="acknowledgedAt() !== null"
-          class="h-9 shrink-0 rounded-lg bg-brand-success px-4 text-xs font-bold text-white hover:brightness-95 cursor-pointer disabled:cursor-default disabled:opacity-60">
-          {{ acknowledgedAt() ? 'Acknowledged' : 'Acknowledge' }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Incident Logging -->
-    <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <h3 class="mb-2 text-sm font-bold text-[#0f2851] dark:text-white">Incident Logging</h3>
-      <textarea rows="2" placeholder="Add incident notes (if any)…" [value]="incident()" (input)="incident.set($any($event.target).value)"
-        aria-label="Incident notes"
-        class="w-full resize-none rounded-lg border border-slate-200 bg-white p-2.5 text-xs outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"></textarea>
-    </div>
   </div>
 </section>
+
+@if (viewerIndex() !== null) {
+<app-image-viewer [photos]="photos()" [startIndex]="viewerIndex()!" [title]="event().containerNo || event().truckNo" (closed)="viewerIndex.set(null)" />
+}

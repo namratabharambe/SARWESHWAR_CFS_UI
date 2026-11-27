@@ -171,7 +171,8 @@ describe('Truck Queue helpers', () => {
   it('reads the lane from the camera device id', () => {
     expect(laneFromDevice('CAM-L6-IN-01')).toBe('L6');
     expect(laneFromDevice('lane_2')).toBe('L2');
-    expect(laneFromDevice('9f3a2b1c-77')).toBe('9F3A2B');
+    expect(laneFromDevice('9f3a2b1c-77')).toBe('9F3A2B1C-77'); // no lane number: the whole id
+    expect(laneFromDevice('EDGE-GATE-01')).toBe('EDGE-GATE-01'); // not a cut-off EDGE-G
     expect(laneFromDevice('')).toBe('—');
   });
 });

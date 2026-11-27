@@ -11,12 +11,10 @@
         {{ lane() }} · {{ direction() === 'out' ? 'Outbound' : 'Inbound' }}
       </span>
       <span class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">{{ capturedAt() }}</span>
-      <a [routerLink]="prevId() ? [basePath(), prevId()] : null" [class.pointer-events-none]="!prevId()" [class.opacity-40]="!prevId()"
-        [attr.aria-disabled]="!prevId()" title="Previous event" aria-label="Previous event"
-        class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand dark:border-slate-700 dark:text-slate-300">‹</a>
-      <a [routerLink]="nextId() ? [basePath(), nextId()] : null" [class.pointer-events-none]="!nextId()" [class.opacity-40]="!nextId()"
-        [attr.aria-disabled]="!nextId()" title="Next event" aria-label="Next event"
-        class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand dark:border-slate-700 dark:text-slate-300">›</a>
+      <button type="button" (click)="reset()" [disabled]="!changed()"
+        class="h-8 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">Reset</button>
+      <button type="submit" form="ocr-correction"
+        class="h-8 rounded-lg bg-brand-accent px-4 text-xs font-bold text-brand-navy hover:bg-brand-accent-dark cursor-pointer">Save Correction</button>
     </div>
   </header>
 
@@ -56,7 +54,7 @@
     </div>
 
     <!-- OCR & Manual Correction -->
-    <form class="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" (submit)="$event.preventDefault(); onSave()">
+    <form id="ocr-correction" class="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" (submit)="$event.preventDefault(); onSave()">
       <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">OCR &amp; Manual Correction</h3>
       @for (f of [
         { key: 'container', label: 'Container No.', conf: conf().container },
@@ -96,14 +94,6 @@
           class="resize-none rounded-lg border border-slate-200 bg-white p-2.5 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"></textarea>
       </label>
 
-      <div class="mt-auto grid grid-cols-3 gap-2">
-        <button type="button" (click)="reRunOcr()"
-          class="h-10 rounded-lg border border-brand/40 text-xs font-bold text-brand hover:bg-brand/10 cursor-pointer dark:text-blue-300">↻ Re-run OCR</button>
-        <button type="button" (click)="reset()" [disabled]="!changed()"
-          class="h-10 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">Reset</button>
-        <button type="submit"
-          class="h-10 rounded-lg bg-brand-accent text-xs font-bold text-brand-navy hover:bg-brand-accent-dark cursor-pointer">Save Correction</button>
-      </div>
     </form>
   </div>
 </section>
