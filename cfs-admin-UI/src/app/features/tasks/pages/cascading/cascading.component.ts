@@ -5,7 +5,7 @@ import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Container, SettingsStore, TaskStore, TPriority, apiError } from '../../task-store';
+import { Container, SettingsStore, TaskStore, TPriority, apiError, typeName } from '../../task-store';
 import { CascadeStep, LinkedTaskItem, LinkedTasksRequest, TaskApi, asList, pick, sizeFt } from '../../task-api';
 import { Alt } from '../../task-models';
 import { ContainerSearch, Found, isGatedOut } from '../../container-search';
@@ -168,9 +168,23 @@ export class CascadingPlannerComponent {
     this.picked.update((m) => ({ ...m, [step]: slot }));
   }
 
+  /** Task type and destination picked on Create Task ('' when the planner was opened on its own). */
+  private readonly taskType: string;
+  private readonly dest: string;
+  /** The target's task: Source = container-move `source_location` (the answer's, else what was sent). */
+  mainSource = (t: Found): string => t.cascade?.source || t.moveRequest?.source_location || t.location;
+  /** Destination = container-move `target_location`; without one, the Create Task destination, AI slot, then the gate. */
+  mainDest = (t: Found): string => t.cascade?.targetLocation || this.dest || t.suggested.slot || 'GATE';
+  /** The target's task type as Create Task labels it: IMPORT (Drop), EXPORT (Pickup), REHANDLE, EMPTY; EXPORT by default. */
+  mainType = (): string => typeName(this.taskType || 'Pickup').toUpperCase();
+
   constructor() {
-    // Opened from the Create Task popup: /tasks/cascading?container=NO looks that container up straight away.
-    const no = inject(ActivatedRoute).snapshot.queryParamMap.get('container');
+    // Opened from the Create Task popup: /tasks/cascading?container=NO&type=Pickup looks that container up straight away,
+    // with the task type picked there (sent to container-move as Export / Import / Rehandle / Empty).
+    const qp = inject(ActivatedRoute).snapshot.queryParamMap;
+    const no = qp.get('container');
+    this.taskType = qp.get('type') ?? '';
+    this.dest = (qp.get('dest') ?? '').trim().toUpperCase();
     if (no) { this.query = no.toUpperCase(); this.lookup(); }
     this.typed
       .pipe(
@@ -200,8 +214,8 @@ export class CascadingPlannerComponent {
         source: s.from,
         dest: this.buffer(s),
       }));
-      const at = t.cascade?.target || t.location;
-      const dest = t.suggested.slot;
+      const at = this.mainSource(t);
+      const dest = this.mainDest(t);
       return [
         ...moves,
         { seq: moves.length + 1, containerNo: t.no, title: dest ? `Move ${t.no} → ${dest}` : `Pick ${t.no} at ${at}`, sub: 'Target container: free once the moves above are done', priority: 'Medium', source: at, dest },
@@ -220,7 +234,7 @@ export class CascadingPlannerComponent {
     }));
     return [
       ...temps,
-      { seq: temps.length + 1, containerNo: t.no, title: `Move ${t.no} → ${t.suggested.slot}`, sub: 'Final destination', priority: 'Medium', source: t.location, dest: t.suggested.slot },
+      { seq: temps.length + 1, containerNo: t.no, title: `Move ${t.no} → ${this.mainDest(t)}`, sub: 'Final destination', priority: 'Medium', source: this.mainSource(t), dest: this.mainDest(t) },
     ];
   });
 
@@ -243,7 +257,7 @@ export class CascadingPlannerComponent {
         switchMap((hits) => {
           const hit = hits.find((h) => h.no === q);
           if (hit && isGatedOut(hit)) throw new Error(`Container ${q} has gated out and is not in the yard. A task can be created only for a container that is gated in and not gated out.`);
-          return hit ? this.search.load(hit) : of(undefined);
+          return hit ? this.search.load(hit, this.taskType ? { taskType: this.taskType } : {}) : of(undefined);
         }),
         switchMap((c) =>
           c ? this.api.cascadingPlan(c.no, { tempArea: this.settings.settings().tempArea }).pipe(catchError(() => of(undefined)), tap((plan) => this.readPlan(plan, c))) .pipe(switchMap(() => of(c))) : of(undefined),
@@ -307,12 +321,12 @@ export class CascadingPlannerComponent {
           Notes: `Dig-out step ${i + 1}: Move blocking container`,
         })),
         {
-          Type: 'PICKUP',
+          Type: this.mainType(),
           Priority: (main?.priority ?? 'Medium').toUpperCase(),
           ContainerNo: t.no,
           ...(sizeFt(t.sizeType) ? { ContainerSize: sizeFt(t.sizeType) } : {}),
-          Source: main?.source || t.cascade?.target || t.location,
-          Destination: main?.dest || t.suggested.slot || 'GATE',
+          Source: main?.source || this.mainSource(t),
+          Destination: main?.dest || this.mainDest(t),
           Notes: 'Main target pickup task',
         },
       ],

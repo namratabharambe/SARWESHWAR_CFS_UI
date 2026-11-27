@@ -587,7 +587,10 @@ export class CreateTaskComponent {
   openPlanner(): void {
     const no = this.c()?.no;
     this.scoring.set(false);
-    this.router.navigate(['/tasks/cascading'], { queryParams: no ? { container: no } : {} });
+    // The task type and destination picked here go along: the planner's container-move call sends the type, and its
+    // POST /tasks/linked main task goes to this destination.
+    const dest = this.finalDest().trim();
+    this.router.navigate(['/tasks/cascading'], { queryParams: { ...(no ? { container: no } : {}), ...(this.type ? { type: this.type } : {}), ...(dest ? { dest } : {}) } });
   }
   readonly rerunning = signal(false);
   private readonly rerunTick = signal(0);
