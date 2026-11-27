@@ -49,16 +49,18 @@ describe('ManualEntryComponent (gate API)', () => {
 
   it('saves with POST /gate/events and only the filled extras', () => {
     answerLists([], [], []);
-    Object.assign(c.f, { containerNo: 'abcd1234567', size: '40', area: 'a', column: '12', row: 'c', height: '1', truck: 'mh43bg7788', driver: 'R. Patil', gateType: 'DROP IMPORT', hazardous: true, machine: 'RS-01' });
+    Object.assign(c.f, { containerNo: 'abcd1234567', size: '40', area: 'a', column: '12', row: 'c', height: '1', truck: 'mh43bg7788', driver: 'R. Patil', gateType: 'DROP IMPORT', hazardous: true, machine: 'RS-01', seal: 'sl99' });
     c.save();
     const req = http.expectOne(at('/gate/events'));
     expect(req.request.method).toBe('POST');
     const b = req.request.body;
-    expect(b).toMatchObject({ eventType: 'IN', deviceId: 'MANUAL', truck: { truckNumber: 'MH43BG7788' }, driver: { driverName: 'R. Patil' } });
+    expect(b).toMatchObject({ EventType: 'IN', DeviceId: 'MANUAL', Truck: { TruckNumber: 'MH43BG7788' }, Driver: { DriverName: 'R. Patil' } });
+    expect(b.VisitId).toMatch(/^MAN-/);
     expect(b.container).toEqual({
-      containerNumber: 'ABCD1234567', containerNumberConfidence: 1, size: '40FT', damageFlag: false, location: 'A-12-C-1',
-      gateType: 'DROP IMPORT', hazardous: true, machine: 'RS-01',
+      ContainerNumber: 'ABCD1234567', ContainerNumberConfidence: 1, Size: '40FT', Images: [], damageFlag: false, location: 'A-12-C-1',
+      gateType: 'DROP IMPORT', hazardous: true, machine: 'RS-01', sealNo: 'SL99',
     });
+    expect(b.Containers).toEqual([b.container]);
     http.verify();
   });
 

@@ -6,6 +6,7 @@ import { Task } from 'app/features/tasks/task-store';
 import { OperatorStore } from '../operator.store';
 import { TasksComponent } from './tasks.component';
 import { OperatorPrefs } from '../operator-prefs';
+import { setActiveTask } from '../active-task';
 
 const task = (id: string, status: Task['status'], operator = 'Unassigned', extra: Partial<Task> = {}): Task =>
   ({ id, type: 'Rehandle', priority: 'Medium', status, container: id + 'C', source: 'A-1-A', dest: 'B-1-B', equipment: '', operator, due: 0, sla: 'On Track', created: 0, site: '', ...extra }) as Task;
@@ -27,7 +28,7 @@ function setup(tab?: string) {
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap(tab ? { tab } : {})) } },
-      { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: computed(() => tasks().filter(canOpen)), canOpen, mine: (t: Task) => t.operator === 'Ravi', deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
+      { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: computed(() => tasks().filter(canOpen)), canOpen, mine: (t: Task) => t.operator === 'Ravi', deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {}, key: () => 'u1' } },
     ],
   });
   const f = TestBed.createComponent(TasksComponent);
@@ -57,6 +58,10 @@ describe('Stacker operator task tabs', () => {
     const c = setup().componentInstance;
     expect(c.go(task('A', 'Unassigned'))).toBe('Start');
     expect(c.go(task('B', 'Assigned', 'Ravi'))).toBe('Start');
+    setActiveTask('u1', 'B'); // Start pressed on B, then back / logout: still Assigned, now Resume
+    expect(c.go(task('B', 'Assigned', 'Ravi'))).toBe('Resume');
+    expect(c.go(task('B2', 'Assigned', 'Ravi'))).toBe('Start');
+    setActiveTask('u1', null);
     expect(c.go(task('C', 'In Progress', 'Ravi'))).toBe('Resume');
     expect(c.go(task('D', 'Pickup Done', 'Ravi'))).toBe('Resume');
     expect(c.go(task('E', 'Completed', 'Ravi'))).toBe('');
@@ -98,7 +103,7 @@ describe('Stacker operator task tabs', () => {
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ tab: 'completed' })) } },
-        { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: tasks, canOpen: () => true, mine: () => true, deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
+        { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: tasks, canOpen: () => true, mine: () => true, deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {}, key: () => 'u1' } },
       ],
     });
     const f = TestBed.createComponent(TasksComponent);
@@ -117,7 +122,7 @@ describe('Stacker operator task tabs', () => {
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ tab: 'all' })) } },
-        { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: tasks, canOpen: () => true, mine: () => true, deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {} } },
+        { provide: OperatorStore, useValue: { tasks, task: (id: string) => tasks().find((x) => x.id === id), myTasks: tasks, canOpen: () => true, mine: () => true, deny: () => true, waitingFor: () => undefined, finishFirst: () => undefined, stepName: (x: Task) => x.id, loading: signal(false), refresh: () => {}, start: () => {}, key: () => 'u1' } },
       ],
     });
     const f = TestBed.createComponent(TasksComponent);
