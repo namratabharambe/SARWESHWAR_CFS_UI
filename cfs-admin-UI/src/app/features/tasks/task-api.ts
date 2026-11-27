@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, expand, map, reduce, EMPTY } from 'rxjs';
 import { ApiUrlService } from 'core/services/api.url.service';
-import { Alt, Container, Settings, StatusEvent, Task, TaskCheck, TaskStep, TPriority, TSla, TStatus, TType } from './task-models';
+import { Alt, Container, Settings, StatusEvent, Task, TaskCheck, TaskStep, TPriority, TSla, TStatus, TType, typeName } from './task-models';
 
 /*
  * YardOps task API (https://api.smartyard.prosperinfotech.com/yardops/api). One method per endpoint of the
@@ -63,7 +63,8 @@ const STATUS_OUT: Record<TStatus, string> = {
 export const statusIn = (s: any): TStatus => STATUS_IN[key(s)] ?? 'Unassigned';
 export const statusOut = (s: TStatus): string => STATUS_OUT[s];
 const TYPES_ALL: TType[] = ['Export', 'Pickup', 'Drop', 'Rehandle', 'Cascading', 'Empty'];
-const typeIn = (s: any): TType => TYPES_ALL.find((t) => t.toUpperCase() === key(s).replace('_', '')) ?? 'Export';
+// IMPORT (the label POST /tasks/linked sends for a Drop) reads back as Drop; EXPORT is its own type.
+const typeIn = (s: any): TType => (key(s).replace('_', '') === 'IMPORT' ? 'Drop' : (TYPES_ALL.find((t) => t.toUpperCase() === key(s).replace('_', '')) ?? 'Export'));
 const prioIn = (s: any): TPriority => (['High', 'Medium', 'Low'] as TPriority[]).find((p) => p.toUpperCase() === key(s)) ?? 'Medium';
 const slaIn = (s: any): TSla => {
   const k = key(s);
@@ -291,6 +292,9 @@ export interface CascadeStep {
 /** A cascading pick from Parking AI (mode CASCADING_PICK): the target is under other containers. */
 export interface Cascade {
   target: string;
+  /** The answer's own `source_location` and `target_location` ('' when not sent): the target task's Source / Destination. */
+  source: string;
+  targetLocation: string;
   totalBlockers: number;
   canPickNow: boolean;
   steps: CascadeStep[];
@@ -302,6 +306,8 @@ export function mapCascade(r: any): Cascade | undefined {
   if (!steps.length && !/CASCAD/i.test(String(r?.mode ?? ''))) return undefined;
   return {
     target: String(r?.target_location ?? r?.source_location ?? ''),
+    source: String(r?.source_location ?? ''),
+    targetLocation: String(r?.target_location ?? ''),
     totalBlockers: Number(r?.total_blockers ?? steps.length),
     canPickNow: !!r?.can_pick_immediately,
     rationale: String(r?.ai_rationale ?? ''),
@@ -546,7 +552,9 @@ export class TaskApi {
   }
   /** Parking AI slot plan for a container move (X-Client-Id / X-Site-Id are added by apiInterceptor). */
   containerMove(body: ContainerMoveRequest): Observable<Recommendation> {
-    return this.http.post<any>(`${this.parkingAi}/planning/container-move`, body).pipe(map(mapContainerMove));
+    // Parking AI takes the task type by its label: Pickup -> Export, Drop -> Import (Rehandle / Empty as they are).
+    const req = body.task_type ? { ...body, task_type: typeName(body.task_type) } : body;
+    return this.http.post<any>(`${this.parkingAi}/planning/container-move`, req).pipe(map(mapContainerMove));
   }
   score(containerNo: string, slot: string): Observable<Alt> {
     return this.http.post<any>(this.url('/tasks/optimization/score'), { containerNo, slot }).pipe(map((r) => mapAlt(unwrap(r))));

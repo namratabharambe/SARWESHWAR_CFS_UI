@@ -66,7 +66,7 @@ const SUB_TABS: Record<Section, SubTab[]> = {
         @if (!onGatePass()) {
         <a routerLink="/gate-events/manual" title="Add a gate movement that was missed"
           class="flex items-center gap-2 self-start rounded-xl bg-brand-accent px-4 py-2 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 md:justify-self-end">
-          <span class="material-icons text-base">edit_note</span><span>Manual Entry</span>
+          <span class="material-icons text-base">edit_note</span><span>Manual Gate Operations</span>
         </a>
         }
         </div>
