@@ -1,3 +1,4 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { Component, computed, inject, signal } from '@angular/core';
 import { OperatorStore } from '../operator.store';
 
@@ -15,7 +16,7 @@ import { OperatorStore } from '../operator.store';
         <tbody>
           @for (r of rows(); track $index) {
             <tr>
-              <td>{{ r.time }}</td><td class="op-mono">{{ r.container }}</td><td>{{ r.type }}</td>
+              <td>{{ r.time }}</td><td class="op-mono">{{ r.container }}</td><td>{{ typeName(r.type) }}</td>
               <td><span class="op-chip" [class]="'op-chip ' + (r.action === 'Pick Up' ? 'blue' : r.action === 'Drop' ? 'green' : 'orange')">{{ r.action }}</span></td>
               <td>{{ r.ok ? 'Verified' : 'Failed' }}</td>
             </tr>
@@ -27,6 +28,7 @@ import { OperatorStore } from '../operator.store';
   styles: `.tabs { margin-bottom: 12px; } .tabs .op-btn { min-height: 44px; } .sel { background: var(--blue) !important; border-color: var(--blue) !important; }`,
 })
 export class HistoryComponent {
+  readonly typeName = typeName;
   private readonly s = inject(OperatorStore);
   readonly tabs = ['Recent Scans', 'Task History'] as const;
   readonly tab = signal<(typeof this.tabs)[number]>('Recent Scans');

@@ -1,3 +1,4 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { NewOperatorComponent } from '../../dialogs/task-new-operator';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
@@ -63,7 +64,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
                   <article class="card" draggable="true" (dragstart)="dragId.set(t.id)" (dragend)="dragId.set('')" (click)="open(t)">
                     <div class="flex items-center justify-between">
                       <b class="text-lg text-slate-900 dark:text-white">{{ t.id }}</b>
-                      <span class="chip" [class]="typeCls[t.type]">{{ t.type }}</span>
+                      <span class="chip" [class]="typeCls[t.type]">{{ typeName(t.type) }}</span>
                     </div>
                     @if (!compact()) {
                       <div class="text-slate-700 dark:text-slate-300">{{ t.container }}</div>
@@ -107,6 +108,7 @@ const PRI: Record<string, { cls: string; icon: string }> = {
   `,
 })
 export class TaskBoardComponent {
+  readonly typeName = typeName;
   readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);

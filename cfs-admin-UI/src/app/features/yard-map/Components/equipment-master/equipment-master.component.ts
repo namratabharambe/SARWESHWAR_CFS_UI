@@ -3,11 +3,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { EquipmentStore } from './equipment.store';
 import { apiError } from '../../../tasks/task-store';
@@ -52,9 +56,24 @@ export class EquipmentMasterComponent {
   public readonly adminMode = input(false);
 
 
-  // Full equipment master list
+  // The page on screen: GET /equipment?Page=N&PageSize=10 (reloads on page / size change and after add / edit / delete).
   private readonly store = inject(EquipmentStore);
-  public readonly equipmentList = this.store.equipmentList;
+  public readonly equipmentList = signal<EquipmentRecord[]>([]);
+  public readonly total = signal(0);
+  private pageSub?: Subscription;
+  private readonly unsub = inject(DestroyRef).onDestroy(() => this.pageSub?.unsubscribe());
+  private readonly loadPage = effect(() => {
+    const page = this.currentPage();
+    const size = this.pageSize();
+    this.store.changed();
+    untracked(() => {
+      this.pageSub?.unsubscribe();
+      this.pageSub = this.store.page(page, size).subscribe({
+        next: (r) => (this.equipmentList.set(r.items), this.total.set(r.total)),
+        error: (err) => this.showToast(apiError(err, 'Equipment could not be loaded.')),
+      });
+    });
+  });
 
   // Delete Confirmation & Success State
   public readonly equipmentToDelete = signal<EquipmentRecord | null>(null);
@@ -140,14 +159,9 @@ export class EquipmentMasterComponent {
     });
   });
 
-  // Paginated equipment slice
-  public readonly paginatedEquipment = computed(() => {
-    const list = this.displayedEquipment();
-    const page = this.currentPage();
-    const size = this.pageSize();
-    const start = (page - 1) * size;
-    return list.slice(start, start + size);
-  });
+  // The server already sent just this page; sorting applies within it.
+  // ponytail: sort is per page; pass a sort param if the API gets one.
+  public readonly paginatedEquipment = this.displayedEquipment;
 
   public selectTab(tab: FilterTabKey): void {
     this.selectedTab.set(tab);

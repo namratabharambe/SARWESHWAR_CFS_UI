@@ -1,7 +1,8 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { ChangeDetectionStrategy, Component, HostListener, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, fromEvent, interval, merge, switchMap } from 'rxjs';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
 import { ContainerSearch, Found } from '../../container-search';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -275,7 +276,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                   (mouseenter)="hoverGroup.set(l.gi)" (mouseleave)="hoverGroup.set(-1)" (click)="viewTask(l.head)">
                   @if (l.span) {<td class="px-3 py-2.5" [attr.rowspan]="l.span"><a [routerLink]="['/tasks', t.id]" (click)="$event.stopPropagation()" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a></td>}
                   <td class="px-2 py-2.5 font-semibold" [title]="sub ? t.id : ''" [class]="sub ? 'text-amber-600' : l.role ? 'text-violet-600' : 'text-slate-400'">{{ l.role || '—' }}</td>
-                  @if (shows('type') && l.span) {<td class="px-2 py-2.5" [attr.rowspan]="l.span">{{ t.type }}</td>}
+                  @if (shows('type') && l.span) {<td class="px-2 py-2.5" [attr.rowspan]="l.span">{{ typeName(t.type) }}</td>}
                   @if (shows('priority') && l.span) {<td class="px-2 py-2.5 font-semibold" [attr.rowspan]="l.span" [class]="pTxt[t.priority]">{{ t.priority }}</td>}
                   @if (shows('status')) {<td class="px-2 py-2.5 font-semibold" [class]="stTxt[t.status]">{{ t.status }}</td>}
                   @if (shows('container')) {<td class="px-2 py-2.5">{{ t.container }}</td>}
@@ -353,6 +354,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
   `,
 })
 export class TaskListComponent {
+  readonly typeName = typeName;
   readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
@@ -463,7 +465,8 @@ export class TaskListComponent {
   readonly lines = computed(() => {
     let gi = -1;
     let head: Task | undefined;
-    return taskLines(this.rows(), this.store.tasks()).map((l) => {
+    // Server-paged list: only the tasks already loaded (reading store.tasks() would load every task, 100 per call).
+    return taskLines(this.rows(), this.serverMode() ? this.store.everyTask() : this.store.tasks()).map((l) => {
       if (l.span) { gi++; head = l.t; }
       return { ...l, gi, head: head! };
     });
@@ -483,11 +486,6 @@ export class TaskListComponent {
   });
 
   constructor() {
-    // The page on screen refreshes every 10 s while the tab is visible (operator status changes), one small call each time.
-    if (typeof document !== 'undefined')
-      merge(interval(10_000), fromEvent(document, 'visibilitychange'))
-        .pipe(filter(() => document.visibilityState === 'visible' && this.serverMode()), takeUntilDestroyed())
-        .subscribe(() => this.tick.update((n) => n + 1));
     inject(DestroyRef).onDestroy(() => this.pageSub?.unsubscribe());
     this.cTyped
       .pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => this.containers.search(q)), takeUntilDestroyed(inject(DestroyRef)))
@@ -512,7 +510,7 @@ export class TaskListComponent {
   }
 
   private opts(list: string[]): { value: string; label: string }[] {
-    return [{ value: 'All', label: 'All' }, ...list.map((v) => ({ value: v, label: v }))];
+    return [{ value: 'All', label: 'All' }, ...list.map((v) => ({ value: v, label: typeName(v) }))];
   }
   readonly cOpen = signal(false);
   readonly cHits = signal<Found[]>([]);
@@ -599,7 +597,7 @@ export class TaskListComponent {
     this.assignIds.set(ids);
   }
   opOf(id: string): string {
-    return (this.rows().find((t) => t.id === id) ?? this.store.tasks().find((t) => t.id === id))?.operator ?? '';
+    return (this.rows().find((t) => t.id === id) ?? this.store.everyTask().find((t) => t.id === id))?.operator ?? '';
   }
   confirmAssign(operator: string): void {
     const ids = this.assignIds();

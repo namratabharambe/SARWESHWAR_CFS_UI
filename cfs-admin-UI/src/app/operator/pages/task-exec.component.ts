@@ -1,8 +1,8 @@
-import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { typeName } from 'app/features/tasks/task-models';
+import { Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
-import { CameraScanComponent } from '../camera-scan.component';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { Task } from 'app/features/tasks/task-store';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -13,12 +13,13 @@ import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map
 import { RouteLayerComponent } from '../route-layer.component';
 import { TierElevationComponent } from 'app/features/yard-map/Components/tier-elevation.component';
 
-const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Container'];
+/** Operator steps and the status each sends: Started = Assigned, Pickup = In Progress, Drop = Completed. */
+const STEPS = ['Started', 'Pickup', 'Drop'];
 
 /** Screens 04-06: guided execution (route map, OCR + sensor pickup check, RTK drop sign-off). */
 @Component({
   selector: 'op-task-exec',
-  imports: [CameraScanComponent, YardMapComponent, RouteLayerComponent, RouterLink, TierElevationComponent, MapFullscreenComponent],
+  imports: [YardMapComponent, RouteLayerComponent, RouterLink, TierElevationComponent, MapFullscreenComponent],
   template: `
     @if (task(); as t) {
       <div class="exec" [class.nomap]="!show('map')">
@@ -32,7 +33,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
             </div>
             }
             <h2 class="cid op-mono">{{ t.container }}</h2>
-            @if (row('d.idLine')) {<p class="op-muted">{{ t.id }} &middot; {{ t.type }} &middot; Due {{ time(t.due) }}</p>}
+            @if (row('d.idLine')) {<p class="op-muted">{{ t.id }} &middot; {{ typeName(t.type) }} &middot; Due {{ time(t.due) }}</p>}
             <div class="op-grid c2 co">
               <div class="pt"><span class="op-label">Pickup</span><b>{{ slot(t.source, t.containerSize) }}</b></div>
               <div class="pt"><span class="op-label">Destination</span><b>{{ slot(t.dest, t.containerSize) }}</b></div>
@@ -63,7 +64,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
                 <thead><tr><th>Time</th><th>Action</th><th>Type</th><th>Status</th></tr></thead>
                 <tbody>
                   @for (r of scans(); track $index) {
-                    <tr><td>{{ r.time }}</td><td><span [class]="'pill ' + (r.action === 'Pick Up' ? 'blue' : r.action === 'Drop' ? 'green' : 'amber')">{{ r.action }}</span></td><td>{{ r.type }}</td><td><span [class]="'pill ' + (r.ok ? 'green' : 'red')">{{ r.ok ? 'Verified' : 'Failed' }}</span></td></tr>
+                    <tr><td>{{ r.time }}</td><td><span [class]="'pill ' + (r.action === 'Pick Up' ? 'blue' : r.action === 'Drop' ? 'green' : 'amber')">{{ r.action }}</span></td><td>{{ typeName(r.type) }}</td><td><span [class]="'pill ' + (r.ok ? 'green' : 'red')">{{ r.ok ? 'Verified' : 'Failed' }}</span></td></tr>
                   } @empty { <tr><td colspan="4" class="empty">No scans for this task yet.</td></tr> }
                 </tbody>
               </table>
@@ -108,36 +109,28 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
           <div class="op-card">
             @switch (stage()) {
               @case (1) {
-                <span class="op-label">Pick container: OCR &amp; sensor check</span>
-                <p class="op-row op-between ocr"><span>Container read</span><b class="op-mono">{{ verified() ? t.container : '--' }}</b></p>
-                <p class="op-row op-between"><span>OCR confidence</span><b>{{ verified() ? '95%' : '--' }}</b></p>
-                <ul class="checks">
-                  @for (c of checks(); track c[0]) { <li [class.ok]="verified()"><span class="material-icons">{{ verified() ? 'check_circle' : 'radio_button_unchecked' }}</span><span>{{ c[0] }}</span><b>{{ c[1] }}</b></li> }
-                </ul>
-                <div class="op-grid c2">
-                  <button class="op-btn ghost" [disabled]="checking() || verified()" (click)="openCamera()"><span class="material-icons">photo_camera</span> {{ checking() ? 'Checking...' : 'Scan Container' }}</button>
-                  <button class="op-btn green" [disabled]="!verified()" (click)="confirmPickup()">Confirm Pickup{{ verified() ? ' (' + left() + 's)' : '' }}</button>
+                <!-- Step 2, Pickup: Confirm Pickup sets the task In Progress -->
+                <span class="op-label">Pickup</span>
+                <div class="guide">
+                  <span>Follow route to pickup {{ slot(t.source, t.containerSize) }}<br /><b>Pick up {{ t.container }}</b></span>
                 </div>
+                <button class="op-btn green block" (click)="confirmPickup()">Confirm Pickup</button>
               }
-              @case (3) {
-                <span class="op-label">Drop: RTK destination match</span>
-                <p class="op-row op-between ocr"><span>Expected</span><b>{{ slot(t.dest, t.containerSize) }}</b></p>
-                <p class="op-row op-between"><span>Current (RTK)</span><b>{{ slot(t.dest, t.containerSize) }}</b></p>
-                <p class="op-row op-between"><span>Accuracy</span><b>&plusmn;{{ gps() }} m</b></p>
-                <ul class="checks">
-                  @for (c of dropChecks; track c[0]) { <li class="ok"><span class="material-icons">check_circle</span><span>{{ c[0] }}</span><b>{{ c[1] }}</b></li> }
-                </ul>
-                <div class="op-grid c2">
-                  <button class="op-btn ghost" (click)="recheck()">Re-check RTK</button>
-                  <button class="op-btn green" [disabled]="gps() > 0.4" (click)="drop()">Confirm Drop</button>
+              @case (2) {
+                <!-- Step 3, Drop: Confirm Drop sets the task Completed -->
+                <span class="op-label">Drop</span>
+                <div class="guide">
+                  <span>Follow route to destination<br /><b>{{ slot(t.dest, t.containerSize) }}</b></span>
                 </div>
+                <button class="op-btn green block" [disabled]="checking()" (click)="checkDrop()">{{ checking() ? 'Checking...' : 'Confirm Drop' }}</button>
               }
               @default {
-                <span class="op-label">{{ steps[stage()] }}</span>
+                <!-- Step 1, Started: Start sets the task Assigned -->
+                <span class="op-label">Started</span>
                 <div class="guide">
-                  <span>Follow route to {{ stage() === 0 ? 'pickup' : 'destination' }} location<br /><b>{{ stage() === 0 ? '120 m ahead' : '80 m ahead' }}</b></span>
+                  <span>Pickup at {{ slot(t.source, t.containerSize) }}<br /><b>Press Start to begin</b></span>
                 </div>
-                <button class="op-btn green block" [disabled]="stage() === 2 && checking()" (click)="arrived()">{{ stage() === 0 ? 'Arrived at Pickup' : checking() ? 'Checking...' : 'Confirm Drop' }}</button>
+                <button class="op-btn green block" (click)="begin()">Start</button>
               }
             }
           </div>
@@ -153,10 +146,6 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
         </section>
         }
       </div>
-
-      @if (camera()) {
-        <op-camera-scan [container]="task()?.container ?? ''" [iso]="task()?.type ?? ''" (use)="useReading()" (close)="camera.set(false)" />
-      }
     } @else { <p>Task not found. <a routerLink="/stacker-operator/tasks">Back to tasks</a></p> }
   `,
   styles: `
@@ -165,7 +154,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
     .info { display: grid; gap: 12px; } .meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 0; font-size: 13px; } .meta dt { color: var(--muted); } .meta dd { margin: 0; text-align: right; font-weight: 600; color: var(--head); }
     .cid { font-size: 26px; font-weight: 800; color: var(--head); margin: 12px 0 2px; }
     .co { margin-top: 12px; } .pt { display: grid; gap: 2px; background: var(--inset); border-radius: 10px; padding: 10px; } .pt b { font-size: 16px; color: var(--head); }
-    .steps { list-style: none; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); font-size: 11px; text-align: center; color: var(--muted); }
+    .steps { list-style: none; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); font-size: 11px; text-align: center; color: var(--muted); }
     .steps li { position: relative; display: grid; gap: 6px; justify-items: center; }
     .steps li:not(:last-child)::after { content: ''; position: absolute; top: 15px; left: calc(50% + 20px); width: calc(100% - 40px); height: 3px; border-radius: 2px; background: var(--line); }
     .steps li.done::after { background: var(--blue); }
@@ -194,6 +183,7 @@ const STEPS = ['Go to Pickup', 'Pick Container', 'Move to Destination', 'Drop Co
   `,
 })
 export class TaskExecComponent {
+  readonly typeName = typeName;
   readonly slot = slotLabel;
   readonly s = inject(OperatorStore);
   private readonly router = inject(Router);
@@ -233,27 +223,18 @@ export class TaskExecComponent {
   });
   readonly time = hhmm;
   /**
-   * Step to resume at: a task already Arrived at Pickup opens on the scan, Pickup Done on the move. Follows the status, so
-   * it is right also when the list loads after the page opens (e.g. straight after login).
+   * Step to resume at, from the status: Assigned (Started) opens on Pickup, In Progress (Pickup done) on Drop. Follows the
+   * status, so it is right also when the list loads after the page opens (e.g. straight after login).
    */
-  readonly stage = linkedSignal({ source: () => this.task()?.status ?? '', computation: (st) => ({ 'Arrived at Pickup': 1, 'Pickup Done': 2 } as Record<string, number>)[st] ?? 0 });
-  readonly verified = signal(false);
-  readonly gps = signal(0.4);
+  readonly stage = linkedSignal({
+    source: () => this.task()?.status ?? '',
+    computation: (st) => ({ Assigned: 1, 'Arrived at Pickup': 1, 'In Progress': 2, 'Pickup Done': 2 } as Record<string, number>)[st] ?? 0,
+  });
   readonly index = computed(() => Math.max(0, this.s.pending().findIndex((t) => t.id === this.task()?.id)));
-  readonly checks = computed(() => [['RTK GPS', this.task()?.source ?? ''], ['Height Sensor', '8.6 m'], ['Inclinometer', '0.2° Level'], ['Door', 'Closed'], ['Hazard', 'None']]);
-  readonly dropChecks = [['Container ID Match', '95%'], ['Correct Destination', '100%'], ['Position Accuracy', '±0.4 m'], ['Height & Level', 'OK'], ['No Obstructions', 'Clear']];
   private readonly api = inject(TaskApi);
   readonly checking = signal(false);
-  /** Seconds left to press Confirm Pickup; at 0 the pickup is confirmed automatically. */
-  readonly left = signal(30);
-  private timer?: ReturnType<typeof setInterval>;
-
-  // ---- camera screen (Scan Container): op-camera-scan
-  readonly camera = signal(false);
-  private lowGpsShown = false;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
     // The open tab was switched off in Settings (e.g. the Task tab): open the first tab still shown.
     effect(() => {
       const shown = this.shownTabs();
@@ -262,13 +243,7 @@ export class TaskExecComponent {
     // Each task opened on this screen (first, or another step of the chain): fresh screen state, then open it.
     effect(() => {
       this.id();
-      untracked(() => {
-        clearInterval(this.timer);
-        this.verified.set(false);
-        this.camera.set(false);
-        this.left.set(30);
-        this.open();
-      });
+      untracked(() => this.open());
     });
   }
 
@@ -281,18 +256,17 @@ export class TaskExecComponent {
     else if (t && STARTABLE.includes(t.status) && !direct && !this.s.waitingFor(t) && !this.s.finishFirst(t)) this.s.start(t); // a locked step only opens to view
   }
 
-  /** Go to Pickup / Move to Destination done. Reaching the pickup sets the task to Arrived at Pickup. */
-  arrived(): void {
-    if (this.stage() === 2) return this.checkDrop();
-    this.s.step(this.task()!, 'Arrived at Pickup');
+  /** Step 1, Start: the task becomes Assigned (to me when it had no operator); Pickup is next. */
+  begin(): void {
+    this.s.start(this.task()!);
     this.stage.set(1);
   }
 
   /**
-   * Confirm Drop (Drop Container): checks GET /yard-events for the container. There: the task is completed.
+   * Step 3, Confirm Drop: checks GET /yard-events for the container. There: the task is Completed.
    * Not there: Yes completes it anyway, No blocks the button.
    */
-  private checkDrop(): void {
+  checkDrop(): void {
     const t = this.task();
     if (!t || this.checking()) return;
     this.checking.set(true);
@@ -308,10 +282,9 @@ export class TaskExecComponent {
       },
     });
   }
-  /** Container scanned and confirmed: the task becomes Pickup Done. */
+  /** Step 2, Confirm Pickup: the task becomes In Progress. */
   confirmPickup(): void {
-    clearInterval(this.timer);
-    this.s.step(this.task()!, 'Pickup Done');
+    this.s.pickup(this.task()!);
     this.stage.set(2);
   }
 
@@ -327,48 +300,6 @@ export class TaskExecComponent {
     });
   }
 
-  /** Scan Container: opens the camera screen. */
-  openCamera(): void {
-    this.camera.set(true);
-  }
-  useReading(): void {
-    this.camera.set(false);
-    this.check();
-  }
-
-  /**
-   * After the camera read: checks GET /yard-events for this container. Not there: nothing changes. There: Confirm Pickup is
-   * enabled for 30 s; pressed in time or not, the task becomes Pickup Done (automatically when the 30 s run out).
-   */
-  check(): void {
-    const t = this.task();
-    if (!t || this.checking()) return;
-    this.checking.set(true);
-    this.api.hasYardEvent(t.container).subscribe({
-      next: (found) => {
-        this.checking.set(false);
-        if (!found) return this.askWithoutEvent(t.container, 'Scan again when the container is on the spreader.', () => this.stage() === 1 && this.confirmPickup(), () => undefined); // No: stays here, Scan Container can be used again
-        this.verified.set(true);
-        this.left.set(30);
-        clearInterval(this.timer);
-        this.timer = setInterval(() => {
-          this.left.update((n) => n - 1);
-          if (this.left() <= 0 && this.stage() === 1) this.confirmPickup();
-        }, 1000);
-      },
-      error: (e) => {
-        this.checking.set(false);
-        this.s.fail(e);
-      },
-    });
-  }
-
-  recheck(): void {
-    if (this.lowGpsShown) return void this.gps.set(0.4);
-    this.lowGpsShown = true;
-    this.gps.set(2.8);
-    this.s.confirm({ icon: 'gps_not_fixed', tone: 'warn', title: 'Low GPS Confidence', body: 'RTK accuracy is ±2.8 m, outside the ±0.4 m tolerance. Hold position until the fix improves.', actions: [{ label: 'Wait for Fix', run: () => this.gps.set(0.4) }] });
-  }
 
   drop(): void {
     const t = this.task()!;

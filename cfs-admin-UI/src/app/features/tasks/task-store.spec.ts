@@ -20,12 +20,12 @@ describe('TaskStore.completeThrough', () => {
 
   it('walks an unassigned task through every step, assigning the operator first', () => {
     setup().completeThrough(task('Unassigned'), 'OP-01').subscribe();
-    expect(calls).toEqual(['Assigned(OP-01)', 'In Progress', 'Arrived at Pickup', 'Pickup Done', 'Completed']);
+    expect(calls).toEqual(['Assigned(OP-01)', 'In Progress', 'Completed']);
   });
 
-  it('only sends the steps still to do', () => {
-    setup().completeThrough(task('Arrived at Pickup', 'OP-01')).subscribe();
-    expect(calls).toEqual(['Pickup Done', 'Completed']);
+  it('only sends the steps still to do (Started = Assigned, Pickup = In Progress, Drop = Completed)', () => {
+    setup().completeThrough(task('Assigned', 'OP-01')).subscribe();
+    expect(calls).toEqual(['In Progress', 'Completed']);
   });
 
   it('refuses an unassigned task with no operator', () => {
@@ -39,7 +39,7 @@ describe('TaskStore.completeThrough', () => {
     const store = setup();
     store.everyTask.set([task('In Progress', 'OP-01')]);
     store.setStatus('TSK-1', 'Completed').subscribe();
-    expect(calls).toEqual(['Arrived at Pickup', 'Pickup Done', 'Completed']);
+    expect(calls).toEqual(['Completed']); // In Progress -> Completed
   });
 
   it('sends the operator name as operatorId when GET /operators does not list it (the API needs an id)', () => {
@@ -47,8 +47,8 @@ describe('TaskStore.completeThrough', () => {
     expect(calls).toEqual(['In Progress(Ravi Patil)']);
   });
 
-  it('still completes when the server does not know the pickup statuses', () => {
-    setup(['Arrived at Pickup', 'Pickup Done']).completeThrough(task('In Progress', 'OP-01')).subscribe();
-    expect(calls).toEqual(['Arrived at Pickup', 'Pickup Done', 'Completed']);
+  it('an older task at Arrived at Pickup / Pickup Done is completed directly', () => {
+    setup().completeThrough(task('Pickup Done', 'OP-01')).subscribe();
+    expect(calls).toEqual(['Completed']);
   });
 });

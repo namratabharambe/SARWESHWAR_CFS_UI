@@ -1,3 +1,4 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
@@ -18,7 +19,7 @@ import { OperatorStore, stamp } from '../operator.store';
         <p>Container <b class="op-mono">{{ t.container }}</b> cannot be moved.</p>
         <dl>
           <dt>Reason</dt><dd>Container on HOLD</dd>
-          <dt>Task</dt><dd class="op-mono">{{ t.id }} ({{ t.type }})</dd>
+          <dt>Task</dt><dd class="op-mono">{{ t.id }} ({{ typeName(t.type) }})</dd>
           <dt>Route</dt><dd>{{ slot(t.source, t.containerSize) }} &rarr; {{ slot(t.dest, t.containerSize) }}</dd>
           @if (t.notes) { <dt>Notes</dt><dd>{{ t.notes }}</dd> }
           <dt>Instructed By</dt><dd>{{ held(t)?.by || 'Yard Control' }}</dd>
@@ -43,6 +44,7 @@ import { OperatorStore, stamp } from '../operator.store';
   `,
 })
 export class BlockedComponent {
+  readonly typeName = typeName;
   readonly slot = slotLabel;
   private readonly s = inject(OperatorStore);
   private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });

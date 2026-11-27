@@ -1,11 +1,11 @@
 import { Component, ViewEncapsulation, computed, inject } from '@angular/core';
 import { Location } from '@angular/common';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { EMPTY, catchError, distinctUntilChanged, exhaustMap, filter, fromEvent, interval, map, merge, skip, startWith } from 'rxjs';
 import { OperatorStore } from './operator.store';
 import { OperatorPrefs } from './operator-prefs';
-import { Task, chainOrder } from 'app/features/tasks/task-store';
+import { Task, TaskStore, chainOrder } from 'app/features/tasks/task-store';
 
 const NAV = [
   ['search', 'search', 'Search'],
@@ -73,6 +73,24 @@ const NAV = [
 export class OperatorLayoutComponent {
   readonly s = inject(OperatorStore);
   readonly prefs = inject(OperatorPrefs);
+  private readonly tasks = inject(TaskStore);
+  /**
+   * New / changed tasks (created in the Tasks module or on another device) show here without a reload: while the operator
+   * module is open and the tab visible, one 1-row call every 15 s; the task list reloads only when that newest task changes.
+   * ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
+   */
+  private readonly watch =
+    typeof document === 'undefined'
+      ? undefined
+      : merge(interval(15_000).pipe(startWith(0)), fromEvent(document, 'visibilitychange'))
+          .pipe(
+            filter(() => document.visibilityState === 'visible'),
+            exhaustMap(() => this.tasks.newestKey().pipe(catchError(() => EMPTY))),
+            distinctUntilChanged(),
+            skip(1), // the first answer (on open) is the list just loaded
+            takeUntilDestroyed(),
+          )
+          .subscribe(() => this.tasks.refresh(true));
   readonly nav = NAV;
   private readonly router = inject(Router);
   private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map((e) => (e as NavigationEnd).urlAfterRedirects)), { initialValue: this.router.url });

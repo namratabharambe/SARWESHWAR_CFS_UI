@@ -1,3 +1,4 @@
+import { typeName } from 'app/features/tasks/task-models';
 import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
@@ -37,7 +38,7 @@ const fmt = (ms?: number) =>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <a [routerLink]="['/tasks', t.id]" (click)="navigated.emit()" class="text-base font-extrabold text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a>
-            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ t.type }}</span>
+            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ typeName(t.type) }}</span>
             @if (first) {<span class="rounded-full bg-amber-300 px-2 py-0.5 text-[11px] font-bold text-slate-900">Latest</span>}
           </div>
           <span class="rounded-md px-2.5 py-0.5 text-xs font-bold" [class]="cls[t.status]">{{ t.status }}</span>
@@ -72,6 +73,7 @@ const fmt = (ms?: number) =>
   `,
 })
 export class TaskHistoryListComponent {
+  readonly typeName = typeName;
   readonly slot = slotLabel;
   private readonly store = inject(TaskStore);
   private readonly api = inject(TaskApi);
