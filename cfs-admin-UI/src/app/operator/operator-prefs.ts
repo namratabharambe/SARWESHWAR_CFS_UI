@@ -7,7 +7,7 @@ export const OP_KPIS: PrefItem[] = [
   { key: 'alerts', label: 'Alerts' }, { key: 'queue', label: 'Waiting to Send' },
 ];
 export const OP_TILES: PrefItem[] = [
-  { key: 'tasks', label: 'Tasks', locked: true }, { key: 'scan', label: 'Scan Container' }, { key: 'manual', label: 'Manual Move' },
+  { key: 'tasks', label: 'Tasks', locked: true }, { key: 'manual', label: 'Manual Move' },
   { key: 'search', label: 'Container Search' }, { key: 'alerts', label: 'Alerts' }, { key: 'status', label: 'Break / Status' },
 ];
 export const OP_COLUMNS: PrefItem[] = [

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { PrefItem } from 'app/features/tasks/task-prefs';
+import { TaskNotifier } from 'app/features/tasks/task-notifier';
 import { OP_COLUMNS, OP_KPIS, OP_TASK, OP_TILES, OpGroup, OperatorPrefs } from '../operator-prefs';
 
 /** Stacker Operator display settings: on/off switches, same layout as the Task module's settings. */
@@ -20,7 +21,7 @@ import { OP_COLUMNS, OP_KPIS, OP_TASK, OP_TILES, OpGroup, OperatorPrefs } from '
           <h2 class="text-xl font-black tracking-tight text-[#0f2851] dark:text-white">Operator Display Settings</h2>
           <p class="text-sm text-slate-500 dark:text-slate-400">Switch on what you want to see. Changes apply right away and are remembered on this device.</p>
         </div>
-        <button type="button" class="h-9 cursor-pointer rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800" (click)="prefs.reset()">Reset to default</button>
+        <button type="button" class="h-9 cursor-pointer rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800" (click)="reset()">Reset to default</button>
       </div>
 
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -86,7 +87,14 @@ export class SettingsComponent {
     s.has(k) ? s.delete(k) : s.add(k);
     this.open.set(s);
   }
+  private readonly notifier = inject(TaskNotifier);
   flip(g: OpGroup, i: PrefItem): void {
-    this.prefs.set(g, i.key, !this.prefs.shows(g, i.key));
+    const on = !this.prefs.shows(g, i.key);
+    this.prefs.set(g, i.key, on);
+    this.notifier.show(`${i.label} is now ${on ? 'shown' : 'hidden'}.`, 'info');
+  }
+  reset(): void {
+    this.prefs.reset();
+    this.notifier.show('Display settings are back to default. Everything is shown again.', 'info');
   }
 }

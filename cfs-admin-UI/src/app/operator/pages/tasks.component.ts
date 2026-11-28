@@ -61,7 +61,7 @@ const SELECT =
               <span class="material-icons text-sm text-slate-400">expand_more</span>
             </button>
           }
-          <button type="button" (click)="s.refresh()" class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 cursor-pointer" aria-label="Refresh" title="Refresh"><span class="material-icons text-sm" [class.spin]="s.loading()">refresh</span></button>
+          <button type="button" (click)="s.refresh(); s.say('Refreshing your task list…', 'info')" class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 cursor-pointer" aria-label="Refresh" title="Refresh"><span class="material-icons text-sm" [class.spin]="s.loading()">refresh</span></button>
           <!-- View switch: symbols only -->
           <div class="seg" role="group" aria-label="View">
             <button type="button" [class.on]="view() === 'kanban'" [attr.aria-pressed]="view() === 'kanban'" aria-label="Kanban view" title="Kanban view" (click)="view.set('kanban')"><span class="material-icons">view_kanban</span></button>
@@ -292,11 +292,13 @@ export class TasksComponent {
   }
   /** Start: assigns it to the signed-in operator (if unassigned), sets In Progress and opens it. Resume: opens it again. */
   begin(t: Task): void {
+    this.s.say(this.go(t) === 'Resume' ? `Resuming task ${t.id} (${t.container}) where you left it.` : `Task ${t.id} started. Go to ${t.source} to pick up ${t.container}.`);
     this.s.start(t);
     void this.router.navigate(['/stacker-operator/task', t.id]);
   }
 
   clear(): void {
+    this.s.say('Filters cleared. Showing all tasks.', 'info');
     this.search.set('');
     this.priority.set('');
     this.status.set('');

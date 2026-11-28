@@ -1,8 +1,11 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Task, TaskStore, TStatus, apiError, chainOrder } from 'app/features/tasks/task-store';
 import { AuthService } from 'core/auth/auth.service';
 import { ALERTS, Scan, SCANS } from './operator.data';
 import { activeTask, operatorKey, setActiveTask } from './active-task';
+import { TaskApi } from 'app/features/tasks/task-api';
+import { TaskNotifier, ToastKind } from 'app/features/tasks/task-notifier';
+import { mapYardEvent } from 'app/features/tasks/pages/yard-events/yard-events.component';
 
 export interface ModalAction {
   label: string;
@@ -156,6 +159,41 @@ export class OperatorStore {
       const t = id ? this.task(id) : undefined;
       if (t && (['Completed', 'Cancelled', 'Failed'].includes(t.status) || !this.canOpen(t))) setActiveTask(this.key(), null);
     });
+    // Stacker pick / drop already reported by the yard: GET /yard-events (page 1, 30) once per change of this operator's
+    // open tasks or their status (a new task arrives, a pick moved one on), not on a timer.
+    effect(() => {
+      const open = this.pending().filter((t) => this.mine(t));
+      const sig = open.map((t) => `${t.id}:${t.status}`).sort().join(',');
+      if (!sig || sig === this.yardChecked) return;
+      this.yardChecked = sig;
+      untracked(() => this.api.yardEvents(1, 30).subscribe({ next: (r) => this.autoProgress(r.items.map(mapYardEvent)), error: () => undefined }));
+    });
+  }
+  private readonly api = inject(TaskApi);
+  private readonly notifier = inject(TaskNotifier);
+  private yardChecked = '';
+  /** Short confirmation for the operator (toast at the top of the screen). */
+  say(message: string, kind: ToastKind = 'success'): void {
+    this.notifier.show(message, kind);
+  }
+
+  /**
+   * Moves this operator's tasks on from the yard's own pick / drop events, without a button press: a pick of the task's
+   * container after the task was created sets In Progress; a drop after that pick completes it. Locked cascading steps wait.
+   */
+  autoProgress(events: ReturnType<typeof mapYardEvent>[]): void {
+    const norm = (x: string) => x.replace(/\s+/g, '').toUpperCase();
+    for (const t of this.pending().filter((x) => this.mine(x) && STARTABLE.includes(x.status) && !this.waitingFor(x))) {
+      const mine = events
+        .filter((e) => norm(e.container) === norm(t.container) && Date.parse(e.at) >= (t.created ?? 0))
+        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      const pick = mine.find((e) => e.pickup || e.status === 'PICK');
+      const drop = pick && mine.find((e) => (e.drop || e.status === 'DROP') && Date.parse(e.at) >= Date.parse(pick.at));
+      if (drop) {
+        this.complete(t);
+        this.say(`${t.container}: the yard reported the drop at ${t.dest}. Task ${t.id} is completed.`);
+      } else if (pick && (t.status === 'Unassigned' || t.status === 'Assigned')) this.pickup(t, true);
+    }
   }
 
   /**
@@ -176,12 +214,19 @@ export class OperatorStore {
   /** Cancelling from the execution screen puts the task back to Assigned. */
   release(t: Task): void {
     setActiveTask(this.key(), null);
-    if (WORKING.includes(t.status)) this.store.setStatus(t.id, 'Assigned').subscribe({ error: (e) => this.fail(e) });
+    const done = () => this.say(`Task ${t.id} cancelled. It is back in your task list to start again.`, 'info');
+    if (WORKING.includes(t.status)) this.store.setStatus(t.id, 'Assigned').subscribe({ next: done, error: (e) => this.fail(e) });
+    else done();
   }
   /** Step 2, Pickup (container scanned and confirmed): the task becomes In Progress. Never moves a task backwards. */
-  pickup(t: Task): void {
+  pickup(t: Task, auto = false): void {
     if (t.status === 'Unassigned' || t.status === 'Assigned')
-      this.store.setStatus(t.id, 'In Progress', t.operator === 'Unassigned' ? this.name() : t.operator).subscribe({ error: (e) => this.fail(e) });
+      this.store.setStatus(t.id, 'In Progress', t.operator === 'Unassigned' ? this.name() : t.operator).subscribe({
+        next: () => this.say(auto
+          ? `${t.container}: the yard reported the pickup. Task ${t.id} is now In Progress. Next: drop it at ${t.dest}.`
+          : `Pickup confirmed for ${t.container}. Next: drop it at ${t.dest}.`),
+        error: (e) => this.fail(e),
+      });
   }
 
   /** Completes the task in the main module and logs the pick + drop; counts them as queued if offline. */
@@ -208,6 +253,7 @@ export class OperatorStore {
     this.queue.set({ tasks: 0, scans: 0, failed: 0, lastSync: stamp(Date.now()) });
     this.online.set(true);
     this.refresh();
+    this.say('All updates are sent. Your task list is up to date.');
   }
 
   fail(err: unknown): void {

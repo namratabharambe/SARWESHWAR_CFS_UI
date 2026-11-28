@@ -7,10 +7,12 @@
 .kpi-tile {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  justify-content: center; /* number + label only: centred in the tile */
+  gap: 6px;
   height: 100%;
+  min-height: 88px;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border-radius: 12px;
   border: 1px solid var(--tile-line);
   background: var(--tile-bg);
@@ -29,8 +31,8 @@
   color: var(--tile-fg);
 
   svg {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -40,7 +42,7 @@
 }
 
 .kpi-value {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 800;
   line-height: 1.1;
   color: #041d3c;
@@ -54,23 +56,9 @@
 }
 
 .kpi-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #5a758d;
-}
-
-.kpi-trend {
-  font-size: 11px;
-  font-weight: 700;
-  color: #5a758d;
-
-  &.is-up {
-    color: #138a55;
-  }
-
-  &.is-down {
-    color: #d23c3c;
-  }
 }
 
 .demo-tag {
@@ -139,17 +127,8 @@
   }
 
   .kpi-label,
-  .kpi-unit,
-  .kpi-trend {
+  .kpi-unit {
     color: #b3c0dc;
-  }
-
-  .kpi-trend.is-up {
-    color: #34d399;
-  }
-
-  .kpi-trend.is-down {
-    color: #fb7185;
   }
 
   .demo-tag {

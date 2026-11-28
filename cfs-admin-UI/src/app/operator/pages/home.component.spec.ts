@@ -23,7 +23,7 @@ describe('Operator home: items switched off in Settings leave no gap', () => {
     for (const k of ['total', 'pending', 'completed']) prefs.set('kpis', k, false);
     f.detectChanges();
     expect(kpis()).toBeNull(); // nothing left: no empty band
-    for (const k of ['scan', 'manual', 'search', 'alerts']) prefs.set('tiles', k, false);
+    for (const k of ['manual', 'search', 'alerts']) prefs.set('tiles', k, false);
     f.detectChanges();
     expect(el.querySelector<HTMLElement>('.tiles')!.style.getPropertyValue('--d')).toBe('2'); // Tasks + Break / Status side by side
     prefs.reset();

@@ -18,7 +18,6 @@ export const OPERATOR_ROUTES: Routes = [
       page('task/:id', () => import('./pages/task-exec.component').then((m) => m.TaskExecComponent)),
       page('blocked/:id', () => import('./pages/blocked.component').then((m) => m.BlockedComponent)),
       page('manual-move', () => import('./pages/manual-move.component').then((m) => m.ManualMoveComponent)),
-      page('scan', () => import('./pages/scan-alerts.component').then((m) => m.ScanComponent)),
       page('alerts', () => import('./pages/scan-alerts.component').then((m) => m.AlertsComponent)),
       page('search', () => import('./pages/search.component').then((m) => m.SearchComponent)),
       page('history', () => import('./pages/history.component').then((m) => m.HistoryComponent)),
