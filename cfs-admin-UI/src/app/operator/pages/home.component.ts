@@ -75,7 +75,6 @@ export class HomeComponent {
   readonly tiles = () => this.allTiles().filter((t) => this.prefs.shows('tiles', t.key));
   private readonly allTiles = () => [
     { key: 'tasks', label: 'Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: 0 },
-    { key: 'scan', label: 'Scan Container', icon: 'qr_code_scanner', link: '/stacker-operator/scan', color: '#12a150', badge: 0 },
     { key: 'manual', label: 'Manual Move', icon: 'swap_horiz', link: '/stacker-operator/manual-move', color: '#d97706', badge: 0 },
     { key: 'search', label: 'Container Search', icon: 'search', link: '/stacker-operator/search', color: '#475569', badge: 0 },
     { key: 'alerts', label: 'Alerts', icon: 'notifications', link: '/stacker-operator/alerts', color: '#e5322d', badge: this.s.alerts.length },

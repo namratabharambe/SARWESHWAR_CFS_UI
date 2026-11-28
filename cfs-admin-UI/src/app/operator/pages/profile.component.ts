@@ -75,10 +75,11 @@ export class ProfileComponent {
 
   toggle(): void {
     this.s.duty.set(this.s.duty() === 'On Duty' ? 'On Break' : 'On Duty');
+    this.s.say(this.s.duty() === 'On Break' ? 'You are on break. Enjoy your break!' : 'Welcome back. You are on duty again.', 'info');
   }
 
   endShift(): void {
-    this.s.confirm({ icon: 'logout', tone: 'warn', title: 'End Shift?', body: 'Your shift will close and unfinished tasks return to the dispatcher.', actions: [{ label: 'End Shift', tone: 'danger', run: () => this.s.shiftEnded.set(true) }, { label: 'Cancel', tone: 'ghost' }] });
+    this.s.confirm({ icon: 'logout', tone: 'warn', title: 'End Shift?', body: 'Your shift will close and unfinished tasks return to the dispatcher.', actions: [{ label: 'End Shift', tone: 'danger', run: () => { this.s.shiftEnded.set(true); this.s.say('Your shift has ended. Thank you for your work today!', 'info'); } }, { label: 'Cancel', tone: 'ghost' }] });
   }
 
   private readonly auth = inject(AuthService);

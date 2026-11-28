@@ -32,8 +32,4 @@
   </div>
 
   <span class="kpi-label truncate">{{ metric().label | translate }}</span>
-
-  @if (metric().trendText) {
-    <span class="kpi-trend truncate" [class.is-up]="isPositive()" [class.is-down]="isNegative()">{{ metric().trendText }}</span>
-  }
 </a>

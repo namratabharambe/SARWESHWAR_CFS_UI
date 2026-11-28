@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, effect, inject, input, output, signa
 
 /**
  * Full-screen Scan Container camera (back camera on a tablet; demo mode without one). Used by the task's Pick Container
- * step and by the home "Scan Container" tile. ponytail: the read is dummy data (`container` / `iso`) until real OCR exists.
+ * step. ponytail: the read is dummy data (`container` / `iso`) until real OCR exists.
  */
 @Component({
   selector: 'op-camera-scan',

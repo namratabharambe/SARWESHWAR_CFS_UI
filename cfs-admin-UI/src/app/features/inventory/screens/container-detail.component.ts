@@ -71,7 +71,6 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
                 <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="store.dialog.set({ kind: 'createHold', c })">Create Hold</button></li>
                 <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="move(c)">Move Container</button></li>
                 <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="store.requestDispatch(c)">Dispatch (Gate Out)</button></li>
-                <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="locate()">Locate on Yard Map</button></li>
               </ul>
             }
           </div>
@@ -124,7 +123,6 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
                 </dl>
                 <h4 class="mt-4 text-xs font-extrabold">Quick Links</h4>
                 <div class="mt-2 flex flex-col gap-2">
-                  <button type="button" class="rp-btn" (click)="locate()"><span class="material-icons-outlined">place</span>Locate on Yard Map</button>
                   <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add_circle_outline</span>Create Hold</button>
                 </div>
               </div>
@@ -509,10 +507,6 @@ export class ContainerDetailComponent {
 
   public move(c: NonNullable<ReturnType<typeof this.c>>): void {
     if (this.store.canMove(c)) this.inventory.openMoveModal(c);
-  }
-
-  public locate(): void {
-    void this.router.navigate(['/yard-map'], { queryParams: { q: this.c()?.containerNo } });
   }
 
   public upload(e: Event): void {

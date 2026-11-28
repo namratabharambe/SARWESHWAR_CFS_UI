@@ -258,7 +258,9 @@ export class TaskExecComponent {
 
   /** Step 1, Start: the task becomes Assigned (to me when it had no operator); Pickup is next. */
   begin(): void {
-    this.s.start(this.task()!);
+    const t = this.task()!;
+    this.s.start(t);
+    this.s.say(`Task ${t.id} started. Go to ${t.source} to pick up ${t.container}.`);
     this.stage.set(1);
   }
 

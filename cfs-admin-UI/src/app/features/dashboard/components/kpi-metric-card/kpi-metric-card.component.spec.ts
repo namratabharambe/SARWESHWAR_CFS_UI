@@ -35,7 +35,7 @@ describe('KpiMetricCardComponent', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Arrivals Today');
     expect(compiled.textContent).toContain('28');
-    expect(compiled.textContent).toContain('16% vs yesterday');
+    expect(compiled.textContent).not.toContain('16% vs yesterday'); // no lower line on the card
   });
 
   it('should correctly compute isPositive', () => {
