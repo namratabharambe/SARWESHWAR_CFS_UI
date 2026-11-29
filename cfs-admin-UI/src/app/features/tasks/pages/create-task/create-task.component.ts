@@ -191,7 +191,6 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                   <div class="lbl">Source (current location from Yard Map)</div>
                   <div class="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
                     <span class="flex items-center gap-2 text-sm"><span class="material-icons text-lg text-blue-600">place</span><b>{{ cn.location }}</b> ({{ cn.detail }})</span>
-                    <a routerLink="/yard-map" class="text-sm font-medium text-blue-700 hover:underline">View on Yard Map</a>
                   </div>
                 </div>
 
@@ -403,9 +402,6 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
             } @else if (popTab() === 'optimize') {
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">Best Destination Slot <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">AI Recommended</span></div>
-              <button class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60" [disabled]="rerunning()" (click)="rerunScoring()">
-                <span class="material-icons text-lg" [class.animate-spin]="rerunning()">refresh</span> Re-run Optimization
-              </button>
             </div>
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
               <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
