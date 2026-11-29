@@ -2,7 +2,7 @@ import { Component, ViewEncapsulation, computed, inject } from '@angular/core';
 import { Location } from '@angular/common';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { EMPTY, catchError, distinctUntilChanged, exhaustMap, filter, fromEvent, interval, map, merge, skip, startWith } from 'rxjs';
+import { filter, interval, map } from 'rxjs';
 import { OperatorStore } from './operator.store';
 import { OperatorPrefs } from './operator-prefs';
 import { Task, TaskStore, chainOrder } from 'app/features/tasks/task-store';
@@ -79,18 +79,12 @@ export class OperatorLayoutComponent {
    * module is open and the tab visible, one 1-row call every 15 s; the task list reloads only when that newest task changes.
    * ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
    */
-  private readonly watch =
+  private readonly watch = this.tasks.watch().pipe(takeUntilDestroyed()).subscribe();
+  /** Every 15 s while the tab is visible: the yard's pick / drop for a task the operator is working on (see autoProgress). */
+  private readonly yardWatch =
     typeof document === 'undefined'
       ? undefined
-      : merge(interval(15_000).pipe(startWith(0)), fromEvent(document, 'visibilitychange'))
-          .pipe(
-            filter(() => document.visibilityState === 'visible'),
-            exhaustMap(() => this.tasks.newestKey().pipe(catchError(() => EMPTY))),
-            distinctUntilChanged(),
-            skip(1), // the first answer (on open) is the list just loaded
-            takeUntilDestroyed(),
-          )
-          .subscribe(() => this.tasks.refresh(true));
+      : interval(15_000).pipe(filter(() => document.visibilityState === 'visible'), takeUntilDestroyed()).subscribe(() => this.s.recheckYard());
   readonly nav = NAV;
   private readonly router = inject(Router);
   private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map((e) => (e as NavigationEnd).urlAfterRedirects)), { initialValue: this.router.url });

@@ -172,6 +172,11 @@ export class OperatorStore {
   private readonly api = inject(TaskApi);
   private readonly notifier = inject(TaskNotifier);
   private yardChecked = '';
+  /** Asks GET /yard-events again (timer in the operator layout), only while one of my tasks is started and not done. */
+  recheckYard(): void {
+    if (!this.pending().some((t) => this.mine(t) && STARTABLE.includes(t.status) && !this.waitingFor(t))) return;
+    this.api.yardEvents(1, 30).subscribe({ next: (r) => this.autoProgress(r.items.map(mapYardEvent)), error: () => undefined });
+  }
   /** Short confirmation for the operator (toast at the top of the screen). */
   say(message: string, kind: ToastKind = 'success'): void {
     this.notifier.show(message, kind);

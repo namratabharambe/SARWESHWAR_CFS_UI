@@ -128,7 +128,6 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
 
             <div class="mt-2 flex justify-end gap-3">
               <a routerLink="/tasks" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</a>
-              <a routerLink="/yard-map" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Preview on Yard Map</a>
               <button class="rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!plan().length || creating()" (click)="create()">Create Linked Tasks</button>
               @if (createError()) {<p class="basis-full text-right text-xs font-semibold text-red-600">{{ createError() }}</p>}
             </div>

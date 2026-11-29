@@ -30,7 +30,7 @@ export const OP_TASK: PrefItem[] = [
     ],
   },
   { key: 'progress', label: 'Step progress bar' },
-  { key: 'scansTab', label: 'Scans tab' }, { key: 'taskTab', label: 'Task tab' }, { key: 'historyTab', label: 'History tab' }, { key: 'stackTab', label: 'Stack Details tab' },
+  { key: 'taskTab', label: 'Task tab' }, { key: 'historyTab', label: 'History tab' }, { key: 'stackTab', label: 'Stack Details tab' },
   { key: 'map', label: 'Yard map' }, { key: 'cancel', label: 'Cancel Task button' },
 ];
 

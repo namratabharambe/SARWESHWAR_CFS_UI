@@ -129,7 +129,6 @@ const SELECT =
                 <td (click)="$event.stopPropagation()">
                   @if (s.canOpen(t)) {
                   <a class="act" [routerLink]="link(t)" title="Open task" aria-label="Open task"><span class="material-icons">open_in_new</span></a>
-                  <a class="act" [routerLink]="link(t)" [queryParams]="{ tab: 'scan' }" title="Scans" aria-label="Scans"><span class="material-icons">qr_code_scanner</span></a>
                   <a class="act" [routerLink]="link(t)" [queryParams]="{ tab: 'history' }" title="History" aria-label="History"><span class="material-icons">history</span></a>
                   } @else {
                   <button type="button" class="act" (click)="s.deny(t)" title="Only {{ t.operator }} can open this task" aria-label="No permission"><span class="material-icons">lock</span></button>

@@ -183,7 +183,7 @@ export class TaskWorkbenchComponent {
       { label: 'Total Tasks', value: total, trend: 'All tasks', up: true, icon: 'box', tone: 'blue', status: 'All' },
       { label: 'In Progress', value: inProg, trend: this.share(inProg), up: true, icon: 'clock', tone: 'sky', status: 'In Progress' },
       { label: 'Completed', value: done, trend: this.share(done), up: true, icon: 'check', tone: 'green', status: 'Completed' },
-      { label: 'Failed', value: failed, trend: this.share(failed), up: false, icon: 'warn', tone: 'red', status: 'Failed' },
+      { label: 'Error', value: failed, trend: this.share(failed), up: false, icon: 'warn', tone: 'red', status: 'Failed' },
     ];
   });
 
@@ -197,10 +197,13 @@ export class TaskWorkbenchComponent {
     const raw = [
       {
         key: 'byType', title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',
-        // Export and Pickup are the same type (Pickup is shown as Export): one Export slice with both counts.
-        data: ((s) => [{ ...s[1], value: s[0].value + s[1].value }, ...s.slice(2)])(
-          by('type', [['Export', '#10b981'], ['Pickup', '#1d6fe0'], ['Drop', '#f5b800'], ['Rehandle', '#f08a24'], ['Cascading', '#e5733a'], ['Empty', '#3b6fb6']]),
-        ),
+        // Four types only: Import (Drop + Import), Export (Pickup + Export), Rehandle (Rehandle + Cascading dig-outs), Empty.
+        data: (([exp, pick, drop, imp, reh, cas, empty]) => [
+          { label: 'Import', color: '#f5b800', value: drop.value + imp.value },
+          { label: 'Export', color: '#10b981', value: exp.value + pick.value },
+          { label: 'Rehandle', color: '#f08a24', value: reh.value + cas.value },
+          { label: 'Empty', color: '#3b6fb6', value: empty.value },
+        ])(by('type', [['Export', ''], ['Pickup', ''], ['Drop', ''], ['Import', ''], ['Rehandle', ''], ['Cascading', ''], ['Empty', '']])),
       },
       {
         key: 'byPriority', title: 'By Priority', param: 'priority', center: String(total), sub: 'Tasks', icon: 'flag', subtitle: 'Share of tasks by urgency',
@@ -242,6 +245,7 @@ export class TaskWorkbenchComponent {
     this.router.navigate([], { queryParams: params['status'] === 'All' ? {} : params });
   }
   drill(d: { param: string }, label: string): void {
-    this.filter({ [d.param]: label });
+    // Import / Export are labels: the tasks themselves are typed Drop / Pickup.
+    this.filter({ [d.param]: d.param === 'type' ? ({ Import: 'Drop', Export: 'Pickup' } as Record<string, string>)[label] ?? label : label });
   }
 }

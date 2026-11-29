@@ -58,18 +58,7 @@ const STEPS = ['Started', 'Pickup', 'Drop'];
           </div>
           }
 
-          @if (tab() === 'scan') {
-            <div class="op-card tcard">
-              <table class="gtable">
-                <thead><tr><th>Time</th><th>Action</th><th>Type</th><th>Status</th></tr></thead>
-                <tbody>
-                  @for (r of scans(); track $index) {
-                    <tr><td>{{ r.time }}</td><td><span [class]="'pill ' + (r.action === 'Pick Up' ? 'blue' : r.action === 'Drop' ? 'green' : 'amber')">{{ r.action }}</span></td><td>{{ typeName(r.type) }}</td><td><span [class]="'pill ' + (r.ok ? 'green' : 'red')">{{ r.ok ? 'Verified' : 'Failed' }}</span></td></tr>
-                  } @empty { <tr><td colspan="4" class="empty">No scans for this task yet.</td></tr> }
-                </tbody>
-              </table>
-            </div>
-          } @else if (tab() === 'history') {
+          @if (tab() === 'history') {
             <ol class="op-card hist">
               @for (e of history(); track $index) {
                 <li><span class="dot"></span><div><b>{{ e.text }}</b><small class="op-muted">{{ stamp(e.at) }}{{ e.by ? ' - ' + e.by : '' }}</small></div></li>
@@ -193,7 +182,7 @@ export class TaskExecComponent {
   readonly steps = STEPS;
   readonly stamp = stamp;
   private readonly route = inject(ActivatedRoute);
-  readonly tabs = [['task', 'play_circle', 'Task'], ['scan', 'qr_code_scanner', 'Scans'], ['history', 'history', 'History'], ['stack', 'view_in_ar', 'Stack Details']] as const;
+  readonly tabs = [['task', 'play_circle', 'Task'], ['history', 'history', 'History'], ['stack', 'view_in_ar', 'Stack Details']] as const;
   private readonly prefs = inject(OperatorPrefs);
   /** Operator Settings > Task screen: sections and buttons switched on there. */
   show = (k: string) => this.prefs.shows('task', k);
@@ -203,8 +192,8 @@ export class TaskExecComponent {
   /** At least one detail row is on (else the list is left out, so no empty gap). */
   anyMeta = (t: Task) => ['d.equipment', 'd.operator', 'd.site', 'd.sla', 'd.status'].some((k) => this.row(k)) || (!!t.notes && this.row('d.notes'));
   /** Tabs switched on in Settings; the Task tab can be switched off too (then the first tab left opens). */
-  readonly shownTabs = computed(() => this.tabs.filter((x) => this.show(x[0] === 'scan' ? 'scansTab' : x[0] + 'Tab')));
-  readonly tab = signal<'task' | 'scan' | 'history' | 'stack'>((['scan', 'history', 'stack'] as const).find((x) => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'task');
+  readonly shownTabs = computed(() => this.tabs.filter((x) => this.show(x[0] + 'Tab')));
+  readonly tab = signal<'task' | 'history' | 'stack'>((['history', 'stack'] as const).find((x) => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'task');
   /** Earlier step of the cascading task still to be completed: this step can be viewed, not worked on. */
   readonly waitFor = computed(() => {
     const t = this.task();
@@ -212,8 +201,6 @@ export class TaskExecComponent {
     return t ? (this.s.waitingFor(t) ?? this.s.finishFirst(t)) : undefined;
   });
   readonly canWork = computed(() => STARTABLE.includes(this.task()?.status ?? 'Cancelled') && !this.waitFor());
-  /** Scans of this task's container. */
-  readonly scans = computed(() => this.s.scans().filter((r) => r.container === this.task()?.container));
   /** This task's own history: creation, then every status change. */
   readonly history = computed(() => {
     const t = this.task();

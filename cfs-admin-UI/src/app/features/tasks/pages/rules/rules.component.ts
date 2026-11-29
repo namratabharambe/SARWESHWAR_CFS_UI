@@ -198,7 +198,7 @@ const blank = (): Draft => ({
           <section class="card flex flex-col">
             <div class="flex flex-col gap-4 p-5">
               <div><label class="lbl" for="rn">Rule Name *</label>
-                <input id="rn" name="name" class="field" [class.bad]="errors().name" [(ngModel)]="draft.name" placeholder="e.g. Reefer Container" />
+                <input id="rn" name="name" class="field" [class.bad]="errors().name" [(ngModel)]="draft.name" placeholder="e.g. Reefer Container" autocomplete="off" />
                 @if (errors().name) {<p class="err">{{ errors().name }}</p>}</div>
               <div><label class="lbl" for="rc">Rule Category *</label>
                 <app-dropdown [options]="categoryOptions" [value]="draft.category" (valueChange)="setCategory($event)" [fullWidth]="true" />
