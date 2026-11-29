@@ -17,13 +17,13 @@ describe('Operator Display Settings', () => {
     expect(prefs.shows('task', 'map')).toBe(true);
   });
 
-  it('Task card details opens a list of its rows, each with its own switch; the Task tab has a switch after Scans', () => {
+  it('Task card details opens a list of its rows, each with its own switch; the Scans tab is gone', () => {
     localStorage.clear();
     const f = TestBed.createComponent(SettingsComponent);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     const labels = () => Array.from(el.querySelectorAll<HTMLButtonElement>('[role=switch]')).map((b) => b.textContent?.trim() ?? '');
-    expect(labels().filter((l) => l.endsWith('tab'))).toEqual(['Scans tab', 'Task tab', 'History tab', 'Stack Details tab']);
+    expect(labels().filter((l) => l.endsWith('tab'))).toEqual(['Task tab', 'History tab', 'Stack Details tab']);
     expect(labels()).not.toContain('Task x of y');
     (el.querySelector<HTMLButtonElement>('[aria-expanded]'))!.click(); // the arrow next to "Task card details"
     f.detectChanges();

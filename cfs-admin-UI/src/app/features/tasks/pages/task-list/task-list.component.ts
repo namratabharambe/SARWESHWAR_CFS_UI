@@ -11,7 +11,7 @@ import { EquipmentStore } from '../../../yard-map/Components/equipment-master/eq
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { TaskBoardComponent } from '../board/board.component';
-import { PageHeaderComponent, TaskActionsComponent, ViewToggleComponent } from '../../dialogs/task-header';
+import { PageHeaderComponent, TaskActionsComponent } from '../../dialogs/task-header';
 import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
 import { TaskHistoryComponent } from '../../dialogs/task-history';
 import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError, taskLines } from '../../task-store';
@@ -53,7 +53,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
 @Component({
   selector: 'app-task-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, TaskHistoryComponent, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, ViewToggleComponent, TaskBoardComponent],
+  imports: [FormsModule, RouterLink, TaskHistoryComponent, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, TaskBoardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -167,11 +167,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
       @if (embedded()) {
         <header class="flex min-h-11 items-center justify-between gap-2">
           <h2 class="text-xl font-extrabold tracking-tight text-[#0f2851] dark:text-white">Task List</h2>
-          <app-view-toggle [(mode)]="view" />
         </header>
       } @else {
         <app-page-header title="Task List Grid with Filters">
-          <app-view-toggle [(mode)]="view" />
           <app-task-actions />
         </app-page-header>
       }
@@ -377,7 +375,7 @@ export class TaskListComponent {
   readonly selects = computed<{ key: keyof Filters; label: string; options: { value: string; label: string }[] }[]>(() => [
     { key: 'type', label: 'Task Type', options: this.opts(TYPES) },
     { key: 'priority', label: 'Priority', options: this.opts(PRIORITIES) },
-    { key: 'status', label: 'Status', options: this.opts(STATUSES) },
+    { key: 'status', label: 'Status', options: this.opts(STATUSES.filter((s) => s !== 'Waiting' && s !== 'On Hold')) },
     { key: 'operator', label: 'Assigned Operator', options: this.opts(['Unassigned', ...this.ref.operators()]) },
     { key: 'source', label: 'Source', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
     { key: 'equipment', label: 'Equipment', options: this.opts(this.equipmentIds()) },
@@ -487,6 +485,8 @@ export class TaskListComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.pageSub?.unsubscribe());
+    // Auto refresh: new / changed tasks show without pressing Refresh (also on the workbench, which embeds this list).
+    this.store.watch().pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe();
     this.cTyped
       .pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => this.containers.search(q)), takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((hits) => this.cHits.set(hits));

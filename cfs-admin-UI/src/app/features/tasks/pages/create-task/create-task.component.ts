@@ -178,8 +178,6 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                       <dt class="text-slate-500">Special Handling</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.specialHandling || '—' }}</dd>
                     </dl>
                   </div>
-                  <div class="h-20 w-36 rounded-lg bg-gradient-to-br from-blue-500 to-blue-800 shadow-inner"
-                    style="background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.12) 0 3px, transparent 3px 14px), linear-gradient(135deg,#2563eb,#1e3a8a)"></div>
                 </div>
 
                 @if (cn.hold) {

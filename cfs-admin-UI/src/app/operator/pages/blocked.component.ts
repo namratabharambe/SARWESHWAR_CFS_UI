@@ -28,7 +28,6 @@ import { OperatorStore, stamp } from '../operator.store';
         <p class="warn">Do not remove this container.</p>
         <div class="acts">
           <a class="op-btn" href="tel:+10000000000"><span class="material-icons">call</span>Call Supervisor</a>
-          <a class="op-btn ghost" [routerLink]="['/stacker-operator/task', t.id]" [queryParams]="{ tab: 'scan' }">Scans</a>
           <a class="op-btn ghost" [routerLink]="['/stacker-operator/task', t.id]" [queryParams]="{ tab: 'history' }">History</a>
           <a class="op-btn ghost" routerLink="/stacker-operator/tasks">Go Back</a>
         </div>

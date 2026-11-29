@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, concat, defer, forkJoin, last, map, of,switchMap, tap, throwError } from 'rxjs';
+import { EMPTY, Observable, catchError, concat, defer, distinctUntilChanged, exhaustMap, filter, forkJoin, fromEvent, interval, last, map, merge, of, skip, startWith, switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../yard-map/Components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
 import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-models';
@@ -88,6 +88,24 @@ export class TaskStore {
    */
   newestKey(): Observable<string> {
     return this.api.listPage({ view: 'latest', sort: '-updatedAt', page: 1, pageSize: 1 }).pipe(map((r) => `${r.total}|${r.items[0]?.id ?? ''}|${r.items[0]?.updated ?? ''}|${r.items[0]?.status ?? ''}`));
+  }
+
+  /**
+   * Auto refresh for an open screen (Tasks, Stacker Operator): while the browser tab is visible, one 1-row call every
+   * 15 s (and on returning to the tab); when a task was created or changed anywhere, the lists reload quietly and
+   * `changed` is bumped so a server-paged table reloads its page too. Subscribe with takeUntilDestroyed.
+   * ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
+   */
+  watch(every = 15_000): Observable<void> {
+    if (typeof document === 'undefined') return EMPTY;
+    return merge(interval(every).pipe(startWith(0)), fromEvent(document, 'visibilitychange')).pipe(
+      filter(() => document.visibilityState === 'visible'),
+      exhaustMap(() => this.newestKey().pipe(catchError(() => EMPTY))),
+      distinctUntilChanged(),
+      skip(1), // the first answer (on open) is the list just loaded
+      tap(() => (this.changed.update((n) => n + 1), this.refresh(true))),
+      map(() => undefined),
+    );
   }
 
   /** Runs a change, then reloads the lists. */
