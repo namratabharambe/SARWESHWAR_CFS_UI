@@ -65,7 +65,7 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
     label: 'Report pages', show: /^\/reports(\/(builder|scheduled))?$/,
     tabs: [
       { label: 'All Reports', link: '/reports', match: /^\/reports$/ },
-      { label: 'Report Builder', link: '/reports/builder', match: /^\/reports\/builder/ },
+      { label: 'Custom Reports', link: '/reports/builder', match: /^\/reports\/builder/ },
       { label: 'Scheduled', link: '/reports/scheduled', match: /^\/reports\/scheduled/ },
     ],
   },

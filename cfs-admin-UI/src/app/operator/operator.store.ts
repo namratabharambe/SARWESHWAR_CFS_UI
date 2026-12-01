@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { forkJoin } from 'rxjs';
 import { Task, TaskStore, TStatus, apiError, chainOrder } from 'app/features/tasks/task-store';
 import { AuthService } from 'core/auth/auth.service';
 import { ALERTS, Scan, SCANS } from './operator.data';
@@ -116,7 +117,8 @@ export class OperatorStore {
    * operator: once any of its steps has an operator, every step belongs to that operator only.
    */
   canOpen(t: Task): boolean {
-    const owner = this.chainOf(t).find((x) => x.operator && x.operator !== 'Unassigned');
+    // A step back at Unassigned (operator cancelled it) is nobody's, even if the server still carries the old name.
+    const owner = this.chainOf(t).find((x) => x.status !== 'Unassigned' && x.operator && x.operator !== 'Unassigned');
     if (owner) return this.mine(owner);
     return t.status === 'Unassigned' || this.mine(t);
   }
@@ -206,7 +208,8 @@ export class OperatorStore {
    * Step 2 (Pickup) sets In Progress, step 3 (Drop) Completed.
    */
   start(t: Task): void {
-    const me = t.operator === 'Unassigned' ? this.name() : t.operator;
+    // An Unassigned task (new, or cancelled by another operator) goes to whoever presses Start.
+    const me = t.status === 'Unassigned' || t.operator === 'Unassigned' ? this.name() : t.operator;
     // Cascading task: the operator who starts any step takes the whole chain. Every other step without an operator
     // (Unassigned, or Waiting for the step before it) is assigned to them in one call, the same bulk assign the
     // Task List uses for a cascading task.
@@ -216,12 +219,18 @@ export class OperatorStore {
     go?.subscribe({ error: (e) => this.fail(e) });
     if (go || t.status === 'Assigned' || WORKING.includes(t.status)) setActiveTask(this.key(), t.id);
   }
-  /** Cancelling from the execution screen puts the task back to Assigned. */
+  /**
+   * Cancel Task on the execution screen: the task goes back to Unassigned (no operator), so every operator sees it and
+   * can start it. A cascading task is one job: its other steps not started yet (Assigned) are released with it.
+   */
   release(t: Task): void {
     setActiveTask(this.key(), null);
-    const done = () => this.say(`Task ${t.id} cancelled. It is back in your task list to start again.`, 'info');
-    if (WORKING.includes(t.status)) this.store.setStatus(t.id, 'Assigned').subscribe({ next: done, error: (e) => this.fail(e) });
-    else done();
+    const steps = [t, ...this.chainOf(t).filter((x) => x.id !== t.id && x.status === 'Assigned')].filter((x) => x.status === 'Assigned' || WORKING.includes(x.status));
+    if (!steps.length) return;
+    forkJoin(steps.map((x) => this.store.setStatus(x.id, 'Unassigned'))).subscribe({
+      next: () => this.say(`Task ${t.id} cancelled. It is unassigned again and every operator can start it.`, 'info'),
+      error: (e) => this.fail(e),
+    });
   }
   /** Step 2, Pickup (container scanned and confirmed): the task becomes In Progress. Never moves a task backwards. */
   pickup(t: Task, auto = false): void {

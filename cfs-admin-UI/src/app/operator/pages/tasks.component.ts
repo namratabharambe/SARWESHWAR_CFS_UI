@@ -77,7 +77,8 @@ const SELECT =
       <div class="op-grid m2 d3">
         @for (l of lines(); track l.t.id) {
           @let t = l.t;
-          <a [class]="'op-card task p-' + t.priority.toLowerCase() + (closed(t) ? ' done' : '')" [routerLink]="link(t)" (click)="guard(t)" style="cursor:pointer">
+          <!-- Only Start / Resume opens a task; the card itself does not -->
+          <div [class]="'op-card task p-' + t.priority.toLowerCase() + (closed(t) ? ' done' : '')">
             <div class="op-row op-between">
               <b class="op-mono big">{{ t.container }}</b>
               <span class="op-chip" [class]="'op-chip ' + t.priority.toLowerCase()">{{ t.priority }}</span>
@@ -94,9 +95,9 @@ const SELECT =
               @if (t.sla === 'Overdue') { <span class="op-chip red">Overdue</span> }
             </div>
             @if (go(t)) {
-              <button type="button" class="op-btn block" [disabled]="!!s.waitingFor(t) || !!s.finishFirst(t)" [class.green]="go(t) === 'Start'" (click)="$event.preventDefault(); $event.stopPropagation(); begin(t)"><span class="material-icons">{{ go(t) === 'Resume' ? 'replay' : 'play_arrow' }}</span>{{ go(t) }}</button>
+              <button type="button" class="op-btn block" [disabled]="!!s.waitingFor(t) || !!s.finishFirst(t)" [class.green]="go(t) === 'Start'" (click)="begin(t)"><span class="material-icons">{{ go(t) === 'Resume' ? 'replay' : 'play_arrow' }}</span>{{ go(t) }}</button>
             }
-          </a>
+          </div>
         } @empty { <p class="op-muted">No tasks match the filters.</p> }
       </div>
     } @else {
@@ -108,9 +109,9 @@ const SELECT =
           <tbody>
             @for (l of lines(); track l.t.id) {
               @let t = l.t;
-              <!-- One task = one block: a cascading task's rows share one colour, light up together and open as one -->
-              <tr class="trow" [class.alt]="l.gi % 2" [class.hov]="hoverGroup() === l.gi" (mouseenter)="hoverGroup.set(l.gi)" (mouseleave)="hoverGroup.set(-1)"
-                [routerLink]="link(l.open)" (click)="guard(l.open)" title="Open {{ l.open.container }}">
+              <!-- One task = one block: a cascading task's rows share one colour and light up together. Clicking the row
+                   does not open the task: only Start / Resume (or the Actions icons) do. -->
+              <tr class="trow" [class.alt]="l.gi % 2" [class.hov]="hoverGroup() === l.gi" (mouseenter)="hoverGroup.set(l.gi)" (mouseleave)="hoverGroup.set(-1)">
                 <!-- First column: Start (not started yet) or Resume (started, then left) -->
                 @if (col('start')) {<td (click)="$event.stopPropagation()">@if (go(t)) {<button type="button" class="startbtn" [disabled]="!!s.waitingFor(t) || !!s.finishFirst(t)" [class.resume]="go(t) === 'Resume'" (click)="$event.preventDefault(); $event.stopPropagation(); begin(t)" [title]="s.finishFirst(t) ? 'Finish your cascading task first: ' + s.stepName(s.finishFirst(t)!) + ' (' + s.finishFirst(t)!.id + ')' : s.waitingFor(t) ? 'Locked: complete ' + s.stepName(s.waitingFor(t)!) + ' first' : go(t) === 'Resume' ? 'Continue this task where you left off' : 'Assign this task to me and start it'"><span class="material-icons">{{ go(t) === 'Resume' ? 'replay' : 'play_arrow' }}</span>{{ go(t) }}</button>}</td>}
                 @if (l.span) {<td class="nowrap" [attr.rowspan]="l.span">{{ t.id }}</td>}
@@ -167,7 +168,7 @@ const SELECT =
     .gtable { width: 100%; border-collapse: collapse; text-align: center; font-size: 12px; min-width: 1100px; }
     .gtable th { background: var(--inset); color: var(--head); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 14px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
     .gtable td { padding: 12px; border-top: 1px solid var(--line); } .nowrap { white-space: nowrap; } .mono { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: var(--head); white-space: nowrap; }
-    .trow { cursor: pointer; transition: background .12s; } .trow.alt { background: color-mix(in srgb, var(--muted) 8%, transparent); }
+    .trow { transition: background .12s; } .trow.alt { background: color-mix(in srgb, var(--muted) 8%, transparent); }
     .trow.hov { background: color-mix(in srgb, var(--blue) 10%, transparent); }
     .empty { padding: 36px; color: var(--muted); }
     .gtable td { border: 1px solid var(--line); } .role { font-weight: 700; } .role.main { color: #7c3aed; } .role.sub { color: #d97706; } .role.none { color: var(--muted); }

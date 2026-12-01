@@ -19,7 +19,7 @@ const TABS = ['All Reports', 'Operations', 'Containers', 'Equipment', 'Commercia
           <span class="material-icons-outlined">{{ searching() ? 'close' : 'search' }}</span>
         </button>
         <a class="rp-btn" routerLink="/reports/scheduled"><span class="material-icons-outlined">schedule_send</span>Scheduled</a>
-        <a class="rp-btn primary" routerLink="/reports/builder"><span class="material-icons-outlined">add</span>Report Builder</a>
+        <a class="rp-btn primary" routerLink="/reports/builder"><span class="material-icons-outlined">add</span>Custom Report</a>
       </ng-container>
 
       <div class="rp-tabs" role="tablist">

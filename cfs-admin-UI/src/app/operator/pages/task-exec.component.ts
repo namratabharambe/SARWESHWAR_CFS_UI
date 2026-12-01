@@ -308,6 +308,6 @@ export class TaskExecComponent {
   }
 
   cancel(): void {
-    this.s.confirm({ icon: 'warning', tone: 'danger', title: 'Cancel Task?', body: 'The task returns to the queue and this progress is lost.', actions: [{ label: 'Yes, Cancel Task', tone: 'danger', run: () => { this.s.release(this.task()!); void this.router.navigate(['/stacker-operator/tasks']); } }, { label: 'Keep Working', tone: 'ghost' }] });
+    this.s.confirm({ icon: 'warning', tone: 'danger', title: 'Cancel Task?', body: 'The task becomes Unassigned again, so any operator can start it. Your progress on it is lost.', actions: [{ label: 'Yes, Cancel Task', tone: 'danger', run: () => { this.s.release(this.task()!); void this.router.navigate(['/stacker-operator/tasks']); } }, { label: 'Keep Working', tone: 'ghost' }] });
   }
 }
