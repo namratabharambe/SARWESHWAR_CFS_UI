@@ -24,7 +24,10 @@
 
     <div class="dashboard-panel min-w-0">
       <div class="dashboard-card flex h-full flex-col p-4">
-        <h3 class="card-title mb-3">Gate Summary</h3>
+        <div class="mb-3 flex items-baseline justify-between gap-2">
+          <h3 class="card-title">Gate Summary</h3>
+          <a routerLink="/gate-events" class="gate-sub whitespace-nowrap hover:underline">Total <b class="text-base" style="color: var(--db-text)">{{ gateTotal().toLocaleString('en-US') }}</b></a>
+        </div>
         <!-- Gate In on top, a line, then Gate Out: each on one row -->
         <div class="flex flex-1 flex-col justify-center divide-y divide-[var(--db-line)]">
           @for (g of gateSummary(); track g.key) {
@@ -34,7 +37,7 @@
               </span>
               <div class="flex min-w-0 flex-col">
                 <span class="gate-count">{{ g.count }}</span>
-                <span class="gate-sub truncate">{{ dashboardService.rangeLabel() }}</span>
+                <span class="gate-sub truncate">{{ dashboardService.gateCounts() ? 'Total' : dashboardService.rangeLabel() }}</span>
               </div>
               <div class="ml-auto flex flex-col items-end gap-1">
                 <span class="gate-chip !self-end">{{ g.label }}</span>

@@ -58,10 +58,7 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
     label: 'Alert Center pages', show: /^\/alerts(\/|$)/,
     tabs: [
       { label: 'Alerts', link: '/alerts/list', match: /^\/alerts(\/(list|grid|dashboard))?$/ },
-      { label: 'Incidents', link: '/alerts/incident', match: /^\/alerts\/incident/ },
-      { label: 'Alarms', link: '/alerts/alarms', match: /^\/alerts\/alarm/ },
       { label: 'Inbox', link: '/alerts/inbox', match: /^\/alerts\/(inbox|notification-inbox)/ },
-      { label: 'Escalation', link: '/alerts/escalation', match: /^\/alerts\/escalation/ },
     ],
   },
   {

@@ -269,11 +269,7 @@ export class NotificationInboxComponent {
   }
 
   public openNotification(item: SystemNotification): void {
-    if (item.type === 'incident') {
-      this.router.navigate(['/alerts/incident', 'INC-20240423-0017']);
-    } else {
-      this.toggleRead(item);
-    }
+    this.toggleRead(item); // the Incident page was removed
   }
 
   public backToDashboard(): void {

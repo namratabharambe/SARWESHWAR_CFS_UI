@@ -12,6 +12,7 @@ import { BlockInventoryComponent } from './components/block-inventory/block-inve
 import { GatePerformanceComponent } from './components/gate-performance/gate-performance.component';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
+import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-dashboard',
@@ -24,6 +25,7 @@ import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
     ShippingLineInventoryComponent,
     GatePerformanceComponent,
     DateRangePresetPickerComponent,
+    RouterLink,
   ],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
@@ -49,13 +51,21 @@ export class DashboardComponent {
     });
   }
 
-  /** Gate Summary card: event counts for the selected range and their average per hour (up to a day) or per day. */
+  /**
+   * Gate Summary card: Gate In / Gate Out totals and the total count from GET /gate/counts (totalGateIn / totalGateOut /
+   * totalCount), the same call the KPI cards use; the loaded range's events until it answers. Averages: the selected range.
+   */
   public readonly gateSummary = computed(() => {
     const avg = this.dashboardService.gateAverages();
+    const c = this.dashboardService.gateCounts();
     return [
-      { key: 'in', label: 'IN', count: this.dashboardService.rangeGateIn(), avg: avg.in, unit: avg.unit },
-      { key: 'out', label: 'OUT', count: this.dashboardService.rangeGateOut(), avg: avg.out, unit: avg.unit },
+      { key: 'in', label: 'IN', count: c?.totalGateIn ?? this.dashboardService.rangeGateIn(), avg: avg.in, unit: avg.unit },
+      { key: 'out', label: 'OUT', count: c?.totalGateOut ?? this.dashboardService.rangeGateOut(), avg: avg.out, unit: avg.unit },
     ];
+  });
+  public readonly gateTotal = computed(() => {
+    const c = this.dashboardService.gateCounts();
+    return c?.totalCount ?? (c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.gateSummary().reduce((s, g) => s + g.count, 0));
   });
 
   public readonly taskSummary = DEMO_TASK_SUMMARY;
