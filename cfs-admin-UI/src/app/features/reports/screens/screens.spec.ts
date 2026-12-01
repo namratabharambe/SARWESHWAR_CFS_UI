@@ -275,7 +275,7 @@ describe('report screens', () => {
     expect(el.textContent).not.toContain('Dwell monitoring');
     expect(el.textContent).toContain('Container Aging Buckets');
     expect(el.textContent).toContain('Total Containers');
-    expect(el.textContent).toContain('Container Count');
+    expect(el.textContent).toContain('Containers by Dwell Days'); // the bar chart card
     expect(fixture.componentInstance.buckets().data).toEqual([10, 5, 3, 4, 2]);
     expect(fixture.componentInstance.buckets().total).toBe(24);
     expect(fixture.componentInstance.top()[0]).toMatchObject({

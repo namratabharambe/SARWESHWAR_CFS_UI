@@ -12,6 +12,8 @@ import { C, INVENTORY_STATUS, lastDays, wave } from '../reports-demo.data';
 import { downloadCsv, downloadExcel, kpiSection, seriesSection, sliceSection } from 'shared/components/rp/rp-export';
 import { RpExportFormat, RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
+import { RouterLink } from '@angular/router';
+import { GatePerformanceComponent } from 'app/features/dashboard/components/gate-performance/gate-performance.component';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 
@@ -57,11 +59,48 @@ function readBucketCount(sources: unknown[], candidateKeys: string[]): number | 
   return undefined;
 }
 
+const DB_COLORS: Record<string, string> = { Import: '#16aa69', Export: '#29a3e8', Empty: '#94a3b8' };
+
+/** The main Dashboard's card look (tokens, card, title, tooltip, donut) for the two cards that copy it. */
+const EXEC_DB_STYLES = `
+  :host ::ng-deep .exec-db {
+    --db-surface: #ffffff; --db-line: #e0eaf2; --db-text: #041d3c; --db-text-2: #3d5670; --db-muted: #5a758d; --db-accent: #0069bc;
+    --db-shadow: 0 2px 10px -6px rgba(4, 29, 60, 0.18); --db-shadow-hover: 0 10px 26px -10px rgba(4, 29, 60, 0.25);
+    --db-series-in: #16aa69; --db-series-out: #29a3e8; --db-series-yard: #e8552a;
+  }
+  :host-context(.dark) ::ng-deep .exec-db {
+    --db-surface: #162038; --db-line: #2b3a5c; --db-text: #eef2ff; --db-text-2: #b3c0dc; --db-muted: #8494b6; --db-accent: #4da3ff;
+    --db-shadow: 0 8px 26px -10px rgba(0, 0, 0, 0.6); --db-shadow-hover: 0 16px 36px -12px rgba(0, 0, 0, 0.75);
+    --db-series-in: #34d399; --db-series-out: #38bdf8; --db-series-yard: #fb923c;
+  }
+  :host ::ng-deep .exec-db .dashboard-card { background: var(--db-surface) !important; border: 1px solid var(--db-line) !important; border-radius: 12px !important; box-shadow: var(--db-shadow) !important; }
+  :host ::ng-deep .exec-db .dashboard-card:hover { box-shadow: var(--db-shadow-hover) !important; }
+  :host ::ng-deep .exec-db .card-title { font-size: 15px; font-weight: 700; color: var(--db-text); }
+  :host ::ng-deep .exec-db .card-link { flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--db-accent); text-decoration: underline; text-underline-offset: 2px; }
+  :host ::ng-deep .exec-db .chart-tip { position: absolute; z-index: 5; display: flex; min-width: 130px; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--db-line); border-radius: 10px; background: var(--db-surface); box-shadow: var(--db-shadow-hover); font-size: 11px; color: var(--db-text-2); pointer-events: none; }
+  :host ::ng-deep .exec-db .chart-tip b { color: var(--db-text); }
+  :host ::ng-deep .exec-db .chart-tip span { display: flex; align-items: center; gap: 6px; }
+  :host ::ng-deep .exec-db .chart-tip span b { margin-left: auto; }
+  :host ::ng-deep .exec-db .chart-tip i { height: 7px; width: 7px; border-radius: 2px; }
+  .donut-wrap { position: relative; height: 120px; width: 120px; flex-shrink: 0; }
+  .donut { height: 100%; width: 100%; transform: rotate(-90deg); }
+  .donut-track { fill: none; stroke: var(--db-line); stroke-width: 5; }
+  .donut-arc { fill: none; stroke-width: 5; transition: stroke-dasharray 0.4s ease; cursor: pointer; }
+  .donut-center { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .donut-value { font-size: 18px; font-weight: 800; line-height: 1.1; color: var(--db-text); }
+  .donut-label { font-size: 10px; font-weight: 600; color: var(--db-muted); }
+  .legend-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--db-text-2); }
+  .legend-dot { height: 8px; width: 8px; flex-shrink: 0; border-radius: 50%; }
+  .legend-name { font-weight: 600; }
+  .legend-val { margin-left: auto; padding-left: 10px; font-weight: 800; color: var(--db-text); }
+`;
+
 /** Screen 1: Executive KPI Dashboard. KPI cards come from GET /gate/counts; Yard Inventory uses GET /inventory/counts; Yard Occupancy uses GET /yard/summary. */
 @Component({
   selector: 'app-report-executive',
   standalone: true,
-  imports: [DecimalPipe, RpPageComponent, DateRangePresetPickerComponent, ...RP_UI],
+  imports: [DecimalPipe, RouterLink, RpPageComponent, DateRangePresetPickerComponent, GatePerformanceComponent, ...RP_UI],
+  styles: [EXEC_DB_STYLES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <rp-page
@@ -76,20 +115,47 @@ function readBucketCount(sources: unknown[], candidateKeys: string[]): number | 
 
       <rp-kpis [items]="kpis()" />
 
-      <section class="rp-grid" style="--cols: 4">
-        <div class="rp-card rp-span-2">
-          <div class="rp-card-head">
-            <h3 class="rp-card-title">Container Movement Trend</h3>
-            @if (!data.hasGateData()) {<span class="rp-demo">Demo</span>}
+      <!-- Container Movement Trend and Yard Inventory: the same cards as the main Dashboard -->
+      <section class="rp-grid exec-db" style="--cols: 4">
+        <app-gate-performance class="rp-span-2 block min-w-0" [activities]="data.rangeActivities()" [start]="data.range().start" [end]="data.range().end" [showInYard]="false" />
+        <div class="dashboard-card flex h-full min-w-0 flex-col p-4">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h3 class="card-title truncate">Yard Inventory (Live)</h3>
+            @if (inventory().live) {<a routerLink="/inventory" class="card-link">View More</a>} @else {<span class="rp-demo">Demo</span>}
           </div>
-          <rp-chart [labels]="trend().labels" [bars]="trend().bars" [lines]="trend().lines" [stacked]="true" label="Container movement trend" />
-        </div>
-        <div class="rp-card">
-          <div class="rp-card-head">
-            <h3 class="rp-card-title">Yard Inventory (Live)</h3>
-            @if (!inventory().live) {<span class="rp-demo">Demo</span>}
+          <div class="flex flex-1 items-center justify-center gap-3">
+            <div class="donut-wrap">
+              <svg viewBox="0 0 42 42" class="donut" role="img" [attr.aria-label]="inventory().total + ' containers'">
+                <circle cx="21" cy="21" r="15.9" class="donut-track" />
+                @for (s of invDonut(); track s.label) {
+                  @if (s.dash > 0) {
+                    <circle cx="21" cy="21" r="15.9" pathLength="100" class="donut-arc" [style.stroke]="s.color" [style.stroke-width]="invHover() === s.label ? 6.5 : 5"
+                      (mouseenter)="invHover.set(s.label)" (mouseleave)="invHover.set('')" [attr.stroke-dasharray]="s.dash + ' ' + (100 - s.dash)" [attr.stroke-dashoffset]="s.offset" />
+                  }
+                }
+              </svg>
+              <div class="donut-center">
+                <span class="donut-value">{{ inventory().total | number }}</span>
+                <span class="donut-label">Containers</span>
+              </div>
+              @if (invHovered(); as h) {
+                <div class="chart-tip" style="left: 50%; top: 0; transform: translate(-50%, -105%)">
+                  <b>{{ h.label }}</b>
+                  <span><i [style.background]="h.color"></i>Containers <b>{{ h.value | number }}</b></span>
+                  <span>Share <b>{{ h.pct }}%</b></span>
+                </div>
+              }
+            </div>
+            <ul class="flex min-w-0 flex-col gap-1.5">
+              @for (s of invDonut(); track s.label) {
+                <li class="legend-row" (mouseenter)="invHover.set(s.label)" (mouseleave)="invHover.set('')">
+                  <span class="legend-dot" [style.background]="s.color"></span>
+                  <span class="legend-name">{{ s.label }}</span>
+                  <span class="legend-val">{{ s.value | number }}</span>
+                </li>
+              }
+            </ul>
           </div>
-          <rp-donut [slices]="inventory().slices" [center]="inventory().total | number" caption="Containers" />
         </div>
         <div class="rp-card">
           <div class="rp-card-head">
@@ -309,6 +375,21 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
       lines: [{ name: 'Total', color: C.orange, data: gin.map((v, i) => v + gout[i] + other[i]) }],
     };
   });
+
+  /** Yard Inventory donut in the main Dashboard's colours (Import green, Export blue, Empty grey). */
+  public readonly invHover = signal('');
+  public readonly invDonut = computed(() => {
+    const inv = this.inventory();
+    const sum = inv.slices.reduce((a, s) => a + s.value, 0) || 1;
+    let offset = 0;
+    return inv.slices.map((s) => {
+      const dash = (s.value / sum) * 100;
+      const row = { label: s.label, value: s.value, color: DB_COLORS[s.label] ?? s.color, dash, offset: -offset, pct: Math.round(dash) };
+      offset += dash;
+      return row;
+    });
+  });
+  public readonly invHovered = computed(() => this.invDonut().find((s) => s.label === this.invHover()) ?? null);
 
   public readonly inventory = computed(() => {
     const apiData = this.liveCounts();

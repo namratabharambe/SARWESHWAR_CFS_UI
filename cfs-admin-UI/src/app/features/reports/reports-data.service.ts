@@ -128,6 +128,8 @@ export class ReportsDataService {
     return this.activities().filter((a) => (a.timestamp ?? 0) >= start && (a.timestamp ?? 0) < end);
   });
 
+  /** Gate events in the selected range (the Executive page's Container Movement Trend, same chart as the Dashboard). */
+  public readonly rangeActivities = this.inRange;
   public readonly gateIn = computed(() => this.inRange().filter((a) => a.type === 'IN').length);
   public readonly gateOut = computed(() => this.inRange().filter((a) => a.type === 'OUT').length);
   public readonly hasGateData = computed(() => this.gateIn() + this.gateOut() > 0);

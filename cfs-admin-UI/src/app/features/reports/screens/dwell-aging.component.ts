@@ -1,4 +1,4 @@
-import { DecimalPipe, NgClass } from '@angular/common';
+import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -81,7 +81,6 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
   selector: 'app-report-dwell-aging',
   standalone: true,
   imports: [
-    DecimalPipe,
     NgClass,
     FormsModule,
     RouterLink,
@@ -93,123 +92,79 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
     ...RP_UI,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      .ag-card { container-type: inline-size; display: flex; flex-direction: column; }
+      .ag-body { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+      .ag-donut { position: relative; width: 168px; height: 168px; flex-shrink: 0; }
+      .ag-donut svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+      .ag-donut circle { transition: stroke-width 0.15s ease; cursor: pointer; }
+      .ag-track { stroke: var(--rp-line); }
+      .ag-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+      .ag-center b { font-size: 26px; font-weight: 900; line-height: 1.05; color: var(--rp-text); }
+      .ag-center span { max-width: 110px; font-size: 11px; font-weight: 600; color: var(--rp-muted); }
+      .ag-legend { display: flex; width: 100%; max-width: 340px; flex-direction: column; gap: 4px; }
+      .ag-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 38px; grid-template-areas: 'dot lbl num pct' 'bar bar bar bar'; align-items: center; column-gap: 8px; row-gap: 3px; padding: 5px 8px; border-radius: 8px; font-size: 12px; transition: background 0.15s, opacity 0.15s; cursor: default; }
+      .ag-legend li:hover { background: var(--rp-soft); }
+      .ag-legend li.dim { opacity: 0.45; }
+      .ag-legend i { grid-area: dot; width: 10px; height: 10px; border-radius: 3px; }
+      .ag-legend .lbl { grid-area: lbl; font-weight: 600; color: var(--rp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ag-legend b { grid-area: num; font-weight: 800; color: var(--rp-text); }
+      .ag-legend .pct { grid-area: pct; text-align: right; font-weight: 700; color: var(--rp-muted); }
+      .ag-legend .bar { grid-area: bar; height: 4px; border-radius: 9999px; background: var(--rp-line); overflow: hidden; }
+      .ag-legend .bar em { display: block; height: 100%; border-radius: inherit; }
+      @container (min-width: 460px) {
+        .ag-body { flex-direction: row; justify-content: space-evenly; }
+        .ag-legend { max-width: 260px; }
+      }
+    `,
+  ],
   template: `
     <rp-page
       title="Dwell Time & Aging Analysis"
       [exportable]="false">
 
-      <section class="rounded-[14px] border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
-        <div class="mb-4 flex items-center gap-2">
-          <h3 class="text-base font-black tracking-tight text-slate-900 dark:text-white">Container Aging Buckets</h3>
-          <span
-            class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-[10px] font-bold text-slate-500 dark:border-slate-600 dark:text-slate-400"
-            title="Containers in yard grouped by dwell days from gate-in date">i</span>
-        </div>
-
-        <div class="flex flex-col items-center gap-6 lg:flex-row lg:items-stretch">
-          <!-- Left: Donut + 5 Bucket Legend Pills -->
-          <div class="flex flex-col items-center gap-6 sm:flex-row lg:shrink-0">
-            <div class="relative flex h-44 w-44 shrink-0 items-center justify-center">
-              <svg class="h-full w-full -rotate-90 transform" viewBox="0 0 36 36" role="img" aria-label="Container aging buckets donut">
-                <circle cx="18" cy="18" r="15.9155" fill="none" stroke-width="4.4" class="stroke-slate-100 dark:stroke-slate-800/70" />
-                @for (b of buckets().items; track b.label) {
-                  @if (b.count > 0) {
-                    <circle
-                      cx="18" cy="18" r="15.9155" fill="none" stroke-width="4.4"
-                      class="cursor-pointer transition-opacity duration-150"
-                      [attr.stroke]="b.color"
-                      [attr.stroke-dasharray]="b.share + ' ' + (100 - b.share)"
-                      [attr.stroke-dashoffset]="-b.offset"
-                      [style.opacity]="hoverBucket() && hoverBucket() !== b.label ? 0.25 : 1"
-                      (mouseenter)="hoverBucket.set(b.label)"
-                      (mouseleave)="hoverBucket.set('')" />
+      <!-- Two visuals, report-card style: share donut (2/5) + count per dwell bucket (3/5); they stack on smaller screens -->
+      <section class="rp-grid" style="--cols: 5">
+        <div class="rp-card rp-span-2 ag-card">
+          <div class="rp-card-head">
+            <h3 class="rp-card-title">Container Aging Buckets</h3>
+            <span class="material-icons-outlined text-base" style="color: var(--rp-muted)" title="Containers in yard grouped by dwell days from gate-in date">info</span>
+          </div>
+          <!-- Ring on top and legend under it in a narrow card; side by side when the card is wide -->
+          <div class="ag-body">
+            <div class="ag-donut">
+              <svg viewBox="0 0 42 42" role="img" [attr.aria-label]="buckets().total + ' containers by dwell days'">
+                <circle cx="21" cy="21" r="15.915" fill="none" class="ag-track" stroke-width="5" />
+                @for (a of agingArcs(); track a.label) {
+                  @if (a.dash > 0) {
+                    <circle cx="21" cy="21" r="15.915" fill="none" pathLength="100" [attr.stroke]="a.color" [attr.stroke-width]="agHover() === a.label ? 6.5 : 5"
+                      [attr.stroke-dasharray]="a.dash + ' ' + (100 - a.dash)" [attr.stroke-dashoffset]="a.offset" (mouseenter)="agHover.set(a.label)" (mouseleave)="agHover.set('')" />
                   }
                 }
               </svg>
-              <div class="pointer-events-none absolute flex flex-col items-center text-center">
-                <span class="text-2xl font-black leading-tight text-slate-900 dark:text-white">
-                  {{ (hoverBucket() ? hoverBucketCount() : buckets().total) | number }}
-                </span>
-                <span class="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {{ hoverBucket() || 'Total Containers' }}
-                </span>
+              <div class="ag-center">
+                <b>{{ (agHovered()?.count ?? buckets().total).toLocaleString('en-US') }}</b>
+                <span>{{ agHovered()?.label ?? 'Total Containers' }}</span>
               </div>
             </div>
-
-            <div class="flex w-full min-w-[235px] flex-col gap-2">
-              @for (b of buckets().items; track b.label) {
-                <div
-                  class="flex cursor-default items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-opacity duration-150 dark:border-slate-800 dark:bg-slate-800/60"
-                  [style.opacity]="hoverBucket() && hoverBucket() !== b.label ? 0.45 : 1"
-                  (mouseenter)="hoverBucket.set(b.label)"
-                  (mouseleave)="hoverBucket.set('')">
-                  <div class="flex items-center gap-2">
-                    <span class="h-3 w-3 shrink-0 rounded-[4px]" [style.background-color]="b.color"></span>
-                    <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ b.label }}</span>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono text-xs font-extrabold text-slate-900 dark:text-white">{{ b.count | number }}</span>
-                    <span class="rounded-full px-2 py-0.5 font-mono text-[11px] font-bold" [ngClass]="b.pillClass">
-                      {{ b.share | number:'1.1-1' }}%
-                    </span>
-                  </div>
-                </div>
+            <ul class="ag-legend">
+              @for (a of agingArcs(); track a.label) {
+                <li [class.dim]="agHover() && agHover() !== a.label" (mouseenter)="agHover.set(a.label)" (mouseleave)="agHover.set('')">
+                  <i [style.background]="a.color"></i>
+                  <span class="lbl">{{ a.label }}</span>
+                  <b>{{ a.count.toLocaleString('en-US') }}</b>
+                  <span class="pct">{{ a.pct }}%</span>
+                  <span class="bar"><em [style.width.%]="a.pct" [style.background]="a.color"></em></span>
+                </li>
               }
-            </div>
+            </ul>
           </div>
-
-          <!-- Vertical Divider -->
-          <div class="hidden w-px self-stretch bg-slate-200/80 lg:block dark:bg-slate-800"></div>
-
-          <!-- Right: Bar Chart with Y-axis Label & Floating Count Callout Pills -->
-          <div class="flex min-w-0 flex-1 items-center gap-2 w-full">
-            <span class="hidden sm:inline-block shrink-0 -rotate-90 whitespace-nowrap text-[11px] font-semibold text-slate-500 dark:text-slate-400" style="margin: 0 -18px;">
-              Container Count
-            </span>
-
-            <div class="flex-1 min-w-0">
-              <div class="relative pt-9">
-                <!-- Horizontal Gridlines + Y Ticks aligned to the 168px bar zone -->
-                <div class="relative h-[168px] border-b border-slate-200 dark:border-slate-700">
-                  <div class="pointer-events-none absolute inset-0 flex flex-col justify-between">
-                    @for (t of buckets().ticks; track t) {
-                      <div class="relative flex items-center">
-                        <span class="w-10 pr-2 text-right font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400 -translate-y-1/2">{{ t }}</span>
-                        <div class="flex-1 border-t border-slate-100 dark:border-slate-800/80"></div>
-                      </div>
-                    }
-                  </div>
-
-                  <!-- 5 Bars + Floating Count Callouts -->
-                  <div class="relative z-10 grid h-full grid-cols-5 items-end gap-3 pl-11 pr-2 sm:gap-5">
-                    @for (b of buckets().items; track b.label) {
-                      <div
-                        class="flex h-full flex-col items-center justify-end"
-                        (mouseenter)="hoverBucket.set(b.label)"
-                        (mouseleave)="hoverBucket.set('')">
-                        <div class="mb-1.5 flex flex-col items-center">
-                          <span class="rounded-full border border-slate-100 bg-white px-2.5 py-0.5 font-mono text-xs font-extrabold text-slate-900 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white">
-                            {{ b.count | number }}
-                          </span>
-                          <span class="h-2 w-2 -mt-1 rotate-45 border-r border-b border-slate-100 bg-white dark:border-slate-700 dark:bg-slate-800"></span>
-                        </div>
-                        <div
-                          class="w-full max-w-[92px] rounded-t-lg transition-all duration-500"
-                          [style.height.px]="b.barHeightPx"
-                          [style.background]="b.gradient"></div>
-                      </div>
-                    }
-                  </div>
-                </div>
-
-                <!-- X-axis Labels -->
-                <div class="mt-2 grid grid-cols-5 gap-3 pl-11 pr-2 text-center sm:gap-5">
-                  @for (b of buckets().items; track b.label) {
-                    <span class="truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{{ b.label }}</span>
-                  }
-                </div>
-              </div>
-            </div>
+        </div>
+        <div class="rp-card rp-span-3 flex flex-col">
+          <div class="rp-card-head"><h3 class="rp-card-title">Containers by Dwell Days</h3><span class="text-xs font-semibold" style="color: var(--rp-muted)">Containers in yard</span></div>
+          <div class="flex flex-1 flex-col justify-center">
+            <rp-chart [labels]="buckets().labels" [bars]="agingBars()" [showLegend]="false" label="Containers by dwell days" />
           </div>
         </div>
       </section>
@@ -513,7 +468,6 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
 
   public readonly summaryCounts = signal<number[] | null>(null);
   public readonly summaryTotal = signal<number | null>(null);
-  public readonly hoverBucket = signal<string>('');
 
   public readonly top = signal<ContainerInventoryItem[]>([]);
   public readonly agingReady = signal<boolean>(false);
@@ -866,63 +820,27 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
   }
 
   /** Containers per dwell tier from GET /inventory/dwell/summary for the Container Aging Buckets widget. */
+  /** Containers per dwell bucket (0-3 / 4-7 / 8-15 / 16-30 / 30+ days), from the summary counts. */
   public readonly buckets = computed(() => {
     const counts = this.summaryCounts() ?? DWELL_BUCKETS.map(() => 0);
     const total = this.summaryTotal() ?? counts.reduce((a, b) => a + b, 0);
-    const maxVal = Math.max(...counts, 1);
-    const rawStep = maxVal / 4;
-    const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
-    const norm = rawStep / mag;
-    const niceNorm = norm <= 1 ? 1 : norm <= 1.25 ? 1.25 : norm <= 1.5 ? 1.5 : norm <= 1.75 ? 1.75 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
-    const step = Math.max(1, Math.ceil(niceNorm * mag));
-    const axisMax = step * 4;
-    const ticks = [4, 3, 2, 1, 0].map((i) => step * i);
-
-    const gradients = [
-      'linear-gradient(180deg, #16a34a 0%, #0b7a47 100%)',
-      'linear-gradient(180deg, #86efac 0%, #4ade80 100%)',
-      'linear-gradient(180deg, #fde047 0%, #eab308 100%)',
-      'linear-gradient(180deg, #fb923c 0%, #ea580c 100%)',
-      'linear-gradient(180deg, #f87171 0%, #dc2626 100%)',
-    ];
-    const pillClasses = [
-      'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-      'bg-green-50 text-green-700 dark:bg-green-950/60 dark:text-green-300',
-      'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
-      'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
-      'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
-    ];
-
-    let offset = 0;
-    const items = DWELL_BUCKETS.map((b, i) => {
-      const count = counts[i] ?? 0;
-      const share = total ? Math.round((count / total) * 1000) / 10 : 0;
-      const barHeightPx = count > 0 ? Math.max(6, Math.round((count / axisMax) * 168)) : 0;
-      const row = {
-        label: `${b.label} Days`,
-        color: b.color,
-        count,
-        share,
-        offset,
-        barHeightPx,
-        gradient: gradients[i],
-        pillClass: pillClasses[i],
-      };
-      offset += share;
-      return row;
-    });
-
-    return {
-      labels: items.map((x) => x.label),
-      data: counts,
-      colors: items.map((x) => x.color),
-      total,
-      ticks,
-      items,
-    };
+    const items = DWELL_BUCKETS.map((b, i) => ({ label: `${b.label} Days`, color: b.color, count: counts[i] ?? 0 }));
+    return { labels: items.map((x) => x.label), data: items.map((x) => x.count), colors: items.map((x) => x.color), total, items };
   });
-
-  public readonly hoverBucketCount = computed(() => this.buckets().items.find((b) => b.label === this.hoverBucket())?.count ?? 0);
+  /** Donut arcs of the aging buckets (pathLength 100), with each bucket's share. */
+  public readonly agingArcs = computed(() => {
+    const total = this.buckets().items.reduce((a, b) => a + b.count, 0) || 1;
+    let used = 0;
+    return this.buckets().items.map((b) => {
+      const dash = (b.count / total) * 100;
+      const arc = { label: b.label, color: b.color, count: b.count, dash, offset: -used, pct: Math.round(dash) };
+      used += dash;
+      return arc;
+    });
+  });
+  public readonly agHover = signal('');
+  public readonly agHovered = computed(() => this.agingArcs().find((a) => a.label === this.agHover()));
+  public readonly agingBars = computed(() => [{ name: 'Containers', color: this.buckets().colors[0], data: this.buckets().data, colors: this.buckets().colors }]);
 
   @HostListener('document:click', ['$event'])
   public closeExportMenu(event: Event): void {
