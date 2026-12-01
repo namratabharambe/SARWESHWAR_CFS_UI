@@ -14,7 +14,7 @@ describe('Dashboard KPI cards: totals from GET /gate/counts', () => {
     const card = (id: string) => s.kpiMetrics().find((k) => k.id === id)!;
     expect(card('gate-in')).toMatchObject({ label: 'Gate In', value: '114', trendText: '46 today' });
     expect(card('gate-out')).toMatchObject({ label: 'Gate Out', value: '157', trendText: '45 today' });
-    expect(card('total-containers')).toMatchObject({ label: 'Total Gate Events', value: '271', trendText: '91 today' });
+    expect(card('total-containers')).toMatchObject({ label: 'Total Gate Events', value: '271', trendText: '91 today', route: '/gate-events' });
     expect(card('in-yard')).toMatchObject({ label: 'In Yard', value: '—' });
     expect(card('avg-dwell')).toMatchObject({ label: 'Avg Dwell Time', value: '—' });
 

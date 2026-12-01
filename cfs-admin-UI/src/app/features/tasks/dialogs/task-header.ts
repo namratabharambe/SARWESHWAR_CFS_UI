@@ -2,7 +2,6 @@ import { Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, inject, model, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { input } from '@angular/core';
-import { TaskApprovalsComponent } from './task-approvals';
 
 /** List | Kanban switch (icons only). Two-way bound: [(mode)]="view". */
 @Component({
@@ -59,14 +58,10 @@ export class BackLinkComponent {
 @Component({
   selector: 'app-task-actions',
   standalone: true,
-  imports: [RouterLink, TaskApprovalsComponent],
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex items-center gap-2">
-      <button type="button" title="Approvals" aria-label="Approvals" (click)="dlg.set('approvals')"
-        class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
-        <span class="material-icons text-lg">fact_check</span>
-      </button>
       <a routerLink="/tasks/drop-locations" title="Drop Locations" aria-label="Drop Locations"
         class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-300">
         <span class="material-icons text-lg">pin_drop</span>
@@ -94,12 +89,10 @@ export class BackLinkComponent {
         }
       </div>
     </div>
-    @if (dlg() === 'approvals') {<app-task-approvals (closed)="dlg.set('')" />}
   `,
 })
 export class TaskActionsComponent {
   readonly open = signal(false);
-  readonly dlg = signal<'' | 'approvals'>('');
   @HostListener('document:click') close(): void {
     this.open.set(false);
   }
@@ -115,7 +108,7 @@ export class TaskActionsComponent {
   template: `
     <header class="flex min-h-11 flex-wrap items-center gap-3">
       @if (back()) {<app-back-link />}
-      <h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ title() }}</h1>
+      @if (title()) {<h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ title() }}</h1>}
       <div class="ml-auto flex items-center gap-2"><ng-content /></div>
     </header>
   `,

@@ -107,7 +107,7 @@
 
               <!-- Alert ID -->
               <td class="py-3 px-3 whitespace-nowrap">
-                <span class="text-[#0052cc] dark:text-sky-400 font-bold hover:underline cursor-pointer" (mouseenter)="showPreview(alert, $event)" (mouseleave)="hidePreview()" (click)="review(alert)">
+                <span class="text-[#0052cc] dark:text-sky-400 font-bold" (mouseenter)="showPreview(alert, $event)" (mouseleave)="hidePreview()">
                   {{ alert.id }}
                 </span>
               </td>
@@ -207,11 +207,9 @@
                 {{ alert.ackBy }}
               </td>
 
-              <!-- Actions: Review + more menu -->
+              <!-- Actions: more menu -->
               <td class="py-3 px-3 whitespace-nowrap text-center">
                 <div class="inline-flex items-center gap-2">
-                  <button type="button" (click)="review(alert)"
-                    class="cursor-pointer rounded-lg border border-blue-500 px-3 py-1 text-xs font-bold text-blue-600 transition hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40">Review</button>
                   <button type="button" (click)="toggleMenu(alert.id, $event)" aria-haspopup="menu" [attr.aria-label]="'More actions for ' + alert.id"
                     class="cursor-pointer rounded-md px-1.5 py-0.5 text-lg font-black leading-none text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">⋮</button>
                 </div>

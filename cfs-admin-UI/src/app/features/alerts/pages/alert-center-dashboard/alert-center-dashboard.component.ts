@@ -8,11 +8,8 @@ import { AlertCenterNavItem, AlertKpiSummary, DonutSegment } from '../../alerts.
 import { AlertDialogsComponent } from '../../dialogs/alert-dialogs';
 import { AlertsGridComponent } from '../alerts-grid/alerts-grid.component';
 import { NotificationRulesComponent } from '../notification-rules/notification-rules.component';
-import { IncidentDetailComponent } from '../incident-detail/incident-detail.component';
 import { ExceptionQueueComponent } from '../exception-queue/exception-queue.component';
-import { AlarmCenterComponent } from '../alarm-center/alarm-center.component';
 import { NotificationInboxComponent } from '../notification-inbox/notification-inbox.component';
-import { EscalationWorkflowComponent } from '../escalation-workflow/escalation-workflow.component';
 import { DeviceHealthAlertsComponent } from '../device-health-alerts/device-health-alerts.component';
 
 @Component({
@@ -24,11 +21,8 @@ import { DeviceHealthAlertsComponent } from '../device-health-alerts/device-heal
     DonutChartComponent,
     AlertsGridComponent,
     NotificationRulesComponent,
-    IncidentDetailComponent,
     ExceptionQueueComponent,
-    AlarmCenterComponent,
     NotificationInboxComponent,
-    EscalationWorkflowComponent,
     DeviceHealthAlertsComponent,
     AlertDialogsComponent,
   ],
@@ -52,10 +46,7 @@ export class AlertCenterDashboardComponent implements OnInit {
   // Top Navigation Bar matching the new mockup
   public readonly navItems: AlertCenterNavItem[] = [
     { id: 'alerts-grid', label: 'Alerts Grid & Filter', route: '/alerts/list', icon: 'grid' },
-    { id: 'incident-detail', label: 'Incident Detail Page', route: '/alerts/incident', icon: 'incident' },
-    { id: 'alarm-center', label: 'Alarm Center', route: '/alerts/alarms', icon: 'alarms' },
     { id: 'notification-inbox', label: 'Notification Inbox', route: '/alerts/inbox', icon: 'inbox' },
-    { id: 'escalation-workflow', label: 'Escalation Workflow View', route: '/alerts/escalation', icon: 'escalation' },
   ];
 
   public readonly activeNavId = signal<string>('alerts-grid');
@@ -122,14 +113,8 @@ export class AlertCenterDashboardComponent implements OnInit {
     const cleanUrl = url.toLowerCase();
     if (cleanUrl.includes('/list') || cleanUrl.includes('/grid')) {
       this.activeNavId.set('alerts-grid');
-    } else if (cleanUrl.includes('/incident')) {
-      this.activeNavId.set('incident-detail');
-    } else if (cleanUrl.includes('/alarm')) {
-      this.activeNavId.set('alarm-center');
     } else if (cleanUrl.includes('/inbox')) {
       this.activeNavId.set('notification-inbox');
-    } else if (cleanUrl.includes('/escalation')) {
-      this.activeNavId.set('escalation-workflow');
     } else {
       this.activeNavId.set('alerts-grid');
     }

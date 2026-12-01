@@ -55,7 +55,8 @@ interface Slice {
   ],
   template: `
     <div class="task-page flex flex-col gap-4">
-      <app-page-header title="Task Workbench Dashboard" [back]="false"><app-task-actions /><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></app-page-header>
+      <!-- The eye hides the title together with the cards and charts; the header buttons stay -->
+      <app-page-header [title]="visualsOn() ? 'Task Workbench Dashboard' : ''" [back]="false"><app-task-actions /><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></app-page-header>
 
       <!-- Row 1: KPI tiles -->
       @if (shows('kpis')) {

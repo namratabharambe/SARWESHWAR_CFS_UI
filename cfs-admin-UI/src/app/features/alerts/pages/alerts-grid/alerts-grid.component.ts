@@ -5,6 +5,9 @@ import { Router } from '@angular/router';
 import { AlertDialogs } from '../../dialogs/alert-dialogs';
 import { AlertGridItem, AlertSeverity, AlertStatus } from './alerts-grid.models';
 
+
+/** The yard's site name on every alert (sample alerts until an alerts API exists). */
+const SITE = 'Sarveshwar CFS';
 @Component({
   selector: 'app-alerts-grid',
   standalone: true,
@@ -41,11 +44,6 @@ export class AlertsGridComponent {
     this.menuFor.update((cur) => (cur === id ? null : id));
   }
 
-  public review(a: AlertGridItem): void {
-    this.menuFor.set(null);
-    this.dialogs.preview.set(null);
-    this.router.navigate(['/alerts/incident', a.id]);
-  }
 
   private setStatus(a: AlertGridItem, status: AlertStatus, ackBy?: string): void {
     this.masterAlerts.update((list) => list.map((x) => (x.id === a.id ? { ...x, status, ackBy: ackBy ?? x.ackBy } : x)));
@@ -119,7 +117,7 @@ export class AlertsGridComponent {
     'TOS-SVC-01',
     'EDGE-07',
   ];
-  public readonly siteOptions = ['All Sites', 'Singapore', 'Port Klang', 'HQ'];
+  public readonly siteOptions = ['All Sites', SITE];
   public readonly timeRangeOptions = ['Last 1 Hour', 'Last 6 Hours', 'Last 24 Hours', 'Last 7 Days', 'Last 30 Days'];
   public readonly statusOptions = ['All Statuses', 'Open', 'In Progress', 'Acknowledged', 'Resolved'];
   public readonly ackByOptions = ['All Users', 'RK', 'JD', 'AM', 'SP', 'MK', 'Unassigned'];
@@ -148,7 +146,7 @@ export class AlertsGridComponent {
       module: 'Gate',
       description: 'Gate forced open',
       sourceDevice: 'Gate-03',
-      site: 'Singapore',
+      site: SITE,
       status: 'Open',
       ackBy: '-',
     },
@@ -160,7 +158,7 @@ export class AlertsGridComponent {
       module: 'OCR',
       description: 'Container OCR not matched',
       sourceDevice: 'CAM-02',
-      site: 'Singapore',
+      site: SITE,
       status: 'In Progress',
       ackBy: 'RK',
     },
@@ -172,7 +170,7 @@ export class AlertsGridComponent {
       module: 'Yard Sensor',
       description: 'Weight mismatch detected',
       sourceDevice: 'WS-07',
-      site: 'Port Klang',
+      site: SITE,
       status: 'Acknowledged',
       ackBy: 'JD',
     },
@@ -184,7 +182,7 @@ export class AlertsGridComponent {
       module: 'Telematics',
       description: 'GPS signal low confidence',
       sourceDevice: 'TRK-8842',
-      site: 'Singapore',
+      site: SITE,
       status: 'Open',
       ackBy: '-',
     },
@@ -196,7 +194,7 @@ export class AlertsGridComponent {
       module: 'Integration',
       description: 'TOS API timeout',
       sourceDevice: 'API-GW-01',
-      site: 'HQ',
+      site: SITE,
       status: 'Open',
       ackBy: '-',
     },
@@ -208,7 +206,7 @@ export class AlertsGridComponent {
       module: 'Device',
       description: 'Camera offline',
       sourceDevice: 'CAM-11',
-      site: 'Singapore',
+      site: SITE,
       status: 'Resolved',
       ackBy: 'AM',
     },
@@ -220,7 +218,7 @@ export class AlertsGridComponent {
       module: 'Gate',
       description: 'Truck left without approval',
       sourceDevice: 'Gate-01',
-      site: 'Port Klang',
+      site: SITE,
       status: 'Acknowledged',
       ackBy: 'SP',
     },
@@ -232,7 +230,7 @@ export class AlertsGridComponent {
       module: 'Yard',
       description: 'Container moved while on hold',
       sourceDevice: 'RTG-02',
-      site: 'Singapore',
+      site: SITE,
       status: 'Open',
       ackBy: '-',
     },
@@ -244,7 +242,7 @@ export class AlertsGridComponent {
       module: 'Integration',
       description: 'TOS sync failed (retrying)',
       sourceDevice: 'TOS-SVC-01',
-      site: 'HQ',
+      site: SITE,
       status: 'In Progress',
       ackBy: '-',
     },
@@ -256,7 +254,7 @@ export class AlertsGridComponent {
       module: 'Device',
       description: 'No heartbeat from device',
       sourceDevice: 'EDGE-07',
-      site: 'Port Klang',
+      site: SITE,
       status: 'Resolved',
       ackBy: 'MK',
     },
