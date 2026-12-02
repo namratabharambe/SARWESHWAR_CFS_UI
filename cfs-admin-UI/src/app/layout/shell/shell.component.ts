@@ -1,4 +1,5 @@
 import { LOGOUT_WARNING, activeTask, operatorKey } from 'app/operator/active-task';
+import { OPERATOR } from 'app/operator/operator.data';
 import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { TaskToastsComponent } from 'app/features/tasks/task-notifier';
 import { ProfileDialogComponent } from './profile-dialog.component';
@@ -92,6 +93,33 @@ export class ShellComponent {
   public readonly mobileOpen = signal<boolean>(false);
   public readonly gateEventsExpanded = signal<boolean>(true);
   public readonly currentUrl = signal<string>(this.router.url);
+  /** Stacker Operator screens: sidebar fully hidden at every width, opened only from the ☰ button. */
+  public readonly opMode = computed(() => this.currentUrl().startsWith('/stacker-operator'));
+
+  // ---- Stacker Operator top bar (tablet status line)
+  public readonly equipment = OPERATOR.equipment;
+  /** Network state of this device (browser online / offline events). */
+  public readonly online = signal(typeof navigator === 'undefined' || navigator.onLine);
+  /** Device battery where the browser reports it (Chrome / Android tablets); null elsewhere, then it is not shown. */
+  public readonly battery = signal<{ level: number; charging: boolean } | null>(null);
+  /** hh:mm AM/PM, refreshed every 15 s. */
+  public readonly clock = signal(this.now());
+  private now(): string {
+    return new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  }
+  private readonly deviceStatus = (() => {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('online', () => this.online.set(true));
+    window.addEventListener('offline', () => this.online.set(false));
+    setInterval(() => this.clock.set(this.now()), 15_000);
+    const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number; charging: boolean; addEventListener(e: string, f: () => void): void }> };
+    nav.getBattery?.().then((b) => {
+      const read = () => this.battery.set({ level: Math.round(b.level * 100), charging: b.charging });
+      read();
+      b.addEventListener('levelchange', read);
+      b.addEventListener('chargingchange', read);
+    }).catch(() => undefined);
+  })();
   /** Tasks | Rules tabs show in the top bar on the Task tab screens. */
   /** Tabs of the open module for the top bar, or null on screens that have none (Dashboard, Yard Map, full-page forms). */
   public readonly moduleTabs = computed(() => {

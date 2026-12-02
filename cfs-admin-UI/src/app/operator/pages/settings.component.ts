@@ -78,7 +78,7 @@ export class SettingsComponent {
     { id: 'kpis' as const, icon: 'dashboard', title: 'Home summary cards', hint: 'Count cards at the top of the operator home', items: OP_KPIS },
     { id: 'tiles' as const, icon: 'apps', title: 'Home tiles', hint: 'Big buttons on the operator home (Tasks always shows)', items: OP_TILES },
     { id: 'columns' as const, icon: 'table_chart', title: 'Task list columns', hint: 'Columns of the task list (Task ID always shows)', items: OP_COLUMNS },
-    { id: 'task' as const, icon: 'article', title: 'Task screen', hint: 'Sections and buttons when a task is opened (the Task tab always shows)', items: OP_TASK },
+    { id: 'task' as const, icon: 'article', title: 'Task screen', hint: 'Sections and buttons when a task is opened', items: OP_TASK },
   ];
   /** Switches whose row list is opened (e.g. Task card details). */
   readonly open = signal<Set<string>>(new Set());

@@ -51,7 +51,8 @@ export class InventoryComponent {
   /** Customer and CHA from the inventory API; '—' when neither is recorded (never the truck driver). */
   public readonly customerCha = (c: ContainerInventoryItem): string => [c.customerName, c.cha].filter((v) => !!v).join(' / ') || '—';
   /** Eye icon in the title row: show or hide the analytics cards. */
-  public readonly showCards = signal(true);
+  /** Cards and charts start hidden; the eye button shows them. */
+  public readonly showCards = signal(false);
   public readonly lifecycleOf = lifecycleOf;
   public readonly sizeLabel = sizeLabel;
   public readonly typeLabel = typeLabel;

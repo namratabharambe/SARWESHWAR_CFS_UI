@@ -22,36 +22,51 @@ const NAV = [
   styleUrl: './operator.scss',
   template: `
     <div class="op flex flex-col gap-4">
-      <header class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div class="flex items-center gap-3">
-          @if (!atHome()) {
-            <button type="button" (click)="back()" class="op-back" aria-label="Back" title="Back"><span class="material-icons">arrow_back</span></button>
-          }
-          <div>
-          <h1 class="text-[28px] md:text-3xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">Stacker Operator</h1>
+      <!-- No header row on the Yard Map and task screens (each has its own Back), so the map gets the height -->
+      @if (!fullScreen()) {
+        <header class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div class="flex items-center gap-3">
+            @if (!atHome()) {
+              <button type="button" (click)="back()" class="op-back" aria-label="Back" title="Back"><span class="material-icons">arrow_back</span></button>
+            }
+            <div>
+            <h1 class="text-[28px] md:text-3xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">Stacker Operator</h1>
+            </div>
+            <!-- Cascading task opened: the chain in work order (first Sub ... Main) with each step's progress -->
+            @if (prefs.shows('task', 'chain') && chain(); as c) {
+              <nav class="op-chain" aria-label="Cascading task progress">
+                @for (x of c.steps; track x.t.id; let last = $last) {
+                  <a [routerLink]="s.canOpen(x.t) ? ['/stacker-operator', 'task', x.t.id] : null" (click)="s.canOpen(x.t) || s.deny(x.t)"
+                    [class]="'step ' + x.state" [class.here]="x.t.id === c.open" [title]="x.t.id + ' · ' + x.t.container + ' · ' + x.t.status">
+                    <span class="material-icons">{{ x.state === 'done' ? 'check_circle' : x.state === 'active' ? 'play_circle' : 'radio_button_unchecked' }}</span>
+                    <b>{{ x.label }}</b><small>{{ x.t.status }}</small>
+                  </a>
+                  @if (!last) {<span class="material-icons arrow">chevron_right</span>}
+                }
+                <span class="done-count">{{ c.done }}/{{ c.steps.length }} done</span>
+              </nav>
+            }
           </div>
-          <!-- Cascading task opened: the chain in work order (first Sub ... Main) with each step's progress -->
-          @if (prefs.shows('task', 'chain') && chain(); as c) {
-            <nav class="op-chain" aria-label="Cascading task progress">
-              @for (x of c.steps; track x.t.id; let last = $last) {
-                <a [routerLink]="s.canOpen(x.t) ? ['/stacker-operator', 'task', x.t.id] : null" (click)="s.canOpen(x.t) || s.deny(x.t)"
-                  [class]="'step ' + x.state" [class.here]="x.t.id === c.open" [title]="x.t.id + ' · ' + x.t.container + ' · ' + x.t.status">
-                  <span class="material-icons">{{ x.state === 'done' ? 'check_circle' : x.state === 'active' ? 'play_circle' : 'radio_button_unchecked' }}</span>
-                  <b>{{ x.label }}</b><small>{{ x.t.status }}</small>
-                </a>
-                @if (!last) {<span class="material-icons arrow">chevron_right</span>}
-              }
-              <span class="done-count">{{ c.done }}/{{ c.steps.length }} done</span>
-            </nav>
-          }
-        </div>
-        <div class="flex items-center gap-2">
-          @for (n of nav; track n[0]) {
-            <a [routerLink]="n[0]" routerLinkActive="on" class="op-icon" [attr.aria-label]="n[2]" [title]="n[2]"><span class="material-icons">{{ n[1] }}</span></a>
-          }
-        </div>
-      </header>
+          <div class="flex items-center gap-2">
+            @for (n of nav; track n[0]) {
+              <a [routerLink]="n[0]" routerLinkActive="on" class="op-icon" [attr.aria-label]="n[2]" [title]="n[2]"><span class="material-icons">{{ n[1] }}</span></a>
+            }
+          </div>
+        </header>
+      }
       <router-outlet />
+
+      <!-- Main options, always at hand at the bottom (the CFS sidebar is hidden here; ☰ in the top bar opens it) -->
+      @if (parts()[0] !== 'task') {
+      <nav class="op-tabbar" aria-label="Stacker Operator">
+        @for (b of bar; track b[0]) {
+          <a [routerLink]="b[0]" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: false }">
+            <span class="material-icons">{{ b[1] }}</span>{{ b[2] }}
+            @if (b[0] === 'alerts' && s.alerts.length) { <b>{{ s.alerts.length }}</b> }
+          </a>
+        }
+      </nav>
+      }
 
       @if (s.modal(); as m) {
         <div class="op-backdrop" (click)="s.closeModal()">
@@ -86,11 +101,18 @@ export class OperatorLayoutComponent {
       ? undefined
       : interval(15_000).pipe(filter(() => document.visibilityState === 'visible'), takeUntilDestroyed()).subscribe(() => this.s.recheckYard());
   readonly nav = NAV;
+  /** Bottom bar: [route, icon, label]. */
+  readonly bar = [
+    ['tasks', 'assignment', 'Tasks'], ['manual-move', 'swap_horiz', 'Manual Move'], ['search', 'search', 'Container Search'],
+    ['yard-map', 'location_on', 'Yard Map'], ['alerts', 'notifications', 'Alerts'], ['profile', 'free_breakfast', 'Break / Status'],
+  ];
   private readonly router = inject(Router);
   private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map((e) => (e as NavigationEnd).urlAfterRedirects)), { initialValue: this.router.url });
   /** Path below /stacker-operator, e.g. ['task', 'TSK-1']. */
-  private readonly parts = computed(() => this.url().split('?')[0].split('/').filter(Boolean).slice(1));
+  readonly parts = computed(() => this.url().split('?')[0].split('/').filter(Boolean).slice(1));
   readonly atHome = computed(() => this.parts().length === 0);
+  /** Screens that use the whole height themselves: Yard Map (map + toolbar), task (focus view, no bottom bar). */
+  readonly fullScreen = computed(() => ['yard-map', 'task'].includes(this.parts()[0]));
 
   /**
    * The cascading chain of the task on screen (task or blocked screen): Sub 1 ... Sub n, then Main, in work order,

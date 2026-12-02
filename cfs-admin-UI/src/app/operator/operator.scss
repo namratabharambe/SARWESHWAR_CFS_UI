@@ -1,9 +1,22 @@
-/* The real Yard Map page, shown map-only inside the operator screens. Styled from here so the Yard Map module itself is untouched:
+/* The real Yard Map page, shown map-only inside the operator screens (the Yard Map tab, .op-full, shows it whole). Styled from here so the Yard Map module itself is untouched:
    hide its header, stat cards, tabs, and (inside the map card) the side controls, layer/legend panel, telemetry and slot drawer. */
-.op app-yard-map { display: block; height: 100%; > div { height: 100%; padding: 0; gap: 0; background: transparent; } }
-.op app-yard-map > div > *:not(.yard-map-main-card) { display: none !important; }
-.op app-yard-map .yard-map-main-card { height: 100% !important; min-height: 0 !important; border-radius: 12px; }
-.op app-yard-map .yard-map-main-card > *:not(:first-child) { display: none !important; }
+.op app-yard-map:not(.op-full) { display: block; height: 100%; > div { height: 100%; padding: 0; gap: 0; background: transparent; } }
+.op app-yard-map:not(.op-full) > div > *:not(.yard-map-main-card) { display: none !important; }
+.op app-yard-map:not(.op-full) .yard-map-main-card { height: 100% !important; min-height: 0 !important; border-radius: 12px; }
+.op app-yard-map:not(.op-full) .yard-map-main-card > *:not(:first-child) { display: none !important; }
+/* Operator Yard Map tab: the module's toolbar (search, filters, full screen) and map, without its title and count cards. */
+.op app-yard-map.op-full :is(.yard-head, .yard-kpis) { display: none !important; }
+/* !important: these beat the Yard Map's Tailwind classes, and Tailwind is `important` in this app */
+.op app-yard-map.op-full > div { padding: 0 !important; gap: 4px !important; background: transparent !important; }
+.op app-yard-map.op-full > div > .my-1\.5 { margin-top: 0 !important; }
+.op .op-back.sm { width: 32px; height: 32px; border-radius: 10px; .material-icons { font-size: 20px; } }
+/* GPS coordinates card on the map: compact, so it does not cover the map controls next to it. */
+.op app-yard-map.op-full .yard-gps-card { width: 190px !important; padding: 8px !important; transform: scale(.85); transform-origin: bottom left; }
+.op app-yard-map.op-full .yard-gps-card > div:first-child { padding-bottom: 4px !important; margin-bottom: 4px !important; }
+.op app-yard-map.op-full .yard-gps-card > div:last-child { gap: 2px !important; }
+.op app-yard-map.op-full .yard-gps-card > div:last-child > div { padding: 2px 8px !important; }
+/* Map fills the screen down to the bottom bar: 64px top bar, page padding, ~52px toolbar, bottom-bar room (shell zoom 0.88). */
+.op app-yard-map.op-full .yard-map-main-card:not(.fixed) { min-height: 360px !important; height: calc(100dvh / 0.88 - 250px) !important; }
 
 /* Route drawn on the Yard Map's Leaflet map (pins, stacker marker, animated flow). */
 .op-pin-host { background: none; border: 0; }
@@ -27,7 +40,27 @@
   color: var(--text);
   h1, h2, h3, p { margin: 0; }
   * { box-sizing: border-box; }
-  padding-bottom: 2rem;
+  padding-bottom: 6.5rem; /* room for the fixed bottom bar */
+
+  .op-tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    background: #07264f; border-top: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.2);
+  }
+  .op-tabbar a {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 60px; padding: 6px 4px; border-radius: 12px; color: #e2e8f0; text-decoration: none;
+    font-size: 12px; font-weight: 600; text-align: center; line-height: 1.15;
+  }
+  .op-tabbar a .material-icons { font-size: 26px; }
+  .op-tabbar a:hover { background: rgba(255, 255, 255, 0.08); }
+  .op-tabbar a.on { background: var(--blue); color: #fff; }
+  .op-tabbar a b {
+    position: absolute; top: 2px; left: calc(50% + 6px); min-width: 20px; padding: 0 5px; border-radius: 999px;
+    background: var(--red); color: #fff; font-size: 11px; line-height: 20px;
+  }
+  @media (min-width: 900px) { .op-tabbar a { font-size: 15px; min-height: 72px; } .op-tabbar a .material-icons { font-size: 30px; } }
 
   .op-back { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--head); cursor: pointer; }
   .op-back:hover { background: var(--inset); }
