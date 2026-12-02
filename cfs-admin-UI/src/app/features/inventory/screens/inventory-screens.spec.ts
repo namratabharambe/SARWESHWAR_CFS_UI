@@ -164,7 +164,7 @@ describe('Inventory filter: Dwell (Days)', () => {
     const hit = s.filteredContainers();
     expect(hit.length).toBeLessThan(all);
     expect(hit.every((c) => c.daysInYard >= 15 && c.daysInYard <= 30)).toBe(true);
-    expect(s.serverPaged()).toBe(false); // a dwell range is applied to the whole list
+    expect(s.tableQuery()['dwell']).toBe('15-30'); // the Inventory table sends it to the server
     s.dwellFilter.set('');
     expect(s.filteredContainers().length).toBe(all);
   });
@@ -273,7 +273,7 @@ describe('Inventory filter: Status options', () => {
     expect([statusMatches(c(true), 'Gate Out'), statusMatches(c(false), 'Gate Out')]).toEqual([true, false]);
   });
 
-  it('In Yard / Overstay / Gate Out page on the server: sent as yardStatus, and the page is checked on screen too', () => {
+  it('every filter pages on the server: one GET /containers/records page, rows shown as sent', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const s = TestBed.inject(InventoryService);
     const http = TestBed.inject(HttpTestingController);
@@ -282,14 +282,27 @@ describe('Inventory filter: Status options', () => {
       { containerNo: 'B2', yardStatus: 'Overstay', gateInAt: '2026-10-14T00:00:00Z', gateOutAt: null, daysInYard: 43 },
       { containerNo: 'C3', yardStatus: 'Gate Out', gateInAt: '2026-10-15T00:00:00Z', gateOutAt: '2026-10-15T01:00:00Z', daysInYard: 0 },
     ];
-    for (const [status, want] of [['Overstay', ['B2']], ['Gate Out', ['C3']], ['In Yard', ['A1', 'B2']]] as const) {
+    // Status: In Yard as is, Gate Out as the API's Gate-Out, Overstay = In Yard for more than 7 days.
+    for (const [status, sent, dwellMin] of [['Overstay', 'In Yard', '8'], ['Gate Out', 'Gate-Out', null], ['In Yard', 'In Yard', null]] as const) {
       s.setQuick('status', status);
-      expect(s.serverPaged()).toBe(true);
       s.loadPage();
-      const req = http.expectOne((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10');
-      expect(req.request.params.get('yardStatus')).toBe(status);
-      req.flush({ items: rows, total: 3 }); // even if the API ignored yardStatus
-      expect(s.paginatedContainers().map((c) => c.containerNo)).toEqual(want);
+      const req = http.expectOne((r) => r.url.endsWith('/inventory/containers/records') && r.params.get('pageSize') === '10');
+      expect([req.request.params.get('status'), req.request.params.get('dwellMin')]).toEqual([sent, dwellMin]);
+      expect(req.request.params.get('includeNullYardLocation')).toBe('true'); // plain list: every record
+      req.flush({ items: rows, totalCount: 3 });
+      expect(s.paginatedContainers().map((c) => c.containerNo)).toEqual(['A1', 'B2', 'C3']); // as the server sent them
+      expect(s.listTotal()).toBe(3);
     }
+    // Quick filters, KPI card, location, dwell and sort go in the same request; nothing loads every container.
+    s.setQuick('status', 'All');
+    s.setQuick('type', 'Reefer');
+    s.selectKpiCard('Import');
+    s.locationFilter.set('Gate Out');
+    s.dwellFilter.set('4-7');
+    s.sortBy.set('container-asc');
+    s.loadPage();
+    const p = http.expectOne((r) => r.url.endsWith('/inventory/containers/records')).request.params;
+    expect(['type', 'byCargo', 'location', 'dwell', 'sort'].map((k) => p.get(k))).toEqual(['Reefer', 'Import', 'Gate Out', '4-7', 'container_asc']);
+    http.expectNone((r) => r.url.endsWith('/inventory/containers'));
   });
 });

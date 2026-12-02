@@ -13,7 +13,7 @@ const T0 = Date.parse('2026-11-28T10:00:00Z');
 const task = (id: string, container: string, status: Task['status']): Task => ({ id, container, status, operator: 'Ravi', created: T0, dest: `${id}-DEST` }) as Task;
 const ev = (container: string, kind: 'PICK' | 'DROP', at: string) => ({ containerNumber: container, eventStatus: kind, pickupDetected: kind === 'PICK', dropDetected: kind === 'DROP', eventTimestamp: at });
 
-describe('Stacker operator: tasks move on by themselves from GET /yard-events', () => {
+describe('Stacker operator: tasks move on by themselves from GET /yard-events/recent', () => {
   it('pick after creation -> In Progress; pick + drop -> Completed; older events ignored; one call per change of open tasks', () => {
     localStorage.clear();
     const calls: string[] = [];
@@ -23,20 +23,20 @@ describe('Stacker operator: tasks move on by themselves from GET /yard-events', 
       setStatus: (id: string, s: string) => (calls.push(`${id} ${s}`), of({})),
       completeThrough: (t: Task) => (calls.push(`${t.id} Completed`), of({})),
     };
-    const yardEvents = vi.fn(() => of({ total: 4, items: [
+    const recentYardEvents = vi.fn(() => of([
       ev('msku 1111111', 'PICK', '2026-11-28T10:05:00Z'),
       ev('MSKU2222222', 'PICK', '2026-11-28T10:05:00Z'), ev('MSKU2222222', 'DROP', '2026-11-28T10:09:00Z'),
       ev('MSKU3333333', 'PICK', '2026-11-28T09:00:00Z'), // before C was created: not this task's pick
-    ] }));
+    ]));
     TestBed.configureTestingModule({ providers: [
-      { provide: TaskStore, useValue: store }, { provide: TaskApi, useValue: { yardEvents } },
+      { provide: TaskStore, useValue: store }, { provide: TaskApi, useValue: { recentYardEvents } },
       { provide: AuthService, useValue: { userName: signal('Ravi'), getUserId: () => '' } },
     ] });
     const shown = vi.spyOn(TestBed.inject(TaskNotifier), 'show');
     TestBed.inject(OperatorStore);
     TestBed.flushEffects();
-    expect(yardEvents).toHaveBeenCalledTimes(1);
-    expect(yardEvents).toHaveBeenCalledWith(1, 30);
+    expect(recentYardEvents).toHaveBeenCalledTimes(1);
+    expect(recentYardEvents).toHaveBeenCalledWith(50);
     expect(calls).toEqual(['A In Progress', 'B Completed']);
     // The operator is told what happened, in plain words
     expect(shown.mock.calls.map((c) => c[0])).toEqual([
@@ -46,9 +46,9 @@ describe('Stacker operator: tasks move on by themselves from GET /yard-events', 
 
     latest.update((l) => l.map((t) => ({ ...t }))); // same open tasks reloaded: no new call
     TestBed.flushEffects();
-    expect(yardEvents).toHaveBeenCalledTimes(1);
+    expect(recentYardEvents).toHaveBeenCalledTimes(1);
     latest.update((l) => [...l, task('D', 'MSKU4444444', 'Assigned')]); // a new task arrives: checked again
     TestBed.flushEffects();
-    expect(yardEvents).toHaveBeenCalledTimes(2);
+    expect(recentYardEvents).toHaveBeenCalledTimes(2);
   });
 });

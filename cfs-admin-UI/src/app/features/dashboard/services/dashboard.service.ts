@@ -103,7 +103,18 @@ export class DashboardService {
   public readonly range = signal<DateRangeValue>(presetRange('Last 24 Hours'));
 
   /** Selected range as [start, end) epoch ms. */
-  public readonly rangeBounds = computed<{ start: number; end: number }>(() => ({ start: this.range().start, end: this.range().end }));
+  /** Separate Time range ("HH:mm", '' = none): From time on the first day of the range, To time on the last. */
+  public readonly timeFrom = signal('');
+  public readonly timeTo = signal('');
+  public readonly rangeBounds = computed<{ start: number; end: number }>(() => {
+    const { start, end } = this.range();
+    const day = (t: number) => new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate()).getTime();
+    const ms = (hhmm: string) => (+hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5)) * 60_000;
+    return {
+      start: this.timeFrom() ? day(start) + ms(this.timeFrom()) : start,
+      end: this.timeTo() ? day(end - 1) + ms(this.timeTo()) + 60_000 : end, // the To minute is included
+    };
+  });
 
   /** Preset name ("Last 24 Hours") or the custom dates: used as the caption for range-based numbers. */
   public readonly rangeLabel = computed<string>(() => this.range().label);

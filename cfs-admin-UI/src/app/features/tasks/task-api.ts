@@ -510,7 +510,12 @@ export class TaskApi {
     );
   }
 
-  /** GET /yard-events: stacker pick / drop events (sensor, GPS, spot, camera images), one page. */
+  /** GET /yard-events/recent?Count=: the latest stacker pick / drop events, newest first (no paging). */
+  recentYardEvents(count = 50): Observable<any[]> {
+    return this.http.get<any>(this.url('/yard-events/recent'), { params: this.params({ Count: count }) }).pipe(map(asList));
+  }
+
+  /** GET /yard-events: stacker pick / drop events (sensor, GPS, spot, camera images), one page (Yard Events table). */
   yardEvents(page = 1, pageSize = 30): Observable<{ items: any[]; total: number | null }> {
     return this.http.get<any>(this.url('/yard-events'), { params: this.params({ Page: page, PageSize: pageSize }), observe: 'response' }).pipe(
       map((res) => {

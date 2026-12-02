@@ -41,13 +41,19 @@ const YES_NO = ['Yes', 'No'];
                 </select>
               </label>
             }
-            @for (f of dateFields; track f.key) {
-              <label class="flex flex-col gap-1 text-xs font-bold">{{ f.label }}
-                <input class="rp-input" type="date" [name]="f.key" [ngModel]="q()[f.key]" (ngModelChange)="set(f.key, $event)" />
-              </label>
+            <!-- One field per date range: From - To side by side -->
+            @for (f of dateRanges; track f.label) {
+              <fieldset class="flex flex-col gap-1 text-xs font-bold">
+                <legend class="mb-1">{{ f.label }}</legend>
+                <div class="flex items-center gap-2">
+                  <input class="rp-input min-w-0 flex-1" type="date" [name]="f.from" [attr.aria-label]="f.label + ' from'" [max]="q()[f.to] || null" [ngModel]="q()[f.from]" (ngModelChange)="set(f.from, $event)" />
+                  <span style="color: var(--rp-muted)">to</span>
+                  <input class="rp-input min-w-0 flex-1" type="date" [name]="f.to" [attr.aria-label]="f.label + ' to'" [min]="q()[f.from] || null" [ngModel]="q()[f.to]" (ngModelChange)="set(f.to, $event)" />
+                </div>
+              </fieldset>
             }
           </div>
-          <p class="text-[11px]" style="color: var(--rp-muted)">Truck Number and Hazardous are collected but not matched yet: the inventory data has no truck or hazardous field.</p>
+          <p class="text-[11px]" style="color: var(--rp-muted)">Truck Number is not sent: the records search has no truck filter.</p>
           <div class="flex justify-end gap-2">
             <button type="button" class="rp-btn" (click)="clear()">Clear All</button>
             <button type="submit" class="rp-btn accent"><span class="material-icons-outlined">search</span>Search Containers</button>
@@ -85,10 +91,6 @@ export class AdvancedSearchComponent {
   private readonly inventory = inject(InventoryService);
   private readonly router = inject(Router);
 
-  constructor() {
-    this.inventory.ensureAll();
-  }
-
   public readonly tab = signal<'search' | 'saved'>('search');
   public readonly q = signal<AdvancedQuery>({ ...EMPTY_ADVANCED, ...(this.inventory.advanced() ?? {}) });
 
@@ -101,23 +103,27 @@ export class AdvancedSearchComponent {
     { key: 'dwellMin', label: 'Dwell Days (Min)', ph: 'Min' },
     { key: 'dwellMax', label: 'Dwell Days (Max)', ph: 'Max' },
   ];
-  public readonly dateFields: { key: DateKey; label: string }[] = [
-    { key: 'gateInFrom', label: 'Gate In Date (From)' },
-    { key: 'gateInTo', label: 'Gate In Date (To)' },
-    { key: 'gateOutFrom', label: 'Gate Out Date (From)' },
-    { key: 'gateOutTo', label: 'Gate Out Date (To)' },
+  /** Gate In / Gate Out date ranges, each one field with From and To. */
+  public readonly dateRanges: { label: string; from: DateKey; to: DateKey }[] = [
+    { label: 'Gate In Date', from: 'gateInFrom', to: 'gateInTo' },
+    { label: 'Gate Out Date', from: 'gateOutFrom', to: 'gateOutTo' },
   ];
 
-  /** Dropdown options that depend on the loaded containers (lines, blocks). */
+  /**
+   * Shipping lines and yard blocks from GET /inventory/lookups (loaded once by the inventory service), plus any
+   * containers already in memory. Opening this screen no longer downloads every container (GET /inventory/containers,
+   * all pages of 200) just to fill two dropdowns: the search itself runs on the server (/containers/records).
+   */
   public readonly selectFields = computed<{ key: SelectKey; label: string; all: string; options: string[] }[]>(() => {
     const list = this.inventory.containers();
-    const uniq = (f: (c: (typeof list)[number]) => string | undefined) => [...new Set(list.map(f).filter((v): v is string => !!v))].sort();
+    const lk = this.inventory.lookups();
+    const uniq = (f: (c: (typeof list)[number]) => string | undefined, extra: string[] = []) => [...new Set([...extra, ...list.map(f)].filter((v): v is string => !!v))].sort();
     return [
       { key: 'size', label: 'Size', all: 'All Sizes', options: ['20', '40', '45'] },
       { key: 'type', label: 'Type', all: 'All Types', options: ['Dry', 'HC', 'Reefer', 'Tank'] },
       { key: 'status', label: 'Status', all: 'All Statuses', options: ['In Yard', 'Import', 'Export', 'Gate-Out', 'Outbound', 'Special Hold'] },
-      { key: 'line', label: 'Shipping Line', all: 'Select shipping line', options: uniq((c) => c.line) },
-      { key: 'block', label: 'Yard Block', all: 'All Blocks', options: uniq((c) => c.block) },
+      { key: 'line', label: 'Shipping Line', all: 'Select shipping line', options: uniq((c) => c.line, lk.lines) },
+      { key: 'block', label: 'Yard Block', all: 'All Blocks', options: uniq((c) => c.block, lk.blocks) },
       { key: 'hazardous', label: 'Hazardous', all: 'All', options: YES_NO },
       { key: 'reefer', label: 'Reefer', all: 'All', options: YES_NO },
       { key: 'hold', label: 'Hold Status', all: 'All', options: YES_NO },

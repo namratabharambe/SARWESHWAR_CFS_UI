@@ -11,10 +11,10 @@ import {
   LocationUtilizationItem,
 } from 'shared/types/inventory/inventory.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { InventoryApiService, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
+import { InventoryApiService, pagedTotal, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
-import { AdvancedQuery, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, statusMatches } from 'shared/types/inventory/inventory-view';
+import { AdvancedQuery, EMPTY_ADVANCED, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, recordsParams, statusMatches } from 'shared/types/inventory/inventory-view';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
@@ -26,6 +26,8 @@ import {
   matchesDateFilter,
   parseAnyDate,
   uniqueVisits,
+  rangeEndMs,
+  rangeStartMs,
 } from 'shared/utils/date-filter.util';
 
 /** Off while the backend holds test data: the page shows sample containers (ids start with DEMO-) instead of live ones. */
@@ -79,44 +81,68 @@ export class InventoryService {
     if (!this.loaded) this.loadLiveGateData(this.activeGateMode());
   }
 
-  // ---- Inventory table, server paging: page N of GET /inventory/containers while only API-side filters are set.
-  /** Filters the API applies: search (container number), size, shipping line. Anything else needs every container. */
-  public readonly serverPaged = computed(() => {
+  // ---- Inventory table: always one page from GET /inventory/containers/records, every filter applied on the server.
+  // The every-container load (GET /inventory/containers, all pages of 200) is left to screens that total the whole yard
+  // (dwell, CHA portal); the Inventory table no longer triggers it.
+  public readonly serverPaged = computed(() => true);
+
+  /**
+   * The table's GET /inventory/containers/records query from everything set on the Inventory screen: Advanced Search,
+   * quick filters, KPI card, Gate In / Out, search box, date / range, location, dwell and sort. Advanced Search wins
+   * where both set the same field. Open filters go as "All" (location "All locations").
+   */
+  public readonly tableQuery = computed(() => {
     const q = this.quick();
-    return (
-      this.activeGateMode() === 'ALL' && this.selectedKpiFilter() === 'All' && !this.advanced() &&
-      // Status is sent to the API as yardStatus (and checked on the page), so it pages on the server too.
-      (['type', 'block', 'hold', 'cargo'] as const).every((k) => !q[k] || q[k] === 'All') &&
-      (this.filter().shippingLine ?? 'All') === 'All' && !this.dateFilter() && !this.sizeFilter() && !this.locationFilter() && !this.dwellFilter() &&
-      !this.rangeFrom() && !this.rangeTo() && this.sortBy() === 'date-desc'
-    );
+    const a = this.advanced() ?? EMPTY_ADVANCED;
+    const kpi = this.selectedKpiFilter().trim();
+    const mode = this.activeGateMode();
+    const set = (v?: string) => (v && v !== 'All' ? v : '');
+    const day = (v: string) => {
+      const d = parseAnyDate(v);
+      return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : undefined;
+    };
+    const p = recordsParams(a, this.currentPage(), this.pageSize());
+    // Quick Status: In Yard / Overstay (in yard more than 7 days) / Gate Out.
+    const st = set(a.status) || set(q.status);
+    p['status'] = st === 'Overstay' ? 'In Yard' : st === 'Gate Out' ? 'Gate-Out' : st || 'All';
+    if ((st === 'Overstay' || kpi.startsWith('Overstay')) && p['dwellMin'] === undefined) p['dwellMin'] = 8;
+    p['byCargo'] = set(q.cargo) || (['Import', 'Export', 'Empty'].includes(kpi) ? kpi : '') || 'All';
+    p['size'] = set(a.size) || set(q.size) || set(this.sizeFilter()) || 'All';
+    p['type'] = set(a.type) || set(q.type) || 'All';
+    p['shippingLine'] = set(a.line) || set(q.line) || set(this.filter().shippingLine) || 'All';
+    p['yardBlock'] = set(a.block) || set(q.block) || 'All';
+    p['holdStatus'] = set(a.hold) || set(q.hold) || 'All';
+    const gate = mode === 'GATE_IN' || kpi === 'Total Gate In' ? 'In Yard' : mode === 'GATE_OUT' || kpi === 'Total Gate Out' ? 'Gate Out' : '';
+    p['location'] = set(this.locationFilter()) || gate || 'All locations';
+    p['dwell'] = set(this.dwellFilter()) || 'All';
+    p['containerNo'] ??= this.containerFilter().replace(/\s+/g, '') || undefined;
+    p['search'] = this.filter().searchQuery?.trim() || undefined;
+    p['date'] = this.dateFilter() ? day(this.dateFilter()) : undefined;
+    // With a picked time: yyyy-mm-ddTHH:mm:ss (To ends at :59); else just the day.
+    const at = (v: string, end: boolean) => (/T\d{2}:\d{2}/.test(v) ? `${day(v)}T${v.slice(11, 16)}:${end ? '59' : '00'}` : day(v));
+    p['gateInFrom'] ??= this.rangeFrom() ? at(this.rangeFrom(), false) : undefined;
+    p['gateInTo'] ??= this.rangeTo() ? at(this.rangeTo(), true) : undefined;
+    p['sort'] = this.sortBy().replace('-', '_'); // date-desc -> date_desc
+    return p;
   });
   /** The table page from the server; null until loaded. */
   public readonly serverPage = signal<{ items: ContainerInventoryItem[]; total: number } | null>(null);
   public readonly pageLoading = signal(false);
   private pageSub?: Subscription;
   public loadPage(): void {
-    const q = this.quick();
-    const search = (this.containerFilter() || this.filter().searchQuery || '').trim() || undefined;
     this.pageSub?.unsubscribe();
     this.pageLoading.set(true);
-    this.pageSub = this.api
-      .containers({
-        page: this.currentPage(), pageSize: this.pageSize(), search, size: q.size !== 'All' ? q.size : undefined, line: q.line !== 'All' ? q.line : undefined,
-        yardStatus: q.status && q.status !== 'All' ? q.status : undefined,
-      })
-      .subscribe({
-        next: (r) => {
-          // The Status filter is also checked on the page, so it is right even if the API ignores yardStatus.
-          const items = oneRowPerStay(rowsOf(r).map(toInventoryItem)).filter((c) => statusMatches(c, q.status));
-          this.serverPage.set({ items, total: Number(pick(r, 'total', 'totalCount') ?? 0) });
-          this.pageLoading.set(false);
-        },
-        error: () => {
-          this.serverPage.set({ items: [], total: 0 });
-          this.pageLoading.set(false);
-        },
-      });
+    this.pageSub = this.api.records(this.tableQuery()).subscribe({
+      next: (r) => {
+        // The rows exactly as the server pages them, so every page is full and the total matches.
+        this.serverPage.set({ items: rowsOf(r).map(toInventoryItem), total: pagedTotal(r, this.currentPage(), this.pageSize()) });
+        this.pageLoading.set(false);
+      },
+      error: () => {
+        this.serverPage.set({ items: [], total: 0 });
+        this.pageLoading.set(false);
+      },
+    });
   }
   /** Rows matching the filters: the server's total while paging there, else the filtered list. */
   public readonly listTotal = computed(() => (this.serverPaged() && this.serverPage() ? this.serverPage()!.total : this.filteredContainers().length));
@@ -236,11 +262,11 @@ export class InventoryService {
     this.rangeTo.set(to);
     this.dateFilter.set('');
     this.currentPage.set(1);
-    const f = parseAnyDate(from);
-    const t = parseAnyDate(to);
-    this.fromDate.set(f ? new Date(f.getFullYear(), f.getMonth(), f.getDate()).toISOString() : undefined);
-    this.toDate.set(t ? new Date(t.getFullYear(), t.getMonth(), t.getDate(), 23, 59, 59, 999).toISOString() : undefined);
-    this.loadLiveGateData();
+    const f = rangeStartMs(from);
+    const t = rangeEndMs(to);
+    this.fromDate.set(f !== undefined ? new Date(f).toISOString() : undefined);
+    this.toDate.set(t !== undefined ? new Date(t).toISOString() : undefined);
+    // The Inventory table reloads its page by itself (tableQuery); no every-container load.
   }
 
   public setDateFilter(date: string): void {
@@ -254,7 +280,6 @@ export class InventoryService {
     if (!date) {
       this.fromDate.set(undefined);
       this.toDate.set(undefined);
-      this.loadLiveGateData();
       return;
     }
 
@@ -271,8 +296,6 @@ export class InventoryService {
       this.fromDate.set(undefined);
       this.toDate.set(undefined);
     }
-
-    this.loadLiveGateData();
   }
 
   // Pagination Signals (Default pageSize 10 for clean 1, 2, 3, 4 page navigation)
@@ -315,7 +338,7 @@ export class InventoryService {
       this.activeGateMode.set(mode);
     }
     this.currentPage.set(1);
-    this.loadLiveGateData(this.activeGateMode());
+    // The Inventory table reloads its page by itself (tableQuery); no every-container load.
   }
 
   public loadVisitsData(): void {
@@ -782,8 +805,8 @@ export class InventoryService {
     const dwell = DWELL_BUCKETS.find((b) => b.label === this.dwellFilter());
     if (dwell) list = list.filter((c) => c.daysInYard >= dwell.min && c.daysInYard <= dwell.max);
 
-    const rangeStart = parseAnyDate(this.rangeFrom())?.setHours(0, 0, 0, 0);
-    const rangeEnd = parseAnyDate(this.rangeTo())?.setHours(23, 59, 59, 999);
+    const rangeStart = rangeStartMs(this.rangeFrom());
+    const rangeEnd = rangeEndMs(this.rangeTo());
     if (rangeStart !== undefined || rangeEnd !== undefined) {
       list = list.filter((c) => {
         const t = this.containerTime(c);

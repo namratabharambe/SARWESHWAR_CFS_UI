@@ -275,10 +275,9 @@ export class TasksComponent {
     if (t.status === 'Assigned') return activeTask(this.s.key()) === t.id ? 'Resume' : 'Start';
     return ['In Progress', 'Arrived at Pickup', 'Pickup Done'].includes(t.status) ? 'Resume' : '';
   }
-  /** Start: assigns it to the signed-in operator (if unassigned), sets In Progress and opens it. Resume: opens it again. */
+  /** Start / Resume: opens the task; opening it sets In Progress under the signed-in operator (once, not here too). */
   begin(t: Task): void {
-    this.s.say(this.go(t) === 'Resume' ? `Resuming task ${t.id} (${t.container}) where you left it.` : `Task ${t.id} started. Go to ${t.source} to pick up ${t.container}.`);
-    this.s.start(t);
+    if (this.go(t) === 'Resume') this.s.say(`Resuming task ${t.id} (${t.container}) where you left it.`);
     void this.router.navigate(['/stacker-operator/task', t.id]);
   }
 
