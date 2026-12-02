@@ -23,7 +23,8 @@ describe('Operator Display Settings', () => {
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     const labels = () => Array.from(el.querySelectorAll<HTMLButtonElement>('[role=switch]')).map((b) => b.textContent?.trim() ?? '');
-    expect(labels().filter((l) => l.endsWith('tab'))).toEqual(['Task tab', 'History tab', 'Stack Details tab']);
+    expect(labels().filter((l) => l.endsWith('tab'))).toEqual([]); // Task / History / Stack Details tabs are now strip buttons
+    expect(labels().filter((l) => l === 'History button' || l === 'Stack Details button')).toEqual(['History button', 'Stack Details button']);
     expect(labels()).not.toContain('Task x of y');
     (el.querySelector<HTMLButtonElement>('[aria-expanded]'))!.click(); // the arrow next to "Task card details"
     f.detectChanges();

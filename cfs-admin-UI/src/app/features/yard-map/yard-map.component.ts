@@ -10,6 +10,7 @@ import {
   computed,
   effect,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -172,6 +173,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   // Floating Overlays State (Map Layers & Legend)
   public readonly mapLayersExpanded = signal<boolean>(true);
   public readonly legendExpanded = signal<boolean>(true);
+  public readonly gpsExpanded = signal<boolean>(true);
+  /** Embedded (Stacker Operator): Map Layers, Legend and GPS card start as icons and open on click. */
+  public readonly compact = input(false);
   public readonly isMapMaximized = signal<boolean>(false);
   /** Map rotation in degrees clockwise from north (0 = north up). */
   /** Default view (matches the agreed screenshot): Block A on top, Block I at the bottom, warehouse level. */
@@ -695,6 +699,11 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public ngOnInit(): void {
+    if (this.compact()) {
+      this.mapLayersExpanded.set(false);
+      this.legendExpanded.set(false);
+      this.gpsExpanded.set(false);
+    }
     this.yardService.loadDrops(); // fresh placements, including tasks completed since the map was last opened
     this.yardService.loadYardSummary().subscribe({
       next: () => {
@@ -785,8 +794,14 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       rotate: true,
       rotateControl: false,
       touchRotate: true,
+      // Slots are drawn well beyond the visible area, so panning / zooming / a rotated view does not show them
+      // popping in at the edges while Leaflet redraws (default padding is 0.1 = 10%).
+      renderer: L.svg({ padding: 1 }),
     } as L.MapOptions);
-    this.map.on('rotate', () => this.bearing.set(Math.round((this.map as RotatableMap).getBearing())));
+    this.map.on('rotate', () => {
+      this.bearing.set(Math.round((this.map as RotatableMap).getBearing()));
+      this.debouncedUpdateZoomLevelOfDetail(); // label angles follow the new view
+    });
 
     this.setTileLayer('google-satellite');
 
@@ -808,9 +823,10 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     // Keep block cards visually proportional across zoom levels
+    // Runs every zoom animation frame: only the CSS variable here; the zoom number (a template signal) is set on zoomend,
+    // so the whole Yard Map template is not re-checked on every frame.
     const updateCardScale = () => {
       const z = this.map?.getZoom() ?? 19;
-      this.currentZoomLevel.set(z);
       const scale = Math.max(0.70, Math.min(1.50, Math.pow(1.15, z - 19)));
       const container = this.mapContainer()?.nativeElement;
       if (container) {
@@ -825,6 +841,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.map.on('zoom', updateCardScale);
     this.map.on('zoomend moveend', () => {
       updateCardScale();
+      this.currentZoomLevel.set(this.map?.getZoom() ?? 19);
       this.debouncedUpdateZoomLevelOfDetail();
     });
 
@@ -838,8 +855,14 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     // Mouse movement listener for live GPS coordinate telemetry
+    // At most once per frame (mousemove fires far more often), and only while the GPS card is open to show it.
+    let coordFrame = 0;
     this.map.on('mousemove', (e: L.LeafletMouseEvent) => {
-      this.liveCoordinates.set({ lat: e.latlng.lat, lng: e.latlng.lng });
+      if (coordFrame || !this.gpsExpanded()) return;
+      coordFrame = requestAnimationFrame(() => {
+        coordFrame = 0;
+        this.liveCoordinates.set({ lat: e.latlng.lat, lng: e.latlng.lng });
+      });
     });
 
     this.renderGpsPolygons();
@@ -1442,7 +1465,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const stateClass = isSelected ? 'selected-beacon' : isOccupied ? 'occupied' : 'available';
 
     const baseTransform = 'translate(-50%, -50%)';
-    const cssTransform = `${baseTransform} rotate(0deg)`;
+    const cssTransform = `${baseTransform} rotate(${this.labelAngle(slot)}deg)`;
 
     const blockKey = (slot.block || (slot.code ? slot.code.split('-')[0] : 'A')).toUpperCase();
     const showContainerNo = this.layerContainers() && !!slot.containerNumber;
@@ -1467,7 +1490,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         iconAnchor: [0, 0],
       });
 
-      const marker = L.marker([slot.lat, slot.lng], { icon, zIndexOffset: 3000, rotateWithView: true } as L.MarkerOptions);
+      const marker = L.marker([slot.lat, slot.lng], { icon, zIndexOffset: 3000 } as L.MarkerOptions);
       marker.on('click', () => {
         this.selectAndHighlightSlot(slot);
       });
@@ -1493,12 +1516,28 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       iconAnchor: [0, 0],
     });
 
-    const marker = L.marker([slot.lat, slot.lng], { icon, rotateWithView: true } as L.MarkerOptions);
+    const marker = L.marker([slot.lat, slot.lng], { icon });
     marker.on('click', () => {
       this.selectAndHighlightSlot(slot);
     });
 
     this.markerLayerGroup.addLayer(marker);
+  }
+
+  /**
+   * Screen angle (deg) of the slot's long edge, kept between -90 and 90 so the text never reads upside down: a slot
+   * drawn across the screen gets a horizontal label, one drawn up/down a vertical one, at any map rotation.
+   * Labels are re-drawn after every move, zoom and rotation, so the angle follows the view.
+   */
+  private labelAngle(slot: ParkingSlot): number {
+    const pts = slot.polygonPoints;
+    if (!this.map || !pts || pts.length < 3) return 0;
+    const [a, b, c] = pts.slice(0, 3).map((p) => this.map!.latLngToContainerPoint([p.lat, p.lng]));
+    const [from, to] = a.distanceTo(b) >= b.distanceTo(c) ? [a, b] : [b, c];
+    let deg = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+    if (deg > 90) deg -= 180;
+    if (deg <= -90) deg += 180;
+    return Math.round(deg);
   }
 
   // DYNAMIC LEVEL OF DETAIL (LOD) - PREVENTS TEXT CLUTTER AT FULL YARD VIEW
@@ -1695,15 +1734,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         return;
       }
     } else if (cont) {
-      const found = this.findSlot((s) => this.holdsContainer(s, cont));
-      if (found) {
-        this.selectAndHighlightSlot(found);
-        const tier = found.tiers?.find((t) => t.containerNo === cont)?.tier;
-        if (tier != null) this.selectedTier.set(tier);
-        this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
-        this.triggerToast(`Container ${cont} located at ${found.name}${tier != null ? ', tier ' + tierName(tier) : ''}`);
-        return;
-      }
+      if (this.locateContainer(cont)) return;
     } else if (term) {
       const match = this.findSlot(
         (s) =>
@@ -1764,6 +1795,21 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }, 60);
+  }
+
+  /**
+   * Selects and flies to the slot holding container `no` (its tier opened); false when it is not on the map (yet:
+   * slots still loading). Also used by pages that embed the map, e.g. the Stacker Operator's Container Search.
+   */
+  public locateContainer(no: string, toast = true): boolean {
+    const found = this.findSlot((s) => this.holdsContainer(s, no));
+    if (!found) return false;
+    this.selectAndHighlightSlot(found);
+    const tier = found.tiers?.find((t) => t.containerNo === no)?.tier;
+    if (tier != null) this.selectedTier.set(tier);
+    this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
+    if (toast) this.triggerToast(`Container ${no} located at ${found.name}${tier != null ? ', tier ' + tierName(tier) : ''}`);
+    return true;
   }
 
   public selectAndHighlightSlot(slot: ParkingSlot): void {

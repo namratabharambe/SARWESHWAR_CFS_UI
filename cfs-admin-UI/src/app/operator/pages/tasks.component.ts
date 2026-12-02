@@ -4,7 +4,7 @@ import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PRIORITIES, STATUSES, Task, TYPES, chainOrder, taskLines } from 'app/features/tasks/task-store';
-import { OperatorStore, STATUS_ICON, hhmm } from '../operator.store';
+import { OperatorStore, STATUS_ICON, hhmm, tabCounts, tabTasks } from '../operator.store';
 import { OperatorPrefs } from '../operator-prefs';
 import { activeTask } from '../active-task';
 
@@ -20,7 +20,7 @@ const SELECT =
     <nav class="tabs" role="tablist">
       @for (b of tabs; track b.key) {
         <a role="tab" [class.on]="tab() === b.key" [attr.aria-selected]="tab() === b.key" routerLink="." [queryParams]="{ tab: b.key }">
-          <span class="material-icons">{{ b.icon }}</span>{{ b.label }}<b>{{ counts()[b.key] }}</b>
+          <span class="material-icons">{{ b.icon }}</span>{{ b.label }} ({{ counts()[b.key] }})
         </a>
       }
     </nav>
@@ -96,6 +96,8 @@ const SELECT =
             </div>
             @if (go(t)) {
               <button type="button" class="op-btn block" [disabled]="!!s.waitingFor(t) || !!s.finishFirst(t)" [class.green]="go(t) === 'Start'" (click)="begin(t)"><span class="material-icons">{{ go(t) === 'Resume' ? 'replay' : 'play_arrow' }}</span>{{ go(t) }}</button>
+            } @else if (t.status === 'Completed' && s.canOpen(t)) {
+              <a class="op-btn ghost block" [routerLink]="link(t)"><span class="material-icons">visibility</span>Open</a>
             }
           </div>
         } @empty { <p class="op-muted">No tasks match the filters.</p> }
@@ -113,7 +115,8 @@ const SELECT =
                    does not open the task: only Start / Resume (or the Actions icons) do. -->
               <tr class="trow" [class.alt]="l.gi % 2" [class.hov]="hoverGroup() === l.gi" (mouseenter)="hoverGroup.set(l.gi)" (mouseleave)="hoverGroup.set(-1)">
                 <!-- First column: Start (not started yet) or Resume (started, then left) -->
-                @if (col('start')) {<td (click)="$event.stopPropagation()">@if (go(t)) {<button type="button" class="startbtn" [disabled]="!!s.waitingFor(t) || !!s.finishFirst(t)" [class.resume]="go(t) === 'Resume'" (click)="$event.preventDefault(); $event.stopPropagation(); begin(t)" [title]="s.finishFirst(t) ? 'Finish your cascading task first: ' + s.stepName(s.finishFirst(t)!) + ' (' + s.finishFirst(t)!.id + ')' : s.waitingFor(t) ? 'Locked: complete ' + s.stepName(s.waitingFor(t)!) + ' first' : go(t) === 'Resume' ? 'Continue this task where you left off' : 'Assign this task to me and start it'"><span class="material-icons">{{ go(t) === 'Resume' ? 'replay' : 'play_arrow' }}</span>{{ go(t) }}</button>}</td>}
+                @if (col('start')) {<td (click)="$event.stopPropagation()">@if (go(t)) {<button type="button" class="startbtn" [disabled]="!!s.waitingFor(t) || !!s.finishFirst(t)" [class.resume]="go(t) === 'Resume'" (click)="$event.preventDefault(); $event.stopPropagation(); begin(t)" [title]="s.finishFirst(t) ? 'Finish your cascading task first: ' + s.stepName(s.finishFirst(t)!) + ' (' + s.finishFirst(t)!.id + ')' : s.waitingFor(t) ? 'Locked: complete ' + s.stepName(s.waitingFor(t)!) + ' first' : go(t) === 'Resume' ? 'Continue this task where you left off' : 'Assign this task to me and start it'"><span class="material-icons">{{ go(t) === 'Resume' ? 'replay' : 'play_arrow' }}</span>{{ go(t) }}</button>}
+                  @else if (t.status === 'Completed' && s.canOpen(t)) {<a class="startbtn open" [routerLink]="link(t)" title="View this completed task"><span class="material-icons">visibility</span>Open</a>}</td>}
                 @if (l.span) {<td class="nowrap" [attr.rowspan]="l.span">{{ t.id }}</td>}
                 @if (col('status')) {<td><span [class]="'pill ' + tone(t.status)">{{ t.status }}</span></td>}
                 @if (col('cascading')) {<td class="role" [class]="l.role === 'Sub' ? 'sub' : l.role ? 'main' : 'none'" [title]="l.role === 'Sub' ? t.id : ''">{{ l.role || '—' }}</td>}
@@ -144,10 +147,13 @@ const SELECT =
     }
   `,
   styles: `
-    .tabs { display: flex; gap: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-    .tabs a { display: flex; align-items: center; gap: 6px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-    .tabs a .material-icons { font-size: 18px; } .tabs a b { background: var(--inset); color: var(--head); border-radius: 999px; padding: 0 8px; font-size: 11px; }
-    .tabs a.on { color: var(--blue); border-bottom-color: var(--blue); } .tabs a.on b { background: var(--blue); color: #fff; }
+    /* Four tab buttons, "Assigned (4)": the open one solid blue, the others light with a border. */
+    .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .tabs a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); color: var(--head); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+    .tabs a:hover { border-color: var(--blue); }
+    .tabs a .material-icons { font-size: 19px; }
+    .tabs a.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+    @media (max-width: 640px) { .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .fbar { padding: 12px; margin-bottom: 10px; position: relative; z-index: 5; } .count { margin: 0 0 10px; }
     .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
     .seg button { display: grid; place-items: center; width: 40px; height: 36px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
@@ -178,7 +184,7 @@ const SELECT =
     .sla { font-weight: 700; } .sla.OnTrack, .sla.InTime { color: #059669; } .sla.Overdue { color: #e11d48; }
     .act { cursor: pointer; display: inline-grid; place-items: center; width: 32px; height: 32px; margin: 0 2px; border: 1px solid var(--line); border-radius: 6px; color: var(--blue); background: var(--inset); text-decoration: none; }
     .startbtn { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: #12a150; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
-    .startbtn.resume { background: var(--blue); } .startbtn:disabled { background: #cbd5e1; color: #475569; cursor: not-allowed; } .startbtn .material-icons { font-size: 16px; }
+    .startbtn.resume { background: var(--blue); } .startbtn.open { background: #475569; text-decoration: none; } .startbtn:disabled { background: #cbd5e1; color: #475569; cursor: not-allowed; } .startbtn .material-icons { font-size: 16px; }
     .act:hover { border-color: var(--blue); } .act .material-icons { font-size: 18px; }
   `,
 })
@@ -214,29 +220,8 @@ export class TasksComponent {
     if (t === 'assigned' || t === 'unassigned' || t === 'completed' || t === 'all') return t;
     return this.counts().assigned ? 'assigned' : 'unassigned';
   });
-  /** Which tab a task belongs to besides All: Unassigned, Completed, Assigned (any other open status), none if cancelled. */
-  private bucket(t: Task): 'assigned' | 'unassigned' | 'completed' | '' {
-    return t.status === 'Unassigned' ? 'unassigned' : t.status === 'Completed' ? 'completed' : t.status === 'Cancelled' ? '' : 'assigned';
-  }
-  /** Tasks of a tab. Assigned / Unassigned / Completed: this operator's own tasks; All Tasks: everyone's (others' cannot be opened). */
-  private tabTasks(tab: 'assigned' | 'unassigned' | 'completed' | 'all'): Task[] {
-    const list = tab === 'all' ? this.s.tasks() : this.s.myTasks().filter((t) => this.bucket(t) === tab);
-    // A cascading Sub task in this tab brings its whole group (Main + Subs, merged rows) so every tab shows the chain
-    // the same way; the group is listed once.
-    const mainOf = new Map(this.s.tasks().flatMap((m) => (m.subTasks ?? []).map((x) => [x.id, m] as const)));
-    const groups = [...new Map(list.map((t) => mainOf.get(t.id) ?? t).map((t) => [t.id, t])).values()];
-    // Completed: a cascading task only once its Main and every Sub task are completed.
-    return tab === 'completed' ? groups.filter((g) => [g, ...(g.subTasks ?? [])].every((x) => x.status === 'Completed')) : groups;
-  }
-  /**
-   * Tab counts = tasks the tab lists, a cascading task (Main + its Sub tasks) counted as ONE task; the Sub tasks the
-   * API also lists on their own are not counted again.
-   */
-  readonly counts = computed(() => {
-    const n = (k: 'assigned' | 'unassigned' | 'completed' | 'all') => taskLines(this.tabTasks(k)).filter((l) => l.span).length;
-    return { assigned: n('assigned'), unassigned: n('unassigned'), completed: n('completed'), all: n('all') };
-  });
-  readonly inTab = computed(() => this.tabTasks(this.tab()));
+  readonly counts = computed(() => tabCounts(this.s.tasks(), this.s.myTasks()));
+  readonly inTab = computed(() => tabTasks(this.s.tasks(), this.s.myTasks(), this.tab()));
   readonly shown = computed(() => {
     const q = this.search().trim().toLowerCase();
     return this.inTab().filter(

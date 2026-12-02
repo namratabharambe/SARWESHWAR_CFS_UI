@@ -1,7 +1,7 @@
 <div class="flex flex-col w-full gap-2 p-2.5 pb-3 bg-[#f8fafc] dark:bg-[#070c18] text-slate-800 dark:text-slate-100 font-sans antialiased box-border">
   <!-- TOP HEADER (COMPACT) -->
   @if (!isMapMaximized()) {
-    <div class="flex items-center justify-between gap-3 shrink-0">
+    <div class="yard-head flex items-center justify-between gap-3 shrink-0">
       <div class="flex items-center gap-2.5">
         <div>
           <h1 class="text-base md:text-lg font-black text-slate-900 dark:text-white tracking-tight leading-tight">
@@ -15,7 +15,7 @@
   <!-- STAT / KPI CARDS ROW (4 REORGANIZED CARDS) -->
   <!-- Cards switched off in Yard Map > Settings > Display leave no gap: as many columns as cards shown -->
   @if (activeTab() === 'Yard Map Overview' && !isMapMaximized() && kpiCount()) {
-    <div class="grid grid-cols-2 sm:grid-cols-[repeat(var(--n),minmax(0,1fr))] gap-2.5 w-full shrink-0" [style.--n]="kpiCount()">
+    <div class="yard-kpis grid grid-cols-2 sm:grid-cols-[repeat(var(--n),minmax(0,1fr))] gap-2.5 w-full shrink-0" [style.--n]="kpiCount()">
       <!-- Card 1: Total Blocks -->
       @if (kpi('blocks')) {
       <div class="kpi-card relative overflow-hidden rounded-xl p-2.5 cursor-pointer">
@@ -127,6 +127,8 @@
     <div class="relative z-20 flex items-center justify-between gap-3 w-full shrink-0 my-1.5 py-0.5">
       <!-- Left side: Site, View, Search, and Maximized Banner if active -->
       <div class="flex items-center gap-3">
+        <!-- Embedding page's own controls (e.g. the Stacker Operator's Back button), first in the row -->
+        <ng-content select="[yardToolbarStart]" />
         <!-- Site Dropdown -->
         <div class="site-dropdown-container relative flex items-center gap-1.5">
           <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Site</span>
@@ -748,18 +750,29 @@
     </div>
 
     <!-- Map Coordinate Telemetry (Bottom Left) - Clean, professional interactive white & dark theme -->
-    @if (layerGpsLive()) {
+    @if (layerGpsLive() && !gpsExpanded()) {
+      <button type="button" (click)="gpsExpanded.set(true)" title="GPS Coordinates" aria-label="GPS Coordinates"
+        class="yard-control-btn absolute bottom-3 left-3 z-[400] flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-emerald-600 shadow-lg dark:border-slate-800 dark:bg-[#111a2e] cursor-pointer">
+        <span class="material-icons text-base">gps_fixed</span>
+      </button>
+    } @else if (layerGpsLive()) {
       <div
         (wheel)="$event.stopPropagation()"
         (mousedown)="$event.stopPropagation()"
-        class="yard-floating-card absolute bottom-3 left-3 z-[400] w-[260px] rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-xl backdrop-blur-md select-none font-sans dark:border-slate-800 dark:bg-[#111a2e]/95">
+        class="yard-floating-card yard-gps-card absolute bottom-3 left-3 z-[400] w-[260px] rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 shadow-xl backdrop-blur-md select-none font-sans dark:border-slate-800 dark:bg-[#111a2e]/95">
         <!-- Header -->
         <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 dark:border-slate-800">
           <div class="flex items-center gap-1.5">
             <span class="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]"></span>
             <span class="text-[11px] font-black tracking-wider text-slate-800 dark:text-slate-200 uppercase font-mono">GPS COORDINATES</span>
           </div>
-          <span class="text-[10.5px] font-bold text-slate-600 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md">Zoom {{ currentZoomLevel() }}x</span>
+          <div class="flex items-center gap-1">
+            <span class="text-[10.5px] font-bold text-slate-600 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md">Zoom {{ currentZoomLevel() }}x</span>
+            <button type="button" (click)="gpsExpanded.set(false)" title="Collapse" aria-label="Collapse GPS coordinates"
+              class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer">
+              <span class="material-icons text-base">expand_more</span>
+            </button>
+          </div>
         </div>
 
         <!-- Metric Rows -->

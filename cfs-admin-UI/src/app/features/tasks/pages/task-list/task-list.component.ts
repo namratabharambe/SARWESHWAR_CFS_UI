@@ -165,9 +165,11 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
 
       <!-- Header -->
       @if (embedded()) {
+        @if (showTitle()) {
         <header class="flex min-h-11 items-center justify-between gap-2">
           <h2 class="text-xl font-extrabold tracking-tight text-[#0f2851] dark:text-white">Task List</h2>
         </header>
+        }
       } @else {
         <app-page-header title="Task List Grid with Filters">
           <app-task-actions />
@@ -390,6 +392,8 @@ export class TaskListComponent {
   readonly fmt = fmt;
 
   readonly embedded = input(false);
+  /** Embedded: its own "Task List" heading; off when the page header already says it (Workbench with visuals hidden). */
+  readonly showTitle = input(true);
   readonly view = signal<'list' | 'board'>(this.route.snapshot.data['view'] ?? 'list');
   readonly filtersOpen = signal(false);
   readonly showFilters = computed(() => this.filtersOpen()); // never auto-expands; only the Filters button opens it

@@ -1,4 +1,7 @@
-<div class="app-shell" [class.sidebar-collapsed]="collapsed()">
+<div class="app-shell" [class.sidebar-collapsed]="collapsed() && !opMode()" [class.op-mode]="opMode()">
+  @if (opMode() && mobileOpen()) {
+    <div class="sidebar-scrim" (click)="mobileOpen.set(false)"></div>
+  }
   <!-- Sidebar Navigation -->
   <aside class="sidebar" [class.mobile-open]="mobileOpen()">
     <!-- Brand Header -->
@@ -95,6 +98,26 @@
         <span class="material-icons-outlined text-2xl">menu</span>
       </button>
 
+      <!-- Stacker Operator: tablet status bar (brand | site | equipment | online ... wifi | battery | time | profile) -->
+      @if (opMode()) {
+        <div class="op-top">
+          <img src="assets/images/logo.png" alt="" class="op-top-logo" />
+          <div class="op-top-brand"><strong>PROSPER CFS</strong><small>Container Freight Station</small></div>
+          <span class="op-sep"></span><b class="op-top-item">{{ currentSiteName() }}</b>
+          <span class="op-sep"></span><b class="op-top-item">{{ equipment }}</b>
+          <span class="op-sep"></span>
+        </div>
+        <div class="op-top-status">
+          <span class="op-online" [class.off]="!online()">{{ online() ? 'Online' : 'Offline' }}</span>
+          <span class="op-grow"></span>
+          @if (battery(); as b) {
+            <span class="op-top-item" title="Battery"><span class="material-icons">{{ b.charging ? 'battery_charging_full' : 'battery_full' }}</span>{{ b.level }}%</span>
+          }
+          <span class="op-sep"></span><b class="op-top-item">{{ clock() }}</b>
+          <span class="op-sep"></span>
+        </div>
+        <!-- then, top right: the user's name, which opens My Profile / Logout -->
+      } @else {
       <!-- Left Header: Map Location Logo & Quick Context -->
       <div class="topbar-left-controls relative z-40 flex items-center gap-2">
         @if (!tabsOnly()) {
@@ -253,8 +276,11 @@
         }
       </div>
 
+      }
+
       <!-- Right Actions: Theme, Notifications with Alerts Popup, Initials User Profile with Sign Out -->
       <div class="top-actions relative z-40 flex items-center gap-2.5">
+        @if (!opMode()) {
         <!-- Theme Switcher -->
         <button type="button" class="action-btn theme-toggle-btn" (click)="theme.toggleTheme()"
           [title]="theme.isDarkMode() ? ('NAV.LIGHT_MODE' | translate) : ('NAV.DARK_MODE' | translate)"
@@ -379,14 +405,24 @@
 
         <!-- Subtle Divider -->
         <div class="topbar-divider hidden sm:block"></div>
+        }
 
         <!-- Initials-Only Account Avatar with Sign Out Popover Menu -->
         <div class="relative">
+          @if (opMode()) {
+            <!-- Stacker Operator: the user's name + ⌄. No Tailwind sizing classes here: Tailwind is `important`, so they
+                 would keep the 36px initials square and squeeze the name out. -->
+            <button type="button" class="user-avatar-btn op-user"
+              (click)="toggleUserMenu($event)" [attr.aria-expanded]="userMenuOpen()" title="Account: {{ auth.userName() }}">
+              <span class="op-user-name">{{ auth.userName() }}</span><span class="material-icons">expand_more</span>
+            </button>
+          } @else {
           <button type="button"
             class="user-avatar-btn flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-black tracking-wider text-white shadow-md shadow-blue-600/25 transition-transform duration-200 hover:scale-105 active:scale-95"
             (click)="toggleUserMenu($event)" [attr.aria-expanded]="userMenuOpen()" title="Account: {{ auth.userName() }}">
             {{ auth.userInitials() }}
           </button>
+          }
 
           <!-- User Profile & Sign Out Popover Menu -->
           @if (userMenuOpen()) {

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, linkedSignal, untracked } from '@angular/core';
 import { ApiUrlService } from 'core/services/api.url.service';
+import { AuthService } from 'core/auth/auth.service';
 
 export interface PrefItem { key: string; label: string; locked?: boolean; children?: PrefItem[] }
 
@@ -38,17 +39,27 @@ const KEY = 'task-display-prefs';
 const HIDDEN_DEFAULT: Record<Group, string[]> = { visuals: [], columns: ['created', 'updated'], fields: [], detail: [] };
 
 /**
- * Display choices for the Task module, stored as the list of HIDDEN keys so new items default to shown. Kept in the
- * browser for an instant start, and saved per user on the server (GET / PUT /tasks/display-settings) so they follow the
- * user to another device. The server copy wins when it arrives; if the server cannot be reached the browser copy is used.
+ * Each user's own display choices for the Task module, stored as the list of HIDDEN keys so new items default to shown.
+ * Saved per user on the server (GET / PUT /tasks/display-settings) so they follow the user to another device, and in
+ * the browser per user for an instant start: another login on the same computer starts from its own choices.
+ * The server copy wins when it arrives; if the server cannot be reached the browser copy is used.
  */
 @Injectable({ providedIn: 'root' })
 export class TaskPrefs {
   private readonly http = inject(HttpClient);
   private readonly api = `${inject(ApiUrlService).yardOpsApiUrl}/tasks/display-settings`;
-  private readonly hidden = signal<Record<Group, string[]>>(this.load());
+  private readonly auth = inject(AuthService);
+  /** Browser storage key of the signed-in user (user id from the token, else the user name). */
+  private readonly key = computed(() => `${KEY}:${this.auth.getUserId() || this.auth.userName()}`);
+  private readonly hidden = linkedSignal(() => this.load(this.key()));
 
-  constructor() {
+  /** On start and whenever another user signs in: that user's choices from the server. */
+  private readonly fetch = effect(() => {
+    this.key();
+    untracked(() => this.pull());
+  });
+
+  private pull(): void {
     this.http.get<any>(this.api).subscribe({
       next: (res) => {
         const h = (res?.data ?? res?.result ?? res)?.hidden;
@@ -62,7 +73,7 @@ export class TaskPrefs {
   }
 
   private keep(): void {
-    try { localStorage.setItem(KEY, JSON.stringify(this.hidden())); } catch { /* private mode: keeps for this session only */ }
+    try { localStorage.setItem(this.key(), JSON.stringify(this.hidden())); } catch { /* private mode: keeps for this session only */ }
   }
   /** `hidden` is this screen's own key; `columns` and `visibleCards` are the API's documented lists of what is shown. */
   private push(): void {
@@ -71,9 +82,9 @@ export class TaskPrefs {
     this.http.put(this.api, { hidden: h, columns: shown(COLUMNS, h.columns), visibleCards: shown(VISUALS, h.visuals) }).subscribe({ error: () => undefined });
   }
 
-  private load(): Record<Group, string[]> {
+  private load(key: string): Record<Group, string[]> {
     try {
-      return { ...HIDDEN_DEFAULT, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+      return { ...HIDDEN_DEFAULT, ...JSON.parse(localStorage.getItem(key) ?? '{}') };
     } catch {
       return { ...HIDDEN_DEFAULT };
     }
@@ -90,7 +101,7 @@ export class TaskPrefs {
   }
   reset(): void {
     this.hidden.set({ ...HIDDEN_DEFAULT });
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(this.key()); } catch { /* ignore */ }
     this.push();
   }
 }

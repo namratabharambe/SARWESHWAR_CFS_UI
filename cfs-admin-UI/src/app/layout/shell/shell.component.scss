@@ -908,6 +908,172 @@
     padding: 16px 14px 28px;
   }
 }
+// Stacker Operator: the phone layout at every width (sidebar off-screen, ☰ opens it over the page).
+.app-shell.op-mode {
+  display: block;
+
+  .sidebar {
+    transform: translateX(-100%);
+    z-index: 50;
+
+    &.mobile-open {
+      transform: translateX(0);
+    }
+  }
+
+  .collapse-button {
+    display: none;
+  }
+
+  .mobile-menu {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+// Stacker Operator top bar: navy tablet status line, white text, | separators (both themes).
+.app-shell.op-mode .topbar {
+  background: linear-gradient(90deg, #07264f, #0a3270);
+  border-bottom: 0;
+  color: #fff;
+  gap: 12px;
+  padding: 0 16px;
+
+  .mobile-menu {
+    color: #fff !important; // over its Tailwind text-slate-* (Tailwind is `important`)
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  .op-top,
+  .op-top-status {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  // ☰ | brand | site | equipment | Online ... battery | time | name ⌄ (top right, opens the profile menu)
+  .op-top {
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+
+  .op-top-status {
+    flex: 1;
+  }
+
+  .op-grow {
+    flex: 1;
+  }
+
+  .op-top-logo {
+    height: 40px;
+    width: 40px;
+    border-radius: 50%;
+    background: #fff;
+    flex: none;
+  }
+
+  .op-top-brand {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+
+    strong {
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    small {
+      font-size: 12px;
+      color: #cfe0ff;
+    }
+  }
+
+  .op-sep {
+    width: 1px;
+    height: 26px;
+    background: rgba(255, 255, 255, 0.35);
+    flex: none;
+  }
+
+  .op-top-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 16px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .op-online {
+    padding: 3px 14px;
+    border-radius: 999px;
+    background: #12a150;
+    font-size: 14px;
+    font-weight: 800;
+
+    &.off {
+      background: #e5322d;
+    }
+  }
+
+  // The name as plain bold text in the bar (like site and equipment), still the button that opens the menu.
+  .user-avatar-btn.op-user {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    width: auto;
+    height: 40px;
+    gap: 2px;
+    padding: 0 6px;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    box-shadow: none;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0;
+
+    &:hover {
+      transform: none;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .op-user-name {
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+// Narrow tablets / phones: keep logo, site, online and the profile; drop the rest.
+@media (max-width: 1000px) {
+  .app-shell.op-mode .topbar {
+    .op-top-brand,
+    .op-top-status > :not(.op-online),
+    .op-top > .op-sep:first-of-type {
+      display: none;
+    }
+  }
+}
+
+.sidebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: rgba(2, 6, 23, 0.45);
+}
+
 // Middle of the top bar: the module tabs, then the context message right after them.
 .topbar-mid {
   display: flex;

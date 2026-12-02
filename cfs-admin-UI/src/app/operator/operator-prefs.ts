@@ -1,14 +1,16 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, inject, linkedSignal } from '@angular/core';
+import { AuthService } from 'core/auth/auth.service';
+import { operatorKey } from './active-task';
 import { PrefItem } from 'app/features/tasks/task-prefs';
 
 /** Stacker Operator display switches (same idea as the Task module's settings). `locked` items always show. */
 export const OP_KPIS: PrefItem[] = [
-  { key: 'total', label: 'Total Tasks' }, { key: 'pending', label: 'Pending Tasks' }, { key: 'completed', label: 'Completed Today' },
-  { key: 'alerts', label: 'Alerts' }, { key: 'queue', label: 'Waiting to Send' },
+  { key: 'total', label: 'Total Tasks' }, { key: 'assigned', label: 'Assigned' }, { key: 'unassigned', label: 'Unassigned' },
+  { key: 'completed', label: 'Completed' }, { key: 'alerts', label: 'Alerts' },
 ];
 export const OP_TILES: PrefItem[] = [
   { key: 'tasks', label: 'Tasks', locked: true }, { key: 'manual', label: 'Manual Move' },
-  { key: 'search', label: 'Container Search' }, { key: 'alerts', label: 'Alerts' }, { key: 'status', label: 'Break / Status' },
+  { key: 'search', label: 'Container Search' }, { key: 'yard', label: 'Yard Map' }, { key: 'alerts', label: 'Alerts' }, { key: 'status', label: 'Break / Status' },
 ];
 export const OP_COLUMNS: PrefItem[] = [
   { key: 'start', label: 'Start / Resume' }, { key: 'status', label: 'Status' }, { key: 'cascading', label: 'Cascading' }, { key: 'container', label: 'Container' },
@@ -17,7 +19,7 @@ export const OP_COLUMNS: PrefItem[] = [
   { key: 'sla', label: 'SLA' }, { key: 'actions', label: 'Actions' },
 ];
 
-/** The task screen an operator works on (opened from the task list). The Task tab always shows. */
+/** The task screen an operator works on (opened from the task list). */
 export const OP_TASK: PrefItem[] = [
   { key: 'chain', label: 'Cascading progress (Sub 1 › Sub 2 › Main) in the header' },
   {
@@ -30,7 +32,7 @@ export const OP_TASK: PrefItem[] = [
     ],
   },
   { key: 'progress', label: 'Step progress bar' },
-  { key: 'taskTab', label: 'Task tab' }, { key: 'historyTab', label: 'History tab' }, { key: 'stackTab', label: 'Stack Details tab' },
+  { key: 'historyTab', label: 'History button' }, { key: 'stackTab', label: 'Stack Details button' },
   { key: 'map', label: 'Yard map' }, { key: 'cancel', label: 'Cancel Task button' },
 ];
 
@@ -39,22 +41,26 @@ const KEY = 'operator-display-prefs';
 const HIDDEN_DEFAULT: Record<OpGroup, string[]> = { kpis: [], tiles: [], columns: [], task: [] };
 
 /**
- * The operator's display choices, stored as the HIDDEN keys (new items default to shown), in this browser.
- * ponytail: browser only; save per user on the server when YardOps has an endpoint for operator settings.
+ * Each user's own display choices, stored as the HIDDEN keys (new items default to shown), per login on this tablet:
+ * one operator switching something off does not change it for the next operator who signs in here.
+ * ponytail: per user in the browser; save on the server when YardOps has an endpoint for operator settings.
  */
 @Injectable({ providedIn: 'root' })
 export class OperatorPrefs {
-  private readonly hidden = signal<Record<OpGroup, string[]>>(this.load());
+  private readonly auth = inject(AuthService);
+  /** Storage key of the signed-in user; the choices reload when another user signs in. */
+  private readonly key = computed(() => `${KEY}:${operatorKey(this.auth)}`);
+  private readonly hidden = linkedSignal(() => this.load(this.key()));
 
-  private load(): Record<OpGroup, string[]> {
+  private load(key: string): Record<OpGroup, string[]> {
     try {
-      return { ...HIDDEN_DEFAULT, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+      return { ...HIDDEN_DEFAULT, ...JSON.parse(localStorage.getItem(key) ?? '{}') };
     } catch {
       return { ...HIDDEN_DEFAULT };
     }
   }
   private keep(): void {
-    try { localStorage.setItem(KEY, JSON.stringify(this.hidden())); } catch { /* private mode: this session only */ }
+    try { localStorage.setItem(this.key(), JSON.stringify(this.hidden())); } catch { /* private mode: this session only */ }
   }
   shows(g: OpGroup, k: string): boolean {
     return !this.hidden()[g].includes(k);
@@ -66,6 +72,6 @@ export class OperatorPrefs {
   }
   reset(): void {
     this.hidden.set({ ...HIDDEN_DEFAULT });
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(this.key()); } catch { /* ignore */ }
   }
 }

@@ -55,8 +55,8 @@ interface Slice {
   ],
   template: `
     <div class="task-page flex flex-col gap-4">
-      <!-- The eye hides the title together with the cards and charts; the header buttons stay -->
-      <app-page-header [title]="visualsOn() ? 'Task Workbench Dashboard' : ''" [back]="false"><app-task-actions /><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></app-page-header>
+      <!-- Visuals hidden: the header row says "Task List" next to Create Task and the eye (no separate heading row below) -->
+      <app-page-header [title]="visualsOn() ? 'Task Workbench Dashboard' : 'Task List'" [back]="false"><app-task-actions /><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></app-page-header>
 
       <!-- Row 1: KPI tiles -->
       @if (shows('kpis')) {
@@ -130,20 +130,23 @@ interface Slice {
       </section>
 
       <!-- Row 3: task list -->
-      <app-task-list [embedded]="true" />
+      <app-task-list [embedded]="true" [showTitle]="visualsOn()" />
     </div>
   `,
 })
 export class TaskWorkbenchComponent {
   private readonly router = inject(Router);
   private readonly prefs = inject(TaskPrefs);
-  shows = (k: string) => this.prefs.shows('visuals', k);
-  private readonly keys = ['kpis', 'byType', 'byPriority', 'bySla'];
-  visualsOn = () => this.keys.some((k) => this.shows(k));
+  /**
+   * As on Inventory: KPI cards and donut charts start hidden every time; the eye shows them. Once shown, Settings >
+   * Display still decides which of them appear.
+   */
+  readonly showVisuals = signal(false);
+  shows = (k: string) => this.showVisuals() && this.prefs.shows('visuals', k);
+  visualsOn = () => this.showVisuals();
   /** One eye for all summary cards and charts. */
   flipAll(): void {
-    const on = !this.visualsOn();
-    this.keys.forEach((k) => this.prefs.set('visuals', k, on));
+    this.showVisuals.update((v) => !v);
   }
   private readonly store = inject(TaskStore);
   readonly hover = signal('');

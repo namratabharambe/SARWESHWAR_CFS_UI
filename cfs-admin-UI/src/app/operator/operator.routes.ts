@@ -24,6 +24,7 @@ export const OPERATOR_ROUTES: Routes = [
       page('profile', () => import('./pages/profile.component').then((m) => m.ProfileComponent)),
       page('sync', () => import('./pages/sync.component').then((m) => m.SyncComponent)),
       page('navigation', () => import('./pages/navigation.component').then((m) => m.NavigationComponent)),
+      page('yard-map', () => import('./pages/yard-map.component').then((m) => m.OpYardMapComponent)),
       page('twin', () => import('./pages/twin.component').then((m) => m.TwinComponent)),
       page('stack', () => import('./pages/stack.component').then((m) => m.StackComponent)),
       page('settings', () => import('./pages/settings.component').then((m) => m.SettingsComponent)),

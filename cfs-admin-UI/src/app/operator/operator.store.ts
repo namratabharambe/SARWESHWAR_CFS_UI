@@ -1,12 +1,34 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { forkJoin } from 'rxjs';
-import { Task, TaskStore, TStatus, apiError, chainOrder } from 'app/features/tasks/task-store';
+import { Task, TaskStore, TStatus, apiError, chainOrder, taskLines } from 'app/features/tasks/task-store';
 import { AuthService } from 'core/auth/auth.service';
 import { ALERTS, Scan, SCANS } from './operator.data';
 import { activeTask, operatorKey, setActiveTask } from './active-task';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { TaskNotifier, ToastKind } from 'app/features/tasks/task-notifier';
 import { mapYardEvent } from 'app/features/tasks/pages/yard-events/yard-events.component';
+
+export type OpTab = 'assigned' | 'unassigned' | 'completed' | 'all';
+/** Which tab a task belongs to besides All: Unassigned, Completed, Assigned (any other open status), none if cancelled. */
+const bucket = (t: Task): OpTab | '' => (t.status === 'Unassigned' ? 'unassigned' : t.status === 'Completed' ? 'completed' : t.status === 'Cancelled' ? '' : 'assigned');
+/** Tasks of a tab. Assigned / Unassigned / Completed: this operator's own tasks (`mine`); All Tasks: everyone's (`all`). */
+export function tabTasks(all: Task[], mine: Task[], tab: OpTab): Task[] {
+  const list = tab === 'all' ? all : mine.filter((t) => bucket(t) === tab);
+  // A cascading Sub task in this tab brings its whole group (Main + Subs, merged rows) so every tab shows the chain
+  // the same way; the group is listed once.
+  const mainOf = new Map(all.flatMap((m) => (m.subTasks ?? []).map((x) => [x.id, m] as const)));
+  const groups = [...new Map(list.map((t) => mainOf.get(t.id) ?? t).map((t) => [t.id, t])).values()];
+  // Completed: a cascading task only once its Main and every Sub task are completed.
+  return tab === 'completed' ? groups.filter((g) => [g, ...(g.subTasks ?? [])].every((x) => x.status === 'Completed')) : groups;
+}
+/**
+ * Tab counts = tasks the tab lists, a cascading task (Main + its Sub tasks) counted as ONE task; the Sub tasks the
+ * API also lists on their own are not counted again.
+ */
+export function tabCounts(all: Task[], mine: Task[]): Record<OpTab, number> {
+  const n = (k: OpTab) => taskLines(tabTasks(all, mine, k)).filter((l) => l.span).length;
+  return { assigned: n('assigned'), unassigned: n('unassigned'), completed: n('completed'), all: n('all') };
+}
 
 export interface ModalAction {
   label: string;
@@ -143,6 +165,8 @@ export class OperatorStore {
   readonly modal = signal<Modal | null>(null);
   readonly alerts = ALERTS;
 
+  /** Task counts per Tasks-screen tab (Home cards show the same numbers). */
+  readonly counts = computed(() => tabCounts(this.tasks(), this.myTasks()));
   /** This operator's tasks still to do (open statuses). */
   readonly pending = computed(() => this.myTasks().filter((t) => OPEN.includes(t.status)));
 

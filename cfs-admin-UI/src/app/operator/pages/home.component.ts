@@ -3,10 +3,6 @@ import { RouterLink } from '@angular/router';
 import { OPERATOR } from '../operator.data';
 import { OperatorStore } from '../operator.store';
 import { OperatorPrefs } from '../operator-prefs';
-import { Task, taskLines } from 'app/features/tasks/task-store';
-
-/** Number of tasks, a cascading task (Main + its Sub tasks) counted once, as on the Tasks tabs. */
-const tasksCount = (list: Task[]) => taskLines(list).filter((l) => l.span).length;
 
 /** Screen 02: operator home with six touch tiles. */
 @Component({
@@ -64,20 +60,22 @@ export class HomeComponent {
   /** [label, value, icon, colour, tasks-page query params when the card opens the task list] */
   private readonly prefs = inject(OperatorPrefs);
   /** Cards and tiles switched on in Settings (key per item, see operator-prefs). */
-  readonly kpis = () => this.allKpis().filter((_, i) => this.prefs.shows('kpis', ['total', 'pending', 'completed', 'alerts', 'queue'][i]));
+  readonly kpis = () => this.allKpis().filter((_, i) => this.prefs.shows('kpis', ['total', 'assigned', 'unassigned', 'completed', 'alerts'][i]));
   private readonly allKpis = (): [string, number, string, string, Record<string, string | null>?][] => [
-    ['Total Tasks', tasksCount(this.s.tasks()), 'format_list_numbered', '#7c3aed', { tab: 'all' }],
-    ['Pending Tasks', tasksCount(this.s.pending()), 'assignment', '#0066ff', { tab: null }],
-    ['Completed Today', this.s.completedToday(), 'task_alt', '#12a150'],
-    ['Alerts', this.s.alerts.length, 'notifications_active', '#e5322d'],
-    ['Waiting to Send', this.s.queue().tasks + this.s.queue().scans, 'sync_problem', '#d97706'],
+    // Same numbers as the Tasks screen tabs each card opens.
+    ['Total Tasks', this.s.counts().all, 'assignment', '#0f2851', { tab: 'all' }],
+    ['Assigned', this.s.counts().assigned, 'assignment_turned_in', '#0066ff', { tab: 'assigned' }],
+    ['Unassigned', this.s.counts().unassigned, 'sync', '#0066ff', { tab: 'unassigned' }],
+    ['Completed', this.s.counts().completed, 'task_alt', '#12a150', { tab: 'completed' }],
+    ['Alerts', this.s.alerts.length, 'notifications_none', '#e5322d'],
   ];
   readonly tiles = () => this.allTiles().filter((t) => this.prefs.shows('tiles', t.key));
   private readonly allTiles = () => [
     { key: 'tasks', label: 'Tasks', icon: 'assignment', link: '/stacker-operator/tasks', color: '#1f6fff', badge: 0 },
     { key: 'manual', label: 'Manual Move', icon: 'swap_horiz', link: '/stacker-operator/manual-move', color: '#d97706', badge: 0 },
-    { key: 'search', label: 'Container Search', icon: 'search', link: '/stacker-operator/search', color: '#475569', badge: 0 },
+    { key: 'search', label: 'Container Search', icon: 'search', link: '/stacker-operator/search', color: '#7c3aed', badge: 0 },
+    { key: 'yard', label: 'Yard Map', icon: 'location_on', link: '/stacker-operator/yard-map', color: '#12a150', badge: 0 },
     { key: 'alerts', label: 'Alerts', icon: 'notifications', link: '/stacker-operator/alerts', color: '#e5322d', badge: this.s.alerts.length },
-    { key: 'status', label: 'Break / Status', icon: 'free_breakfast', link: '/stacker-operator/profile', color: '#7c3aed', badge: 0 },
+    { key: 'status', label: 'Break / Status', icon: 'free_breakfast', link: '/stacker-operator/profile', color: '#475569', badge: 0 },
   ];
 }
