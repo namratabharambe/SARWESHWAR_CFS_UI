@@ -22,6 +22,8 @@ export interface YardEvent {
   drop: boolean;
   lat: number | null;
   lng: number | null;
+  /** Tier exactly as the API sends it (`tier`); empty when null. */
+  tier: string;
   image: string;
   /** Every camera image of the event (the first is the thumbnail). */
   images: { url: string; camera: string; at: string }[];
@@ -46,6 +48,7 @@ export function mapYardEvent(e: any): YardEvent {
     drop: e?.dropDetected === true,
     lat: num(e?.latitude ?? gps.latitude),
     lng: num(e?.longitude ?? gps.longitude),
+    tier: e?.tier == null ? '' : typeof e.tier === 'object' ? JSON.stringify(e.tier) : String(e.tier),
     image: String(e?.images?.[0]?.url ?? e?.images?.[0]?.imageUrl ?? ''),
     images: (Array.isArray(e?.images) ? e.images : [])
       .map((i: any) => ({ url: String(i?.url ?? i?.imageUrl ?? ''), camera: String(i?.cameraId ?? i?.imageType ?? 'Camera'), at: String(i?.capturedAt ?? '') }))
@@ -109,7 +112,7 @@ const fmt = (iso: string) => {
                 <th class="whitespace-nowrap px-3 py-3">Time</th><th class="whitespace-nowrap px-3 py-3">Event</th><th class="whitespace-nowrap px-3 py-3">Container No.</th>
                 <th class="whitespace-nowrap px-3 py-3">Size</th><th class="whitespace-nowrap px-3 py-3">Parking Spot</th><th class="whitespace-nowrap px-3 py-3">Device</th>
                 <th class="whitespace-nowrap px-3 py-3">Sensor</th><th class="whitespace-nowrap px-3 py-3">Distance</th><th class="whitespace-nowrap px-3 py-3">Detected</th>
-                <th class="whitespace-nowrap px-3 py-3">GPS</th><th class="whitespace-nowrap px-3 py-3">Image</th>
+                <th class="whitespace-nowrap px-3 py-3">GPS</th><th class="whitespace-nowrap px-3 py-3">Tier</th><th class="whitespace-nowrap px-3 py-3">Image</th>
               </tr>
             </thead>
             <tbody>
@@ -125,6 +128,7 @@ const fmt = (iso: string) => {
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.distanceMm != null ? e.distanceMm + ' mm' : '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.pickup ? 'Pickup' : e.drop ? 'Drop' : '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs">{{ e.lat != null && e.lng != null ? e.lat.toFixed(6) + ', ' + e.lng.toFixed(6) : '—' }}</td>
+                  <td class="whitespace-nowrap px-3 py-2.5">{{ e.tier || '—' }}</td>
                   <td class="px-3 py-2">
                     @if (e.image) {
                       <!-- Opens in the image viewer on this page, as on Gate Events -->
@@ -136,7 +140,7 @@ const fmt = (iso: string) => {
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="11" class="py-12 text-center text-slate-500">{{ loading() ? 'Loading yard events…' : q() || detected() ? 'No yard events match the search / filter.' : 'No yard events.' }}</td></tr>
+                <tr><td colspan="12" class="py-12 text-center text-slate-500">{{ loading() ? 'Loading yard events…' : q() || detected() ? 'No yard events match the search / filter.' : 'No yard events.' }}</td></tr>
               }
             </tbody>
           </table>
