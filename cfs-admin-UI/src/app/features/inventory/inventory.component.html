@@ -199,6 +199,11 @@
             @case ('date') {
             <app-date-picker [value]="draft()[f.key] || ''" (valueChange)="setDraft(f.key, $event)" placeholder="Select date" />
             }
+            @case ('timerange') {
+            <!-- Time range, separate from the dates -->
+            <app-time-range-picker [from]="draft()['timeFrom'] || ''" [to]="draft()['timeTo'] || ''"
+              (fromChange)="setDraft('timeFrom', $event)" (toChange)="setDraft('timeTo', $event)" />
+            }
             @case ('daterange') {
             <app-date-range-picker [from]="draft()['rangeFrom'] || ''" [to]="draft()['rangeTo'] || ''"
               (fromChange)="setDraft('rangeFrom', $event)" (toChange)="setDraft('rangeTo', $event)" />

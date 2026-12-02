@@ -231,3 +231,19 @@ export function uniqueVisits<T>(visits: T[]): T[] {
     return true;
   });
 }
+
+/**
+ * Range edges for From / To values: "yyyy-mm-dd" covers the whole day (From 00:00, To 23:59:59.999);
+ * "yyyy-mm-ddTHH:mm" (time picked) starts at, or ends at the last millisecond of, that minute. Epoch ms, or undefined.
+ */
+export function rangeStartMs(v: string | undefined | null): number | undefined {
+  const d = parseAnyDate(v);
+  if (!d) return undefined;
+  return /T\d{2}:\d{2}/.test(v ?? '') ? d.getTime() : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+export function rangeEndMs(v: string | undefined | null): number | undefined {
+  const d = parseAnyDate(v);
+  if (!d) return undefined;
+  return /T\d{2}:\d{2}/.test(v ?? '') ? d.getTime() + 59_999 : new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+}

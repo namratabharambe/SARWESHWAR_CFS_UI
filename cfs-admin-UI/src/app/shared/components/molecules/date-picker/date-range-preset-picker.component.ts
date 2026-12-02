@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, model, signal } from '@angular/core';
+import { TimeRangePickerComponent, fmtAmPm } from './time-range-picker.component';
 
 /** A time range [start, end) in epoch ms, with the label shown on the trigger (preset name or the dates). */
 export interface DateRangeValue {
@@ -80,12 +81,13 @@ interface DayCell {
 @Component({
   selector: 'app-date-range-preset-picker',
   standalone: true,
+  imports: [TimeRangePickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="relative">
       <button type="button" (click)="toggle()" [attr.aria-expanded]="open()" aria-haspopup="dialog"
         class="flex h-9 items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:border-brand cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-        <span class="whitespace-nowrap">{{ value().label }}</span>
+        <span class="whitespace-nowrap">{{ value().label }}@if (timeText()) {<span class="text-slate-500"> · {{ timeText() }}</span>}</span>
         <svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
@@ -150,6 +152,12 @@ interface DayCell {
               }
             </div>
 
+            <!-- Time range (optional): From time on the first day, To time on the last -->
+            <div class="flex items-center gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <span class="shrink-0 text-[11px] font-bold uppercase tracking-wider text-slate-500">Time range</span>
+              <div class="w-52"><app-time-range-picker [(from)]="draftTimeFrom" [(to)]="draftTimeTo" /></div>
+            </div>
+
             <!-- Range text + actions -->
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
               <span class="rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -176,6 +184,14 @@ export class DateRangePresetPickerComponent {
   private readonly el = inject(ElementRef<HTMLElement>);
 
   public readonly value = model<DateRangeValue>(presetRange(DATE_RANGE_PRESETS[0].label));
+  /** Optional time range ("HH:mm", '' = none), set together with the dates on Apply. */
+  public readonly timeFrom = model<string>('');
+  public readonly timeTo = model<string>('');
+  public readonly draftTimeFrom = signal('');
+  public readonly draftTimeTo = signal('');
+  public readonly timeText = computed(() =>
+    this.timeFrom() || this.timeTo() ? `${fmtAmPm(this.timeFrom()) || '…'} – ${fmtAmPm(this.timeTo()) || '…'}` : '',
+  );
 
   public readonly presetLabels = [...DATE_RANGE_PRESETS.map((p) => p.label), CUSTOM_RANGE];
   public readonly weekDays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -233,6 +249,8 @@ export class DateRangePresetPickerComponent {
     const isPreset = DATE_RANGE_PRESETS.some((p) => p.label === v.label);
     this.draftLabel.set(isPreset ? v.label : CUSTOM_RANGE);
     this.setDraftDays(v.start, v.end);
+    this.draftTimeFrom.set(this.timeFrom());
+    this.draftTimeTo.set(this.timeTo());
     this.picking.set(false);
     this.open.set(true);
   }
@@ -270,6 +288,8 @@ export class DateRangePresetPickerComponent {
     } else if (s !== null) {
       this.value.set(customRange(s, this.draftEnd() ?? s));
     }
+    this.timeFrom.set(this.draftTimeFrom());
+    this.timeTo.set(this.draftTimeTo());
     this.open.set(false);
   }
 

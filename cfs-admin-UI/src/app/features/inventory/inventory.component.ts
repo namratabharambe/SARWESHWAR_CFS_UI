@@ -13,6 +13,7 @@ import { MoveContainerModalComponent } from './components/move-container-modal/m
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
+import { TimeRangePickerComponent, timeOf, timedRange, withTime } from 'shared/components/molecules/date-picker/time-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { TranslatePipe } from 'shared/pipes';
@@ -30,6 +31,7 @@ import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
     PaginationComponent,
     DatePickerComponent,
     DateRangePickerComponent,
+    TimeRangePickerComponent,
     DropdownComponent,
     TranslatePipe,
   ],
@@ -76,11 +78,12 @@ export class InventoryComponent {
 
   constructor() {
     const inv = this.inventoryService;
-    // Table: page N of 10 from the server whenever only API-side filters are set; else every container is needed.
+    // Table: always one page of GET /inventory/containers/records with every filter applied on the server.
     effect(() => {
-      inv.serverPaged(); inv.currentPage(); inv.pageSize(); inv.quick(); inv.containerFilter(); inv.filter();
+      // Any filter, page or site change: the query changes, one page is asked for.
+      inv.tableQuery();
       this.auth.selectedSiteId(); this.auth.selectedClientId();
-      untracked(() => (inv.serverPaged() ? inv.loadPage() : inv.ensureAll()));
+      untracked(() => inv.loadPage());
     });
     // KPI cards: two small calls (summary + gate counts). The table loads page N of 10 by itself (effect above); every
     // container (GET /inventory/containers, all pages of 200) is fetched only for filters the server cannot apply.
@@ -237,6 +240,7 @@ export class InventoryComponent {
     },
     { key: 'date', label: 'Date', type: 'date' },
     { key: 'range', label: 'Date range', type: 'daterange' },
+    { key: 'time', label: 'Time range', type: 'timerange' },
   ]);
 
   public readonly filterValues = computed<FilterValues>(() => {
@@ -248,8 +252,11 @@ export class InventoryComponent {
       location: s.locationFilter(),
       dwell: s.dwellFilter(),
       date: s.dateFilter(),
-      rangeFrom: s.rangeFrom(),
-      rangeTo: s.rangeTo(),
+      // Dates and the separate Time range are shown apart; they are put together on Apply.
+      rangeFrom: withTime(s.rangeFrom(), ''),
+      rangeTo: withTime(s.rangeTo(), ''),
+      timeFrom: timeOf(s.rangeFrom()),
+      timeTo: timeOf(s.rangeTo()),
     };
   });
 
@@ -299,7 +306,10 @@ export class InventoryComponent {
     s.locationFilter.set(v['location'] ?? '');
     s.dwellFilter.set(v['dwell'] ?? '');
     s.sortBy.set(e.sort || 'date-desc');
-    if (!v['date'] && (v['rangeFrom'] || v['rangeTo'])) {
+    const timed = timedRange(v['date'] ?? '', v['rangeFrom'] ?? '', v['rangeTo'] ?? '', v['timeFrom'] ?? '', v['timeTo'] ?? '');
+    if (timed) {
+      s.setDateRange(timed.from, timed.to); // From time on the first day, To time on the last
+    } else if (!v['date'] && (v['rangeFrom'] || v['rangeTo'])) {
       s.setDateRange(v['rangeFrom'] ?? '', v['rangeTo'] ?? '');
     } else {
       s.rangeFrom.set('');

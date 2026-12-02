@@ -736,16 +736,16 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly dropEventCount = signal(0);
 
   /**
-   * GET /yard-events?Page=1&PageSize=30, Event = DROP: a dark blue circle where the stacker put each container down
+   * GET /yard-events/recent?Count=50, Event = DROP: a dark blue circle where the stacker put each container down
    * (its GPS latitude / longitude). Hover shows the container number.
    */
   private loadDropEvents(): void {
-    this.taskApi.yardEvents(1, 30).subscribe({
-      next: (r) => {
+    this.taskApi.recentYardEvents(50).subscribe({
+      next: (items) => {
         const layer = this.dropEventLayer;
         if (!this.map || !layer) return;
         layer.clearLayers();
-        const drops = r.items.map(mapYardEvent).filter((e) => (e.status === 'DROP' || e.drop) && e.lat != null && e.lng != null);
+        const drops = items.map(mapYardEvent).filter((e) => (e.status === 'DROP' || e.drop) && e.lat != null && e.lng != null);
         for (const e of drops) {
           const no = e.container && e.container !== 'UNKNOWN' ? e.container : 'Unknown container';
           const esc = (v: string) => v.replace(/[<>&"]/g, '');

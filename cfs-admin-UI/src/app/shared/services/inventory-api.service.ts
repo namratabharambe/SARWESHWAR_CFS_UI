@@ -33,7 +33,23 @@ const details = (r: any): { label: string; value: string }[] =>
     .filter((d) => d.value);
 
 /** Rows of a list response: a bare array, or the array under items/data/results. */
-export const rowsOf = (res: any): any[] => (Array.isArray(res) ? res : (pick(res, 'items', 'data', 'results', 'containers') ?? []));
+export const rowsOf = (res: any): any[] => (Array.isArray(res) ? res : (pick(res, 'items', 'data', 'results', 'containers', 'records') ?? []));
+
+/**
+ * Total rows of a paged list: the total count wherever the API puts it (body, `pagination` / `meta` / `pageInfo`, or
+ * total pages x page size). When it sends none, a full page means there is at least one more page, so Next still works.
+ */
+export function pagedTotal(res: any, page: number, pageSize: number): number {
+  const keys = ['totalCount', 'total', 'totalRecords', 'totalItems', 'recordCount', 'recordsTotal'];
+  for (const at of [res, ...['pagination', 'meta', 'pageInfo', 'paging'].map((k) => pick(res, k))]) {
+    const n = Number(pick(at, ...keys));
+    if (at && !Array.isArray(at) && Number.isFinite(n) && n >= 0) return n;
+    const pages = Number(pick(at, 'totalPages', 'pageCount'));
+    if (at && Number.isFinite(pages) && pages > 0) return pages * pageSize;
+  }
+  const got = rowsOf(res).length;
+  return (page - 1) * pageSize + got + (got >= pageSize ? 1 : 0);
+}
 
 /** Query of GET /inventory/containers (and /containers/export). */
 export interface ContainerQuery {
@@ -173,6 +189,20 @@ export class InventoryApiService {
   }
 
   // 2. Containers
+  /**
+   * GET /inventory/containers/records: one page of containers filtered on the server by the Advanced Search fields.
+   * Every filter the screen leaves open is sent as its "All" value (see recordsParams).
+   */
+  public records(q: Record<string, string | number | boolean | undefined>): Observable<any> {
+    // The X-Total-Count header (when sent) is copied onto a list body as totalCount, so pagedTotal finds it.
+    return this.http.get<any>(`${this.base}/containers/records`, { params: this.params(q), observe: 'response' }).pipe(
+      map((res) => {
+        const h = Number(res.headers.get('X-Total-Count'));
+        return res.headers.has('X-Total-Count') && Number.isFinite(h) && Array.isArray(res.body) ? { items: res.body, totalCount: h } : res.body;
+      }),
+    );
+  }
+
   public containers(q: ContainerQuery = {}): Observable<any> {
     return this.http.get(`${this.base}/containers`, { params: this.params({ ...q }) });
   }

@@ -34,7 +34,7 @@ describe('Stacker operator: Cancel Task makes the task Unassigned for everyone',
     const amit = setup('Amit', [back]);
     expect(amit.s.canOpen(back)).toBe(true);
     amit.s.start(back);
-    expect(amit.calls).toEqual(['T1 Assigned(Amit)']);
+    expect(amit.calls).toEqual(['T1 In Progress(Amit)']);
   });
 
   it('started (Assigned) is released too; nothing to do for a task never started', () => {

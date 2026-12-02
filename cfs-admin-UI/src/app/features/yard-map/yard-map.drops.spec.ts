@@ -10,13 +10,13 @@ const ev = (id: string, status: 'DROP' | 'PICK', lat: number | null) => ({
 });
 
 describe('Yard Map: container drops from Yard Events', () => {
-  it('asks GET /yard-events page 1 (30) and puts a marker for every DROP with a GPS position', () => {
+  it('asks GET /yard-events/recent (Count 50) and puts a marker for every DROP with a GPS position', () => {
     TestBed.configureTestingModule({ imports: [YardMapComponent], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     const f = TestBed.createComponent(YardMapComponent);
     f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    const req = http.expectOne((r) => r.url.endsWith('/yard-events'));
-    expect([req.request.params.get('Page'), req.request.params.get('PageSize')]).toEqual(['1', '30']);
+    const req = http.expectOne((r) => r.url.endsWith('/yard-events/recent'));
+    expect(req.request.params.get('Count')).toBe('50');
     req.flush([ev('a', 'DROP', 18.90282917), ev('b', 'PICK', 18.9029), ev('c', 'DROP', null), ev('d', 'DROP', 18.9031)]);
     expect(f.componentInstance.dropEventCount()).toBe(2); // the PICK and the DROP without GPS are left out
     const c = f.componentInstance as any;

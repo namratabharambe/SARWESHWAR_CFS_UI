@@ -185,23 +185,23 @@ export class OperatorStore {
       const t = id ? this.task(id) : undefined;
       if (t && (['Completed', 'Cancelled', 'Failed'].includes(t.status) || !this.canOpen(t))) setActiveTask(this.key(), null);
     });
-    // Stacker pick / drop already reported by the yard: GET /yard-events (page 1, 30) once per change of this operator's
+    // Stacker pick / drop already reported by the yard: GET /yard-events/recent (latest 50) once per change of this operator's
     // open tasks or their status (a new task arrives, a pick moved one on), not on a timer.
     effect(() => {
       const open = this.pending().filter((t) => this.mine(t));
       const sig = open.map((t) => `${t.id}:${t.status}`).sort().join(',');
       if (!sig || sig === this.yardChecked) return;
       this.yardChecked = sig;
-      untracked(() => this.api.yardEvents(1, 30).subscribe({ next: (r) => this.autoProgress(r.items.map(mapYardEvent)), error: () => undefined }));
+      untracked(() => this.api.recentYardEvents(50).subscribe({ next: (items) => this.autoProgress(items.map(mapYardEvent)), error: () => undefined }));
     });
   }
   private readonly api = inject(TaskApi);
   private readonly notifier = inject(TaskNotifier);
   private yardChecked = '';
-  /** Asks GET /yard-events again (timer in the operator layout), only while one of my tasks is started and not done. */
+  /** Asks GET /yard-events/recent again (timer in the operator layout), only while one of my tasks is started and not done. */
   recheckYard(): void {
     if (!this.pending().some((t) => this.mine(t) && STARTABLE.includes(t.status) && !this.waitingFor(t))) return;
-    this.api.yardEvents(1, 30).subscribe({ next: (r) => this.autoProgress(r.items.map(mapYardEvent)), error: () => undefined });
+    this.api.recentYardEvents(50).subscribe({ next: (items) => this.autoProgress(items.map(mapYardEvent)), error: () => undefined });
   }
   /** Short confirmation for the operator (toast at the top of the screen). */
   say(message: string, kind: ToastKind = 'success'): void {
@@ -228,20 +228,20 @@ export class OperatorStore {
   }
 
   /**
-   * Step 1, Started: opening (or pressing Start on) a task sets it to Assigned, to the signed-in operator when it had none.
-   * Step 2 (Pickup) sets In Progress, step 3 (Drop) Completed.
+   * Start (the task list's Start, or opening a task to work on it): POST /tasks/{id}/status In Progress with the
+   * signed-in operator, so the task shows their name. Already In Progress: nothing is sent. The other steps of a
+   * cascading task without an operator are assigned to them too (one job, one operator). Confirm Drop then completes it.
    */
   start(t: Task): void {
-    // An Unassigned task (new, or cancelled by another operator) goes to whoever presses Start.
-    const me = t.status === 'Unassigned' || t.operator === 'Unassigned' ? this.name() : t.operator;
-    // Cascading task: the operator who starts any step takes the whole chain. Every other step without an operator
-    // (Unassigned, or Waiting for the step before it) is assigned to them in one call, the same bulk assign the
-    // Task List uses for a cascading task.
+    setActiveTask(this.key(), t.id);
+    if (WORKING.includes(t.status)) return;
+    const me = this.name();
     const rest = this.chainOf(t).filter((x) => x.id !== t.id && (!x.operator || x.operator === 'Unassigned')).map((x) => x.id);
     if (rest.length) this.store.assign(rest, me).subscribe({ error: (e) => this.fail(e) });
-    const go = t.status === 'Unassigned' ? this.store.setStatus(t.id, 'Assigned', me) : null;
-    go?.subscribe({ error: (e) => this.fail(e) });
-    if (go || t.status === 'Assigned' || WORKING.includes(t.status)) setActiveTask(this.key(), t.id);
+    this.store.setStatus(t.id, 'In Progress', me).subscribe({
+      next: () => this.say(`Task ${t.id} is In Progress. Pick up ${t.container} at ${t.source} and drop it at ${t.dest}.`),
+      error: (e) => this.fail(e),
+    });
   }
   /**
    * Cancel Task on the execution screen: the task goes back to Unassigned (no operator), so every operator sees it and

@@ -6,8 +6,8 @@ import { DropdownComponent, DropdownOption } from '../dropdown/dropdown.componen
 export interface FilterField {
   key: string;
   label: string;
-  /** 'daterange' stores its values under `${key}From` and `${key}To`. */
-  type: 'date' | 'daterange' | 'text' | 'select';
+  /** 'daterange' stores its values under `${key}From` and `${key}To`; 'timerange' under timeFrom / timeTo (HH:mm). */
+  type: 'date' | 'daterange' | 'timerange' | 'text' | 'select';
   placeholder?: string;
   options?: DropdownOption<string>[];
 }

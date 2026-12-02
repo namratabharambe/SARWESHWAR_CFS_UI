@@ -15,7 +15,7 @@ import { RouteLayerComponent } from '../route-layer.component';
 import { TierElevationComponent } from 'app/features/yard-map/Components/tier-elevation.component';
 
 /** Operator steps and the status each sends: Started = Assigned, Pickup = In Progress, Drop = Completed. */
-const STEPS = ['Started', 'Pickup', 'Drop'];
+const STEPS = ['Start', 'Drop'];
 
 /** Screens 04-06: guided execution (route map, OCR + sensor pickup check, RTK drop sign-off). */
 @Component({
@@ -95,19 +95,14 @@ const STEPS = ['Started', 'Pickup', 'Drop'];
           @if (show('progress')) {
             <ol class="steps" aria-label="Progress">
               @for (n of steps; track n; let i = $index) {
-                @let done = t.status === 'Completed' || i < stage();
-                <li [class.done]="done" [class.cur]="!done && !waitFor() && (canWork() || t.status !== 'Completed') && i === stage()"><b>@if (done) {<span class="material-icons">check</span>} @else {{{ i + 1 }}}</b><span>{{ n }}</span></li>
+                @let done = t.status === 'Completed' || i < step();
+                <li [class.done]="done" [class.cur]="!done && !waitFor() && (canWork() || t.status !== 'Completed') && i === step()"><b>@if (done) {<span class="material-icons">check</span>} @else {{{ i + 1 }}}</b><span>{{ n }}</span></li>
               }
             </ol>
           }
           @if (canWork()) {
-            <div class="acts" [class.two]="!show('cancel')">
-              @if (stage() === 0) {
-                <button class="op-btn green big" (click)="begin()"><span class="material-icons">play_arrow</span>Start</button>
-              } @else {
-                <button class="op-btn green big" [disabled]="stage() !== 1" (click)="confirmPickup()"><span class="material-icons">check</span>Confirm Pickup</button>
-              }
-              <button class="op-btn navy big" [disabled]="stage() !== 2 || checking()" (click)="checkDrop()"><span class="material-icons">sync_alt</span>{{ checking() ? 'Checking...' : 'Confirm Drop' }}</button>
+            <div class="acts" [class.one]="!show('cancel')">
+              <button class="op-btn navy big" [disabled]="step() !== 1 || checking()" (click)="checkDrop()"><span class="material-icons">sync_alt</span>{{ checking() ? 'Checking...' : 'Confirm Drop' }}</button>
               @if (show('cancel')) {<button class="op-btn danger big" (click)="cancel()"><span class="material-icons">close</span>Cancel Task</button>}
             </div>
           } @else {
@@ -151,7 +146,7 @@ const STEPS = ['Started', 'Pickup', 'Drop'];
     .over .x { border: 0; background: transparent; color: var(--muted); cursor: pointer; }
     .meta { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0; font-size: 14px; } .meta dt { color: var(--muted); } .meta dd { margin: 0; text-align: right; font-weight: 600; color: var(--head); }
     .bottom { display: grid; gap: 14px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; border-bottom: 0; box-shadow: 0 -6px 20px rgba(0, 0, 0, .15); position: relative; z-index: 700; }
-    .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); font-size: 16px; font-weight: 700; text-align: center; color: var(--muted); }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); font-size: 16px; font-weight: 700; text-align: center; color: var(--muted); }
     .steps li { position: relative; display: grid; gap: 6px; justify-items: center; }
     .steps li:not(:last-child)::after { content: ''; position: absolute; top: 20px; left: calc(50% + 26px); width: calc(100% - 52px); height: 4px; border-radius: 2px; background: var(--line); }
     .steps li.done::after { background: var(--blue); }
@@ -159,7 +154,7 @@ const STEPS = ['Started', 'Pickup', 'Drop'];
     .steps b .material-icons { font-size: 24px; }
     .steps .cur { color: var(--blue); } .steps .cur b { border-color: var(--blue); color: var(--blue); }
     .steps .done { color: var(--head); } .steps .done b { background: var(--blue); border-color: var(--blue); color: #fff; }
-    .acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; } .acts.two { grid-template-columns: 1fr 1fr; }
+    .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .acts.one { grid-template-columns: 1fr; }
     .op-btn.big { min-height: 64px; font-size: 20px; border-radius: 12px; } .op-btn.big .material-icons { font-size: 28px; }
     .op-btn.navy { background: #2c5282; }
     .op-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -244,16 +239,17 @@ export class TaskExecComponent {
     // Opened by link / URL: another operator's task is not shown.
     if (t && !this.s.canOpen(t)) { this.s.deny(t); void this.router.navigate(['/stacker-operator/tasks'], { queryParams: { tab: 'all' }, replaceUrl: true }); return; }
     if (t?.status === 'On Hold' && !direct) void this.router.navigate(['/stacker-operator/blocked', t.id], { replaceUrl: true });
-    else if (t && STARTABLE.includes(t.status) && !direct && !this.s.waitingFor(t) && !this.s.finishFirst(t)) this.s.start(t); // a locked step only opens to view
+    else if (t && STARTABLE.includes(t.status) && !direct && !this.s.waitingFor(t) && !this.s.finishFirst(t)) {
+      // Opened with Start / Resume: In Progress under my name now (once), so only Confirm Drop is left. A locked step only opens to view.
+      this.s.start(t);
+      this.stage.set(2);
+    }
   }
 
-  /** Step 1, Start: the task becomes Assigned (to me when it had no operator); Pickup is next. */
-  begin(): void {
-    const t = this.task()!;
-    this.s.start(t);
-    this.s.say(`Task ${t.id} started. Go to ${t.source} to pick up ${t.container}.`);
-    this.stage.set(1);
-  }
+  /** Shown steps: 0 = Start (not started yet), 1 = Drop (In Progress). */
+  readonly step = computed(() => (this.stage() >= 2 ? 1 : 0));
+
+
 
   /**
    * Step 3, Confirm Drop: checks GET /yard-events for the container. There: the task is Completed.
@@ -275,12 +271,6 @@ export class TaskExecComponent {
       },
     });
   }
-  /** Step 2, Confirm Pickup: the task becomes In Progress. */
-  confirmPickup(): void {
-    this.s.pickup(this.task()!);
-    this.stage.set(2);
-  }
-
   /** No yard event for the container: Yes goes on to the next step; No just closes, so the operator can scan / drop again. */
   private askWithoutEvent(container: string, hint: string, yes: () => void, no: () => void): void {
     this.s.confirm({

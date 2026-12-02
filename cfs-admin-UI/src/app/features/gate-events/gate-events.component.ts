@@ -15,6 +15,7 @@ import {
 } from 'shared/components';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
+import { TimeRangePickerComponent, timeOf, timedRange, withTime } from 'shared/components/molecules/date-picker/time-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
@@ -47,6 +48,8 @@ import {
   matchesDateFilter,
   parseAnyDate,
   uniqueVisits,
+  rangeEndMs,
+  rangeStartMs,
 } from 'shared/utils/date-filter.util';
 
 export type GateDirection = 'IN' | 'OUT';
@@ -145,6 +148,7 @@ export interface GateEventItem {
     NonErpContainerComponent,
     DatePickerComponent,
     DateRangePickerComponent,
+    TimeRangePickerComponent,
     DropdownComponent,
     StatusBadgeComponent,
     PaginationComponent,
@@ -179,8 +183,6 @@ export class GateEventsComponent implements OnInit {
   public readonly containerFilter = signal<string>('');
   public readonly sizeFilter = signal<string>('');
   public readonly statusFilter = signal<string>('');
-  /** Time filter: '' = all time, 'last24' = the last 24 hours, 'today' = since midnight (as the Today KPI cards count). */
-  public readonly timeFilter = signal<'' | 'last24' | 'today'>('');
   public readonly rangeFrom = signal<string>('');
   public readonly rangeTo = signal<string>('');
   public readonly sortBy = signal<string>('date-desc');
@@ -199,18 +201,9 @@ export class GateEventsComponent implements OnInit {
     // Direction is a filter only on the "All" tab; Gate In / Gate Out tabs already fix it.
     const onAllTab = this.gateMode() === 'all';
     const fields: FilterField[] = [
-      {
-        key: 'time',
-        label: 'Time',
-        type: 'select',
-        options: [
-          { label: 'All time', value: 'All' },
-          { label: 'Last 24 hrs', value: 'last24' },
-          { label: 'Today', value: 'today' },
-        ],
-      },
       { key: 'date', label: 'Date', type: 'date' },
       { key: 'range', label: 'Date range', type: 'daterange' },
+      { key: 'timeRange', label: 'Time range', type: 'timerange' },
       { key: 'containerNo', label: 'Container No', type: 'text', placeholder: 'e.g. MSCU1234567' },
       ...(onAllTab ? [{
         key: 'direction',
@@ -239,10 +232,11 @@ export class GateEventsComponent implements OnInit {
   });
 
   public readonly filterValues = computed<FilterValues>(() => ({
-    time: this.timeFilter(),
     date: this.dateFilter(),
-    rangeFrom: this.rangeFrom(),
-    rangeTo: this.rangeTo(),
+    rangeFrom: withTime(this.rangeFrom(), ''),
+    rangeTo: withTime(this.rangeTo(), ''),
+    timeFrom: timeOf(this.rangeFrom()),
+    timeTo: timeOf(this.rangeTo()),
     containerNo: this.containerFilter(),
     direction: this.gateMode() === 'all' && this.cycleFilter() !== 'All' ? this.cycleFilter() : '',
     size: this.sizeFilter(),
@@ -621,8 +615,10 @@ export class GateEventsComponent implements OnInit {
 
   /** Applies the filter panel: date / range / container / direction go to the API; size / status / sort apply to the loaded rows. */
   public onFilterApply(e: FilterApplyEvent): void {
-    const v = e.values;
-    this.timeFilter.set(v['time'] === 'last24' || v['time'] === 'today' ? v['time'] : '');
+    let v = e.values;
+    // The separate Time range goes on the dates: From time on the first day, To time on the last.
+    const timed = timedRange(v['date'] ?? '', v['rangeFrom'] ?? '', v['rangeTo'] ?? '', v['timeFrom'] ?? '', v['timeTo'] ?? '');
+    if (timed) v = { ...v, date: '', rangeFrom: timed.from, rangeTo: timed.to };
     this.containerFilter.set(v['containerNo'] ?? '');
     this.sizeFilter.set(v['size'] ?? '');
     this.statusFilter.set(v['status'] ?? '');
@@ -633,12 +629,13 @@ export class GateEventsComponent implements OnInit {
     this.rangeTo.set(v['rangeTo'] ?? '');
     this.currentPage.set(1);
 
-    const from = parseAnyDate(v['rangeFrom'] ?? '');
-    const to = parseAnyDate(v['rangeTo'] ?? '');
-    if (!v['date'] && (from || to)) {
+    const from = rangeStartMs(v['rangeFrom']);
+    const to = rangeEndMs(v['rangeTo']);
+    if (!v['date'] && (from !== undefined || to !== undefined)) {
       this.dateFilter.set('');
-      this.fromDate.set(from ? new Date(from.getFullYear(), from.getMonth(), from.getDate()).toISOString() : undefined);
-      this.toDate.set(to ? new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59, 999).toISOString() : undefined);
+      // A picked time narrows the day; no time = the whole day.
+      this.fromDate.set(from !== undefined ? new Date(from).toISOString() : undefined);
+      this.toDate.set(to !== undefined ? new Date(to).toISOString() : undefined);
       this.loadGateEvents();
     } else {
       // Single date (or none) reuses the toolbar date logic, which also reloads.
@@ -1553,8 +1550,8 @@ export class GateEventsComponent implements OnInit {
     const containerQ = this.containerFilter().replace(/\s+/g, '').toLowerCase();
     const size = this.sizeFilter();
     const status = this.statusFilter();
-    const rangeStart = parseAnyDate(this.rangeFrom())?.setHours(0, 0, 0, 0);
-    const rangeEnd = parseAnyDate(this.rangeTo())?.setHours(23, 59, 59, 999);
+    const rangeStart = rangeStartMs(this.rangeFrom());
+    const rangeEnd = rangeEndMs(this.rangeTo());
 
     const filtered = list.filter((item) => {
       if (tab === 'queued') return false; // no queue state from the API yet
@@ -1581,13 +1578,9 @@ export class GateEventsComponent implements OnInit {
       if (kpi === 'Total Gate In' && (item.direction !== 'IN' || this.eventTime(item) < Date.now() - DAY_MS)) return false;
       if (kpi === 'Total Gate Out' && (item.direction !== 'OUT' || this.eventTime(item) < Date.now() - DAY_MS)) return false;
       // Today cards: GET /gate/counts todayGateIn / todayGateOut count today (since midnight), so the rows match that.
-      const last24 = this.eventTime(item) >= Date.now() - 24 * 60 * 60 * 1000;
       const today = isCreatedToday(item.createdAt || item.timestamp || item.formattedCreatedAt || item.eventTime);
       if (kpi === 'Today Gate In' && (!today || item.direction !== 'IN')) return false;
       if (kpi === 'Today Gate Out' && (!today || item.direction !== 'OUT')) return false;
-      // Time filter: Last 24 hrs, or Today (since midnight).
-      if (this.timeFilter() === 'last24' && !last24) return false;
-      if (this.timeFilter() === 'today' && !today) return false;
       if (kpi === 'OCR Verified' && item.status !== 'Verified') return false;
       if (kpi === 'In Review' && item.status !== 'Review') return false;
 

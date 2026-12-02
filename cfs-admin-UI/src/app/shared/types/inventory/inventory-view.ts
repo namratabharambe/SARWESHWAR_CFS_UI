@@ -192,6 +192,25 @@ export interface AdvancedQuery {
   reefer: string;
   hold: string;
 }
+/**
+ * Advanced Search -> GET /inventory/containers/records query. Dropdowns left open go as "All" (location "All locations"),
+ * empty text / date fields are left out; Yes / No become true / false. Truck Number has no API filter, so it is not sent.
+ * includeNullYardLocation=true: every record, containers without a yard slot too.
+ */
+export function recordsParams(a: AdvancedQuery, page: number, pageSize: number): Record<string, string | number | boolean | undefined> {
+  const all = (v: string) => v || 'All';
+  const yesNo = (v: string) => (v === 'Yes' ? true : v === 'No' ? false : undefined);
+  const text = (v: string) => v.trim() || undefined;
+  return {
+    page, pageSize, includeNullYardLocation: true, sort: 'date_desc',
+    status: all(a.status), byCargo: 'All', size: all(a.size), type: all(a.type), shippingLine: all(a.line), yardBlock: all(a.block),
+    holdStatus: all(a.hold), location: 'All locations', dwell: 'All',
+    containerNo: text(a.containerNo), customer: text(a.customer), booking: text(a.booking), boe: text(a.boe),
+    gateInFrom: text(a.gateInFrom), gateInTo: text(a.gateInTo), gateOutFrom: text(a.gateOutFrom), gateOutTo: text(a.gateOutTo),
+    dwellMin: text(a.dwellMin), dwellMax: text(a.dwellMax), hazardous: yesNo(a.hazardous), reefer: yesNo(a.reefer),
+  };
+}
+
 export const EMPTY_ADVANCED: AdvancedQuery = {
   containerNo: '', size: '', type: '', status: '', line: '', customer: '', boe: '', booking: '', truck: '',
   gateInFrom: '', gateInTo: '', gateOutFrom: '', gateOutTo: '', dwellMin: '', dwellMax: '', block: '', hazardous: '', reefer: '', hold: '',

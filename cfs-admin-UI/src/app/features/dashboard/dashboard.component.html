@@ -5,7 +5,8 @@
     <div class="min-w-0">
       <h1 class="dashboard-title">Dashboard</h1>
     </div>
-    <app-date-range-preset-picker [value]="dashboardService.range()" (valueChange)="dashboardService.range.set($event)" />
+    <app-date-range-preset-picker [value]="dashboardService.range()" (valueChange)="dashboardService.range.set($event)"
+      [(timeFrom)]="dashboardService.timeFrom" [(timeTo)]="dashboardService.timeTo" />
   </header>
 
   <!-- Row 1: six KPI tiles -->

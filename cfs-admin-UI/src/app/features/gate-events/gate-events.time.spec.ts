@@ -6,8 +6,8 @@ import { vi } from 'vitest';
 import { GateEventsComponent } from './gate-events.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 
-describe('Gate Events: Last 24 hrs and Today', () => {
-  it('the Time filter keeps the last 24 hours or since midnight; the Today card keeps since midnight', () => {
+describe('Gate Events: Today card', () => {
+  it('the Today card keeps since midnight; the filter panel has no Time (All time / Last 24 hrs / Today) field', () => {
     TestBed.configureTestingModule({ imports: [GateEventsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
     vi.spyOn(TestBed.inject(GateEventService), 'getVisits').mockReturnValue(of({ items: [], page: 1, pageSize: 25, totalCount: 0, totalPages: 0 } as any));
     const c = TestBed.createComponent(GateEventsComponent).componentInstance;
@@ -21,10 +21,7 @@ describe('Gate Events: Last 24 hrs and Today', () => {
     const apply = (values: any) => { c.onFilterApply({ values, sort: 'date-desc' }); c.events.set(rows); };
     const ids = () => c.filteredEvents().map((e: any) => e.id).sort();
 
-    apply({ time: 'last24' });
-    expect(ids()).toEqual(now - (midnight - 60_000) <= 24 * hour ? ['A', 'C'] : ['A']);
-    apply({ time: 'today' });
-    expect(ids()).toEqual(midnight <= now - 2 * hour ? ['A'] : []);
+    expect(c.filterFields().some((f: any) => f.key === 'time')).toBe(false);
     apply({});
     expect(ids()).toEqual(['A', 'B', 'C']);
 
