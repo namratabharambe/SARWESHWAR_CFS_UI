@@ -1,4 +1,4 @@
-import { Component, ViewEncapsulation, computed, inject } from '@angular/core';
+import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { Location } from '@angular/common';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -9,8 +9,6 @@ import { Task, TaskStore, chainOrder } from 'app/features/tasks/task-store';
 
 const NAV = [
   ['search', 'search', 'Search'],
-  ['sync', 'sync', 'Updates'],
-  ['history', 'history', 'History'],
   ['settings', 'settings', 'Settings'],
 ];
 
@@ -21,7 +19,7 @@ const NAV = [
   encapsulation: ViewEncapsulation.None,
   styleUrl: './operator.scss',
   template: `
-    <div class="op flex flex-col gap-4">
+    <div class="op flex flex-col gap-4" [class.bar-off]="!barOpen()">
       <!-- No header row on the Yard Map, task, task list, Container Search, Manual Move, Alerts and Break / Status screens (each has its own Back) -->
       @if (!fullScreen()) {
         <header class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -58,7 +56,10 @@ const NAV = [
 
       <!-- Main options, always at hand at the bottom (the CFS sidebar is hidden here; ☰ in the top bar opens it) -->
       @if (parts()[0] !== 'task') {
+      @if (barOpen()) {
       <nav class="op-tabbar" aria-label="Stacker Operator">
+        <!-- Corner handle: hides the bar (a Menu button then brings it back) -->
+        <button type="button" class="op-bar-toggle" (click)="toggleBar()" aria-label="Hide menu bar" title="Hide menu bar"><span class="material-icons">expand_more</span></button>
         @for (b of bar; track b[0]) {
           <a [routerLink]="b[0]" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: b[0] === '/stacker-operator' }">
             <span class="material-icons">{{ b[1] }}</span>{{ b[2] }}
@@ -66,6 +67,13 @@ const NAV = [
           </a>
         }
       </nav>
+      } @else {
+        <!-- Bar hidden: always-visible button in the corner to open it again -->
+        <button type="button" class="op-bar-open" (click)="toggleBar()" aria-label="Show menu bar" title="Show menu bar">
+          <span class="material-icons">expand_less</span>Menu
+          @if (s.alerts.length) { <b>{{ s.alerts.length }}</b> }
+        </button>
+      }
       }
 
       @if (s.modal(); as m) {
@@ -101,6 +109,12 @@ export class OperatorLayoutComponent {
       ? undefined
       : interval(15_000).pipe(filter(() => document.visibilityState === 'visible'), takeUntilDestroyed()).subscribe(() => this.s.recheckYard());
   readonly nav = NAV;
+  /** Bottom menu bar shown (default) or hidden behind the corner Menu button; remembered on this tablet. */
+  readonly barOpen = signal(typeof localStorage === 'undefined' || localStorage.getItem('op.bar') !== 'closed');
+  toggleBar(): void {
+    this.barOpen.update((o) => !o);
+    localStorage.setItem('op.bar', this.barOpen() ? 'open' : 'closed');
+  }
   /** Bottom bar: [route, icon, label]. */
   readonly bar = [
     ['/stacker-operator', 'home', 'Home'], ['tasks', 'assignment', 'Tasks'], ['manual-move', 'swap_horiz', 'Manual Move'], ['search', 'search', 'Container Search'],
