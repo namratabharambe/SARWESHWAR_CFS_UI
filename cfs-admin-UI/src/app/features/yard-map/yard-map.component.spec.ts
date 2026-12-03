@@ -189,5 +189,22 @@ describe('YardMapComponent', () => {
     expect(component.selectedTier()).toBe(1);
     expect(component.containerOptions()).toEqual(['BETU5738290', 'FINU1858126', 'IAAU2756959']); // every tier, not just the top
   });
-});
 
+  it('quick search finds a yellow drop dot by its container number or its parking spot', () => {
+    const drop = { id: 'e1', at: '', type: 'STACKER_DROP', status: 'DROP', container: 'TRHU1202788', size: '40', spot: 'F-1-A', device: '', sensor: '', distanceMm: null, pickup: false, drop: true, lat: 18.9, lng: 72.9, tier: '' };
+    (component as any).dropEvents.set([drop]);
+    component.quickSearch.set('trhu1202788');
+    const byNo = component.searchSuggestions().filter((h) => h.kind === 'drop');
+    expect(byNo.map((h) => [h.no, h.slot.name])).toEqual([['TRHU1202788', 'F-1-A']]);
+    component.quickSearch.set('F1A'); // the spot, without dashes
+    expect(component.searchSuggestions().some((h) => h.kind === 'drop' && h.drop === drop)).toBe(true);
+    component.quickSearch.set('MSCU0000000');
+    expect(component.searchSuggestions().some((h) => h.kind === 'drop')).toBe(false);
+    // Picking it highlights it (beacon on the dot, border on F-1-A); clearing the search removes the highlight.
+    component.pickSuggestion(byNo[0]);
+    expect(component.searchedDrop()).toBe(drop);
+    expect(component.selectedDrop()).toBe(drop);
+    component.clearSearch();
+    expect(component.searchedDrop()).toBeNull();
+  });
+});

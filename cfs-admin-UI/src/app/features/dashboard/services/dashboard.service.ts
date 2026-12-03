@@ -652,7 +652,7 @@ export class DashboardService {
     // whole-history totals.
     this.visitsSub?.unsubscribe();
     this.visitsSub = gateService
-      .getVisits({ ...query, page: 1, pageSize: 200 })
+      .getVisits({ ...query, page: 1, pageSize: 200, includeImages: false })
       .pipe(map((r: any) => ({ items: (r?.items ?? []) as VisitListItemDto[], totalCount: Number(r?.totalCount ?? r?.items?.length ?? 0) })))
       .subscribe({
         next: ({ items, totalCount }) => {

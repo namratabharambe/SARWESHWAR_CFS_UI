@@ -38,6 +38,7 @@ describe('yard map tiers', () => {
       ],
     });
     svc = TestBed.inject(YardMapService);
+    svc.loadDrops(); // as the yard map screens do (the service no longer loads them on its own)
     const http = TestBed.inject(HttpTestingController);
     for (const r of http.match((r) => r.url.includes('parking-spots'))) r.flush(['F-1-A', 'F-3-A', 'B-23-F', 'B-25-F'].map((n, i) => spot(n, 18.902 + i * 0.0001)));
     for (const r of http.match(() => true)) r.flush({});

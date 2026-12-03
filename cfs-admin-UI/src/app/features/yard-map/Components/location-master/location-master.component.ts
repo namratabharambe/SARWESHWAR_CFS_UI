@@ -300,6 +300,7 @@ export class LocationMasterComponent {
   });
 
   constructor() {
+    this.yardService.loadDrops(); // which slots hold containers
     this.populateDataFromSlots(this.yardService.placedSlots());
 
     // Reactively update whenever yardService.placedSlots() emits

@@ -79,7 +79,7 @@ const DROP_DOT = L.divIcon({
 });
 
 /** A quick-search suggestion on the Yard Map. */
-export interface SearchHit { kind: 'container' | 'slot' | 'block'; no: string; slot: ParkingSlot; tier?: number; size?: number; slots?: ParkingSlot[] }
+export interface SearchHit { kind: 'container' | 'slot' | 'block' | 'drop'; no: string; slot: ParkingSlot; tier?: number; size?: number; slots?: ParkingSlot[]; drop?: YardEvent }
 
 @Component({
   selector: 'app-yard-map',
@@ -529,8 +529,17 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const b = (s.block ?? '').toUpperCase();
       if (b && blockQ && b.startsWith(blockQ)) blocks.set(b, [...(blocks.get(b) ?? []), s]);
     }
+    // Yellow drop dots: matched on their container number or parking spot, exactly as the dot shows them.
+    const drops: SearchHit[] = [];
+    for (const e of this.dropEvents()) {
+      const no = e.container && e.container !== 'UNKNOWN' ? e.container : '';
+      if (!(no && this.norm(no).includes(q)) && !(e.spot && this.norm(e.spot).includes(q))) continue;
+      const at = this.mappedSlots().find((s) => !!e.spot && (this.norm(s.name) === this.norm(e.spot) || (!!s.code && this.norm(s.code) === this.norm(e.spot))));
+      drops.push({ kind: 'drop', no: no || 'Unknown container', drop: e, slot: at ?? ({ id: `drop:${e.id}`, name: e.spot || 'Drop point', lat: e.lat!, lng: e.lng! } as ParkingSlot) });
+    }
     // Exact / starts-with matches first, then the rest.
     const rank = (v: string) => (this.norm(v) === q ? 0 : this.norm(v).startsWith(q) ? 1 : 2);
+    drops.sort((a, b) => Math.min(rank(a.no), rank(a.drop!.spot || '')) - Math.min(rank(b.no), rank(b.drop!.spot || '')));
     containers.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no));
     slots.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no, undefined, { numeric: true }));
     const blockHits: SearchHit[] = [...blocks]
@@ -538,17 +547,20 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       .map(([b, list]) => ({ kind: 'block', no: `Block ${b}`, slot: list[0], slots: list }));
     // "B", "Block B", "B-2", "B-2-B": blocks and slots first; a container number: containers first.
     const placeLike = /^BLOCK/.test(q) || /^[A-Z]{1,2}\d{0,3}[A-Z]?\d?$/.test(q);
-    return (placeLike ? [...blockHits, ...slots, ...containers] : [...containers, ...blockHits, ...slots]).slice(0, 12);
+    return (placeLike ? [...blockHits, ...slots, ...drops, ...containers] : [...containers, ...drops, ...blockHits, ...slots]).slice(0, 12);
   });
 
   /** Block picked in the quick search ('' = none): all its slots are drawn with the highlight border. */
   public readonly searchedBlock = signal('');
+  /** Drop dot picked in the quick search: a pulsing beacon on the dot and the highlight border on its parking spot. */
+  public readonly searchedDrop = signal<YardEvent | null>(null);
   /** ✕ in the search field: clears the text and the block highlight. */
   public clearSearch(): void {
     this.quickSearch.set('');
     this.searchOpen.set(false);
-    if (this.searchedBlock()) {
+    if (this.searchedBlock() || this.searchedDrop()) {
       this.searchedBlock.set('');
+      this.searchedDrop.set(null);
       this.renderGpsPolygons();
     }
   }
@@ -561,7 +573,21 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public pickSuggestion(s: SearchHit): void {
+    if (s.kind === 'drop' && s.drop) {
+      // A yellow dot: fly to its GPS point and open its details card, as a click on the dot does.
+      this.searchedBlock.set('');
+      this.searchedDrop.set(s.drop);
+      this.renderGpsPolygons(); // highlight its spot and put the beacon on the dot
+      if (!this.layerYardEvents()) this.toggleLayer('yardEvents'); // show the dots layer if it was off
+      this.map?.flyTo([s.drop.lat!, s.drop.lng!], 20.5, { duration: 1.0 });
+      this.openDrop(s.drop);
+      this.triggerToast(`Drop of ${s.no}${s.drop.spot ? ' at ' + s.drop.spot : ''}`);
+      this.quickSearch.set(s.no);
+      this.searchOpen.set(false);
+      return;
+    }
     this.searchedBlock.set(s.kind === 'block' ? (s.slot.block ?? '').toUpperCase() : '');
+    this.searchedDrop.set(null);
     this.renderGpsPolygons(); // draw (or clear) the block's highlight border
     if (s.kind === 'block') {
       // A whole block: zoom to it and outline all its slots; no single slot selected.
@@ -763,6 +789,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly taskApi = inject(TaskApi);
   /** Number of drop events on the map (legend). */
   public readonly dropEventCount = signal(0);
+  /** The drops drawn as yellow dots, so the quick search finds them by container number or parking spot. */
+  private readonly dropEvents = signal<YardEvent[]>([]);
 
   /**
    * GET /yard-events/recent?Count=50, Event = DROP: a dark blue circle where the stacker put each container down
@@ -791,6 +819,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
             .addTo(layer);
         }
         this.dropEventCount.set(drops.length);
+        this.dropEvents.set(drops);
       },
       error: () => this.dropEventCount.set(0),
     });
@@ -1187,6 +1216,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const currentLoc = this.filterLocation();
     const activeCluster = this.selectedBlockCluster();
     const searchedBlock = this.searchedBlock();
+    const dropSpot = this.norm(this.searchedDrop()?.spot ?? ''); // the searched drop's parking spot gets the same border
     const slotsToRender = this.displayedSlots();
     const renderedSlotKeys = new Set<string>();
 
@@ -1199,7 +1229,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const latLngs: [number, number][] = slot.polygonPoints.map((p) => [p.lat, p.lng]);
       const isSlotSelected = currentSelected?.id === slot.id || (currentLoc && slot.name === currentLoc);
       // Block found with the quick search: every slot of the block gets the highlight border.
-      const inSearchedBlock = !!searchedBlock && (slot.block ?? '').toUpperCase() === searchedBlock;
+      const inSearchedBlock = (!!searchedBlock && (slot.block ?? '').toUpperCase() === searchedBlock) || (!!dropSpot && (this.norm(slot.name) === dropSpot || (!!slot.code && this.norm(slot.code) === dropSpot)));
 
       const isOccupied = slot.status === 'occupied';
       const use = slotUsage(slot);
@@ -1641,6 +1671,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       }
     }
+    // Searched drop dot: the pulsing beacon on its GPS point, and its parking spot's label, at every zoom.
+    const d = this.searchedDrop();
+    if (d?.lat != null && d.lng != null) {
+      this.renderSingleSlotBeacon({ lat: d.lat, lng: d.lng } as ParkingSlot);
+      const spot = d.spot ? this.findSlot((s) => this.norm(s.name) === this.norm(d.spot) || (!!s.code && this.norm(s.code) === this.norm(d.spot))) : null;
+      if (spot && spot.id !== currentSelected?.id && !showCoordinates) this.renderSlotLabelMarker(spot, true, this.isVerticalSlot(spot));
+    }
   }
 
   private renderSingleSlotBeacon(slot: ParkingSlot): void {
@@ -1847,6 +1884,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public selectAndHighlightSlot(slot: ParkingSlot): void {
     this.selectedDrop?.set(null); // a slot's details replace a drop's
+    this.searchedDrop.set(null); // and its search highlight
     this.filterDropdownOpen.set(false);
     this.selectedTier.set(slot.tierLevel ?? 1);
     this.yardService.selectSlot(slot);

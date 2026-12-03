@@ -110,6 +110,8 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     createdByUserId?: string;
     userId?: string;
     eventType?: string;
+    /** false: no image data in the list (the Dashboard shows none); the gateway still needs the parameter sent. */
+    includeImages?: boolean;
   }): Observable<VisitsPagedResponse> {
     const effectiveSiteId =
       options?.siteId ||
@@ -121,8 +123,8 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
       (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') ||
       DEFAULT_FALLBACK_CLIENT_ID;
 
-    // The gateway only routes GET /gate/visits when IncludeImages=true is sent (404 without it).
-    let params = new HttpParams().set('page', options?.page ?? 1).set('pageSize', options?.pageSize ?? 25).set('IncludeImages', 'true');
+    // The gateway only routes GET /gate/visits when IncludeImages is sent (404 without it); false works too.
+    let params = new HttpParams().set('page', options?.page ?? 1).set('pageSize', options?.pageSize ?? 25).set('IncludeImages', String(options?.includeImages ?? true));
 
     // GATE_IN / GATE_OUT: the API filters by direction before paging (full pages, totalCount per direction).
     if (options?.eventType) params = params.set('eventType', options.eventType);
