@@ -164,6 +164,7 @@ const ISO = /^[A-Z]{4}\d{7}$/;
     .mm-notes input:focus { outline: 0; border-color: var(--blue); }
 
     /* Always in view: sticks just above the fixed bottom bar while the page scrolls */
+    :host-context(.bar-off) .mm-sum { bottom: 72px; } /* bottom bar hidden: just above the Menu button */
     .mm-sum { position: sticky; bottom: 88px; z-index: 5; margin-top: 12px; box-shadow: 0 -4px 16px -6px rgba(0, 0, 0, .18); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
     .mm-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
     .mm-line .mono { font: 700 17px ui-monospace, Consolas, monospace; color: var(--head); }
