@@ -84,6 +84,10 @@ export interface ParkingSlot {
   maxTiers?: number;
   priority?: boolean;
   orientationAngle?: number;
+  strokeColor?: string;
+  fillColor?: string;
+  lengthMeters?: number;
+  widthMeters?: number;
 }
 
 export interface YardZoneSummary {

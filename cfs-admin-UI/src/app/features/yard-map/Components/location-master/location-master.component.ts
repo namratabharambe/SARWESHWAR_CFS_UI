@@ -9,10 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import {
-  LocationMasterRecord,
-  generateLocationMasterData,
-} from './location-master.models';
+import { LocationMasterRecord } from './location-master.models';
 import { LocationEditComponent } from '../location-edit/location-edit.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DeleteConfirmationModalComponent, SuccessNotificationModalComponent } from 'shared/components/molecules';
@@ -77,10 +74,10 @@ export class LocationMasterComponent {
   // Full dataset of locations from API
   public readonly allData = signal<LocationMasterRecord[]>([]);
 
-  // Dropdown filter options
-  public blockOptions: string[] = ['All Blocks', 'A', 'B', 'BX', 'C', 'CX', 'ED', 'D', 'E', 'EX', 'F', '14', 'G', 'H', 'I', 'HS'];
-  public bayOptions: string[] = ['All Bays', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18'];
-  public rowOptions: string[] = ['All', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', '01', '02', '03', '04', '05', '06'];
+  // Dropdown filter options populated dynamically from API slots
+  public blockOptions: string[] = ['All Blocks'];
+  public bayOptions: string[] = ['All Bays'];
+  public rowOptions: string[] = ['All'];
   public readonly tierOptions = ['All', '-'];
   public readonly slotTypeOptions = ['All Types', '-'];
   public readonly capacityOptions = ['All', '1 × 20'];
@@ -303,43 +300,23 @@ export class LocationMasterComponent {
   });
 
   constructor() {
-    const existing = this.yardService.placedSlots();
-    if (existing && existing.length > 0) {
-      this.populateDataFromSlots(existing);
-    } else {
-      this.allData.set(
-        generateLocationMasterData().map((d) => ({
-          ...d,
-          stack: '-',
-          tier: '-',
-          slotType: '-',
-          capacity: '1 × 20',
-          status: '-',
-          occupied: '-',
-        }))
-      );
-    }
+    this.populateDataFromSlots(this.yardService.placedSlots());
 
-    // Reactively update whenever yardService.slots() emits
+    // Reactively update whenever yardService.placedSlots() emits
     effect(() => {
-      const slots = this.yardService.placedSlots();
-      if (slots && slots.length > 0) {
-        this.populateDataFromSlots(slots);
-      }
+      this.populateDataFromSlots(this.yardService.placedSlots());
     });
 
     // Ensure API endpoint api/parking-spots is called
     this.yardService.loadParkingSpots().subscribe({
       next: (slots) => {
-        if (slots && slots.length > 0) {
-          this.populateDataFromSlots(slots);
-        }
+        this.populateDataFromSlots(slots ?? []);
       },
     });
   }
 
   private populateDataFromSlots(slots: ParkingSlot[]): void {
-    const mapped = slots.map(mapParkingSlotToLocationRecord);
+    const mapped = (slots ?? []).map(mapParkingSlotToLocationRecord);
     this.allData.set(mapped);
 
     const blocks = new Set<string>();
@@ -350,15 +327,9 @@ export class LocationMasterComponent {
       if (r.bay && r.bay !== '-') bays.add(r.bay);
       if (r.row && r.row !== '-') rows.add(r.row);
     }
-    if (blocks.size > 0) {
-      this.blockOptions = ['All Blocks', ...Array.from(blocks).sort()];
-    }
-    if (bays.size > 0) {
-      this.bayOptions = ['All Bays', ...Array.from(bays).sort()];
-    }
-    if (rows.size > 0) {
-      this.rowOptions = ['All', ...Array.from(rows).sort()];
-    }
+    this.blockOptions = ['All Blocks', ...Array.from(blocks).sort()];
+    this.bayOptions = ['All Bays', ...Array.from(bays).sort()];
+    this.rowOptions = ['All', ...Array.from(rows).sort()];
   }
 
   public onSearchChange(val: string): void {

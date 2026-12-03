@@ -931,7 +931,7 @@
                 OPERATIONS CYCLE
               </span>
               <span class="rounded-md bg-purple-100 px-1.5 py-0.5 font-mono text-[9.5px] font-black text-purple-800 border border-purple-200 dark:bg-purple-950/60 dark:border-purple-800 dark:text-purple-300">
-                {{ selectedSlot()?.zoneLabel || 'BLOCK A (IMPORT)' }}
+                {{ selectedSlot()?.zoneLabel || (selectedSlot()?.block ? 'Block ' + selectedSlot()?.block : 'General Yard') }}
               </span>
             </div>
 

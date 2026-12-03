@@ -617,10 +617,38 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   // Compute Block Clusters for clean zoomed-out navigation (Active blocks strictly from API)
   public readonly blockClusters = computed<BlockCluster[]>(() => {
     const slots = this.allSlots();
-    const apiBlocks = this.yardSummary()?.blocks;
-    const blockKeys = (apiBlocks && Array.isArray(apiBlocks) && apiBlocks.length > 0)
-      ? apiBlocks
-      : Array.from(new Set(slots.map((s) => s.block).filter(Boolean) as string[]));
+    if (!slots || slots.length === 0) return [];
+
+    const apiBlocks = (this.yardSummary()?.blocks ?? [])
+      .map((b) => String(b).trim().toUpperCase())
+      .filter(Boolean);
+    const slotBlocks = Array.from(
+      new Set(slots.map((s) => (s.block ?? '').trim().toUpperCase()).filter(Boolean)),
+    );
+    const parentSubBlocks: Record<string, string[]> = {
+      B: ['BX'],
+      C: ['ED', 'CX'],
+      D: ['HS', 'DX'],
+      E: ['EX', 'E9'],
+      F: ['14'],
+    };
+    const groupedChildren = new Set<string>();
+    for (const [parent, children] of Object.entries(parentSubBlocks)) {
+      if (apiBlocks.includes(parent) || slotBlocks.includes(parent)) {
+        for (const ch of children) groupedChildren.add(ch);
+      }
+    }
+
+    const orderedBlocks: string[] = [];
+    for (const b of apiBlocks) {
+      if (!orderedBlocks.includes(b)) orderedBlocks.push(b);
+    }
+    for (const b of slotBlocks) {
+      if (!orderedBlocks.includes(b) && !groupedChildren.has(b)) {
+        orderedBlocks.push(b);
+      }
+    }
+
     const meta: Record<string, { title: string; icon: string; color: string }> = {
       A: { title: 'Block A', icon: 'apartment', color: '#0072B2' },
       B: { title: 'Block B', icon: 'directions_boat', color: '#E69F00' },
@@ -633,7 +661,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       I: { title: 'Block I', icon: 'policy', color: '#5a85b0' },
     };
 
-    // User-marked block anchor locations from reference Images 1, 2, 3:
+    // Preserved user-marked block card anchor locations matching reference layout:
     const userMarkedBlockCoords: Record<string, { lat: number; lng: number }> = {
       F: { lat: 18.90410, lng: 73.04588 },
       C: { lat: 18.90374, lng: 73.04668 },
@@ -645,31 +673,32 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       A: { lat: 18.90270, lng: 73.04742 },
       H: { lat: 18.90183, lng: 73.04683 },
     };
+    const dynamicPalette = ['#0072B2', '#E69F00', '#009E73', '#D55E00', '#CC79A7', '#56B4E9', '#ca8a04', '#7851A9', '#0ea5e9', '#14b8a6'];
 
     const clusters: BlockCluster[] = [];
 
-    for (const b of blockKeys) {
-      if (!userMarkedBlockCoords[b]) continue;
-      // Include sub-blocks for accurate totals: B includes BX, C includes ED/CX, D includes HS, E includes EX/E9, F includes 14
+    for (const b of orderedBlocks) {
+      const sub = parentSubBlocks[b] ?? [];
       const bSlots = slots.filter((s) => {
-        if (s.block === b) return true;
-        if (b === 'B' && s.block === 'BX') return true;
-        if (b === 'C' && (s.block === 'ED' || s.block === 'CX')) return true;
-        if (b === 'D' && s.block === 'HS') return true;
-        if (b === 'E' && (s.block === 'EX' || s.block === 'E9')) return true;
-        if (b === 'F' && s.block === '14') return true;
-        return false;
+        const sb = (s.block ?? '').trim().toUpperCase();
+        return sb === b || sub.includes(sb);
       });
+      if (bSlots.length === 0) continue;
 
-      const centerLat = userMarkedBlockCoords[b]?.lat ?? (bSlots.reduce((acc, s) => acc + s.lat, 0) / (bSlots.length || 1));
-      const centerLng = userMarkedBlockCoords[b]?.lng ?? (bSlots.reduce((acc, s) => acc + s.lng, 0) / (bSlots.length || 1));
+      const usable = bSlots.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng) && (s.lat !== 0 || s.lng !== 0));
+      const marked = userMarkedBlockCoords[b];
+      if (!marked && usable.length === 0) continue;
+
+      const centerLat = marked?.lat ?? usable.reduce((acc, s) => acc + s.lat, 0) / (usable.length || 1);
+      const centerLng = marked?.lng ?? usable.reduce((acc, s) => acc + s.lng, 0) / (usable.length || 1);
       const occupied = bSlots.filter((s) => s.status === 'occupied').length;
+      const fallbackColor = dynamicPalette[clusters.length % dynamicPalette.length];
 
       clusters.push({
         block: b,
         title: meta[b]?.title || `Block ${b}`,
-        icon: meta[b]?.icon || 'pin_drop',
-        color: meta[b]?.color || '#38bdf8',
+        icon: meta[b]?.icon || 'grid_view',
+        color: meta[b]?.color || fallbackColor,
         centerLat,
         centerLng,
         totalSlots: bSlots.length,
@@ -1175,13 +1204,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const isOccupied = slot.status === 'occupied';
       const use = slotUsage(slot);
 
-      // Every slot has the same sky-blue outline (Block F's colour) so only the Legend fill tells slots apart.
+      // Every slot defaults to the sky-blue outline unless the API supplies per-slot design colors.
       const blockColor = this.blockBorderColorMap['F'];
 
       // High-visibility parking location overlay with clear boundaries; the fill shows the Legend state.
       const showZones = this.layerZones();
-      let strokeColor = !showZones ? 'transparent' : isSlotSelected || inSearchedBlock ? '#facc15' : blockColor.stroke;
-      let fillColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : use.state === 'available' ? blockColor.fill : use.color;
+      let strokeColor = !showZones ? 'transparent' : isSlotSelected || inSearchedBlock ? '#facc15' : slot.strokeColor || blockColor.stroke;
+      let fillColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : use.state === 'available' ? slot.fillColor || blockColor.fill : use.color;
       let fillOpacity = !showZones ? 0 : isSlotSelected ? 0.70 : use.state === 'available' ? 0.18 : 0.6;
       let weight = !showZones ? 0 : isSlotSelected ? 3.5 : inSearchedBlock ? 3.0 : 2.0;
       let opacity = !showZones ? 0 : isSlotSelected || inSearchedBlock ? 1.0 : 0.95;
@@ -1209,7 +1238,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
             🌐 ${slot.lat.toFixed(6)}° N, ${slot.lng.toFixed(6)}° E
           </div>
           <div class="cfs-tip-sub" style="font-size:11px;color:#475569;font-weight:600;">
-            ${slot.zoneLabel}
+            ${slot.zoneLabel || (slot.block ? `Block ${slot.block}` : '')}
           </div>
           ${slot.tiers?.length
             ? slot.tiers
@@ -1629,11 +1658,15 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public flyToBlockCluster(cluster: BlockCluster): void {
+    const target = cluster.block.toUpperCase();
     const bSlots = this.allSlots().filter((s) => {
-      if (s.block === cluster.block) return true;
-      if (cluster.block === 'C' && s.block === 'ED') return true;
-      if (cluster.block === 'D' && s.block === 'HS') return true;
-      if (cluster.block === 'F' && s.block === '14') return true;
+      const sb = (s.block ?? '').toUpperCase();
+      if (sb === target) return true;
+      if (target === 'B' && sb === 'BX') return true;
+      if (target === 'C' && (sb === 'ED' || sb === 'CX')) return true;
+      if (target === 'D' && (sb === 'HS' || sb === 'DX')) return true;
+      if (target === 'E' && (sb === 'EX' || sb === 'E9')) return true;
+      if (target === 'F' && sb === '14') return true;
       return false;
     });
     if (bSlots.length > 0 && this.map) {
