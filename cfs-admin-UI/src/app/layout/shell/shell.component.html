@@ -479,13 +479,23 @@
       <router-outlet />
     </section>
 
-    <!-- Dashboard Footer -->
+    <!-- Dashboard Footer: the chevron collapses it to a thin bar and opens it again (remembered) -->
     <footer
-      class="flex items-center justify-between border-t border-gray-200/80 px-5 py-2 text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500">
-      <div class="flex-1 text-center text-[11px]">
-        © 2026 Prosper CFS (Container Freight Station). All rights reserved.
-      </div>
-      <span class="font-mono text-[10px]">v1.0.0</span>
+      class="flex items-center justify-between gap-2 border-t border-gray-200/80 px-5 text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500"
+      [class.py-2]="footerOpen()" [class.py-0.5]="!footerOpen()">
+      @if (footerOpen()) {
+        <div class="flex-1 text-center text-[11px]">
+          © 2026 Prosper CFS (Container Freight Station). All rights reserved.
+        </div>
+        <span class="font-mono text-[10px]">v1.0.0</span>
+      } @else {
+        <span class="flex-1"></span>
+      }
+      <button type="button" (click)="toggleFooter()" [attr.aria-expanded]="footerOpen()"
+        [attr.aria-label]="footerOpen() ? 'Collapse footer' : 'Show footer'" [title]="footerOpen() ? 'Collapse footer' : 'Show footer'"
+        class="grid h-6 w-6 place-items-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800">
+        <span class="material-icons" style="font-size: 18px">{{ footerOpen() ? 'expand_more' : 'expand_less' }}</span>
+      </button>
     </footer>
   </main>
 </div>

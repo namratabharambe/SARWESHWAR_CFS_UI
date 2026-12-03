@@ -93,7 +93,8 @@ const STEPS = ['Start', 'Drop'];
         <!-- Bottom: step progress and the step buttons -->
         <section class="op-card bottom">
           @if (show('progress')) {
-            <ol class="steps" aria-label="Progress">
+            <!-- Line: half filled while In Progress, full and glowing (with step 2 done) once Completed -->
+            <ol class="steps" aria-label="Progress" [class.half]="t.status !== 'Completed' && step() === 1" [class.full]="t.status === 'Completed'">
               @for (n of steps; track n; let i = $index) {
                 @let done = t.status === 'Completed' || i < step();
                 <li [class.done]="done" [class.cur]="!done && !waitFor() && (canWork() || t.status !== 'Completed') && i === step()"><b>@if (done) {<span class="material-icons">check</span>} @else {{{ i + 1 }}}</b><span>{{ n }}</span></li>
@@ -150,6 +151,9 @@ const STEPS = ['Start', 'Drop'];
     .steps li { position: relative; display: grid; gap: 6px; justify-items: center; }
     .steps li:not(:last-child)::after { content: ''; position: absolute; top: 20px; left: calc(50% + 26px); width: calc(100% - 52px); height: 4px; border-radius: 2px; background: var(--line); }
     .steps li.done::after { background: var(--blue); }
+    .steps.half li:first-child::after { background: linear-gradient(90deg, var(--blue) 50%, var(--line) 50%); }
+    .steps.full li:first-child::after { background: var(--green); box-shadow: 0 0 10px 1px rgba(18, 161, 80, .55); }
+    .steps.full .done b { background: var(--green); border-color: var(--green); box-shadow: 0 0 0 4px rgba(18, 161, 80, .2), 0 0 14px 2px rgba(18, 161, 80, .45); }
     .steps b { position: relative; z-index: 1; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--card); border: 3px solid var(--line); color: var(--muted); font-size: 18px; }
     .steps b .material-icons { font-size: 24px; }
     .steps .cur { color: var(--blue); } .steps .cur b { border-color: var(--blue); color: var(--blue); }

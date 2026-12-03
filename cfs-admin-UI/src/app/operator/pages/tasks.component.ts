@@ -17,21 +17,26 @@ const SELECT =
   imports: [RouterLink],
   template: `
     <!-- Tabs: Assigned (has an operator, not finished), Unassigned, Completed, All (?tab=unassigned|completed|all) -->
-    <nav class="tabs" role="tablist">
-      @for (b of tabs; track b.key) {
-        <a role="tab" [class.on]="tab() === b.key" [attr.aria-selected]="tab() === b.key" routerLink="." [queryParams]="{ tab: b.key }">
-          <span class="material-icons">{{ b.icon }}</span>{{ b.label }} ({{ counts()[b.key] }})
-        </a>
-      }
-    </nav>
+    <!-- Back to the Stacker Operator home, in one row with the tabs -->
+    <div class="tabrow">
+      <a class="op-back" routerLink="/stacker-operator" aria-label="Back" title="Back"><span class="material-icons">arrow_back</span></a>
+      <nav class="tabs" role="tablist">
+        @for (b of tabs; track b.key) {
+          <a role="tab" [class.on]="tab() === b.key" [attr.aria-selected]="tab() === b.key" routerLink="." [queryParams]="{ tab: b.key }">
+            <span class="material-icons">{{ b.icon }}</span>{{ b.label }} ({{ counts()[b.key] }})
+          </a>
+        }
+      </nav>
+    </div>
 
     <!-- Filter bar (same pattern as the Tasks page) -->
     <section class="op-card fbar">
       <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="relative min-w-[220px] flex-1 max-w-sm">
-          <span class="material-icons-outlined absolute left-3 top-2.5 text-sm text-slate-400">search</span>
-          <input type="text" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Search by task, container, block, operator..."
-            class="h-9 w-full rounded-xl border border-slate-200 bg-white/90 pl-9 pr-4 text-xs font-medium text-slate-900 placeholder-slate-400 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500" />
+        <!-- Wide, easy-to-see search: takes the free width of the row -->
+        <div class="relative min-w-[320px] flex-[2_1_420px]">
+          <span class="material-icons-outlined pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[22px] text-slate-500">search</span>
+          <input type="search" [value]="search()" (input)="search.set($any($event.target).value)" placeholder="Search by task, container, block, operator..." aria-label="Search tasks"
+            class="tsearch h-12 w-full rounded-xl border-2 border-slate-300 bg-white pl-11 pr-4 text-[15px] font-semibold text-slate-900 placeholder-slate-500 focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-white dark:placeholder-slate-400" />
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="flex h-9 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300" title="Total tasks">
@@ -148,7 +153,9 @@ const SELECT =
   `,
   styles: `
     /* Four tab buttons, "Assigned (4)": the open one solid blue, the others light with a border. */
-    .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .tabrow { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .tabrow .op-back { flex: none; }
+    .tabs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
     .tabs a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); color: var(--head); font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
     .tabs a:hover { border-color: var(--blue); }
     .tabs a .material-icons { font-size: 19px; }

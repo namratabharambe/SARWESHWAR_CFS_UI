@@ -28,21 +28,63 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
 
     @switch (store.dialog()?.kind) {
       @case ('createHold') {
-        <app-modal title="Create Hold" size="sm" (closed)="store.close()">
-          <form class="flex flex-col gap-3 text-xs font-bold" (ngSubmit)="createHold()">
-            <label class="flex flex-col gap-1">Hold Type
-              <select name="type" [class]="field" [ngModel]="holdType()" (ngModelChange)="holdType.set($event)">
-                @for (t of holdTypes; track t) {<option>{{ t }}</option>}
-              </select>
+        <app-modal title="Create Hold" size="md" (closed)="store.close()">
+          <form class="flex flex-col gap-4 text-xs" (ngSubmit)="createHold()" novalidate>
+            <!-- Which container the hold is for -->
+            @if (container(); as c) {
+              <div class="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-800/60">
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"><span class="material-icons text-[22px]">lock</span></span>
+                <div class="min-w-0 flex-1">
+                  <p class="font-mono text-sm font-bold tracking-wide text-slate-900 dark:text-white">{{ c.containerNo }}</p>
+                  <p class="mt-0.5 flex flex-wrap gap-x-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span>Location: <b class="text-slate-700 dark:text-slate-200">{{ slot() }}</b></span>
+                    @if (gateIn()) {<span>Gate In: <b class="text-slate-700 dark:text-slate-200">{{ gateIn() }}</b></span>}
+                  </p>
+                </div>
+              </div>
+            }
+
+            <!-- 1. Hold type -->
+            <fieldset class="flex flex-col gap-2">
+              <legend class="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Hold Type <span class="text-red-500">*</span></legend>
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Hold type">
+                @for (t of holdTypes; track t) {
+                  <button type="button" role="radio" [attr.aria-checked]="holdType() === t" (click)="holdType.set(t)"
+                    class="flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-left text-xs font-semibold transition-colors"
+                    [class.border-brand]="holdType() === t" [class.bg-brand/10]="holdType() === t" [class.text-brand]="holdType() === t"
+                    [class.border-slate-200]="holdType() !== t" [class.text-slate-700]="holdType() !== t" [class.hover:border-slate-300]="holdType() !== t"
+                    [class.dark:border-slate-700]="holdType() !== t" [class.dark:text-slate-200]="holdType() !== t">
+                    <span class="material-icons text-[18px]">{{ holdIcon(t) }}</span>{{ t }}
+                  </button>
+                }
+              </div>
+            </fieldset>
+
+            <!-- 2. Reason -->
+            <label class="flex flex-col gap-1.5">
+              <span class="flex items-baseline justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <span>Reason <span class="text-red-500">*</span></span>
+                <span class="font-medium normal-case tracking-normal text-slate-400">{{ reason().length }}/250</span>
+              </span>
+              <textarea name="reason" rows="3" maxlength="250" [class]="field + ' !h-auto py-2 resize-none'" [class.!border-red-400]="tried() && !reason().trim()"
+                placeholder="Why is this container being held? e.g. Awaiting customs inspection" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
+              @if (tried() && !reason().trim()) {<span class="flex items-center gap-1 font-semibold text-red-600"><span class="material-icons text-sm">error</span>Reason is required.</span>}
             </label>
-            <label class="flex flex-col gap-1">Reason
-              <textarea name="reason" rows="2" [class]="field + ' !h-auto py-2'" placeholder="Enter reason for hold" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
-              @if (tried() && !reason().trim()) {<span class="font-semibold text-red-600">Reason is required.</span>}
+
+            <!-- 3. Remarks -->
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Remarks <span class="font-medium normal-case tracking-normal text-slate-400">(optional)</span></span>
+              <input name="remarks" [class]="field" placeholder="Reference no., contact or other notes" [ngModel]="remarks()" (ngModelChange)="remarks.set($event)" />
             </label>
-            <label class="flex flex-col gap-1">Remarks (Optional)
-              <input name="remarks" [class]="field" [ngModel]="remarks()" (ngModelChange)="remarks.set($event)" />
-            </label>
-            <div class="flex justify-end gap-2"><button type="button" [class]="ghost" (click)="store.close()">Cancel</button><button type="submit" [class]="yellow">Create Hold</button></div>
+
+            <p class="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+              <span class="material-icons text-base">info</span>Movement of this container is restricted until the hold is released.
+            </p>
+
+            <div class="-mx-1 flex justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <button type="button" [class]="ghost" (click)="store.close()">Cancel</button>
+              <button type="submit" [class]="yellow + ' inline-flex items-center gap-1.5'"><span class="material-icons text-base">lock</span>Create Hold</button>
+            </div>
           </form>
         </app-modal>
       }
@@ -105,6 +147,10 @@ export class InventoryDialogsComponent {
   public readonly store = inject(InventoryStoreService);
 
   public readonly holdTypes = HOLD_TYPES;
+  /** Icon per hold type (Create Hold tiles). */
+  public holdIcon(t: string): string {
+    return ({ 'Customs Hold': 'policy', 'Damage Hold': 'report_problem', 'Finance Hold': 'payments', 'Operational Hold': 'engineering', 'Inspection Hold': 'search' } as Record<string, string>)[t] ?? 'lock';
+  }
   public readonly ghost = GHOST;
   public readonly yellow = YELLOW;
   public readonly blue = BLUE;

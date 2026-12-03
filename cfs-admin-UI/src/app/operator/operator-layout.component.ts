@@ -22,7 +22,7 @@ const NAV = [
   styleUrl: './operator.scss',
   template: `
     <div class="op flex flex-col gap-4">
-      <!-- No header row on the Yard Map and task screens (each has its own Back), so the map gets the height -->
+      <!-- No header row on the Yard Map, task, task list, Container Search, Manual Move, Alerts and Break / Status screens (each has its own Back) -->
       @if (!fullScreen()) {
         <header class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div class="flex items-center gap-3">
@@ -60,7 +60,7 @@ const NAV = [
       @if (parts()[0] !== 'task') {
       <nav class="op-tabbar" aria-label="Stacker Operator">
         @for (b of bar; track b[0]) {
-          <a [routerLink]="b[0]" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: false }">
+          <a [routerLink]="b[0]" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: b[0] === '/stacker-operator' }">
             <span class="material-icons">{{ b[1] }}</span>{{ b[2] }}
             @if (b[0] === 'alerts' && s.alerts.length) { <b>{{ s.alerts.length }}</b> }
           </a>
@@ -103,7 +103,7 @@ export class OperatorLayoutComponent {
   readonly nav = NAV;
   /** Bottom bar: [route, icon, label]. */
   readonly bar = [
-    ['tasks', 'assignment', 'Tasks'], ['manual-move', 'swap_horiz', 'Manual Move'], ['search', 'search', 'Container Search'],
+    ['/stacker-operator', 'home', 'Home'], ['tasks', 'assignment', 'Tasks'], ['manual-move', 'swap_horiz', 'Manual Move'], ['search', 'search', 'Container Search'],
     ['yard-map', 'location_on', 'Yard Map'], ['alerts', 'notifications', 'Alerts'], ['profile', 'free_breakfast', 'Break / Status'],
   ];
   private readonly router = inject(Router);
@@ -111,8 +111,11 @@ export class OperatorLayoutComponent {
   /** Path below /stacker-operator, e.g. ['task', 'TSK-1']. */
   readonly parts = computed(() => this.url().split('?')[0].split('/').filter(Boolean).slice(1));
   readonly atHome = computed(() => this.parts().length === 0);
-  /** Screens that use the whole height themselves: Yard Map (map + toolbar), task (focus view, no bottom bar). */
-  readonly fullScreen = computed(() => ['yard-map', 'task'].includes(this.parts()[0]));
+  /**
+   * Screens without the header row: Yard Map (map + toolbar), task (focus view, no bottom bar), task list (Back in its
+   * tab row), Container Search (Back beside the search bar), Manual Move, Alerts and Break / Status (Back beside the title).
+   */
+  readonly fullScreen = computed(() => ['yard-map', 'task', 'tasks', 'search', 'manual-move', 'alerts', 'profile'].includes(this.parts()[0]));
 
   /**
    * The cascading chain of the task on screen (task or blocked screen): Sub 1 ... Sub n, then Main, in work order,

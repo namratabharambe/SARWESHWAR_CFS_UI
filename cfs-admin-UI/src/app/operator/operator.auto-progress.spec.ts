@@ -14,7 +14,7 @@ const task = (id: string, container: string, status: Task['status']): Task => ({
 const ev = (container: string, kind: 'PICK' | 'DROP', at: string) => ({ containerNumber: container, eventStatus: kind, pickupDetected: kind === 'PICK', dropDetected: kind === 'DROP', eventTimestamp: at });
 
 describe('Stacker operator: tasks move on by themselves from GET /yard-events/recent', () => {
-  it('pick after creation -> In Progress; pick + drop -> Completed; older events ignored; one call per change of open tasks', () => {
+  it('pick after creation -> In Progress; a drop never completes the task (only Confirm Drop does); older events ignored; one call per change of open tasks', () => {
     localStorage.clear();
     const calls: string[] = [];
     const latest = signal<Task[]>([task('A', 'MSKU1111111', 'Assigned'), task('B', 'MSKU2222222', 'Assigned'), task('C', 'MSKU3333333', 'Assigned')]);
@@ -37,11 +37,11 @@ describe('Stacker operator: tasks move on by themselves from GET /yard-events/re
     TestBed.flushEffects();
     expect(recentYardEvents).toHaveBeenCalledTimes(1);
     expect(recentYardEvents).toHaveBeenCalledWith(50);
-    expect(calls).toEqual(['A In Progress', 'B Completed']);
+    expect(calls).toEqual(['A In Progress', 'B In Progress']); // B's drop does not complete it
     // The operator is told what happened, in plain words
     expect(shown.mock.calls.map((c) => c[0])).toEqual([
       'MSKU1111111: the yard reported the pickup. Task A is now In Progress. Next: drop it at A-DEST.',
-      'MSKU2222222: the yard reported the drop at B-DEST. Task B is completed.',
+      'MSKU2222222: the yard reported the pickup. Task B is now In Progress. Next: drop it at B-DEST.',
     ]);
 
     latest.update((l) => l.map((t) => ({ ...t }))); // same open tasks reloaded: no new call
