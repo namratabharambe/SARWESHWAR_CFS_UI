@@ -67,8 +67,8 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
     // Reactively re-render slots whenever yardService.slots updates from the endpoint
     effect(() => {
       const slots = this.yardService.placedSlots();
-      if (this.map && slots && slots.length > 0) {
-        this.renderSlots(slots);
+      if (this.map) {
+        this.renderSlots(slots ?? []);
       }
     });
   }
@@ -131,16 +131,13 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
       this.map.fitBounds(this.YARD_VIEW_BOUNDS, { padding: [2, 2] });
 
       // Initial render from current yardService slots
-      const currentSlots = this.yardService.placedSlots();
-      if (currentSlots && currentSlots.length > 0) {
-        this.renderSlots(currentSlots);
-      }
+      this.renderSlots(this.yardService.placedSlots() ?? []);
 
       // Fetch live parking spots from api/parking-spots
       this.yardService.loadParkingSpots().subscribe({
         next: (loadedSlots) => {
-          if (this.map && loadedSlots && loadedSlots.length > 0) {
-            this.renderSlots(loadedSlots);
+          if (this.map) {
+            this.renderSlots(loadedSlots ?? []);
           }
         },
       });
@@ -174,12 +171,12 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
               [slot.lat + 0.000025, slot.lng + 0.000012],
             ];
 
-      const block = (slot.block || 'A').toUpperCase();
+      const block = (slot.block || 'YARD').toUpperCase();
       const colors = this.blockColorMap[block] || { stroke: '#06b6d4', fill: '#06b6d4' };
       const isOccupied = slot.status === 'occupied';
 
-      const strokeColor = colors.stroke;
-      const fillColor = colors.fill;
+      const strokeColor = slot.strokeColor || colors.stroke;
+      const fillColor = slot.fillColor || colors.fill;
       const fillOpacity = 0.88;
       const weight = 1;
       const opacity = 0.95;

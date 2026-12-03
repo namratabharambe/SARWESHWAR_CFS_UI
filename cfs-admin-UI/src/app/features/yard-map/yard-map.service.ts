@@ -16,7 +16,6 @@ import {
   GpsPoint,
   CargoCategory,
 } from './yard-map.models';
-import { CFS_GPS_SLOTS, CFS_GEO_BOUNDS, CfsGpsSlot, GpsCoordinate, RAW_CFS_GEOFENCES } from './yard-map-data';
 import { AuthService } from 'core/auth/auth.service';
 import { DropLocation, TaskApi } from '../tasks/task-api';
 import { forkJoin } from 'rxjs';
@@ -183,223 +182,219 @@ function projectGpsToCanvas(lat: number, lng: number): { x: number; y: number } 
   return { x: +x.toFixed(2), y: +y.toFixed(2) };
 }
 
-// Canonical survey coordinates for ground strips & special horizontal pads
-const CANONICAL_HORIZONTAL_PADS: Record<string, { coords: number[][]; angle?: number }> = {
-  // EX-3 pad (Image 3: 2 horizontal containers on concrete ground strip)
-  'ex-3-a': {
-    coords: [
-      [18.902427906631754, 73.04628149455395],
-      [18.90240633735457, 73.04628417676297],
-      [18.9024101436978, 73.04633379762974],
-      [18.902431959118264, 73.04633181837121],
-    ],
-    angle: -4.6,
-  },
-  'ex-3-b': {
-    coords: [
-      [18.902431528460333, 73.04633311760374],
-      [18.902411227964667, 73.04633445870824],
-      [18.90241376552676, 73.04637603294798],
-      [18.902434521501444, 73.04637506604195],
-    ],
-    angle: -3.7,
-  },
-  // EX-1 pad (Image 5: 2 horizontal containers on concrete ground strip)
-  'ex-1-a': {
-    coords: [
-      [18.90310441925212, 73.04621837321604],
-      [18.90309943167887, 73.04615996579976],
-      [18.90307396863015, 73.04616338793123],
-      [18.903079015731617, 73.04622032524921],
-    ],
-    angle: -5.2,
-  },
-  'ex-1-b': {
-    coords: [
-      [18.90307878998288, 73.04622248595562],
-      [18.903104165500842, 73.04621980374661],
-      [18.90310924060397, 73.04627881234494],
-      [18.903083865086774, 73.04628149455395],
-    ],
-    angle: -5.2,
-  },
-  // E-31 pad (Image 4: horizontal containers between Block E rows)
-  'e-31-a': {
-    coords: [
-      [18.902682135599477, 73.04623441514798],
-      [18.90268721071541, 73.04628805932828],
-      [18.902660566355042, 73.04629074153729],
-      [18.902655363221797, 73.04623771438541],
-    ],
-    angle: -9.5,
-  },
-  'e-31-b': {
-    coords: [
-      [18.90268721071541, 73.04628940043278],
-      [18.902694823389016, 73.04633768019505],
-      [18.90266691025076, 73.04634036240407],
-      [18.902660364345646, 73.04629057645798],
-    ],
-    angle: -9.5,
-  },
+const DYNAMIC_BLOCK_META: Record<string, { zone: YardZoneType; zoneLabel: string; cycle: string }> = {
+  A: { zone: 'stacking-import', zoneLabel: 'Block A (Import Stacking)', cycle: 'Import Clearance Cycle' },
+  B: { zone: 'stacking-export', zoneLabel: 'Block B (Export Staging)', cycle: 'Export Buffer Cycle' },
+  BX: { zone: 'stacking-export', zoneLabel: 'Block BX (Export Extension)', cycle: 'Export Buffer Cycle' },
+  C: { zone: 'empty-depot', zoneLabel: 'Block C (Empty Depot)', cycle: 'Empty Storage Cycle' },
+  CX: { zone: 'empty-depot', zoneLabel: 'Block C (Empty Depot)', cycle: 'Empty Storage Cycle' },
+  ED: { zone: 'empty-depot', zoneLabel: 'Empty Depot (ED-1)', cycle: 'Empty Storage Cycle' },
+  D: { zone: 'truck-parking', zoneLabel: 'Block D (General Yard)', cycle: 'General Staging Cycle' },
+  E: { zone: 'stacking-export', zoneLabel: 'Block E (Export Staging)', cycle: 'Export Buffer Cycle' },
+  EX: { zone: 'stacking-export', zoneLabel: 'Block EX (Export Staging Extension)', cycle: 'Export Buffer Cycle' },
+  E9: { zone: 'stacking-export', zoneLabel: 'Block E9 (Export Staging)', cycle: 'Export Buffer Cycle' },
+  F: { zone: 'truck-parking', zoneLabel: 'Block F (Trailer Parking)', cycle: 'Trailer Marshalling Cycle' },
+  '14': { zone: 'truck-parking', zoneLabel: 'Bay 14 Marshalling', cycle: 'Trailer Marshalling Cycle' },
+  G: { zone: 'truck-parking', zoneLabel: 'Block G (Heavy Ground Storage)', cycle: 'General Staging Cycle' },
+  H: { zone: 'reefer-parking', zoneLabel: 'Block H (Reefer Grid)', cycle: 'Reefer Cold Chain Cycle' },
+  I: { zone: 'inspection-bay', zoneLabel: 'Block I (Customs Shed)', cycle: 'Customs Examination Cycle' },
+  HS: { zone: 'inspection-bay', zoneLabel: 'Hazardous Grid (HS)', cycle: 'Hazardous Cargo Cycle' },
 };
 
-function isHorizontalSlotName(name: string, block: string, bay: string): boolean {
-  const n = (name || '').toUpperCase();
-  if (n.startsWith('EX') || n.startsWith('BX') || n.startsWith('CX')) return true;
-  if (n.startsWith('E-31') || n.startsWith('E-33') || n.startsWith('E-35') || n.startsWith('E-45') || n.startsWith('E-47')) return true;
-  if (block === 'G' && ['37', '39', '45', '47', '49', '51'].includes(bay)) return true;
-  if (block === 'H') return true;
-  if (block === 'F' || block === '14') return true;
-  if (block === 'B' && ['15', '17'].includes(bay)) return true;
-  if (block === 'I' && bay === '55') return true;
-  return false;
+function parsePolygonPoint(raw: any, geoJsonOrder: boolean): GpsPoint | null {
+  if (Array.isArray(raw) && raw.length >= 2) {
+    const first = Number(raw[0]);
+    const second = Number(raw[1]);
+    const lat = geoJsonOrder ? second : first;
+    const lng = geoJsonOrder ? first : second;
+    return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? { lat, lng } : null;
+  }
+  if (raw && typeof raw === 'object') {
+    const lat = Number(raw.lat ?? raw.Lat ?? raw.latitude ?? raw.Latitude ?? raw.y);
+    const lng = Number(raw.lng ?? raw.Lng ?? raw.lon ?? raw.Lon ?? raw.longitude ?? raw.Longitude ?? raw.x);
+    return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? { lat, lng } : null;
+  }
+  return null;
 }
 
-// Build quick lookup map for pre-surveyed coordinates from Geofences dataset & GPS slots
-const geofenceLookup = new Map<string, { coords: number[][]; angle?: number }>();
-if (typeof RAW_CFS_GEOFENCES !== 'undefined' && Array.isArray(RAW_CFS_GEOFENCES)) {
-  for (const gf of RAW_CFS_GEOFENCES) {
-    if (gf && gf.name) {
-      const clean = gf.name.trim().toLowerCase();
-      geofenceLookup.set(clean, gf);
-      const withoutSuffix = clean.replace(/-\d+$/, '');
-      if (!geofenceLookup.has(withoutSuffix)) {
-        geofenceLookup.set(withoutSuffix, gf);
-      }
+/** Extracts dynamic polygon vertices sent by the API (array of points/tuples, JSON string, or GeoJSON). */
+function extractPolygonPoints(dto: any): GpsPoint[] {
+  const geoCoords = dto?.geometry?.coordinates ?? dto?.Geometry?.Coordinates;
+  let candidate: any =
+    dto?.polygonPoints ??
+    dto?.PolygonPoints ??
+    dto?.polygon ??
+    dto?.Polygon ??
+    dto?.vertices ??
+    dto?.Vertices ??
+    dto?.boundary ??
+    dto?.Boundary ??
+    dto?.coordinates ??
+    dto?.Coordinates ??
+    geoCoords;
+
+  let isGeoJson = !!geoCoords;
+  if (typeof candidate === 'string') {
+    try {
+      candidate = JSON.parse(candidate);
+    } catch {
+      return [];
     }
   }
-}
+  if (candidate && !Array.isArray(candidate) && typeof candidate === 'object' && Array.isArray(candidate.coordinates)) {
+    isGeoJson = isGeoJson || String(candidate.type ?? '').toLowerCase() === 'polygon';
+    candidate = candidate.coordinates;
+  }
+  if (!Array.isArray(candidate) || candidate.length === 0) return [];
 
-if (typeof CFS_GPS_SLOTS !== 'undefined' && Array.isArray(CFS_GPS_SLOTS)) {
-  for (const s of CFS_GPS_SLOTS) {
-    if (s && s.code && s.polygon && s.polygon.length >= 4) {
-      const coords = s.polygon.map((p: any) => [p.lat, p.lng]);
-      const clean = s.code.trim().toLowerCase();
-      const entry = { coords, angle: s.orientationAngle };
-      geofenceLookup.set(clean, entry);
-      const withoutSuffix = clean.replace(/-\d+$/, '');
-      if (!geofenceLookup.has(withoutSuffix)) {
-        geofenceLookup.set(withoutSuffix, entry);
-      }
+  // Unwrap GeoJSON outer ring [[[lng, lat], ...]]
+  const ring = Array.isArray(candidate[0]) && Array.isArray(candidate[0][0]) ? candidate[0] : candidate;
+  if (!Array.isArray(ring)) return [];
+
+  const points = ring
+    .map((pt: any) => parsePolygonPoint(pt, isGeoJson))
+    .filter((pt: GpsPoint | null): pt is GpsPoint => pt !== null);
+
+  if (points.length > 3) {
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (Math.abs(first.lat - last.lat) < 1e-9 && Math.abs(first.lng - last.lng) < 1e-9) {
+      points.pop();
     }
   }
+  return points.length >= 3 ? points : [];
 }
 
-// Canonical horizontal pads take precedence
-for (const [key, val] of Object.entries(CANONICAL_HORIZONTAL_PADS)) {
-  geofenceLookup.set(key, val);
-  geofenceLookup.set(`${key}-1`, val);
+/** Generates a container footprint rectangle rotated by `angleDeg` around `(lat, lng)`. */
+function buildDynamicSlotPolygon(lat: number, lng: number, lengthMeters: number, widthMeters: number, angleDeg: number): GpsPoint[] {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return [];
+  const halfL = Math.max(1, lengthMeters) / 2;
+  const halfW = Math.max(1, widthMeters) / 2;
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const mPerDegLat = 111000;
+  const mPerDegLng = 111320 * Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+
+  const localCorners: [number, number][] = [
+    [-halfL, -halfW],
+    [halfL, -halfW],
+    [halfL, halfW],
+    [-halfL, halfW],
+  ];
+
+  return localCorners.map(([u, v]) => {
+    const dx = u * cos - v * sin;
+    const dy = u * sin + v * cos;
+    return {
+      lat: lat - dy / mPerDegLat,
+      lng: lng + dx / mPerDegLng,
+    };
+  });
 }
-geofenceLookup.set('ex-2-a', CANONICAL_HORIZONTAL_PADS['ex-3-a']);
-geofenceLookup.set('ex-2-a-1', CANONICAL_HORIZONTAL_PADS['ex-3-a']);
+
+function normalizeZoneType(rawZone: unknown, fallbackZone: YardZoneType): YardZoneType {
+  const z = String(rawZone ?? '').trim().toLowerCase();
+  if (!z) return fallbackZone;
+  if (z.includes('import')) return 'stacking-import';
+  if (z.includes('export')) return 'stacking-export';
+  if (z.includes('empty')) return 'empty-depot';
+  if (z.includes('reefer') || z.includes('cold')) return 'reefer-parking';
+  if (z.includes('inspect') || z.includes('custom') || z.includes('exam') || z.includes('hazard')) return 'inspection-bay';
+  if (z.includes('weigh')) return 'weighbridge';
+  if (z.includes('gate')) return 'gate-lane';
+  if (z.includes('truck') || z.includes('trailer') || z.includes('park') || z.includes('general')) return 'truck-parking';
+  return fallbackZone;
+}
+
+function normalizeSlotStatus(dto: any, activeContainers: number): ParkingSlotStatus {
+  const raw = String(dto?.status ?? dto?.Status ?? '').trim().toLowerCase();
+  if (raw === 'available' || raw === 'occupied' || raw === 'reserved' || raw === 'maintenance' || raw === 'incoming') {
+    return raw;
+  }
+  if (dto?.isMaintenance || raw === 'blocked' || raw === 'disabled') return 'maintenance';
+  if (dto?.isReserved) return 'reserved';
+  if (dto?.isIncoming) return 'incoming';
+  if (dto?.isOccupied === true || activeContainers > 0) return 'occupied';
+  return 'available';
+}
+
+function finiteNumber(...values: any[]): number | undefined {
+  for (const v of values) {
+    if (v !== null && v !== undefined && v !== '') {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return undefined;
+}
 
 /**
- * Maps a ParkingSpotDto from api/parking-spots to a full ParkingSlot model
+ * Maps a ParkingSpotDto from api/parking-spots to a full ParkingSlot model using strictly API-supplied data.
  */
 function mapApiParkingSpotToParkingSlot(dto: any): ParkingSlot {
-  const id = String(dto.id || dto.Id || `spot-${Math.random().toString(36).substring(2, 9)}`);
-  const name = String(dto.name || dto.Name || '').trim();
-  const code = name;
-  const lat = Number(dto.centerLatitude ?? dto.CenterLatitude ?? 0);
-  const lng = Number(dto.centerLongitude ?? dto.CenterLongitude ?? 0);
+  const id = String(dto.id ?? dto.Id ?? `spot-${Math.random().toString(36).substring(2, 9)}`);
+  const name = String(dto.name ?? dto.Name ?? dto.slotName ?? dto.SlotName ?? dto.code ?? dto.Code ?? '').trim();
+  const code = String(dto.code ?? dto.Code ?? name).trim() || name;
 
-  // Extract block from name (e.g. "A-1-A" -> "A", "ED-1" -> "ED", "B-25-F" -> "B")
-  const parts = name.split(/[-\s]+/);
-  let block = (parts[0] || 'A').toUpperCase();
-  if (name.startsWith('ED')) block = 'ED';
-  else if (name.startsWith('HS')) block = 'HS';
-  else if (name.startsWith('14')) block = '14';
-  else if (name.startsWith('BX')) block = 'BX';
-  else if (name.startsWith('CX')) block = 'CX';
-  else if (name.startsWith('EX')) block = 'EX';
-  else if (name.startsWith('E9')) block = 'E';
+  let polygonPoints = extractPolygonPoints(dto);
+  const rawLat = finiteNumber(dto.centerLatitude, dto.CenterLatitude, dto.lat, dto.Lat, dto.latitude, dto.Latitude);
+  const rawLng = finiteNumber(dto.centerLongitude, dto.CenterLongitude, dto.lng, dto.Lng, dto.longitude, dto.Longitude);
+  const lat =
+    rawLat !== undefined && (rawLat !== 0 || polygonPoints.length === 0)
+      ? rawLat
+      : polygonPoints.reduce((acc, p) => acc + p.lat, 0) / (polygonPoints.length || 1);
+  const lng =
+    rawLng !== undefined && (rawLng !== 0 || polygonPoints.length === 0)
+      ? rawLng
+      : polygonPoints.reduce((acc, p) => acc + p.lng, 0) / (polygonPoints.length || 1);
+
+  const parts = name.split(/[-\s]+/).filter(Boolean);
+  const explicitBlock = dto.block ?? dto.Block ?? dto.blockName ?? dto.BlockName ?? dto.yardBlock ?? dto.YardBlock;
+  const fallbackBayAsBlock = dto.bay != null && !/^\d+$/.test(String(dto.bay).trim()) ? String(dto.bay).trim() : '';
+  const block = (
+    explicitBlock != null && String(explicitBlock).trim()
+      ? String(explicitBlock).trim()
+      : parts[0] || fallbackBayAsBlock || 'YARD'
+  ).toUpperCase();
 
   const bay = dto.bay !== undefined ? String(dto.bay) : dto.Bay !== undefined ? String(dto.Bay) : parts[1] || '';
   const row = dto.row !== undefined ? String(dto.row) : dto.Row !== undefined ? String(dto.Row) : parts[2] || '';
-  const stack = dto.stackNumber !== undefined ? String(dto.stackNumber) : dto.StackNumber !== undefined ? String(dto.StackNumber) : dto.stack !== undefined ? String(dto.stack) : '';
-  const stackNumber = dto.stackNumber != null ? Number(dto.stackNumber) : dto.StackNumber != null ? Number(dto.StackNumber) : undefined;
-  const activeContainers = Number(dto.activeContainers ?? dto.ActiveContainers ?? 0);
-  const status: ParkingSlotStatus = activeContainers > 0 ? 'occupied' : 'available';
+  const stack =
+    dto.stackNumber !== undefined
+      ? String(dto.stackNumber)
+      : dto.StackNumber !== undefined
+        ? String(dto.StackNumber)
+        : dto.stack !== undefined
+          ? String(dto.stack)
+          : parts[3] || '';
+  const stackNumber = finiteNumber(dto.stackNumber, dto.StackNumber, dto.stack);
+  const activeContainers = finiteNumber(dto.activeContainers, dto.ActiveContainers, dto.containerCount) ?? 0;
+  const status = normalizeSlotStatus(dto, activeContainers);
 
-  let zone: YardZoneType = 'truck-parking';
-  let zoneLabel = `Block ${block} (General Yard)`;
-  let cycle = 'General Staging Cycle';
+  const defaults = DYNAMIC_BLOCK_META[block];
+  const zone = normalizeZoneType(dto.zoneType ?? dto.ZoneType ?? dto.zone ?? dto.Zone, defaults?.zone ?? 'truck-parking');
+  const zoneLabel =
+    String(dto.zoneLabel ?? dto.ZoneLabel ?? dto.zoneName ?? dto.ZoneName ?? dto.blockLabel ?? dto.BlockLabel ?? dto.description ?? dto.Description ?? '').trim() ||
+    defaults?.zoneLabel ||
+    `Block ${block}`;
+  const cycle =
+    String(dto.cycle ?? dto.Cycle ?? dto.operationCycle ?? dto.OperationCycle ?? '').trim() ||
+    defaults?.cycle ||
+    'General Staging Cycle';
 
-  if (block === 'A') {
-    zone = 'stacking-import';
-    zoneLabel = 'Block A (Import Stacking)';
-    cycle = 'Import Clearance Cycle';
-  } else if (block === 'B' || block === 'BX') {
-    zone = 'stacking-export';
-    zoneLabel = block === 'BX' ? 'Block BX (Export Extension)' : 'Block B (Export Staging)';
-    cycle = 'Export Buffer Cycle';
-  } else if (block === 'C' || block === 'CX' || block === 'ED') {
-    zone = 'empty-depot';
-    zoneLabel = block === 'ED' ? 'Empty Depot (ED-1)' : 'Block C (Empty Depot)';
-    cycle = 'Empty Storage Cycle';
-  } else if (block === 'D') {
-    zone = 'truck-parking';
-    zoneLabel = 'Block D (General Yard)';
-    cycle = 'General Staging Cycle';
-  } else if (block === 'E' || block === 'EX' || block === 'E9') {
-    zone = 'stacking-export';
-    zoneLabel = block === 'EX' ? 'Block EX (Export Staging Extension)' : 'Block E (Export Staging)';
-    cycle = 'Export Buffer Cycle';
-  } else if (block === 'F' || block === '14') {
-    zone = 'truck-parking';
-    zoneLabel = block === '14' ? 'Bay 14 Marshalling' : 'Block F (Trailer Parking)';
-    cycle = 'Trailer Marshalling Cycle';
-  } else if (block === 'G') {
-    zone = 'truck-parking';
-    zoneLabel = 'Block G (Heavy Ground Storage)';
-    cycle = 'General Staging Cycle';
-  } else if (block === 'H') {
-    zone = 'reefer-parking';
-    zoneLabel = 'Block H (Reefer Grid)';
-    cycle = 'Reefer Cold Chain Cycle';
-  } else if (block === 'I' || block === 'HS') {
-    zone = 'inspection-bay';
-    zoneLabel = block === 'HS' ? 'Hazardous Grid (HS)' : 'Block I (Customs Shed)';
-    cycle = block === 'HS' ? 'Hazardous Cargo Cycle' : 'Customs Examination Cycle';
-  }
+  const isoRaw = dto.isoCode ?? dto.IsoCode ?? dto.containerSize ?? dto.ContainerSize ?? dto.sizeType ?? dto.SizeType ?? dto.size ?? dto.Size;
+  const isoStr = isoRaw != null ? String(isoRaw).trim().toUpperCase() : '';
+  const isFortyFoot = isoStr.startsWith('40') || isoStr.startsWith('45');
+  const lengthMeters = finiteNumber(dto.lengthMeters, dto.LengthMeters, dto.length, dto.Length) ?? (isFortyFoot ? 12.19 : 6.06);
+  const widthMeters = finiteNumber(dto.widthMeters, dto.WidthMeters, dto.width, dto.Width) ?? 2.44;
 
-  // Check if an exact surveyed geofence polygon exists for this slot name
-  let polygonPoints: GpsPoint[] = [];
-  const cleanLower = name.toLowerCase();
-  const matchedGf = geofenceLookup.get(cleanLower) || geofenceLookup.get(cleanLower.replace(/-\d+$/, ''));
+  const explicitAngle = finiteNumber(dto.orientationAngle, dto.OrientationAngle, dto.angle, dto.Angle, dto.rotation, dto.Rotation, dto.heading, dto.Heading);
+  const orientationRaw = String(dto.orientation ?? dto.Orientation ?? '').trim().toLowerCase();
+  const requestedAngle = explicitAngle ?? (orientationRaw.startsWith('h') ? 0 : 90);
 
-  if (matchedGf && matchedGf.coords && matchedGf.coords.length >= 4) {
-    polygonPoints = [
-      { lat: matchedGf.coords[0][0], lng: matchedGf.coords[0][1] },
-      { lat: matchedGf.coords[1][0], lng: matchedGf.coords[1][1] },
-      { lat: matchedGf.coords[2][0], lng: matchedGf.coords[2][1] },
-      { lat: matchedGf.coords[3][0], lng: matchedGf.coords[3][1] },
-    ];
-  } else {
-    // Generate container boundary polygon around center coordinate
-    const isHoriz = isHorizontalSlotName(name, block, bay);
-    if (isHoriz) {
-      // Horizontal 20ft container: length along longitude ~6.05m (halfLng ~0.000027), width along latitude ~2.44m (halfLat ~0.000012)
-      const halfLat = 0.000012;
-      const halfLng = 0.000027;
-      polygonPoints = [
-        { lat: lat + halfLat, lng: lng - halfLng },
-        { lat: lat + halfLat, lng: lng + halfLng },
-        { lat: lat - halfLat, lng: lng + halfLng },
-        { lat: lat - halfLat, lng: lng - halfLng },
-      ];
-    } else {
-      // Standard vertical 20ft container: length along latitude ~6.05m (halfLat ~0.000025), width along longitude ~2.44m (halfLng ~0.000012)
-      const halfLat = 0.000025;
-      const halfLng = 0.000012;
-      polygonPoints = [
-        { lat: lat + halfLat, lng: lng - halfLng },
-        { lat: lat - halfLat, lng: lng - halfLng },
-        { lat: lat - halfLat, lng: lng + halfLng },
-        { lat: lat + halfLat, lng: lng + halfLng },
-      ];
-    }
+  if (polygonPoints.length < 3) {
+    polygonPoints = buildDynamicSlotPolygon(lat, lng, lengthMeters, widthMeters, requestedAngle);
   }
 
   const centerPos = projectGpsToCanvas(lat, lng);
@@ -410,41 +405,49 @@ function mapApiParkingSpotToParkingSlot(dto: any): ParkingSlot {
     })
     .join(' ');
 
-  // Calculate orientation angle along container long axis
-  let orientationAngle = 0;
-  if (matchedGf && typeof (matchedGf as any).angle === 'number') {
-    orientationAngle = (matchedGf as any).angle;
-  } else if (isHorizontalSlotName(name, block, bay)) {
-    orientationAngle = -6.0;
-  } else if (polygonPoints && polygonPoints.length >= 3) {
-    const p1 = polygonPoints[0];
-    const p2 = polygonPoints[1];
-    const p3 = polygonPoints[2];
+  let orientationAngle = explicitAngle ?? 0;
+  if (explicitAngle === undefined) {
+    if (polygonPoints.length >= 3) {
+      const p1 = polygonPoints[0];
+      const p2 = polygonPoints[1];
+      const p3 = polygonPoints[2];
 
-    const dx12 = (p2.lng - p1.lng) * 104900;
-    const dy12 = -(p2.lat - p1.lat) * 111000;
-    const len12 = Math.hypot(dx12, dy12);
+      const mPerDegLng = 111320 * Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+      const dx12 = (p2.lng - p1.lng) * mPerDegLng;
+      const dy12 = -(p2.lat - p1.lat) * 111000;
+      const len12 = Math.hypot(dx12, dy12);
 
-    const dx23 = (p3.lng - p2.lng) * 104900;
-    const dy23 = -(p3.lat - p2.lat) * 111000;
-    const len23 = Math.hypot(dx23, dy23);
+      const dx23 = (p3.lng - p2.lng) * mPerDegLng;
+      const dy23 = -(p3.lat - p2.lat) * 111000;
+      const len23 = Math.hypot(dx23, dy23);
 
-    const dx = len12 >= len23 ? dx12 : dx23;
-    const dy = len12 >= len23 ? dy12 : dy23;
+      const dx = len12 >= len23 ? dx12 : dx23;
+      const dy = len12 >= len23 ? dy12 : dy23;
 
-    let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-    while (angle < -45) angle += 180;
-    while (angle > 135) angle -= 180;
-    orientationAngle = Math.round(angle * 10) / 10;
+      let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      while (angle < -45) angle += 180;
+      while (angle > 135) angle -= 180;
+      orientationAngle = Math.round(angle * 10) / 10;
+    } else {
+      orientationAngle = requestedAngle;
+    }
   }
 
-  const isReefer = block === 'H';
-  const isHazardous = block === 'HS';
-  const isEmpty = block === 'C' || block === 'CX' || block === 'ED';
+  const rawCargo = String(dto.cargoType ?? dto.CargoType ?? '').trim();
   let cargoType: CargoCategory = 'Dry';
-  if (isReefer) cargoType = 'Reefer';
-  else if (isHazardous) cargoType = 'Hazardous';
-  else if (isEmpty) cargoType = 'Empty';
+  if (rawCargo === 'Dry' || rawCargo === 'Reefer' || rawCargo === 'Hazardous' || rawCargo === 'Over-Dimensional' || rawCargo === 'Empty') {
+    cargoType = rawCargo;
+  } else if (zone === 'reefer-parking' || block === 'H') {
+    cargoType = 'Reefer';
+  } else if (block === 'HS') {
+    cargoType = 'Hazardous';
+  } else if (zone === 'empty-depot' || block === 'C' || block === 'CX' || block === 'ED') {
+    cargoType = 'Empty';
+  }
+
+  const rawColor = dto.color ?? dto.Color;
+  const strokeColor = String(dto.strokeColor ?? dto.StrokeColor ?? dto.borderColor ?? dto.BorderColor ?? rawColor ?? '').trim() || undefined;
+  const fillColor = String(dto.fillColor ?? dto.FillColor ?? dto.backgroundColor ?? dto.BackgroundColor ?? rawColor ?? '').trim() || undefined;
 
   return {
     id,
@@ -469,70 +472,16 @@ function mapApiParkingSpotToParkingSlot(dto: any): ParkingSlot {
     orientationAngle,
     cycle,
     tierLevel: activeContainers,
-    maxTiers: Number(dto.maxTier ?? dto.MaxTier ?? 3),
+    maxTiers: finiteNumber(dto.maxTier, dto.MaxTier, dto.maxTiers, dto.MaxTiers) ?? 3,
     cargoType,
+    isoCode: isoStr || undefined,
+    shippingLine: String(dto.shippingLine ?? dto.ShippingLine ?? '').trim() || undefined,
+    strokeColor,
+    fillColor,
+    lengthMeters,
+    widthMeters,
     // The API sends only a COUNT of containers per slot (activeContainers); a number appears only when it sends one.
-    containerNumber: dto.containerNumber || undefined,
-  };
-}
-
-function mapGpsSlotToParkingSlot(g: CfsGpsSlot): ParkingSlot {
-  const centerPos = projectGpsToCanvas(g.center.lat, g.center.lng);
-  const svgPoints = g.polygon
-    .map((p: GpsCoordinate) => {
-      const pt = projectGpsToCanvas(p.lat, p.lng);
-      return `${pt.x},${pt.y}`;
-    })
-    .join(' ');
-
-  let zone: YardZoneType = 'truck-parking';
-  if (g.block === 'A') zone = 'stacking-import';
-  else if (g.block === 'B' || g.block === 'BX') zone = 'stacking-export';
-  else if (g.block === 'C' || g.block === 'CX' || g.block === 'ED') zone = 'empty-depot';
-  else if (g.block === 'D') zone = 'truck-parking';
-  else if (g.block === 'E' || g.block === 'EX' || g.block === 'E9') zone = 'stacking-export';
-  else if (g.block === 'F') zone = 'truck-parking';
-  else if (g.block === 'G') zone = 'truck-parking';
-  else if (g.block === 'H') zone = 'reefer-parking';
-  else if (g.block === 'I' || g.block === 'HS') zone = 'inspection-bay';
-
-  return {
-    id: g.id,
-    code: g.code,
-    name: g.name,
-    block: g.block,
-    row: g.row,
-    bay: g.bay,
-    zone,
-    zoneLabel: g.zoneType,
-    cycle: g.cycle || 'General Staging Cycle',
-    status: g.status,
-    lat: g.center.lat,
-    lng: g.center.lng,
-    xPercent: centerPos.x,
-    yPercent: centerPos.y,
-    widthPercent: 4.5,
-    heightPercent: 3.5,
-    polygonPoints: g.polygon,
-    svgPoints,
-    truckNumber: g.truckNumber,
-    driverName: g.driverName,
-    driverPhone: g.driverPhone,
-    transporter: g.transporter,
-    containerNumber: g.containerNumber,
-    isoCode: g.isoCode,
-    shippingLine: g.shippingLine,
-    cargoType: g.cargoType,
-    temperature: g.temperature,
-    sealNumber: g.sealNumber,
-    grossWeightKg: g.grossWeightKg,
-    dwellTime: g.dwellTime,
-    entryTime: g.entryTime,
-    assignedTask: g.assignedTask,
-    tierLevel: g.tierLevel,
-    maxTiers: g.maxTiers,
-    priority: g.priority,
-    orientationAngle: g.orientationAngle,
+    containerNumber: String(dto.containerNumber ?? dto.ContainerNumber ?? dto.containerNo ?? dto.ContainerNo ?? '').trim() || undefined,
   };
 }
 
@@ -559,8 +508,8 @@ export class YardMapService {
   // Map mode: 'satellite' | 'hybrid' | 'blueprint' | 'vector'
   public readonly mapDisplayMode = signal<'satellite' | 'hybrid' | 'blueprint' | 'vector'>('hybrid');
 
-  // Master Parking & Yard Slots projected from real survey GPS coordinates
-  private readonly _slots = signal<ParkingSlot[]>(CFS_GPS_SLOTS.map(mapGpsSlotToParkingSlot));
+  // Master Parking & Yard Slots populated strictly from api/parking-spots
+  private readonly _slots = signal<ParkingSlot[]>([]);
   private readonly taskApi = inject(TaskApi);
   private readonly inventoryApi = inject(InventoryApiService);
   /** Real size of each placed container (inventory API, i.e. what the gate recorded), by container number. */
@@ -978,17 +927,18 @@ export class YardMapService {
             ? res.data
             : Array.isArray(res?.result)
               ? res.result
-              : [];
-
-        if (!rawList || rawList.length === 0) {
-          return this._slots();
-        }
+              : Array.isArray(res?.items)
+                ? res.items
+                : [];
 
         return rawList.map((item: any) => mapApiParkingSpotToParkingSlot(item));
       }),
       tap((slots) => {
-        if (slots && slots.length > 0) {
-          this._slots.set(slots);
+        this._slots.set(slots);
+        const current = this.selectedSlot();
+        if (current) {
+          const updated = this.placedSlots().find((s) => s.id === current.id || (s.name && s.name === current.name)) ?? null;
+          this.selectedSlot.set(updated);
         }
       }),
       catchError((err) => {

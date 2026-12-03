@@ -1,13 +1,58 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { YardMapComponent } from './yard-map.component';
 import { YardMapService } from './yard-map.service';
 
+const SAMPLE_API_SPOTS = [
+  {
+    id: 'spot-f1',
+    name: 'F-1-A',
+    bay: 'F',
+    stackNumber: 1,
+    row: 'A',
+    maxTier: 4,
+    activeContainers: 0,
+    centerLatitude: 18.9041,
+    centerLongitude: 73.04588,
+    orientationAngle: 0,
+    zoneLabel: 'Block F (Trailer Parking)',
+    cycle: 'Trailer Marshalling Cycle',
+  },
+  {
+    id: 'spot-f3',
+    name: 'F-3-A',
+    bay: 'F',
+    stackNumber: 3,
+    row: 'A',
+    maxTier: 4,
+    activeContainers: 0,
+    centerLatitude: 18.9041,
+    centerLongitude: 73.04596,
+    orientationAngle: 0,
+    zoneLabel: 'Block F (Trailer Parking)',
+    cycle: 'Trailer Marshalling Cycle',
+  },
+  {
+    id: 'spot-b1',
+    name: 'B-25-F-1',
+    bay: 'B',
+    stackNumber: 25,
+    row: 'F',
+    maxTier: 4,
+    activeContainers: 1,
+    centerLatitude: 18.90305,
+    centerLongitude: 73.04698,
+    zoneLabel: 'Block B (Export Staging)',
+    cycle: 'Export Buffer Cycle',
+  },
+];
+
 describe('YardMapComponent', () => {
   let component: YardMapComponent;
   let fixture: ComponentFixture<YardMapComponent>;
+  let httpMock: HttpTestingController;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -17,6 +62,11 @@ describe('YardMapComponent', () => {
 
     fixture = TestBed.createComponent(YardMapComponent);
     component = fixture.componentInstance;
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    for (const r of httpMock.match((req) => req.url.includes('parking-spots'))) {
+      r.flush(SAMPLE_API_SPOTS);
+    }
     fixture.detectChanges();
   });
 
@@ -24,19 +74,61 @@ describe('YardMapComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should have master slots initialized with exact numbering system preserved', () => {
+  it('should have master slots initialized strictly from api/parking-spots without static old slots', () => {
     const slots = component.allSlots();
-    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.length).toBe(SAMPLE_API_SPOTS.length);
 
-    // Verify slots strictly follow existing numbering system (e.g. prefix-number-letter-number format)
+    // Verify dynamic API names/codes and polygons are present
     const sampleSlot = slots[0];
-    expect(sampleSlot.code).toBeTruthy();
-    expect(sampleSlot.name).toBe(sampleSlot.code);
-    expect(sampleSlot.polygonPoints?.length).toBeGreaterThanOrEqual(3);
+    expect(sampleSlot.code).toBe('F-1-A');
+    expect(sampleSlot.name).toBe('F-1-A');
+    expect(sampleSlot.polygonPoints?.length).toBeGreaterThanOrEqual(4);
 
-    // Verify known formats from geofences data are preserved untouched
-    const hasStandardFormat = slots.some((s) => /^[A-Z0-9]+-[A-Za-z0-9]+-[A-Z]+-[0-9]+$/.test(s.code));
-    expect(hasStandardFormat).toBe(true);
+    // Dynamically replaces old spots when backend parking-spots changes (no old slots retained)
+    const svc = TestBed.inject(YardMapService);
+    svc.loadParkingSpots().subscribe();
+    for (const r of httpMock.match((req) => req.url.includes('parking-spots'))) {
+      r.flush([
+        {
+          id: 'dyn-1',
+          name: 'Z-10-A',
+          block: 'Z',
+          bay: '10',
+          row: 'A',
+          stackNumber: 1,
+          activeContainers: 1,
+          containerNumber: 'ZIMU9988776',
+          centerLatitude: 18.905,
+          centerLongitude: 73.048,
+          lengthMeters: 12.19,
+          widthMeters: 2.44,
+          orientationAngle: 45,
+          zoneLabel: 'Zone Z Dynamic Yard',
+          strokeColor: '#ff00aa',
+          fillColor: '#00ccff',
+        },
+      ]);
+    }
+    fixture.detectChanges();
+
+    expect(component.allSlots().map((s) => s.name)).toEqual(['Z-10-A']);
+    expect(component.allSlots()[0]).toMatchObject({
+      block: 'Z',
+      containerNumber: 'ZIMU9988776',
+      zoneLabel: 'Zone Z Dynamic Yard',
+      orientationAngle: 45,
+      strokeColor: '#ff00aa',
+      fillColor: '#00ccff',
+    });
+    expect(component.blockClusters().map((c) => c.block)).toEqual(['Z']);
+
+    // Clearing slots in backend removes all displayed spots cleanly
+    svc.loadParkingSpots().subscribe();
+    for (const r of httpMock.match((req) => req.url.includes('parking-spots'))) {
+      r.flush([]);
+    }
+    expect(component.allSlots()).toEqual([]);
+    expect(component.blockClusters()).toEqual([]);
   });
 
   it('should have configurable label zoom thresholds configured', () => {
