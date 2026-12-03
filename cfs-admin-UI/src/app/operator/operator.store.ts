@@ -209,8 +209,9 @@ export class OperatorStore {
   }
 
   /**
-   * Moves this operator's tasks on from the yard's own pick / drop events, without a button press: a pick of the task's
-   * container after the task was created sets In Progress; a drop after that pick completes it. Locked cascading steps wait.
+   * From the yard's own pick events, without a button press: a pick of the task's container after the task was created
+   * sets In Progress. A drop never completes the task here: only Confirm Drop (and Yes when the yard has no event) does,
+   * because completing is what updates the container's yard location in Inventory. Locked cascading steps wait.
    */
   autoProgress(events: ReturnType<typeof mapYardEvent>[]): void {
     const norm = (x: string) => x.replace(/\s+/g, '').toUpperCase();
@@ -219,11 +220,7 @@ export class OperatorStore {
         .filter((e) => norm(e.container) === norm(t.container) && Date.parse(e.at) >= (t.created ?? 0))
         .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
       const pick = mine.find((e) => e.pickup || e.status === 'PICK');
-      const drop = pick && mine.find((e) => (e.drop || e.status === 'DROP') && Date.parse(e.at) >= Date.parse(pick.at));
-      if (drop) {
-        this.complete(t);
-        this.say(`${t.container}: the yard reported the drop at ${t.dest}. Task ${t.id} is completed.`);
-      } else if (pick && (t.status === 'Unassigned' || t.status === 'Assigned')) this.pickup(t, true);
+      if (pick && (t.status === 'Unassigned' || t.status === 'Assigned')) this.pickup(t, true);
     }
   }
 

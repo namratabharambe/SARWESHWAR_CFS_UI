@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { OperatorStore, stamp } from '../operator.store';
 import { YardMapComponent } from 'app/features/yard-map/yard-map.component';
 import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
@@ -11,16 +11,21 @@ interface Found { id: string; size: string; status: string; loc: string; lastMov
 /** Screen 09: container search and locate: search + quick select + details on the left, the yard map (pinned) on the right. */
 @Component({
   selector: 'op-search',
-  imports: [FormsModule, YardMapComponent, MapFullscreenComponent],
+  imports: [FormsModule, RouterLink, YardMapComponent, MapFullscreenComponent],
   template: `
     <div class="wrap">
-      <div class="side">
-        <section class="op-card">
-          <h2 class="h"><span class="material-icons">search</span>Search Container</h2>
-          <label class="sbox"><span class="material-icons">search</span>
+      <!-- Big search box across the full width, above the list and the map -->
+      <section class="op-card find">
+        <h2 class="h big"><span class="material-icons">search</span>Search Container</h2>
+        <!-- Back to the Stacker Operator home, in one row with the search bar -->
+        <div class="findrow">
+          <a class="op-back" routerLink="/stacker-operator" aria-label="Back" title="Back"><span class="material-icons">arrow_back</span></a>
+          <label class="sbox big"><span class="material-icons">search</span>
             <input type="search" [ngModel]="q()" (ngModelChange)="q.set($event); sel.set('')" placeholder="Enter container number (e.g., CMAU0369159)" autocomplete="off" aria-label="Container number" />
           </label>
-        </section>
+        </div>
+      </section>
+      <div class="side">
 
         <section class="op-card">
           <h2 class="h"><span class="material-icons">history</span>{{ q().trim() ? 'Matches' : 'Recent / Quick Select' }}</h2>
@@ -52,9 +57,16 @@ interface Found { id: string; size: string; status: string; loc: string; lastMov
     </div>
   `,
   styles: `
-    /* Two columns down to the bottom bar (64px top bar, header row, bottom-bar room, shell zoom 0.88); one column on phones. */
+    /* Two columns down to the bottom bar (64px top bar, bottom-bar room, shell zoom 0.88; no header row here); one column on phones. */
     .wrap { display: grid; gap: 14px; grid-template-columns: 1fr; }
-    @media (min-width: 900px) { .wrap { grid-template-columns: minmax(320px, 38%) 1fr; height: calc(100dvh / 0.88 - 250px); min-height: 480px; } }
+    @media (min-width: 900px) { .wrap { grid-template-columns: minmax(320px, 38%) 1fr; grid-template-rows: auto minmax(0, 1fr); height: calc(100dvh / 0.88 - 190px); min-height: 560px; } }
+    .find { grid-column: 1 / -1; }
+    .findrow { display: flex; align-items: center; gap: 10px; }
+    .findrow .op-back { flex: none; } .findrow .sbox { flex: 1; min-width: 0; }
+    .h.big { font-size: 26px; gap: 12px; } .h.big .material-icons { font-size: 32px; }
+    .sbox.big { padding: 0 18px; border-width: 2px; border-radius: 14px; }
+    .sbox.big .material-icons { font-size: 30px; }
+    .sbox.big input { min-height: 68px; font-size: 22px; font-weight: 600; letter-spacing: 0.5px; }
     .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
     .h { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; color: var(--head); margin-bottom: 10px; }
     .h .material-icons { color: var(--muted); }

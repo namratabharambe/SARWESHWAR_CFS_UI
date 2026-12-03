@@ -41,10 +41,13 @@
   h1, h2, h3, p { margin: 0; }
   * { box-sizing: border-box; }
   padding-bottom: 6.5rem; /* room for the fixed bottom bar */
+  /* Zoomed in (or a narrow window): the tablet layout keeps its width and the page scrolls sideways / down instead of
+     squeezing. ponytail: 960px fits an 8" and 10" tablet in landscape; lower it if a smaller device needs it. */
+  min-width: 960px;
 
   .op-tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px;
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px;
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
     background: #07264f; border-top: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.2);
   }
@@ -78,6 +81,9 @@
 
   /* building blocks */
   .op-title { font-size: 18px; font-weight: 900; letter-spacing: -.01em; color: var(--head); margin-bottom: 4px; }
+  /* Page title with the Back arrow in one row (screens without the header row) */
+  .op-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .op-head .op-back { flex: none; } .op-head .op-title { margin: 0; font-size: 22px; }
   .op-sub { color: var(--muted); font-size: 13px; font-weight: 500; margin-bottom: 14px; }
   .op-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: 0 1px 3px rgba(0, 0, 0, .05); }
   .op-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
@@ -119,4 +125,43 @@
 .dark .op {
   --card: #111a2e; --inset: #0d1527; --line: #1e3a8a; --head: #ffffff; --text: #e2e8f0; --muted: #94a3b8; --chip: #1e293b; --chip-text: #e2e8f0; --blue: #0171fd;
   .op-card { box-shadow: 0 4px 16px -2px rgba(0, 0, 0, .45); }
+}
+
+/* Search boxes: the blue border + glow goes on the whole box, never on the text field inside it. The app styles every
+   focused input that way (!important), so the inner field is reset here and the box lights up with :focus-within. */
+/* :not(#_) lifts these above the global input:not(...)x5:focus rule in styles.scss, which otherwise still draws a
+   border + glow on the text field inside the box. */
+.op .sbox input:not(#_),
+.op .mm-input input:not(#_),
+.op .yard-quick-search input:not(#_) {
+  &, &:hover, &:focus { border-color: transparent !important; box-shadow: none !important; outline: none !important; }
+}
+.op .sbox, .op .mm-input { transition: border-color .15s, box-shadow .15s; }
+.op .sbox:focus-within,
+.op .mm-input:focus-within,
+.op .tsearch:focus {
+  border-color: #0069bc !important; box-shadow: 0 0 0 3px rgba(0, 105, 188, .15) !important; outline: none !important;
+}
+.dark .op .sbox:focus-within,
+.dark .op .mm-input:focus-within,
+.dark .op .tsearch:focus { border-color: #60a5fa !important; box-shadow: 0 0 0 3px rgba(96, 165, 250, .2) !important; }
+
+/* Stacker Operator Yard Map: a bigger, wider map search (the main Yard Map keeps its compact one). The outer box
+   (icon + text + clear) has the border and the blue glow on focus, like the task search; the text field inside has no
+   border, line or highlight of its own. Its result list matches its width. */
+.op .yard-quick-search {
+  display: flex; align-items: center; width: min(460px, 42vw); height: 44px;
+  border: 2px solid #cbd5e1; border-radius: 12px; background: #fff; transition: border-color .15s, box-shadow .15s;
+  input {
+    &, &:hover, &:focus { border: 0 !important; box-shadow: none !important; outline: none !important; background: transparent !important; }
+    height: 100% !important; width: 100% !important; padding-left: 40px !important; padding-right: 34px !important; font-size: 15px !important; border-radius: 10px !important;
+  }
+  &:focus-within { border-color: #0069bc; box-shadow: 0 0 0 3px rgba(0, 105, 188, .15); }
+  > .material-icons { font-size: 22px !important; left: 11px !important; color: #64748b !important; }
+  button .material-icons { font-size: 18px !important; }
+  .yard-popup-card { width: 100% !important; min-width: 320px; }
+}
+.dark .op .yard-quick-search {
+  border-color: #475569; background: #111a2e;
+  &:focus-within { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, .2); }
 }

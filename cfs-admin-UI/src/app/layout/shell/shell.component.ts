@@ -95,6 +95,12 @@ export class ShellComponent {
   public readonly currentUrl = signal<string>(this.router.url);
   /** Stacker Operator screens: sidebar fully hidden at every width, opened only from the ☰ button. */
   public readonly opMode = computed(() => this.currentUrl().startsWith('/stacker-operator'));
+  /** Footer open (default) or collapsed to a thin bar; remembered on this device. */
+  public readonly footerOpen = signal(typeof localStorage === 'undefined' || localStorage.getItem('cfs.footer') !== 'closed');
+  public toggleFooter(): void {
+    this.footerOpen.update((o) => !o);
+    localStorage.setItem('cfs.footer', this.footerOpen() ? 'open' : 'closed');
+  }
 
   // ---- Stacker Operator top bar (tablet status line)
   public readonly equipment = OPERATOR.equipment;
