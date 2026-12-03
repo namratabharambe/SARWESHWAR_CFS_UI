@@ -130,17 +130,8 @@ export class YardOverviewComponent implements AfterViewInit, OnDestroy {
       // Frame the entire yard and surroundings
       this.map.fitBounds(this.YARD_VIEW_BOUNDS, { padding: [2, 2] });
 
-      // Initial render from current yardService slots
+      // Slots the service already loads (GET /parking-spots once); the effect redraws when they arrive.
       this.renderSlots(this.yardService.placedSlots() ?? []);
-
-      // Fetch live parking spots from api/parking-spots
-      this.yardService.loadParkingSpots().subscribe({
-        next: (loadedSlots) => {
-          if (this.map) {
-            this.renderSlots(loadedSlots ?? []);
-          }
-        },
-      });
 
       setTimeout(() => {
         if (this.map) {

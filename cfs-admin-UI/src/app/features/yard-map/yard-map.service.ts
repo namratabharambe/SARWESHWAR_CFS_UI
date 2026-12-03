@@ -746,7 +746,8 @@ export class YardMapService {
   constructor() {
     this.startSimulationLoop();
     this.loadParkingSpots().subscribe();
-    this.loadDrops();
+    // No loadDrops() here: the screens that show containers in slots (yard map, create task, location master, rules,
+    // tier view) load them, so the Dashboard skips GET /tasks/drop-locations and GET /tasks?status=COMPLETED.
   }
 
   /** Reloads the containers placed in the yard. */

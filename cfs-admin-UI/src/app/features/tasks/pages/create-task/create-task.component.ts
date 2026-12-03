@@ -677,6 +677,7 @@ export class CreateTaskComponent {
   }
 
   constructor() {
+    this.yard.loadDrops(); // which slots hold containers (the slot pickers)
     // "Create Task" from Inventory / Gate Events: /tasks/create?container=XXXX fills the container number.
     const preset = inject(ActivatedRoute).snapshot.queryParamMap.get('container');
     if (preset) this.query = preset.trim().toUpperCase();

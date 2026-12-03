@@ -214,9 +214,9 @@
                 <button type="button" role="option" (click)="pickSuggestion(s)"
                   class="yard-dropdown-option flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs cursor-pointer text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-blue-950/50">
                   <span class="flex items-center gap-1.5 truncate font-bold">
-                    <span class="material-icons text-sm text-slate-400">{{ s.kind === 'container' ? 'inventory_2' : s.kind === 'block' ? 'grid_view' : 'place' }}</span>{{ s.no }}
+                    @if (s.kind === 'drop') {<span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-slate-900 bg-yellow-400" aria-hidden="true"></span>} @else {<span class="material-icons text-sm text-slate-400">{{ s.kind === 'container' ? 'inventory_2' : s.kind === 'block' ? 'grid_view' : 'place' }}</span>}{{ s.no }}
                   </span>
-                  <span class="shrink-0 text-[10px] font-semibold text-slate-500">{{ s.kind === 'container' ? s.slot.name + (s.tier != null ? ' · Tier ' + tierName(s.tier) : '') + (s.size ? ' · ' + s.size + ' ft' : '') : s.kind === 'block' ? (s.slots?.length ?? 0) + ' slots' : 'Slot' }}</span>
+                  <span class="shrink-0 text-[10px] font-semibold text-slate-500">{{ s.kind === 'drop' ? 'Drop · ' + (s.drop?.spot || 'no spot') + (s.drop?.size ? ' · ' + s.drop?.size : '') : s.kind === 'container' ? s.slot.name + (s.tier != null ? ' · Tier ' + tierName(s.tier) : '') + (s.size ? ' · ' + s.size + ' ft' : '') : s.kind === 'block' ? (s.slots?.length ?? 0) + ' slots' : 'Slot' }}</span>
                 </button>
               } @empty {
                 <div class="px-2.5 py-3 text-center text-xs text-slate-400">No container, slot or block matches "{{ quickSearch().trim() }}"</div>
@@ -811,7 +811,6 @@
                 <span class="material-icons text-sm">download</span>
               </span>
               <span class="font-mono text-lg font-black tracking-wider text-slate-900 dark:text-white">{{ d.container && d.container !== 'UNKNOWN' ? d.container : 'Unknown container' }}</span>
-              <span class="rounded-md border border-amber-200 bg-amber-100 px-1.5 py-0.5 font-mono text-[9.5px] font-black uppercase tracking-wider text-amber-800">{{ d.status || 'DROP' }}</span>
             </div>
             <button type="button" (click)="selectedDrop.set(null)" title="Close"
               class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -822,13 +821,10 @@
         <div class="yard-detail-card rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
           <div class="mb-2 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-400"><span class="material-icons text-xs">info</span>YARD EVENT DETAILS</div>
           <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5 text-xs dark:border-slate-700 dark:bg-slate-800">
-            <dt class="text-slate-500">Parking spot</dt><dd class="font-mono font-bold">{{ d.spot || '—' }}</dd>
             <dt class="text-slate-500">Size</dt><dd class="font-bold">{{ d.size || '—' }}</dd>
-            <dt class="text-slate-500">Event</dt><dd class="font-bold">{{ d.type || d.status }}</dd>
+            <dt class="text-slate-500">Location</dt><dd class="font-mono font-bold">{{ d.spot || '—' }}</dd>
             <dt class="text-slate-500">Time</dt><dd class="font-bold">{{ eventTime(d.at) }}</dd>
             <dt class="text-slate-500">Device</dt><dd class="font-bold">{{ d.device || '—' }}</dd>
-            <dt class="text-slate-500">Sensor</dt><dd class="font-bold">{{ d.sensor || '—' }}</dd>
-            <dt class="text-slate-500">Distance</dt><dd class="font-bold">{{ d.distanceMm != null ? d.distanceMm + ' mm' : '—' }}</dd>
             <dt class="text-slate-500">Detected</dt><dd class="font-bold">{{ d.drop ? 'Drop' : d.pickup ? 'Pickup' : '—' }}</dd>
             <dt class="text-slate-500">GPS</dt><dd class="font-mono font-bold">{{ d.lat != null && d.lng != null ? d.lat.toFixed(6) + ', ' + d.lng.toFixed(6) : '—' }}</dd>
           </dl>
