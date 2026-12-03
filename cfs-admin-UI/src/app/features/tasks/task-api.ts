@@ -498,6 +498,19 @@ export class TaskApi {
     return this.http.get(this.url('/tasks/export'), { params: this.params({ ...(q as Record<string, unknown>), Format: format }), responseType: 'blob' });
   }
 
+  /**
+   * The task's current status from the server (GET /tasks/{id}/status): the Stacker Operator's Confirm Drop waits for
+   * Completed (the server completes the task once the yard reports the drop). Plain text or { status } both work.
+   */
+  taskStatus(id: string): Observable<TStatus> {
+    return this.http.get<any>(this.url(`/tasks/${id}/status`)).pipe(
+      map((r) => {
+        const u = unwrap(r);
+        return statusIn(typeof u === 'object' && u ? pick(u, 'status', 'taskStatus', 'currentStatus') : u);
+      }),
+    );
+  }
+
   // ---- Yard events (operator pickup check)
   /**
    * True when GET /yard-events lists an event for this container. The container is matched here as well, in case the

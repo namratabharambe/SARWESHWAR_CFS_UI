@@ -1,8 +1,8 @@
 import { typeName } from 'app/features/tasks/task-models';
 import { Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Location } from '@angular/common';
-import { map } from 'rxjs';
+import { interval, map } from 'rxjs';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { Task } from 'app/features/tasks/task-store';
@@ -106,6 +106,14 @@ const STEPS = ['Start', 'Drop'];
               <button class="op-btn navy big" [disabled]="step() !== 1 || checking()" (click)="checkDrop()"><span class="material-icons">sync_alt</span>{{ checking() ? 'Checking...' : 'Confirm Drop' }}</button>
               @if (show('cancel')) {<button class="op-btn danger big" (click)="cancel()"><span class="material-icons">close</span>Cancel Task</button>}
             </div>
+            <!-- Server status (GET /tasks/{id}/status, every 7 s); Confirm Drop completes only once it is Completed -->
+            @if (step() === 1) {
+              <p class="srv" [class.ok]="serverStatus() === 'Completed'">
+                <span class="material-icons">{{ serverStatus() === 'Completed' ? 'check_circle' : 'hourglass_top' }}</span>
+                @if (serverStatus() === 'Completed') { Status is Completed: the drop is reported. }
+                @else { Status is {{ serverStatus() || 'In Progress' }}. Checking every 7 s for the drop. }
+              </p>
+            }
           } @else {
             <div class="notice" [class.hold]="t.status === 'On Hold'">
               <span class="material-icons">{{ t.status === 'On Hold' ? 'block' : waitFor() ? 'lock' : t.status === 'Completed' ? 'task_alt' : 'info' }}</span>
@@ -159,6 +167,8 @@ const STEPS = ['Start', 'Drop'];
     .steps .cur { color: var(--blue); } .steps .cur b { border-color: var(--blue); color: var(--blue); }
     .steps .done { color: var(--head); } .steps .done b { background: var(--blue); border-color: var(--blue); color: #fff; }
     .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .acts.one { grid-template-columns: 1fr; }
+    .srv { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(217, 119, 6, .1); color: var(--orange); font-size: 14px; font-weight: 600; }
+    .srv .material-icons { font-size: 20px; } .srv.ok { background: rgba(18, 161, 80, .12); color: var(--green); }
     .op-btn.big { min-height: 64px; font-size: 20px; border-radius: 12px; } .op-btn.big .material-icons { font-size: 28px; }
     .op-btn.navy { background: #2c5282; }
     .op-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -223,6 +233,10 @@ export class TaskExecComponent {
   readonly index = computed(() => Math.max(0, this.s.pending().findIndex((t) => t.id === this.task()?.id)));
   private readonly api = inject(TaskApi);
   readonly checking = signal(false);
+  /** The task's status on the server (GET /tasks/{id}/status); '' until the first answer. */
+  readonly serverStatus = signal<string>('');
+  /** The "drop detected" popup was shown for this task (only once). */
+  private asked = false;
 
   constructor() {
     // The open panel was switched off in Settings: close it.
@@ -233,7 +247,35 @@ export class TaskExecComponent {
     // Each task opened on this screen (first, or another step of the chain): fresh screen state, then open it.
     effect(() => {
       this.id();
-      untracked(() => this.open());
+      untracked(() => {
+        this.serverStatus.set('');
+        this.asked = false;
+        this.open();
+        this.poll();
+      });
+    });
+    // Every 7 s while the task is In Progress on this screen: GET /tasks/{id}/status (see poll).
+    // ponytail: polling; a push from the server (SignalR) would replace it.
+    interval(7_000).pipe(takeUntilDestroyed()).subscribe(() => this.poll());
+  }
+
+  /**
+   * Asks the server for the task's status while it is In Progress here. Completed (the yard reported the drop): the task
+   * is finished automatically (see autoDone).
+   */
+  private poll(): void {
+    const t = this.task();
+    if (!t || !this.canWork() || this.step() !== 1 || this.serverStatus() === 'Completed' || document.visibilityState !== 'visible') return;
+    this.api.taskStatus(t.id).subscribe({
+      next: (st) => {
+        if (this.task()?.id !== t.id) return; // another task opened meanwhile
+        this.serverStatus.set(st);
+        if (st === 'Completed' && !this.asked) {
+          this.asked = true;
+          this.autoDone(t);
+        }
+      },
+      error: () => undefined, // next try in 7 s
     });
   }
 
@@ -256,18 +298,35 @@ export class TaskExecComponent {
 
 
   /**
-   * Step 3, Confirm Drop: checks GET /yard-events for the container. There: the task is Completed.
-   * Not there: Yes completes it anyway, No blocks the button.
+   * Status came back Completed: finished here without a question. A popup with no buttons says so and closes itself
+   * after 5 s; then the next step of a cascading task opens, else the task list.
+   */
+  private autoDone(t: Task): void {
+    const rest = this.s.stepsAfter(t); // before the list reloads without this step
+    this.s.completedOnServer(t);
+    const note = { icon: 'task_alt', tone: 'ok' as const, title: 'Task Completed', body: `The yard reported the drop of ${t.container} at ${t.dest}. Task ${t.id} is completed.`, actions: [] };
+    this.s.confirm(note);
+    setTimeout(() => {
+      if (this.s.modal() === note) this.s.closeModal();
+      if (this.task()?.id !== t.id) return; // the operator already moved on
+      void this.router.navigate(rest.length ? ['/stacker-operator/task', rest[0].id] : ['/stacker-operator/tasks']);
+    }, 5_000);
+  }
+
+  /**
+   * Confirm Drop: asks GET /tasks/{id}/status once more. Completed: the task is finished. Anything else (In Progress): a
+   * popup says it cannot be completed yet.
    */
   checkDrop(): void {
     const t = this.task();
     if (!t || this.checking()) return;
     this.checking.set(true);
-    this.api.hasYardEvent(t.container).subscribe({
-      next: (found) => {
+    this.api.taskStatus(t.id).subscribe({
+      next: (st) => {
         this.checking.set(false);
-        if (found) return this.drop();
-        this.askWithoutEvent(t.container, 'Drop the container at the destination and try again.', () => this.drop(), () => undefined); // No: stays here, Confirm Drop can be pressed again
+        this.serverStatus.set(st);
+        if (st === 'Completed') return this.drop(true);
+        this.s.confirm({ icon: 'hourglass_top', tone: 'warn', title: `Status is ${st}`, body: `Task ${t.id} is ${st}, so we can't complete it yet.`, actions: [{ label: 'OK', tone: 'primary' }] });
       },
       error: (e) => {
         this.checking.set(false);
@@ -275,23 +334,13 @@ export class TaskExecComponent {
       },
     });
   }
-  /** No yard event for the container: Yes goes on to the next step; No just closes, so the operator can scan / drop again. */
-  private askWithoutEvent(container: string, hint: string, yes: () => void, no: () => void): void {
-    this.s.confirm({
-      icon: 'report', tone: 'warn', title: 'No yard event found',
-      body: `No yard event for ${container} yet. ${hint} Do you still want to continue?`,
-      actions: [
-        { label: 'Yes', tone: 'primary', run: yes },
-        { label: 'No', tone: 'ghost', run: no },
-      ],
-    });
-  }
 
-
-  drop(): void {
+  /** Finishes the task here. onServer: the server already has it Completed, so no complete call is sent. */
+  drop(onServer = false): void {
     const t = this.task()!;
     const rest = this.s.stepsAfter(t); // before complete(): the list still shows this step as open
-    this.s.complete(t);
+    if (onServer) this.s.completedOnServer(t);
+    else this.s.complete(t);
     // A step of a cascading task: the only way on is the next step of the same task, until the Main task is done.
     if (rest.length) {
       const n = rest[0];

@@ -264,6 +264,18 @@ export class OperatorStore {
       });
   }
 
+  /**
+   * The server already has the task Completed (GET /tasks/{id}/status, from the yard's drop): no complete call is sent,
+   * the tablet just logs the pick + drop, forgets the open task and reloads the list.
+   */
+  completedOnServer(t: Task): void {
+    const time = hhmm(Date.now());
+    setActiveTask(this.key(), null);
+    const mk = (action: Scan['action']): Scan => ({ time, container: t.container, type: t.type, action, ok: true });
+    this.scans.update((l) => [mk('Drop'), mk('Pick Up'), ...l]);
+    this.refresh();
+  }
+
   /** Completes the task in the main module and logs the pick + drop; counts them as queued if offline. */
   complete(t: Task): void {
     const time = hhmm(Date.now());
