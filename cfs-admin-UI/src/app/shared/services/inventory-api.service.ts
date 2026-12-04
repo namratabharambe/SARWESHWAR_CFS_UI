@@ -79,14 +79,8 @@ export interface ContainerQuery {
 /** Maps one row of GET /inventory/containers to the item the inventory screens use. */
 export function toInventoryItem(r: any): ContainerInventoryItem {
   const containerNo = String(pick(r, 'containerNo', 'containerNumber') ?? '-').toUpperCase();
-  // The API already puts the container in its task's destination while the task is still open (taskStatus e.g.
-  // IN_PROGRESS). That slot is not its yard location until the task is Completed: shown as "Moving to <slot>" instead.
-  const taskStatus = (str(r, 'taskStatus') ?? '').toUpperCase().replace(/[\s-]+/g, '_');
-  const taskDest = str(r, 'taskDestination') ?? '';
-  const raw = pick(r, 'yardSlot', 'slot') ?? r;
-  const code = (s: any) => ['block', 'row', 'bay', 'tier'].map((k) => str(s, k) ?? '').filter(Boolean).join('-').replace(/\s+/g, '').toUpperCase();
-  const moving = !!taskDest && taskDest !== '-' && !!taskStatus && !['_', 'COMPLETED', 'CANCELLED'].includes(taskStatus) && code(raw) === taskDest.replace(/\s+/g, '').toUpperCase();
-  const slot = moving ? {} : raw;
+  // yardSlot: the API sets it only once the container's task is Completed.
+  const slot = pick(r, 'yardSlot', 'slot') ?? r;
   // yardStatus ("In Yard" / "Gate Out") when the API sends it: it changes only when the container is gated out.
   const status = str(r, 'yardStatus', 'status') ?? '';
   const fullEmpty = /empty/i.test(str(r, 'fullEmpty', 'fullOrEmpty') ?? '') ? 'Empty' : 'Full';
@@ -115,7 +109,6 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
     currentLocation: out ? 'Gate Out' : 'In Yard',
     // Only a task's drop at GATE OUT is shown as the yard location (while still In Yard); other location texts are not.
     ...(!out && /gate.?out/i.test(location) ? { yardLocation: 'GATE OUT' } : {}),
-    ...(moving ? { yardLocation: `Moving to ${taskDest}` } : {}),
     block: str(slot, 'block') ?? '-',
     row: str(slot, 'row') ?? '-',
     bay: str(slot, 'bay') ?? '-',
@@ -188,6 +181,22 @@ export class InventoryApiService {
     this.inFlightSummary.set(key, obs);
     return obs;
   }
+  /**
+   * GET /inventory/summary/by-line: containers per shipping line and size, counted by the server (any yard size).
+   * Defaults: location "In Yard", the top 8 lines, the rest as "Others".
+   */
+  public byLine(q: { location?: string; top?: number; from?: string; to?: string } = {}): Observable<{ line: string; total: number; size20: number; size40: number; size45: number }[]> {
+    return this.http.get<any>(`${this.base}/summary/by-line`, { params: this.params({ location: 'In Yard', top: 8, ...q }) }).pipe(
+      map((r) => rowsOf(pick(r, 'byLine') ?? r).map((x) => ({
+        line: String(pick(x, 'line', 'shippingLine', 'name') ?? '-'),
+        total: Number(pick(x, 'total', 'count') ?? 0) || 0,
+        size20: Number(pick(x, 'size20') ?? 0) || 0,
+        size40: Number(pick(x, 'size40') ?? 0) || 0,
+        size45: Number(pick(x, 'size45') ?? 0) || 0,
+      }))),
+    );
+  }
+
   /** GET /inventory/counts: totalContainers, byCargo and byType ({ items: [{ type, count, percentage }] }). */
   public counts(): Observable<any> {
     return this.http.get(`${this.base}/counts`);
@@ -282,6 +291,15 @@ export class InventoryApiService {
   }
 
   // 5. Dwell analytics
+  /**
+   * GET /inventory/yard/summary?at&tz: the containers in the yard at `at` (Gate In <= at, no Gate Out <= at):
+   * { at, inYard, avgDwell: { value, unit }, byCargo: { import, export, empty, hazardousBreakdown } }.
+   */
+  public yardSummary(at?: string, tz = 'Asia/Kolkata'): Observable<any> {
+    let params = new HttpParams().set('tz', tz);
+    if (at) params = params.set('at', at);
+    return this.http.get(`${this.base}/yard/summary`, { params });
+  }
   public dwellSummary(tierDays: number[] = [3, 7, 15, 30], from?: string, to?: string): Observable<any> {
     const key = `${tierDays.join(',')}|${from ?? ''}|${to ?? ''}`;
     const cached = this.cachedDwellSummary.get(key);
@@ -302,12 +320,6 @@ export class InventoryApiService {
     );
     this.inFlightDwellSummary.set(key, obs);
     return obs;
-  }
-  public dwellAging(minDays = 15, limit = 50): Observable<any> {
-    return this.http.get(`${this.base}/dwell/aging`, { params: this.params({ minDays, limit }) });
-  }
-  public dwellHeatmap(groupBy: 'block' | 'line' = 'block', tierDays: number[] = [3, 7, 15, 30]): Observable<any> {
-    return this.http.get(`${this.base}/dwell/heatmap`, { params: this.tiers(tierDays).set('groupBy', groupBy) });
   }
   private tiers(days: number[]): HttpParams {
     return days.reduce((p, d) => p.append('tierDays', d), new HttpParams());

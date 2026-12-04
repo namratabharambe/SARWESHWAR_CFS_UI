@@ -1,10 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of } from 'rxjs';
-import { InventoryApiService, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
-import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
-import { sizeOf } from 'shared/types/inventory/inventory-view';
+import { catchError, of } from 'rxjs';
+import { InventoryApiService } from 'shared/services/inventory-api.service';
 
 const DEMO: [string, number, number, number][] = [
   ['MAERSK', 88, 156, 22], ['MSC', 42, 96, 14], ['CMA CGM', 24, 112, 9], ['ONE', 51, 30, 6], ['COSCO', 38, 56, 11], ['APL', 18, 44, 4], ['HMM', 105, 136, 18], ['Evergreen', 12, 28, 3],
@@ -60,29 +58,11 @@ const MAX_LINES = 8;
   `,
 })
 export class ShippingLineInventoryComponent {
-  /**
-   * One call, GET /inventory/containers?page=1&pageSize=200 (not every page of the inventory).
-   * ponytail: counts the 200 newest records; a per-line count API would make it exact for any yard size.
-   */
-  private readonly list = toSignal(
-    inject(InventoryApiService).containers({ page: 1, pageSize: 200 }).pipe(map((r) => rowsOf(r).map(toInventoryItem)), catchError(() => of([] as ContainerInventoryItem[]))),
-    { initialValue: [] as ContainerInventoryItem[] },
-  );
+  /** GET /inventory/summary/by-line (In Yard, top 8): counted by the server, exact for any yard size. */
+  private readonly lines = toSignal(inject(InventoryApiService).byLine({ top: MAX_LINES }).pipe(catchError(() => of([]))), { initialValue: [] });
 
-  /** Containers still in the yard, counted per shipping line; the busiest lines first. */
-  private readonly live = computed(() => {
-    const m = new Map<string, [number, number, number]>();
-    for (const c of this.list()) {
-      const line = (c.line || '').trim();
-      if (!line || c.currentLocation === 'Gate Out' || c.lastAction === 'Gated Out') continue;
-      const v = m.get(line) ?? [0, 0, 0];
-      const size = sizeOf(c);
-      v[size === '20' ? 0 : size === '45' ? 2 : 1]++;
-      m.set(line, v);
-    }
-    const sum = (v: number[]) => v[0] + v[1] + v[2];
-    return [...m].sort((a, b) => sum(b[1]) - sum(a[1])).slice(0, MAX_LINES).map(([line, v]) => [line, ...v] as [string, number, number, number]);
-  });
+  /** Containers still in the yard per shipping line, by size; the busiest lines first (the server's order). */
+  private readonly live = computed(() => this.lines().filter((l) => l.total > 0).map((l) => [l.line, l.size20, l.size40, l.size45] as [string, number, number, number]));
   readonly isDemo = computed(() => this.live().length === 0);
   readonly bars = computed(() => (this.isDemo() ? DEMO : this.live()).map(([line, s20, s40, s45]) => ({ line, s20, s40, s45 })));
   readonly hover = signal(-1);

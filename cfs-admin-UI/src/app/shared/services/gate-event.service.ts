@@ -123,8 +123,9 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
       (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') ||
       DEFAULT_FALLBACK_CLIENT_ID;
 
-    // The gateway only routes GET /gate/visits when IncludeImages is sent (404 without it); false works too.
-    let params = new HttpParams().set('page', options?.page ?? 1).set('pageSize', options?.pageSize ?? 25).set('IncludeImages', String(options?.includeImages ?? true));
+    // includeImages is optional now (server default false): sent only when the images are wanted.
+    let params = new HttpParams().set('page', options?.page ?? 1).set('pageSize', options?.pageSize ?? 25);
+    if (options?.includeImages ?? true) params = params.set('IncludeImages', 'true');
 
     // GATE_IN / GATE_OUT: the API filters by direction before paging (full pages, totalCount per direction).
     if (options?.eventType) params = params.set('eventType', options.eventType);
@@ -296,6 +297,29 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
    * Fetches gate activity counts from GET /gate/counts
    * Headers: X-Site-Id, X-Client-Id
    */
+  /**
+   * GET /gate/counts/series?from&to&bucket=hour|day: Gate In / Gate Out counts per hour or day, counted by the server.
+   * Each point: its bucket start (ms) and the two counts.
+   */
+  public getCountsSeries(from: string, to: string, bucket: 'hour' | 'day', tz = 'Asia/Kolkata'): Observable<{ at: number; gateIn: number; gateOut: number; inYard: number | null }[]> {
+    // tz: hour buckets start at :00 and day buckets at 00:00 in that zone (not UTC). Response: { bucket, items: [{ at, gateIn, gateOut, inYard }] }.
+    return this.http.get<any>(`${this.gateBaseUrl}/gate/counts/series`, { params: new HttpParams().set('from', from).set('to', to).set('bucket', bucket).set('tz', tz) }).pipe(
+      map((r) => {
+        const list: any[] = Array.isArray(r) ? r : (r?.items ?? r?.data ?? r?.series ?? r?.buckets ?? []);
+        const num = (v: any) => Number(v ?? 0) || 0;
+        return list
+          .map((x) => ({
+            at: new Date(x?.at ?? x?.bucket ?? x?.bucketStart ?? x?.time ?? x?.timestamp ?? x?.date ?? '').getTime(),
+            gateIn: num(x?.gateIn ?? x?.in ?? x?.gateInCount ?? x?.totalGateIn),
+            gateOut: num(x?.gateOut ?? x?.out ?? x?.gateOutCount ?? x?.totalGateOut),
+            // Containers in the yard at the END of the bucket; null when the API does not send it.
+            inYard: x?.inYard == null || isNaN(Number(x.inYard)) ? null : Number(x.inYard),
+          }))
+          .filter((p) => !isNaN(p.at));
+      }),
+    );
+  }
+
   public getGateCounts(siteId?: string, clientId?: string, from?: string, to?: string): Observable<GateCountsResponse> {
     const effectiveSiteId =
       siteId ||

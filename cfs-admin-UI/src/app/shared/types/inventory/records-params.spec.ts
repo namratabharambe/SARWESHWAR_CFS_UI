@@ -29,20 +29,3 @@ describe('Paged list total (Next page in the Inventory table)', () => {
     expect(pagedTotal({ items: rows(4) }, 3, 10)).toBe(24);
   });
 });
-
-describe('Inventory row: a task destination is not the yard location until the task is completed', () => {
-  it('In Progress task already in its destination slot: "Moving to F-5-A-1", no slot; Completed / no task: the slot', async () => {
-    const { toInventoryItem } = await import('shared/services/inventory-api.service');
-    const { locationCode } = await import('shared/types/inventory/inventory-view');
-    const row = (taskStatus: string, taskDestination = 'F-5-A-1') => ({
-      containerNo: 'TRHU1202788', currentLocation: 'F-5-A-1', yardSlot: { block: 'F', row: '5', bay: 'A', tier: '1' },
-      yardStatus: 'In Yard', gateInAt: '2026-12-02T10:27:05Z', gateOutAt: null, taskId: 'TSK-001011', taskStatus, taskDestination,
-    });
-    const open = toInventoryItem(row('IN_PROGRESS'));
-    expect([open.block, locationCode(open)]).toEqual(['-', 'Moving to F-5-A-1']);
-    expect(locationCode(toInventoryItem(row('ASSIGNED')))).toBe('Moving to F-5-A-1');
-    expect(locationCode(toInventoryItem(row('COMPLETED')))).toBe('F-5-A-1');
-    expect(locationCode(toInventoryItem(row('-', '-')))).toBe('F-5-A-1'); // no task
-    expect(locationCode(toInventoryItem(row('IN_PROGRESS', 'C-3-H-1')))).toBe('F-5-A-1'); // slot is not the task's destination
-  });
-});

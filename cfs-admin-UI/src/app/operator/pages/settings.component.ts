@@ -18,7 +18,6 @@ import { OP_COLUMNS, OP_KPIS, OP_TASK, OP_TILES, OpGroup, OperatorPrefs } from '
     <div class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 class="text-xl font-black tracking-tight text-[#0f2851] dark:text-white">Operator Display Settings</h2>
           <p class="text-sm text-slate-500 dark:text-slate-400">Switch on what you want to see. Changes apply right away and are remembered on this device.</p>
         </div>
         <button type="button" class="h-9 cursor-pointer rounded-xl border border-slate-300 px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800" (click)="reset()">Reset to default</button>

@@ -51,6 +51,8 @@ export class GatePerformanceComponent {
   public readonly end = input<number>(0);
   /** Containers in the yard at a given time (from the dashboard service). */
   public readonly inYardAt = input<(t: number) => number>(() => 0);
+  /** Gate In / Gate Out per hour or day from GET /gate/counts/series; when set, the bars count these, not the activities. */
+  public readonly series = input<{ at: number; gateIn: number; gateOut: number; inYard: number | null }[] | null>(null);
   /** The In Yard line is drawn only when this is true (date ranges of 7 days or more). */
   public readonly showInYard = input<boolean>(true);
 
@@ -64,13 +66,17 @@ export class GatePerformanceComponent {
     const stamped = this.activities().filter((a) => typeof a.timestamp === 'number' && a.timestamp > 0);
     const inYardAt = this.inYardAt();
     const showInYard = this.showInYard();
+    const series = this.series();
 
     return Array.from({ length: n }, (_, i) => {
       const bStart = start + i * step;
       const bEnd = bStart + step;
       let inCount = 0;
       let outCount = 0;
-      for (const a of stamped) {
+      let seriesYard: number | null = null; // inYard of the last series point in this bucket (= at its end)
+      if (series) {
+        for (const p of series) if (p.at >= bStart && p.at < bEnd) (inCount += p.gateIn), (outCount += p.gateOut), (seriesYard = p.inYard ?? seriesYard);
+      } else for (const a of stamped) {
         const t = a.timestamp!;
         if (t >= bStart && t < bEnd) {
           if (a.type === 'IN') inCount++;
@@ -86,7 +92,7 @@ export class GatePerformanceComponent {
         showLabel: i % every === 0,
         inCount,
         outCount,
-        inYard: !showInYard || bStart > now ? null : inYardAt(Math.min(bEnd, now)),
+        inYard: !showInYard || bStart > now ? null : (seriesYard ?? inYardAt(Math.min(bEnd, now))),
         x: ((i + 0.5) / n) * 100,
       };
     });

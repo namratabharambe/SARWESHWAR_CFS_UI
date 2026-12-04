@@ -11,7 +11,7 @@ import { builtCount, CATALOG_DOMAINS } from '../reports-demo.data';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../../../shared/components/rp/rp-page.component.scss',
   template: `
-    <div class="rp-page rp-shell">
+    <div class="rp-page rp-shell rp-domain">
       <div class="flex items-center gap-2">
         <a class="rp-icon-btn" routerLink="/reports" aria-label="Back to all reports" title="Back to all reports"><span class="material-icons-outlined">arrow_back</span></a>
         <h1 class="rp-title">{{ domain.title }}</h1>

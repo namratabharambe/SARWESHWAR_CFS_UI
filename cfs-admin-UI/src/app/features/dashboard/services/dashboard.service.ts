@@ -1,5 +1,5 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { forkJoin, map, of, Subscription } from 'rxjs';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { map, Subscription } from 'rxjs';
 import {
   DashboardKpiMetric,
   DonutChartData,
@@ -18,8 +18,7 @@ import { DEMO_ACTIVE_ALERTS } from '../dashboard-demo.data';
 import { DateRangeValue, presetRange } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { TaskService } from 'shared/services/task.service';
-import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
-import { catchError } from 'rxjs';
+import { InventoryApiService, pick } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { AlertService } from 'shared/services/alert.service';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
@@ -121,6 +120,62 @@ export class DashboardService {
 
   public readonly gateActivities = computed<GateActivityItem[]>(() => this._allGateActivities());
 
+  /**
+   * Gate In / Gate Out per hour (ranges up to a day) or per day from GET /gate/counts/series, for the selected range and
+   * the period of the same length before it (the trend %). null until loaded or when it fails: the loaded visits count.
+   */
+  public readonly gateSeries = signal<{ at: number; gateIn: number; gateOut: number; inYard: number | null }[] | null>(null);
+  private seriesSub?: Subscription;
+  /**
+   * GET /inventory/yard/summary at the end of the selected range: In Yard, Avg Dwell and the Yard Inventory donut for that
+   * moment. null until loaded or when it fails (then GET /inventory/dwell/summary and /inventory/summary, "now" only).
+   */
+  public readonly yardSummary = signal<{ inYard: number; avgDwell: number | null; importCount: number; exportCount: number; emptyCount: number; hazardousCount: number; total: number } | null>(null);
+  private yardSub?: Subscription;
+  private readonly loadYard = effect(() => {
+    const at = Math.min(this.rangeBounds().end, Date.now());
+    const api = this.inventoryApi;
+    if (!api || !this.seriesOn()) return;
+    untracked(() => {
+      this.yardSub?.unsubscribe();
+      this.yardSub = api.yardSummary(new Date(at).toISOString()).subscribe({
+        next: (s) => {
+          const c = pick(s, 'byCargo') ?? {};
+          const hb = pick(c, 'hazardousBreakdown') ?? {};
+          const n = (o: any, k: string) => Number(pick(o, k) ?? 0) || 0;
+          const inYard = Number(pick(s, 'inYard'));
+          if (isNaN(inYard)) return this.yardSummary.set(null);
+          const dwell = Number(pick(pick(s, 'avgDwell') ?? {}, 'value'));
+          this.yardSummary.set({
+            inYard,
+            avgDwell: isNaN(dwell) ? null : Math.round(dwell * 10) / 10,
+            importCount: n(c, 'import') - n(hb, 'import'),
+            exportCount: n(c, 'export') - n(hb, 'export'),
+            emptyCount: n(c, 'empty') - n(hb, 'empty'),
+            hazardousCount: n(hb, 'import') + n(hb, 'export') + n(hb, 'empty'),
+            total: inYard,
+          });
+        },
+        error: () => this.yardSummary.set(null),
+      });
+    });
+  });
+  /** Set by loadGateActivities: other pages that inject this service (Inventory) do not load the series. */
+  private readonly seriesOn = signal(false);
+  private readonly loadSeries = effect(() => {
+    const { start, end } = this.rangeBounds();
+    const gs = this.gateEventService;
+    if (!gs || !this.seriesOn()) return;
+    const len = Math.max(HOUR_MS, end - start);
+    untracked(() => {
+      this.seriesSub?.unsubscribe();
+      this.seriesSub = gs.getCountsSeries(new Date(start - len).toISOString(), new Date(end).toISOString(), len <= DAY_MS ? 'hour' : 'day').subscribe({
+        next: (points) => this.gateSeries.set(points),
+        error: () => this.gateSeries.set(null),
+      });
+    });
+  });
+
   public readonly rangeGateIn = computed<number>(() => this.countMoves('IN', this.rangeBounds().start, this.rangeBounds().end));
   public readonly rangeGateOut = computed<number>(() => this.countMoves('OUT', this.rangeBounds().start, this.rangeBounds().end));
 
@@ -195,10 +250,12 @@ export class DashboardService {
   private readonly snapshotAt = computed<number>(() => Math.min(this.rangeBounds().end, Date.now()));
 
   /** In Yard KPI: containers in the yard at the end of the selected range. */
-  public readonly inYardCount = computed<number>(() => (this.useCargoNow() ? this.cargoNow()!.total : this.inYardAt(this.snapshotAt())));
+  public readonly inYardCount = computed<number>(() => this.yardSummary()?.inYard ?? (this.useCargoNow() ? this.cargoNow()!.total : this.inYardAt(this.snapshotAt())));
 
   /** Yard Inventory donut: the in-yard set split by Import / Export / Empty / Hazardous (hazardous ones counted only once). */
   public readonly yardBreakdown = computed(() => {
+    const ys = this.yardSummary();
+    if (ys) return ys;
     if (this.useCargoNow()) return this.cargoNow()!;
     const rows = this.inYardContainersAt(this.snapshotAt());
     const n = (c: YardCargo) => rows.filter((r) => r.cargo === c).length;
@@ -243,21 +300,28 @@ export class DashboardService {
     // In Yard and Avg Dwell Time come from GET /inventory/dwell/summary.
     const c = this.gateCounts();
     const ds = parseDwellSummary(this.dwellSummary());
+    // With GET /gate/counts/series loaded, Gate In / Out / Total are the selected range's (with the trend vs the period
+    // before); In Yard and Avg Dwell come from GET /inventory/yard/summary at the range's end. Else the older all-time APIs.
+    const live = !!this.gateSeries();
+    const ys = this.yardSummary();
+    const rin = this.rangeGateIn(), rout = this.rangeGateOut();
     const api = (n: number | undefined, fallback: number) => (typeof n === 'number' ? n : fallback);
     return [
       // Gate In / Gate Out / Total: the totals from GET /gate/counts (totalGateIn / totalGateOut / totalCount), so the
       // cards match the API; today (todayGateIn / todayGateOut) is on the second line. Without counts,
       // the loaded activity is used.
-      { id: 'total-containers', label: 'Total Gate Events', value: fmt(api(c?.totalCount, c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.rangeGateIn() + this.rangeGateOut())), trendText: c?.todayGateIn != null || c?.todayGateOut != null ? `${fmt((c?.todayGateIn ?? 0) + (c?.todayGateOut ?? 0))} today` : 'Gate in + gate out', iconType: 'containers', colorTheme: 'blue', route: '/gate-events' },
-      { id: 'in-yard', label: 'In Yard', value: ds.inYard !== null ? fmt(ds.inYard) : '—', trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
-      { id: 'gate-in', label: 'Gate In', value: fmt(api(c?.totalGateIn, this.rangeGateIn())), trendText: c?.todayGateIn != null ? `${fmt(c.todayGateIn)} today` : gateIn.text, trendDirection: c?.todayGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
-      { id: 'gate-out', label: 'Gate Out', value: fmt(api(c?.totalGateOut, this.rangeGateOut())), trendText: c?.todayGateOut != null ? `${fmt(c.todayGateOut)} today` : gateOut.text, trendDirection: c?.todayGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
+      live
+        ? { id: 'total-containers', label: 'Total Gate Events', value: fmt(rin + rout), trendText: this.rangeLabel(), iconType: 'containers', colorTheme: 'blue', route: '/gate-events' }
+        : { id: 'total-containers', label: 'Total Gate Events', value: fmt(api(c?.totalCount, c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.rangeGateIn() + this.rangeGateOut())), trendText: c?.todayGateIn != null || c?.todayGateOut != null ? `${fmt((c?.todayGateIn ?? 0) + (c?.todayGateOut ?? 0))} today` : 'Gate in + gate out', iconType: 'containers', colorTheme: 'blue', route: '/gate-events' },
+      { id: 'in-yard', label: 'In Yard', value: ys ? fmt(ys.inYard) : ds.inYard !== null ? fmt(ds.inYard) : '—', trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
+      { id: 'gate-in', label: 'Gate In', value: fmt(live ? rin : api(c?.totalGateIn, rin)), trendText: !live && c?.todayGateIn != null ? `${fmt(c.todayGateIn)} today` : gateIn.text, trendDirection: !live && c?.todayGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
+      { id: 'gate-out', label: 'Gate Out', value: fmt(live ? rout : api(c?.totalGateOut, rout)), trendText: !live && c?.todayGateOut != null ? `${fmt(c.todayGateOut)} today` : gateOut.text, trendDirection: !live && c?.todayGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
       {
         id: 'avg-dwell',
         label: 'Avg Dwell Time',
-        value: ds.avgDwellValue ?? '—',
-        unit: ds.avgDwellValue !== null ? ds.avgDwellUnit : '',
-        trendText: ds.inYard !== null ? `${fmt(ds.inYard)} in yard` : '',
+        value: ys?.avgDwell != null ? String(ys.avgDwell) : (ds.avgDwellValue ?? '—'),
+        unit: ys?.avgDwell != null ? 'days' : ds.avgDwellValue !== null ? ds.avgDwellUnit : '',
+        trendText: ys ? `${fmt(ys.inYard)} in yard` : ds.inYard !== null ? `${fmt(ds.inYard)} in yard` : '',
         iconType: 'clock',
         colorTheme: 'gray',
         route: '/inventory',
@@ -271,6 +335,8 @@ export class DashboardService {
   });
 
   private countMoves(type: 'IN' | 'OUT', start: number, end: number): number {
+    const series = this.gateSeries();
+    if (series) return series.filter((p) => p.at >= start && p.at < end).reduce((n, p) => n + (type === 'IN' ? p.gateIn : p.gateOut), 0);
     return this._allGateActivities().filter((a) => a.type === type && (a.timestamp ?? 0) >= start && (a.timestamp ?? 0) < end).length;
   }
 
@@ -598,12 +664,13 @@ export class DashboardService {
 
   public loadGateActivities(siteId?: string, clientId?: string): void {
     if (!this.gateEventService) return;
+    this.seriesOn.set(true);
     const gateService = this.gateEventService;
     const activeSiteId = siteId || this.auth?.getActiveSiteId() || undefined;
     const activeClientId = clientId || this.auth?.getActiveClientId() || undefined;
 
-    // byCargo's `hazardous` overlaps import / export / empty (it is a flag, not a cargo type). The in-yard hazardous
-    // containers are listed so each one moves out of its cargo slice into the Hazardous slice: the slices still add up.
+    // byCargo's `hazardous` overlaps import / export / empty (it is a flag, not a cargo type). byCargo.hazardousBreakdown
+    // says how many of each cargo are hazardous: they move out of their cargo slice into the Hazardous slice.
     const api = this.inventoryApi;
     if (api) {
       this.dwellSub?.unsubscribe();
@@ -612,16 +679,13 @@ export class DashboardService {
         error: () => this.dwellSummary.set(null),
       });
 
-      forkJoin({
-        s: api.summary(),
-        haz: api.containers({ hazardous: 'Yes', location: 'In Yard', page: 1, pageSize: 200 }).pipe(catchError(() => of(null))),
-      }).subscribe({
-        next: ({ s, haz }) => {
+      api.summary().subscribe({
+        next: (s) => {
           const c = pick(s, 'byCargo');
           if (!c) return this.cargoNow.set(null);
           const n = (k: string) => Number(pick(c, k) ?? 0) || 0;
-          const hazRows = haz ? rowsOf(haz) : [];
-          const hazOf = (cargo: string) => hazRows.filter((r) => String(pick(r, 'cargoType') ?? '').toLowerCase() === cargo).length;
+          const hb = pick(c, 'hazardousBreakdown') ?? {};
+          const hazOf = (cargo: string) => Number(pick(hb, cargo) ?? 0) || 0;
           const total = n('import') + n('export') + n('empty');
           this.cargoNow.set({
             importCount: n('import') - hazOf('import'),

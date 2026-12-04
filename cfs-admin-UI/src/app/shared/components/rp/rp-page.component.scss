@@ -528,6 +528,37 @@ rp-kpi {
   background: transparent;
 }
 
+/*
+ * Reports domain page only (.rp-domain; the Inventory shell also uses .rp-shell and is left as it was): the report's date picker / Export (its .rp-head) sit on the sub-tab row, to the right of the tabs, so no
+ * empty row is left above the report. The report frame and its wrappers are display: contents, so the head and every
+ * card of the report are items of the shell's grid.
+ */
+.rp-shell.rp-domain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+
+  > * { grid-column: 1 / -1; }
+  > router-outlet { display: none; }
+  > .rp-tabs { grid-column: 1; }
+  > *:has(> rp-page),
+  > * > rp-page,
+  > * > rp-page > .rp-page { display: contents; }
+  > * > rp-page > .rp-page > * { grid-column: 1 / -1; }
+  > * > rp-page > .rp-page > .rp-head {
+    grid-column: 2;
+    grid-row: 2;
+    align-items: center;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--rp-line);
+  }
+}
+/* Narrow screens: not enough room beside the tabs, the date picker / Export go on their own row under them. */
+@media (max-width: 1000px) {
+  .rp-shell.rp-domain { grid-template-columns: minmax(0, 1fr); }
+  .rp-shell.rp-domain > * > rp-page > .rp-page > .rp-head { grid-column: 1; grid-row: auto; border-bottom: 0; padding-bottom: 0; }
+}
+
 .rp-tabs {
   a {
     padding: 8px 14px;

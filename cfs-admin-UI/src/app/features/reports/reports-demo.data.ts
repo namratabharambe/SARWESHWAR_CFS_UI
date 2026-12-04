@@ -67,7 +67,7 @@ export const CATALOG_DOMAINS: CatalogDomain[] = [
   },
   {
     id: 'gate', title: 'Gate & Appointments', blurb: 'Pre-advise, bookings, gate appointments', icon: 'event_available', tone: 'violet', tab: 'Operations',
-    reports: [{ key: 'gate-throughput', tab: 'Gate Throughput & Turnaround', built: true }, soon('Appointment Adherence'), soon('Pre-advise vs Arrival')],
+    reports: [{ key: 'gate-passes', tab: 'Gate Pass Summary', built: true }, soon('Appointment Adherence'), soon('Pre-advise vs Arrival')],
   },
   {
     id: 'containers', title: 'Containers & Inventory', blurb: 'Status, aging, location, yard map', icon: 'inventory_2', tone: 'sky', tab: 'Containers',
@@ -97,35 +97,21 @@ export const builtCount = (d: CatalogDomain): number => d.reports.filter((r) => 
 export interface ScheduledReport {
   id: number;
   name: string;
+  /** Inbuilt (a catalog report) or Custom (a Report Builder report). */
+  kind: 'Inbuilt' | 'Custom';
+  /** Catalog report key (Inbuilt) or saved report id (Custom). */
+  report: string;
   frequency: 'Hourly' | 'Daily' | 'Weekly' | 'Monthly';
+  /** HH:mm; for Hourly only the minutes count. */
+  time: string;
+  /** Weekly: 0 = Sunday .. 6; Monthly: day of the month 1..28. */
+  day: number;
+  format: 'PDF' | 'Excel' | 'CSV';
   recipients: string;
   lastRun: string;
   nextRun: string;
   active: boolean;
 }
-
-const SCHEDULE_SEED: [string, ScheduledReport['frequency'], string][] = [
-  ['Daily Yard Summary', 'Daily', 'ops@prosper.com'],
-  ['Gate Turnaround Report', 'Daily', 'management@prosper.com'],
-  ['Gate Turnaround Report', 'Weekly', 'maintenance@prosper.com'],
-  ['Equipment Utilization', 'Weekly', 'maintenance@prosper.com'],
-  ['Customer SLA Report', 'Weekly', 'customerservice@prosper.com'],
-  ['Customs Clearance Status', 'Daily', 'compliance@prosper.com'],
-  ['Billing & Demurrage', 'Monthly', 'finance@prosper.com'],
-  ['Dwell Time & Aging', 'Weekly', 'yard@prosper.com'],
-];
-const RUN_TIMES = ['06:00', '00:00', '08:00', '07:00'];
-const fmtRun = (offsetDays: number, time: string): string => {
-  const d = new Date(Date.now() + offsetDays * DAY_MS);
-  return `${String(d.getDate()).padStart(2, '0')} ${d.toLocaleString('en-GB', { month: 'short' })} ${d.getFullYear()}, ${time}`;
-};
-
-export const DEMO_SCHEDULES: ScheduledReport[] = Array.from({ length: 24 }, (_, i) => {
-  const [name, frequency, recipients] = SCHEDULE_SEED[i % SCHEDULE_SEED.length];
-  const step = frequency === 'Hourly' ? 0 : frequency === 'Daily' ? 1 : frequency === 'Weekly' ? 7 : 30;
-  const time = RUN_TIMES[i % RUN_TIMES.length];
-  return { id: i + 1, name: i < SCHEDULE_SEED.length ? name : `${name} #${Math.floor(i / SCHEDULE_SEED.length) + 1}`, frequency, recipients, lastRun: fmtRun(-step, time), nextRun: fmtRun(step, time), active: i % 7 !== 6 };
-});
 
 // ---- Report builder (screens 3-6) ----
 export const BUILDER_COLUMNS: { group: string; items: string[] }[] = [
@@ -160,27 +146,6 @@ const SAMPLE: Record<string, string[]> = {
 
 export const sampleRows = (cols: string[]): string[][] => Array.from({ length: 5 }, (_, r) => cols.map((c) => SAMPLE[c]?.[r] ?? '—'));
 
-// ---- Yard heatmap (screen 8) ----
-export type SlotState = 'Reserved' | 'Occupied' | 'Busy' | 'Available' | 'Blocked';
-export const SLOT_COLORS: Record<SlotState, string> = { Reserved: '#7c4dd8', Occupied: '#e04848', Busy: '#f5b324', Available: '#16aa69', Blocked: '#9aa5b5' };
-export const YARD_BLOCKS = ['A', 'B', 'C', 'D', 'E', 'F'];
-/** Occupancy falls from left (bay 1) to right in the lower blocks, matching the board's gradient. */
-export const HEATMAP: SlotState[][] = YARD_BLOCKS.map((_, r) =>
-  Array.from({ length: 12 }, (_, c) => {
-    const heat = (c + 1) / 12 + (r === 2 ? 0.12 : r > 2 ? -0.1 * (r - 2) : 0.04);
-    if ((r === 0 && c === 11) || (r === 2 && c === 1) || (r === 4 && c === 11)) return 'Blocked';
-    if (c === 3 && r === 1) return 'Reserved';
-    return heat > 0.72 ? 'Occupied' : heat > 0.45 ? 'Busy' : 'Available';
-  }),
-);
-export const BLOCK_UTILIZATION = [
-  { block: 'A', label: '85% (busy)', pct: 85 },
-  { block: 'B', label: '72%', pct: 72 },
-  { block: 'C', label: '94% (full)', pct: 94 },
-  { block: 'D', label: '45%', pct: 45 },
-  { block: 'E', label: '30%', pct: 30 },
-  { block: 'F', label: '58%', pct: 58 },
-];
 
 // ---- Dwell & aging (screen 9) ----
 export const TOP_AGING = [
@@ -189,15 +154,6 @@ export const TOP_AGING = [
   { id: 'CMAU1122334', age: 35, block: 'C3', status: 'Customs Hold', customer: 'Oceanic Ltd' },
   { id: 'CMAU1122335', age: 31, block: 'D2', status: 'To Inspection', customer: 'Transworld' },
   { id: 'MSCU1234568', age: 28, block: 'F9', status: 'Available', customer: 'FastLink' },
-];
-
-// ---- Gate throughput (screen 10) ----
-export const GATE_LANES = [
-  { lane: 'Gate 1 Inbound', total: 145, turn: 28, sla: 98 },
-  { lane: 'Gate 2 Inbound', total: 141, turn: 36, sla: 94 },
-  { lane: 'Gate 3 Outbound', total: 120, turn: 30, sla: 96 },
-  { lane: 'Gate 4 Outbound', total: 120, turn: 34, sla: 93 },
-  { lane: 'Gate 5 Express', total: 100, turn: 18, sla: 99 },
 ];
 
 // ---- Task productivity (screen 11) ----

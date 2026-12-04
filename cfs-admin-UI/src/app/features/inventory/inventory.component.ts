@@ -79,15 +79,18 @@ export class InventoryComponent {
   constructor() {
     const inv = this.inventoryService;
     // Table: always one page of GET /inventory/containers/records with every filter applied on the server.
+    // KPI cards (summary + counts + gate counts) are asked for right after the first table page, so the table's call
+    // is not queued behind them. Every container (all pages of 200) is fetched only for filters the server cannot apply.
+    let first = true;
     effect(() => {
       // Any filter, page or site change: the query changes, one page is asked for.
       inv.tableQuery();
       this.auth.selectedSiteId(); this.auth.selectedClientId();
-      untracked(() => inv.loadPage());
+      untracked(() => {
+        inv.loadPage();
+        if (first) (first = false), inv.loadOverview();
+      });
     });
-    // KPI cards: two small calls (summary + gate counts). The table loads page N of 10 by itself (effect above); every
-    // container (GET /inventory/containers, all pages of 200) is fetched only for filters the server cannot apply.
-    inv.loadOverview();
     // Close the open row menu on an outside click, any scroll or a resize, since it no longer moves with its row.
     const close = () => this.rowMenu() && this.rowMenu.set('');
     document.addEventListener('scroll', close, true);
