@@ -33,10 +33,6 @@ export class InventoryDwellService {
 
   /** GET /inventory/dwell/summary: containers per dwell tier (0-3, 4-7, 8-14, 15-30, >30) and the total. Null until (unless) the API answers in that shape. */
   public readonly apiTiers = signal<{ total: number; counts: number[] } | null>(null);
-  /** GET /inventory/dwell/heatmap by yard block: a count per tier. */
-  public readonly apiHeatmap = signal<{ name: string; counts: number[] }[] | null>(null);
-  /** GET /inventory/dwell/aging: containers past 14 days, longest first. */
-  public readonly apiAging = signal<{ containerNo: string; days: number; location: string; status: string }[] | null>(null);
 
   private readonly visits = signal<any[]>([]);
   /** False until the gate visits have loaded (or failed), so a page can show a placeholder instead of zeros. */
@@ -93,28 +89,6 @@ export class InventoryDwellService {
       next: (s) => {
         const c = counts(pick(s, 'tiers', 'distribution', 'buckets'));
         this.apiTiers.set(c ? { counts: c, total: Number(pick(s, 'inYard', 'total', 'totalContainers', 'totalInYard') ?? c.reduce((a, b) => a + b, 0)) } : null);
-      },
-      error: () => {},
-    });
-    this.api.dwellHeatmap('block').subscribe({
-      next: (h) => {
-        const rows = rowsOf(h).map((r) => ({ name: String(pick(r, 'group', 'block', 'name', 'key') ?? ''), counts: counts(pick(r, 'tiers', 'counts', 'buckets', 'cells')) }));
-        this.apiHeatmap.set(rows.length && rows.every((r) => r.counts) ? (rows as { name: string; counts: number[] }[]) : null);
-      },
-      error: () => {},
-    });
-    this.api.dwellAging(15, 50).subscribe({
-      next: (a) => {
-        const rows = rowsOf(a).map((r) => ({
-          containerNo: String(pick(r, 'containerNo', 'containerNumber') ?? ''),
-          days: Number(pick(r, 'daysInYard', 'dwellDays', 'days') ?? 0),
-          location: (() => {
-            const s = pick(r, 'yardSlot');
-            return s ? [s.block, s.row, s.bay].filter(Boolean).join('-') || '—' : String(pick(r, 'location', 'yardLocation') ?? '—');
-          })(),
-          status: String(pick(r, 'status') ?? 'In Yard'),
-        }));
-        this.apiAging.set(rows.length ? rows : null);
       },
       error: () => {},
     });

@@ -7,12 +7,7 @@ import { OperatorStore } from './operator.store';
 import { OperatorPrefs } from './operator-prefs';
 import { Task, TaskStore, chainOrder } from 'app/features/tasks/task-store';
 
-const NAV = [
-  ['search', 'search', 'Search'],
-  ['settings', 'settings', 'Settings'],
-];
-
-/** Stacker Operator section inside the CFS shell: header with back arrow and Search / Sync / History icons, the page, and the shared modal. */
+/** Stacker Operator section inside the CFS shell: header with the back arrow (no title or icons, to save room on a 10" tab; Settings is in the bottom menu), the page, and the shared modal. */
 @Component({
   selector: 'app-operator-layout',
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
@@ -21,15 +16,14 @@ const NAV = [
   template: `
     <div class="op flex flex-col gap-4" [class.bar-off]="!barOpen()">
       <!-- No header row on the Yard Map, task, task list, Container Search, Manual Move, Alerts and Break / Status screens (each has its own Back) -->
-      @if (!fullScreen()) {
-        <header class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <!-- Header row only when it has something: Back (below Home) or the cascading chain; on Home the cards start at the top -->
+      @if (!fullScreen() && (!atHome() || chain())) {
+        <header class="flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-3">
             @if (!atHome()) {
               <button type="button" (click)="back()" class="op-back" aria-label="Back" title="Back"><span class="material-icons">arrow_back</span></button>
             }
-            <div>
-            <h1 class="text-[28px] md:text-3xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">Stacker Operator</h1>
-            </div>
+            @if (parts()[0] === 'settings') {<h1 class="op-title">Settings</h1>}
             <!-- Cascading task opened: the chain in work order (first Sub ... Main) with each step's progress -->
             @if (prefs.shows('task', 'chain') && chain(); as c) {
               <nav class="op-chain" aria-label="Cascading task progress">
@@ -43,11 +37,6 @@ const NAV = [
                 }
                 <span class="done-count">{{ c.done }}/{{ c.steps.length }} done</span>
               </nav>
-            }
-          </div>
-          <div class="flex items-center gap-2">
-            @for (n of nav; track n[0]) {
-              <a [routerLink]="n[0]" routerLinkActive="on" class="op-icon" [attr.aria-label]="n[2]" [title]="n[2]"><span class="material-icons">{{ n[1] }}</span></a>
             }
           </div>
         </header>
@@ -108,7 +97,6 @@ export class OperatorLayoutComponent {
     typeof document === 'undefined'
       ? undefined
       : interval(15_000).pipe(filter(() => document.visibilityState === 'visible'), takeUntilDestroyed()).subscribe(() => this.s.recheckYard());
-  readonly nav = NAV;
   /** Bottom menu bar shown (default) or hidden behind the corner Menu button; remembered on this tablet. */
   readonly barOpen = signal(typeof localStorage === 'undefined' || localStorage.getItem('op.bar') !== 'closed');
   toggleBar(): void {
@@ -119,6 +107,7 @@ export class OperatorLayoutComponent {
   readonly bar = [
     ['/stacker-operator', 'home', 'Home'], ['tasks', 'assignment', 'Tasks'], ['manual-move', 'swap_horiz', 'Manual Move'], ['search', 'search', 'Container Search'],
     ['yard-map', 'location_on', 'Yard Map'], ['alerts', 'notifications', 'Alerts'], ['profile', 'free_breakfast', 'Break / Status'],
+    ['settings', 'settings', 'Settings'],
   ];
   private readonly router = inject(Router);
   private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map((e) => (e as NavigationEnd).urlAfterRedirects)), { initialValue: this.router.url });

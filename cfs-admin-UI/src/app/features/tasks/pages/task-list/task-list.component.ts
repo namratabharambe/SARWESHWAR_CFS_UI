@@ -12,6 +12,7 @@ import { DateRangePickerComponent } from 'shared/components/molecules/date-picke
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { TaskBoardComponent } from '../board/board.component';
 import { PageHeaderComponent, TaskActionsComponent } from '../../dialogs/task-header';
+import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
 import { TaskHistoryComponent } from '../../dialogs/task-history';
 import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError, taskLines } from '../../task-store';
@@ -53,7 +54,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
 @Component({
   selector: 'app-task-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, TaskHistoryComponent, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, TaskBoardComponent],
+  imports: [FormsModule, RouterLink, TaskHistoryComponent, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, TaskBoardComponent, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -309,23 +310,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
           </table>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-[13px] dark:border-slate-800">
-          <span class="text-slate-700 dark:text-slate-300">Showing {{ rangeStart() }} - {{ rangeEnd() }} of {{ total().toLocaleString() }} tasks</span>
-          <div class="flex items-center gap-1.5">
-            <button class="btn !h-8 !px-2" [disabled]="page() === 1" (click)="go(page() - 1)" aria-label="Previous page">‹</button>
-            @for (p of pages(); track $index) {
-              @if (p === 0) {
-                <span class="px-1 text-slate-500">…</span>
-              } @else {
-                <button class="btn !h-8 !px-3" [class]="p === page() ? '!border-blue-600 !bg-blue-600 !text-white' : ''" (click)="go(p)">{{ p }}</button>
-              }
-            }
-            <button class="btn !h-8 !px-2" [disabled]="page() === pageCount()" (click)="go(page() + 1)" aria-label="Next page">›</button>
-            <select class="ctl !h-8 !w-auto" [ngModel]="pageSize()" (ngModelChange)="setSize($event)" aria-label="Page size">
-              @for (n of sizes; track n) {<option [ngValue]="n">{{ n }} / page</option>}
-            </select>
-          </div>
-        </div>
+        <!-- Same pager as Gate Events: GET /tasks?page=N&pageSize=10 first; a new Rows per page asks again from page 1 -->
+        <app-pagination [totalItems]="total()" [currentPage]="page()" [pageSize]="pageSize()" [pageSizeOptions]="sizes"
+          itemLabel="tasks" (pageChange)="go($event)" (pageSizeChange)="setSize($event)" />
         } @else {
           <div class="p-4"><app-task-board [tasks]="filtered()" /></div>
         }
@@ -368,7 +355,7 @@ export class TaskListComponent {
   private readonly ref = inject(TaskRef);
   readonly operators = this.ref.operators;
   readonly blocks = BLOCKS;
-  readonly sizes = [10, 20, 30, 50];
+  readonly sizes = [10, 15, 50, 100];
   private readonly prefs = inject(TaskPrefs);
   shows = (k: string) => this.prefs.shows('columns', k);
   /** Dropdown filter fields (existing task filters), rendered in the Gate-Events-style panel. */
@@ -475,17 +462,8 @@ export class TaskListComponent {
   });
   /** Task (gi) under the mouse: all its rows are highlighted together. */
   readonly hoverGroup = signal(-1);
-  readonly rangeStart = computed(() => (this.total() ? (this.page() - 1) * this.pageSize() + 1 : 0));
-  readonly rangeEnd = computed(() => Math.min(this.page() * this.pageSize(), this.total()));
   readonly allOnPageSelected = computed(() => this.rows().length > 0 && this.rows().every((t) => this.selected().has(t.id)));
   readonly selectedIds = computed(() => [...this.selected()]);
-  /** 1 2 3 4 5 … last, sliding around the current page. */
-  readonly pages = computed(() => {
-    const n = this.pageCount(), p = this.page();
-    if (n <= 7) return Array.from({ length: n }, (_, i) => i + 1);
-    const start = Math.min(Math.max(p - 2, 1), n - 5);
-    return [...Array.from({ length: 5 }, (_, i) => start + i), 0, n];
-  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.pageSub?.unsubscribe());

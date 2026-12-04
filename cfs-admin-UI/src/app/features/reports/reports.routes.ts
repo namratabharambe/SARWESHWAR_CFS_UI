@@ -8,7 +8,7 @@ const SCREENS: Record<string, NonNullable<Route['loadComponent']>> = {
   'yard-utilization': () => import('./screens/yard-utilization.component').then((m) => m.YardUtilizationComponent),
   'movement-trend': () => import('./screens/movement-trend.component').then((m) => m.MovementTrendComponent),
   'task-productivity': () => import('./screens/task-productivity.component').then((m) => m.TaskProductivityComponent),
-  'gate-throughput': () => import('./screens/gate-throughput.component').then((m) => m.GateThroughputComponent),
+  'gate-passes': () => import('./screens/gate-passes-report.component').then((m) => m.GatePassesReportComponent),
   'dwell-aging': () => import('./screens/dwell-aging.component').then((m) => m.DwellAgingComponent),
   'customs-cha': () => import('./screens/customs-cha.component').then((m) => m.CustomsChaComponent),
   holds: () => import('./screens/holds.component').then((m) => m.HoldsComponent),

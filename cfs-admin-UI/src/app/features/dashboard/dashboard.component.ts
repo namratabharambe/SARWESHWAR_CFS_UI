@@ -57,14 +57,15 @@ export class DashboardComponent {
    */
   public readonly gateSummary = computed(() => {
     const avg = this.dashboardService.gateAverages();
-    const c = this.dashboardService.gateCounts();
+    // The selected range's counts once GET /gate/counts/series is loaded; else the all-time GET /gate/counts.
+    const c = this.dashboardService.gateSeries() ? null : this.dashboardService.gateCounts();
     return [
       { key: 'in', label: 'IN', count: c?.totalGateIn ?? this.dashboardService.rangeGateIn(), avg: avg.in, unit: avg.unit },
       { key: 'out', label: 'OUT', count: c?.totalGateOut ?? this.dashboardService.rangeGateOut(), avg: avg.out, unit: avg.unit },
     ];
   });
   public readonly gateTotal = computed(() => {
-    const c = this.dashboardService.gateCounts();
+    const c = this.dashboardService.gateSeries() ? null : this.dashboardService.gateCounts();
     return c?.totalCount ?? (c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.gateSummary().reduce((s, g) => s + g.count, 0));
   });
 
