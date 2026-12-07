@@ -21,9 +21,10 @@ import { DropLocation, TaskApi } from '../tasks/task-api';
 import { forkJoin } from 'rxjs';
 import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
 import { mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
+import { dummyYardDrops } from './dummy-yard-fill'; // DUMMY: remove with dummy-yard-fill.ts
 
 /** How many recent stacker events the map reads (GET /yard-events/recent?Count=). */
-export const RECENT_YARD_EVENTS = 1500;
+export const RECENT_YARD_EVENTS = 2500;
 
 /** 40 for a 40 / 45 ft size text ("40", "40FT", "45' HC"), 20 for a 20 ft one, undefined when unknown. */
 export const footOf = (size: unknown): 20 | 40 | undefined => (/^\s*4[05]/.test(String(size ?? '')) ? 40 : /^\s*20/.test(String(size ?? '')) ? 20 : undefined);
@@ -545,7 +546,7 @@ export class YardMapService {
    */
   public readonly completedDrops = signal<DropLocation[]>([]);
   /**
-   * Containers the stacker put down (GET /yard-events/recent?Count=1500): the backend already sends only DROP events
+   * Containers the stacker put down (GET /yard-events/recent?Count=2500): the backend already sends only DROP events
    * with a known container and location, so nothing is filtered here; each container sits at its latest drop.
    */
   public readonly eventDrops = signal<DropLocation[]>([]);
@@ -558,7 +559,9 @@ export class YardMapService {
       const seen = byNo.get(key);
       if (!seen || (d.createdAt || 0) > (seen.createdAt || 0)) byNo.set(key, d);
     }
-    return [...byNo.values()];
+    const real = [...byNo.values()];
+    // DUMMY: made-up containers in blocks E, G, F, I (dummy-yard-fill.ts); remove this line with that file.
+    return [...real, ...dummyYardDrops(this._slots(), new Set(real.flatMap((d) => dropSlots(d.location)?.names ?? [])))];
   });
 
   // Live Equipment Tracking (Empty by default until real hardware connects)

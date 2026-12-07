@@ -75,7 +75,7 @@ describe('YardMapComponent', () => {
     localStorage.clear();
     const store = TestBed.inject(ZoneStore);
     const fBlock = component.allSlots().find((s) => s.name === 'F-1-A')!.block!;
-    store.saveZone({ id: 'z1', zoneId: `${fBlock}-01`, zoneName: 'Lane', category: 'Import', colorHex: '#10B981', blocks: [fBlock], stacks: [], status: 'Active', createdAt: 1 });
+    store.zones.set([{ id: 'z1', zoneId: `${fBlock}-01`, zoneName: 'Lane', categoryId: 'c1', category: 'Import', colorHex: '#10B981', blocks: [fBlock], stacks: [], status: 'Active', createdAt: 1 }]);
     TestBed.flushEffects();
     const c = component as any;
     const slotColors = () => c.polygonLayerGroup.getLayers().map((p: any) => p.options.color);
@@ -124,7 +124,7 @@ describe('YardMapComponent', () => {
     localStorage.clear();
     const store = TestBed.inject(ZoneStore);
     const fBlock = component.allSlots().find((s) => s.name === 'F-1-A')!.block!;
-    store.saveZone({ id: 'z1', zoneId: `${fBlock}-01`, zoneName: 'Trailer lane', category: 'Import', colorHex: '#10B981', blocks: [fBlock], stacks: [], status: 'Active', createdAt: 1 });
+    store.zones.set([{ id: 'z1', zoneId: `${fBlock}-01`, zoneName: 'Trailer lane', categoryId: 'c1', category: 'Import', colorHex: '#10B981', blocks: [fBlock], stacks: [], status: 'Active', createdAt: 1 }]);
     TestBed.flushEffects();
     const c = component as any;
     const fills = c.polygonLayerGroup.getLayers().map((p: any) => p.options.color);
@@ -136,10 +136,10 @@ describe('YardMapComponent', () => {
     // Its boundary: an unfilled outline in the zone colour.
     expect(all.some((l: any) => l.options?.fill === false && l.options.color === '#10B981')).toBe(true);
     // No colour: the zone keeps its label but its slots are not tinted.
-    store.saveZone({ ...store.zones()[0], colorHex: '' });
+    store.zones.set([{ ...store.zones()[0], colorHex: '' }]);
     TestBed.flushEffects();
     expect(c.polygonLayerGroup.getLayers().map((p: any) => p.options.color)).not.toContain('#10B981');
-    store.deleteZone('z1');
+    store.zones.set([]); // deleted
     TestBed.flushEffects();
     expect(c.zoneLabelLayer.getLayers()).toHaveLength(0);
     localStorage.clear();

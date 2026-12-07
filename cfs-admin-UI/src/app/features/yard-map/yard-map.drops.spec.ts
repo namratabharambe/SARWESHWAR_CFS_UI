@@ -9,13 +9,13 @@ const ev = (id: string, container: string, spot: string, at: string, tier: unkno
 });
 
 describe('Yard Map: container drops from Yard Events go on slots and tiers', () => {
-  it('asks GET /yard-events/recent (Count 1500) and places what the backend sends, one place per container', () => {
+  it('asks GET /yard-events/recent (Count 2500) and places what the backend sends, one place per container', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const svc = TestBed.inject(YardMapService);
     const http = TestBed.inject(HttpTestingController);
     svc.loadEventDrops();
     const req = http.expectOne((r) => r.url.endsWith('/yard-events/recent'));
-    expect(req.request.params.get('Count')).toBe('1500');
+    expect(req.request.params.get('Count')).toBe('2500');
     // The backend already sends only drops of known containers with a location; the map does not filter them again.
     req.flush([
       ev('a', 'TCKU6170290', 'C-23-G', '2026-12-07T10:00:00Z', 1), // tier from the event

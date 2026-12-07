@@ -8,7 +8,9 @@ export interface YardZoneRecord {
   /** Block name + running number, e.g. A-01, A-02, HS-01. */
   zoneId: string;
   zoneName: string;
-  /** Category name (Category Master). */
+  /** The category's id on the server (zone-categories). */
+  categoryId: string;
+  /** Category name, for display. */
   category: string;
   /** Map colour; '' = no colour, the zone is not tinted on the map. */
   colorHex: string;
@@ -28,6 +30,8 @@ export interface CategoryMasterRecord {
   colorHex: string;
   priority: 'High' | 'Normal' | 'Low';
   status: 'Active' | 'Inactive';
+  /** Zones using it, as GET /zone-categories counts them. */
+  zoneCount?: number;
 }
 
 /** Colours offered first in the pickers (any colour can still be typed or picked). */

@@ -12,6 +12,22 @@
     </div>
   }
 
+  @if (errorBanner() || store.loadError()) {
+    <div class="mb-3 flex items-center justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300" role="alert" data-zone-error>
+      <div class="flex items-center gap-2">
+        <span class="material-icons text-base">error_outline</span>
+        <span>{{ errorBanner() || 'Zones could not be loaded: ' + store.loadError() }}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        @if (store.loadError()) {<button type="button" (click)="reload()" class="cursor-pointer rounded-lg border border-rose-300 px-2 py-0.5 hover:bg-rose-100 dark:border-rose-800">Retry</button>}
+        @if (errorBanner()) {<button type="button" (click)="errorBanner.set('')" class="material-icons cursor-pointer text-sm hover:opacity-80">close</button>}
+      </div>
+    </div>
+  }
+  @if (store.loading() && !store.loaded()) {
+    <p class="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-500" data-zone-loading><span class="material-icons animate-spin text-base">autorenew</span>Loading zones and categories…</p>
+  }
+
   <h2 class="text-xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight mb-5 shrink-0">
     Zone and Category Master
   </h2>
@@ -464,9 +480,9 @@
             class="btn-cancel rounded-xl border border-slate-200 bg-white px-5 py-2 text-xs font-bold text-slate-700 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
             Cancel
           </button>
-          <button type="button" (click)="saveZoneModal()"
-            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
-            Save Zone
+          <button type="button" (click)="saveZoneModal()" [disabled]="saving()"
+            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer disabled:cursor-wait disabled:opacity-60">
+            {{ saving() ? 'Saving…' : 'Save Zone' }}
           </button>
         </div>
       </div>
@@ -558,9 +574,9 @@
             class="btn-cancel rounded-xl border border-slate-200 bg-white px-5 py-2 text-xs font-bold text-slate-700 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
             Cancel
           </button>
-          <button type="button" (click)="saveCategoryModal()"
-            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer">
-            Save Category
+          <button type="button" (click)="saveCategoryModal()" [disabled]="saving()"
+            class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 cursor-pointer disabled:cursor-wait disabled:opacity-60">
+            {{ saving() ? 'Saving…' : 'Save Category' }}
           </button>
         </div>
       </div>

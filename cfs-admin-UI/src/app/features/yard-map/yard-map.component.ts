@@ -748,6 +748,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public ngOnInit(): void {
+    this.zoneStore.load();
     if (this.compact()) {
       this.mapLayersExpanded.set(false);
       this.legendExpanded.set(false);

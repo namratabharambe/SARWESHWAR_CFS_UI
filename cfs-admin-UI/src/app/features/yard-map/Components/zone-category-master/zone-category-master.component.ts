@@ -21,7 +21,6 @@ import {
 } from 'shared/components/molecules';
 
 /** Unique record id (two saves in the same millisecond must not share one). */
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 @Component({
@@ -35,7 +34,7 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric
 export class ZoneCategoryMasterComponent {
   public readonly viewOnMap = output<YardZoneRecord>();
 
-  private readonly store = inject(ZoneStore);
+  public readonly store = inject(ZoneStore);
   private readonly yard = inject(YardMapService);
 
   public readonly colorPresets = ZONE_COLOR_PRESETS;
@@ -66,7 +65,22 @@ export class ZoneCategoryMasterComponent {
   }
 
   public zonesInCategory(name: string): number {
-    return this.store.zones().filter((z) => z.category === name).length;
+    const id = this.categoriesList().find((c) => c.categoryName === name)?.id;
+    return this.store.zones().filter((z) => (id && z.categoryId === id) || z.category === name).length;
+  }
+
+  /** A save or delete is on its way to the API. */
+  public readonly saving = signal(false);
+  /** A delete the API refused (e.g. 409: category still used by zones). */
+  public readonly errorBanner = signal('');
+
+  constructor() {
+    this.store.load();
+  }
+
+  public reload(): void {
+    this.errorBanner.set('');
+    this.store.ensureLoaded(true);
   }
 
   // Pagination options
@@ -247,21 +261,36 @@ export class ZoneCategoryMasterComponent {
     const color = this.modalColorHex().trim();
     if (this.modalShowColor() && !/^#[0-9a-f]{6}$/i.test(color)) return this.formError.set('Colour must be a hex value such as #1976D2.');
 
+    const cat = this.categoriesList().find((c) => c.categoryName === this.modalCategory());
+    if (!cat) return this.formError.set('Pick a category (add one in Category Master first).');
+    if (this.saving()) return;
+
     const editing = this.store.zones().find((z) => z.id === this.editingZoneId());
     const rec: YardZoneRecord = {
-      id: editing?.id ?? 'zone_' + uid(),
+      id: editing?.id ?? '',
       zoneId: this.modalZoneId(),
       zoneName: name,
-      category: this.modalCategory(),
+      categoryId: cat.id,
+      category: cat.categoryName,
       colorHex: this.modalShowColor() ? color.toUpperCase() : '',
       blocks: [...this.modalBlocks()],
       stacks: [...this.modalStacks()],
       status: this.modalStatus(),
       createdAt: editing?.createdAt ?? Date.now(),
     };
-    this.store.saveZone(rec);
-    this.showToast(editing ? `Zone ${rec.zoneId} updated` : `Zone ${rec.zoneId} created`);
-    this.isZoneModalOpen.set(false);
+    this.formError.set('');
+    this.saving.set(true);
+    this.store.saveZone(rec).subscribe({
+      next: (saved) => {
+        this.saving.set(false);
+        this.showToast(editing ? `Zone ${saved.zoneId} updated` : `Zone ${saved.zoneId} created`);
+        this.isZoneModalOpen.set(false);
+      },
+      error: (e: Error) => {
+        this.saving.set(false);
+        this.formError.set(e.message);
+      },
+    });
   }
 
   public deleteZone(id: string): void {
@@ -277,9 +306,20 @@ export class ZoneCategoryMasterComponent {
   public confirmDeleteZone(): void {
     const zone = this.zoneToDelete();
     if (!zone) return;
-    this.store.deleteZone(zone.id);
-    this.zoneToDelete.set(null);
-    this.deleteSuccessItem.set({ name: zone.zoneId, type: 'Zone' });
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.store.deleteZone(zone.id).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.zoneToDelete.set(null);
+        this.deleteSuccessItem.set({ name: zone.zoneId, type: 'Zone' });
+      },
+      error: (e: Error) => {
+        this.saving.set(false);
+        this.zoneToDelete.set(null);
+        this.errorBanner.set(`Zone ${zone.zoneId} was not deleted: ${e.message}`);
+      },
+    });
   }
 
   // --- Category Modal Handling ---
@@ -326,9 +366,10 @@ export class ZoneCategoryMasterComponent {
     if (others.some((c) => c.categoryName.toLowerCase() === name.toLowerCase())) return this.formError.set(`A category named ${name} already exists.`);
     if (others.some((c) => c.categoryCode === code)) return this.formError.set(`Code ${code} is already used.`);
 
+    if (this.saving()) return;
     const editing = this.categoriesList().find((c) => c.id === this.editingCategoryId());
     const rec: CategoryMasterRecord = {
-      id: editing?.id ?? 'cat_' + uid(),
+      id: editing?.id ?? '',
       categoryCode: code,
       categoryName: name,
       description: this.modalCatDesc().trim(),
@@ -336,9 +377,19 @@ export class ZoneCategoryMasterComponent {
       priority: this.modalCatPriority(),
       status: this.modalCatStatus(),
     };
-    this.store.saveCategory(rec, editing?.categoryName);
-    this.showToast(editing ? `Category ${name} updated` : `Category ${name} added`);
-    this.isCategoryModalOpen.set(false);
+    this.formError.set('');
+    this.saving.set(true);
+    this.store.saveCategory(rec).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showToast(editing ? `Category ${name} updated` : `Category ${name} added`);
+        this.isCategoryModalOpen.set(false);
+      },
+      error: (e: Error) => {
+        this.saving.set(false);
+        this.formError.set(e.message);
+      },
+    });
   }
 
   public deleteCategory(id: string): void {
@@ -360,9 +411,20 @@ export class ZoneCategoryMasterComponent {
   public confirmDeleteCategory(): void {
     const cat = this.categoryToDelete();
     if (!cat) return;
-    this.store.deleteCategory(cat.id);
-    this.categoryToDelete.set(null);
-    this.deleteSuccessItem.set({ name: cat.categoryName, type: 'Category' });
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.store.deleteCategory(cat.id).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.categoryToDelete.set(null);
+        this.deleteSuccessItem.set({ name: cat.categoryName, type: 'Category' });
+      },
+      error: (e: Error) => {
+        this.saving.set(false);
+        this.categoryToDelete.set(null);
+        this.errorBanner.set(`Category ${cat.categoryName} was not deleted: ${e.message}`);
+      },
+    });
   }
 
   private showToast(msg: string): void {

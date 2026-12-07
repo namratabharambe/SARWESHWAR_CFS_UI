@@ -59,6 +59,7 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
   public readonly capacitySummary = computed(() => summarize(this.blockRecords()));
 
   constructor() {
+    this.zones.load();
     // Redraw the cells when the slots / containers / zones change.
     effect(() => {
       this.blockRecords();
