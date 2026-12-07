@@ -32,11 +32,6 @@ export const routes: Routes = [
     loadComponent: () => import('core/maintenance/maintenance.component').then((m) => m.MaintenanceComponent),
   },
   {
-    // Prosper SmartYard 2.0 Customs / CHA portal (shared /login; demo account uses sample data, a real CFS session uses the API)
-    path: 'cha',
-    loadChildren: () => import('app/cha-portal/cha.routes').then((m) => m.CHA_ROUTES),
-  },
-  {
     // Prosper SmartYard 2.0 Super Admin (mock-data prototype, isolated from the CFS shell)
     path: 'super-admin',
     loadChildren: () => import('app/super-admin/super-admin.routes').then((m) => m.SUPER_ADMIN_ROUTES),
