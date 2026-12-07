@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { InventoryComponent } from './inventory.component';
 import { InventoryService } from 'shared/services/inventory.service';
+import { InventoryApiService } from 'shared/services/inventory-api.service';
+import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('InventoryComponent', () => {
@@ -31,22 +33,15 @@ describe('InventoryComponent', () => {
     expect(filtered.every((c) => c.line === 'MSK')).toBe(true);
   });
 
-  it('should add container to inventory', () => {
-    const initialCount = inventoryService.containers().length;
-    const added = inventoryService.addInventory({
-      containerNo: 'TEST 999999 9',
-      sizeType: "40' HC",
-      line: 'MSK',
-      fullEmpty: 'Full',
-      block: 'A',
-      row: '01',
-      bay: '01',
-      tier: '01',
-      yardStatus: 'In Yard',
-    });
-
-    expect(added).toBeTruthy();
-    expect(inventoryService.containers().length).toBe(initialCount + 1);
+  it('adds a container through POST /inventory/containers, then reloads the table and cards', () => {
+    const api = TestBed.inject(InventoryApiService);
+    const post = vi.spyOn(api, 'addContainer').mockReturnValue(of({}));
+    const page = vi.spyOn(inventoryService, 'loadPage').mockImplementation(() => {});
+    const cards = vi.spyOn(inventoryService, 'loadOverview').mockImplementation(() => {});
+    inventoryService.addInventory({ containerNo: 'MSCU1234567', sizeType: "40' HC", line: 'MSK', fullEmpty: 'Full', block: 'A', row: 'A', bay: '01', tier: 'G', yardStatus: 'In Yard' }).subscribe();
+    expect(post).toHaveBeenCalledWith({ containerNo: 'MSCU1234567', sizeType: "40' HC", line: 'MSK', fullEmpty: 'Full', yardStatus: 'In Yard', yardSlot: { block: 'A', row: 'A', bay: '01', tier: 'G' } });
+    expect(page).toHaveBeenCalled();
+    expect(cards).toHaveBeenCalled();
   });
 
   it('has no selection checkboxes in the list', () => {

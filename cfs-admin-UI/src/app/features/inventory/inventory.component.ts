@@ -6,6 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
 import { AddInventoryFormData, ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { AddInventoryModalComponent } from './components/add-inventory-modal/add-inventory-modal.component';
+import { BulkUploadModalComponent } from './components/bulk-upload-modal/bulk-upload-modal.component';
 import { InventoryDwellService } from './inventory-dwell.service';
 import { InventoryStoreService } from './inventory-store.service';
 import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, lifecycleOf, locationCode, sizeLabel, statusOf, typeCounts, typeLabel, Lifecycle, RowStatus } from 'shared/types/inventory/inventory-view';
@@ -27,6 +28,7 @@ import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
     FormsModule,
     RouterLink,
     AddInventoryModalComponent,
+    BulkUploadModalComponent,
     MoveContainerModalComponent,
     PaginationComponent,
     DatePickerComponent,
@@ -336,8 +338,19 @@ export class InventoryComponent {
     this.inventoryService.isAddModalOpen.set(false);
   }
 
-  public handleSaveInventory(data: AddInventoryFormData): void {
-    this.inventoryService.addInventory(data);
+  /** The form saves through the API itself; nothing more to do once it reports the container added. */
+  public handleSaveInventory(_data: AddInventoryFormData): void {}
+
+  /** Add Containers menu: one container (form) or many (Excel bulk upload). */
+  public readonly addMenuOpen = signal(false);
+  public readonly bulkOpen = signal(false);
+  public openAddOne(): void {
+    this.addMenuOpen.set(false);
+    this.inventoryService.isAddModalOpen.set(true);
+  }
+  public openBulk(): void {
+    this.addMenuOpen.set(false);
+    this.bulkOpen.set(true);
   }
 
   public openMoveModal(c: ContainerInventoryItem, event?: MouseEvent): void {

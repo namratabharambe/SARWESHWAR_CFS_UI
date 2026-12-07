@@ -103,6 +103,8 @@ export interface InventoryFilterOptions {
 
 export interface AddInventoryFormData {
   containerNo: string;
+  /** ISO 6346 size-type code, e.g. 22G1, 45G1, 45R1. */
+  isoCode?: string;
   sizeType: string;
   line: string;
   fullEmpty: ContainerFullEmpty;

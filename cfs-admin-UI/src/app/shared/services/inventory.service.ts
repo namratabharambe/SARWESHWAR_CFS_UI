@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { map, Subscription } from 'rxjs';
+import { catchError, from, map, mergeMap, Observable, of, Subscription, tap, toArray } from 'rxjs';
+import { containerBody, saveError } from 'app/features/inventory/bulk/container-template';
 import {
   AddInventoryFormData,
   BlockUtilization,
@@ -32,6 +33,13 @@ import {
 
 /** Off while the backend holds test data: the page shows sample containers (ids start with DEMO-) instead of live ones. */
 const LIVE_DATA_ENABLED = true;
+
+/** One container of a bulk upload: added, or why not. */
+export interface BulkAddResult {
+  containerNo: string;
+  ok: boolean;
+  error: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class InventoryService {
@@ -1019,46 +1027,63 @@ export class InventoryService {
     this.currentPage.set(1);
   }
 
-  public addInventory(formData: AddInventoryFormData): ContainerInventoryItem {
-    const now = new Date();
-    const arrivalDate = now.toISOString();
-    const formatted = `${now.getDate()} May 2025 ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  /**
+   * Add Container (one): POST /inventory/containers. Nothing is shown until the API has it; then the table page and the
+   * KPI cards reload so the new container appears like any other. Errors go back to the form.
+   */
+  public addInventory(formData: AddInventoryFormData): Observable<unknown> {
+    return this.api.addContainer(containerBody(formData)).pipe(
+      tap(() => {
+        this.reloadAfterAdd();
+        this.showToast(`Container ${formData.containerNo} added to the inventory.`);
+      }),
+    );
+  }
 
-    const newItem: ContainerInventoryItem = {
-      id: `inv-${Date.now()}`,
-      containerNo: formData.containerNo.toUpperCase(),
-      sizeType: formData.sizeType,
-      line: formData.line,
-      fullEmpty: formData.fullEmpty,
-      cargoType: formData.fullEmpty === 'Empty' ? 'Empty' : 'Import',
-      currentLocation: 'In Yard', // Location shows "In Yard"
-      block: formData.block,
-      row: formData.row,
-      bay: formData.bay,
-      tier: formData.tier,
-      yardStatus: formData.yardStatus,
-      lastAction: 'Gated In',
-      arrivalDate,
-      lastUpdated: formatted,
-      daysInYard: 0, // dynamically 0 for brand new arrival
-      holds: formData.holds || '-',
-      customerName: formData.customerName || undefined,
-      bookingNo: formData.bookingNo || undefined,
-      grossWeightKg: formData.grossWeightKg || 24000,
-      sealNo: formData.sealNo || `SEAL-${Date.now().toString().slice(-4)}`,
-    };
+  /**
+   * Bulk upload: POST /inventory/containers once per container, 3 at a time (the API has no bulk route). Each result is
+   * reported (onEach) as it comes; a failed row does not stop the others. The table reloads once at the end.
+   */
+  public addInventoryBulk(list: AddInventoryFormData[], onEach?: (r: BulkAddResult) => void): Observable<BulkAddResult[]> {
+    return from(list).pipe(
+      mergeMap(
+        (d) =>
+          this.api.addContainer(containerBody(d)).pipe(
+            map((): BulkAddResult => ({ containerNo: d.containerNo, ok: true, error: '' })),
+            catchError((err) => of<BulkAddResult>({ containerNo: d.containerNo, ok: false, error: saveError(err) })),
+            tap((r) => onEach?.(r)),
+          ),
+        3,
+      ),
+      toArray(),
+      tap((results) => {
+        const added = results.filter((r) => r.ok).length;
+        if (added) this.reloadAfterAdd();
+      }),
+    );
+  }
 
-    this.containers.update((list) => [newItem, ...list]);
-    this.selectedContainer.set(newItem);
-    this.api
-      .addContainer({
-        containerNo: newItem.containerNo, sizeType: newItem.sizeType, line: newItem.line, fullEmpty: newItem.fullEmpty, yardStatus: newItem.yardStatus,
-        yardSlot: { block: formData.block, row: formData.row, bay: formData.bay, tier: formData.tier },
-        customerName: formData.customerName || undefined, bookingNo: formData.bookingNo || undefined, sealNo: formData.sealNo || undefined, grossWeightKg: formData.grossWeightKg || undefined,
+  /**
+   * Container Detail > Edit: PUT /inventory/containers/{no} with the container's basic data. When the number changes the
+   * backend is to rename it on every screen (gate visits, inventory, tasks, yard map, yard events); `reason` goes in its
+   * audit. The table and cards reload after a save.
+   */
+  public updateContainer(no: string, data: AddInventoryFormData, reason: string): Observable<unknown> {
+    const { yardStatus: _ys, yardSlot: _slot, ...basic } = containerBody(data) as Record<string, unknown>;
+    return this.api
+      .updateContainer(no, {
+        ...basic,
+        isHazardous: !!data.isHazardous,
+        ...(no.replace(/\s+/g, '').toUpperCase() !== data.containerNo ? { previousContainerNo: no } : {}),
+        ...(reason ? { reason } : {}),
       })
-      .subscribe({ error: () => {} });
-    this.showToast(`Container ${newItem.containerNo} added to yard inventory.`);
-    return newItem;
+      .pipe(tap(() => this.reloadAfterAdd()));
+  }
+
+  /** New containers show in the table and the KPI cards. */
+  private reloadAfterAdd(): void {
+    this.loadPage();
+    this.loadOverview();
   }
 
   public moveContainer(id: string, newLocation: { block: string; row: string; bay: string; tier: string }): void {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { FormsModule } from '@angular/forms';
@@ -14,6 +14,9 @@ import { InventoryDwellService } from '../inventory-dwell.service';
 import { InventoryStoreService } from '../inventory-store.service';
 import { ContainerCardComponent, printElement } from '../components/container-card/container-card.component';
 import { InventoryDialogsComponent } from '../dialogs/inventory-dialogs.component';
+import { ContainerFormComponent, ContainerFormValue } from '../components/container-form/container-form.component';
+import { saveError } from '../bulk/container-template';
+import { AddInventoryFormData } from 'shared/types/inventory/inventory.interface';
 
 const TABS = ['Overview', 'Container Card', 'Movement History', 'Documents', 'Customs / CHA', 'Holds', 'Photos', 'Alerts', 'Audit Trail'] as const;
 type Tab = (typeof TABS)[number];
@@ -53,7 +56,7 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
 @Component({
   selector: 'app-container-detail',
   standalone: true,
-  imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent, ContainerCardComponent],
+  imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent, ContainerCardComponent, ContainerFormComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (c(); as c) {
@@ -62,6 +65,7 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
           <span class="rp-pill blue">{{ c.sizeType }}</span>
           <span [class]="'rp-pill ' + (status() === 'Gate-Out' ? 'gray' : 'green')">{{ status() }}</span>
           <span [class]="'rp-pill ' + yardPill().tone">{{ yardPill().text }}</span>
+          <button type="button" class="rp-btn" (click)="openEdit()" data-edit><span class="material-icons-outlined">edit</span>Edit Container</button>
           <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'printCard', c })"><span class="material-icons-outlined">print</span>Print Container Card</button>
           <button type="button" class="rp-btn" (click)="createTask(c.containerNo)"><span class="material-icons-outlined">add_task</span>Create Task</button>
           <div class="relative">
@@ -77,6 +81,13 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
         </ng-container>
 
         @if (store.isDemo()) {<div><span class="rp-demo">Sample container data</span></div>}
+        @if (editNotice()) {
+          <div class="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status" data-edit-notice>
+            <span class="material-icons-outlined text-base">info</span>
+            <span class="flex-1">{{ editNotice() }}</span>
+            <button type="button" class="cursor-pointer" (click)="editNotice.set('')" aria-label="Dismiss"><span class="material-icons-outlined text-base">close</span></button>
+          </div>
+        }
 
         <section class="rp-card">
           <dl class="grid grid-cols-2 gap-4 md:grid-cols-6">
@@ -96,7 +107,10 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
           @case ('Overview') {
             <section class="rp-grid" style="--cols: 3">
               <div class="rp-card">
-                <h3 class="rp-card-title mb-2">Container Information</h3>
+                <div class="mb-2 flex items-center justify-between gap-2">
+                  <h3 class="rp-card-title">Container Information</h3>
+                  <button type="button" class="rp-btn !px-2.5 !py-1 text-[11px]" (click)="openEdit()" title="Edit container no., ISO code, size and basic data"><span class="material-icons-outlined">edit</span>Edit</button>
+                </div>
                 <dl class="grid gap-1.5" style="grid-template-columns: auto 1fr">
                   @for (r of info(); track r[0]) {<dt style="color: var(--rp-muted)">{{ r[0] }}@if (demoLabels.has(r[0])) {<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span>}</dt><dd class="font-bold">{{ r[1] }}</dd>}
                 </dl>
@@ -336,6 +350,31 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
 
     <app-move-container-modal [container]="inventory.selectedContainer()" [isOpen]="inventory.isMoveModalOpen()" (close)="inventory.closeMoveModal()" (move)="inventory.moveContainer($event.id, $event.location)" />
     <app-inventory-dialogs />
+
+    <!-- Edit Container: container no., ISO code, size/type and basic data (shared form with Add Container) -->
+    @if (editOpen()) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" (click)="closeEdit()">
+        <div class="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#111a2e]" role="dialog" aria-labelledby="edit-title" (click)="$event.stopPropagation()">
+          <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
+            <div class="flex items-center gap-3">
+              <span class="material-icons-outlined rounded-xl bg-blue-50 p-2 text-xl text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">edit</span>
+              <div>
+                <h2 id="edit-title" class="text-lg font-bold text-[#0f2851] dark:text-white">Edit container</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Correct the container no., ISO code, size and basic data. Location changes use Move Container.</p>
+              </div>
+            </div>
+            <button type="button" (click)="closeEdit()" aria-label="Close" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="material-icons-outlined text-lg">close</span></button>
+          </div>
+          <div class="flex-1 overflow-y-auto px-6 py-5">
+            <app-container-form mode="edit" [initial]="editInitial()" [error]="editError()" (submitted)="saveEdit($event)" (invalid)="editError.set($event)" />
+          </div>
+          <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
+            <button type="button" class="rp-btn" (click)="closeEdit()" [disabled]="editSaving()">Cancel</button>
+            <button type="button" class="rp-btn accent" (click)="editForm()?.submit()" [disabled]="editSaving()" data-edit-save>{{ editSaving() ? 'Saving…' : 'Save changes' }}</button>
+          </div>
+        </div>
+      </div>
+    }
   `,
 })
 export class ContainerDetailComponent {
@@ -370,8 +409,93 @@ export class ContainerDetailComponent {
     this.inventory.containers();
     // The GET /inventory/containers record first (its yardStatus, e.g. Overstay, is what the page shows); the list
     // built from the gate visits only while that has not come back.
-    return this.quick() ?? this.store.find(this.no());
+    const base = this.quick() ?? this.store.find(this.no());
+    const edited = this.edited();
+    return base && edited ? { ...base, ...edited } : base;
   });
+
+  // ---- Edit Container (PUT /inventory/containers/{no}; the backend API is pending) ----
+  public readonly editOpen = signal(false);
+  public readonly editSaving = signal(false);
+  public readonly editError = signal('');
+  /** Shown under the header after an edit: saved, or shown on this page only while the API is missing. */
+  public readonly editNotice = signal('');
+  /** Values edited on this page (applied over the loaded record). */
+  private readonly edited = signal<Partial<ContainerInventoryItem> | null>(null);
+  public readonly editForm = viewChild(ContainerFormComponent);
+  /** The form's starting values, taken when Edit opens (a background reload must not reset what is being typed). */
+  public readonly editInitial = signal<Partial<AddInventoryFormData> | null>(null);
+  private currentValues(): Partial<AddInventoryFormData> | null {
+    const c = this.c();
+    if (!c) return null;
+    return {
+      containerNo: c.containerNo.replace(/\s+/g, '').toUpperCase(),
+      isoCode: c.isoCode ?? '',
+      sizeType: c.sizeType,
+      line: c.line,
+      fullEmpty: c.fullEmpty,
+      customerName: c.customerName ?? '',
+      bookingNo: c.bookingNo ?? '',
+      sealNo: c.sealNo ?? '',
+      grossWeightKg: c.grossWeightKg,
+      isHazardous: !!(c as { isHazardous?: boolean }).isHazardous,
+    };
+  }
+
+  public openEdit(): void {
+    this.menu.set(false);
+    this.editError.set('');
+    this.editInitial.set(this.currentValues());
+    this.editOpen.set(true);
+  }
+
+  public closeEdit(): void {
+    if (!this.editSaving()) this.editOpen.set(false);
+  }
+
+  public saveEdit({ data, reason }: ContainerFormValue): void {
+    const c = this.c();
+    if (!c || this.editSaving()) return;
+    const was = c.containerNo.replace(/\s+/g, '').toUpperCase();
+    const changes: Partial<ContainerInventoryItem> = {
+      containerNo: data.containerNo,
+      isoCode: data.isoCode || undefined,
+      sizeType: data.sizeType,
+      line: data.line,
+      fullEmpty: data.fullEmpty,
+      customerName: data.customerName,
+      bookingNo: data.bookingNo,
+      sealNo: data.sealNo,
+      grossWeightKg: data.grossWeightKg,
+      ...({ isHazardous: !!data.isHazardous } as object),
+    };
+    const renamed = data.containerNo !== was;
+    this.editError.set('');
+    this.editSaving.set(true);
+    this.inventory.updateContainer(was, data, reason).subscribe({
+      next: () => {
+        this.editSaving.set(false);
+        this.editOpen.set(false);
+        this.edited.update((e) => ({ ...e, ...changes }));
+        this.editNotice.set(renamed ? `Saved. Container ${was} is now ${data.containerNo}.` : 'Container details saved.');
+        if (renamed) {
+          this.no.set(data.containerNo);
+          void this.router.navigate(['/inventory/container', data.containerNo], { replaceUrl: true });
+        }
+      },
+      error: (err) => {
+        this.editSaving.set(false);
+        // No edit API on the backend yet (404 / 405 / 501): show the change on this page only and say so.
+        if ([404, 405, 501].includes(err?.status)) {
+          this.editOpen.set(false);
+          this.edited.update((e) => ({ ...e, ...changes }));
+          this.editNotice.set('Shown on this page only, not saved: the backend API for editing containers (PUT /inventory/containers/{no}) is not available yet. The change is lost when the page reloads.');
+          return;
+        }
+        this.editError.set(saveError(err));
+      },
+    });
+  }
   /** This one container, asked for straight away (GET /inventory/containers?search=no), so the page does not wait for
    *  the whole inventory list to load. The full list replaces it once it is in. */
   private readonly quick = signal<ContainerInventoryItem | undefined>(undefined);

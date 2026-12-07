@@ -88,8 +88,9 @@ describe('RulesStore (YardOps rules API)', () => {
     http.expectOne(at('/rules/options')).flush({ containerTypes: ['Reefer'], containerSizes: ['20FT'], movementCategories: ['Import'], specialHandling: ['Hazmat'], priorities: ['Urgent', 'High'] });
     // Container Type / Movement Category / Special Handling are the fixed business lists; sizes and priorities come from the API.
     expect(store.options()).toEqual({ containerTypes: CONTAINER_TYPES, sizes: ['20FT'], movements: MOVEMENTS, handling: HANDLING, priorities: ['Urgent', 'High'] });
-    expect([CONTAINER_TYPES.length, MOVEMENTS.length, HANDLING.length]).toEqual([9, 13, 12]);
+    expect([CONTAINER_TYPES.length, MOVEMENTS.length, HANDLING.length]).toEqual([10, 13, 12]);
     expect(CONTAINER_TYPES).toContain('Hazardous');
+    expect(CONTAINER_TYPES).toContain('Reefer');
     expect(HANDLING).toContain('Over-Dimensional Cargo (ODC)');
     expect(HANDLING).toContain('Heavy Lift (> 25 MT)');
 

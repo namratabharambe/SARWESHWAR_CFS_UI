@@ -264,6 +264,10 @@ export class InventoryApiService {
   public addContainer(body: Record<string, unknown>): Observable<any> {
     return this.http.post(`${this.base}/containers`, body);
   }
+  /** PUT /inventory/containers/{no}: edit a container's basic data, including its number (backend API pending). */
+  public updateContainer(no: string, body: Record<string, unknown>): Observable<any> {
+    return this.http.put(this.container(no), body);
+  }
   public star(no: string, starred: boolean): Observable<any> {
     return this.http.put(`${this.container(no)}/star`, { starred });
   }

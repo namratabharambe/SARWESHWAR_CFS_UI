@@ -33,7 +33,7 @@ export interface Rule {
 
 export const YARD_AREAS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
 // The three Rule Category lists (as given by the business; these are always the choices in the rule form).
-export const CONTAINER_TYPES = ['Import', 'Export', 'Bond', 'Domestic', 'Empty', 'Buffer', 'Transhipment', 'Auction', 'Hazardous'];
+export const CONTAINER_TYPES = ['Import', 'Export', 'Bond', 'Domestic', 'Empty', 'Buffer', 'Transhipment', 'Auction', 'Hazardous', 'Reefer'];
 export const CONTAINER_SIZES = ['20 FT', '40 FT', '45 FT'];
 export const MOVEMENTS = [
   'Loaded In', 'Loaded Out', 'Empty In', 'Empty Out', 'CFS Movement', 'Party Movement', 'Port Movement', 'Factory Stuffing',

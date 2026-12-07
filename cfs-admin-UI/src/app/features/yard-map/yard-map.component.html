@@ -1,6 +1,6 @@
 <div class="flex flex-col w-full gap-2 p-2.5 pb-3 bg-[#f8fafc] dark:bg-[#070c18] text-slate-800 dark:text-slate-100 font-sans antialiased box-border">
-  <!-- TOP HEADER (COMPACT) -->
-  @if (!isMapMaximized()) {
+  <!-- TOP HEADER (COMPACT): only on the Overview; the other screens show their own title (Location Master, Gate Master, ...) -->
+  @if (!isMapMaximized() && activeTab() === 'Yard Map Overview') {
     <div class="yard-head flex items-center justify-between gap-3 shrink-0">
       <div class="flex items-center gap-2.5">
         <div>
