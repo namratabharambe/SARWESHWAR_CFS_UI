@@ -3,7 +3,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { YardMapComponent } from './yard-map.component';
-import { YardMapService } from './yard-map.service';
+import { YardMapService, slotUsage } from './yard-map.service';
+import { ZoneStore } from './Components/zone-category-master/zone-store.service';
 
 const SAMPLE_API_SPOTS = [
   {
@@ -70,8 +71,78 @@ describe('YardMapComponent', () => {
     fixture.detectChanges();
   });
 
+  it('Map Layers: Slots hides the slot squares, Zones hides the zone colours, boundaries and labels', () => {
+    localStorage.clear();
+    const store = TestBed.inject(ZoneStore);
+    const fBlock = component.allSlots().find((s) => s.name === 'F-1-A')!.block!;
+    store.saveZone({ id: 'z1', zoneId: `${fBlock}-01`, zoneName: 'Lane', category: 'Import', colorHex: '#10B981', blocks: [fBlock], stacks: [], status: 'Active', createdAt: 1 });
+    TestBed.flushEffects();
+    const c = component as any;
+    const slotColors = () => c.polygonLayerGroup.getLayers().map((p: any) => p.options.color);
+    const zoneLayers = () => c.zoneLabelLayer.getLayers().length;
+    expect(slotColors()).toContain('#10B981');
+    expect(zoneLayers()).toBeGreaterThan(0);
+
+    // Zones off: slots stay, without the zone colour; no boundary or label.
+    component.toggleLayer('zones');
+    expect(slotColors()).not.toContain('#10B981');
+    expect(slotColors().some((col: string) => col !== 'transparent')).toBe(true);
+    expect(zoneLayers()).toBe(0);
+    component.toggleLayer('zones');
+
+    // Slots off: squares hidden and not clickable; the zone boundary and label stay.
+    component.toggleLayer('slots');
+    const polys: any[] = c.polygonLayerGroup.getLayers();
+    expect(polys.every((p) => p.options.color === 'transparent' && p.options.interactive === false)).toBe(true);
+    expect(zoneLayers()).toBeGreaterThan(0);
+    component.toggleLayer('slots');
+    expect(slotColors()).toContain('#10B981');
+    localStorage.clear();
+  });
+
+  it('legend colours on the map: an available slot is a sky-blue boundary with no fill, an occupied one is green', () => {
+    localStorage.clear();
+    const c = component as any;
+    c.renderGpsPolygons();
+    const free: any = c.polygonLayerGroup.getLayers()[0];
+    expect(free.options).toMatchObject({ color: '#56B4E9', fillOpacity: 0 });
+
+    const svc = TestBed.inject(YardMapService);
+    const tiers = [0, 1, 2, 3].map((tier) => ({ tier, containerNo: 'C' + tier, size: 20 }));
+    const full = { ...component.allSlots()[0], tiers, status: 'occupied' } as any;
+    expect(slotUsage(full)).toMatchObject({ state: 'occupied', color: '#10b981' });
+    (svc as any)._slots.set([full, ...component.allSlots().slice(1)]);
+    c.renderGpsPolygons();
+    expect(c.polygonLayerGroup.getLayers()[0].options).toMatchObject({ color: '#10b981', fillColor: '#10b981' });
+  });
+
   it('should create the yard map component', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('a zone from Zone & Category tints its slots in the zone colour and puts its ID label on the map', () => {
+    localStorage.clear();
+    const store = TestBed.inject(ZoneStore);
+    const fBlock = component.allSlots().find((s) => s.name === 'F-1-A')!.block!;
+    store.saveZone({ id: 'z1', zoneId: `${fBlock}-01`, zoneName: 'Trailer lane', category: 'Import', colorHex: '#10B981', blocks: [fBlock], stacks: [], status: 'Active', createdAt: 1 });
+    TestBed.flushEffects();
+    const c = component as any;
+    const fills = c.polygonLayerGroup.getLayers().map((p: any) => p.options.color);
+    expect(fills).toContain('#10B981');
+    const labels: any[] = c.zoneLabelLayer.getLayers().filter((l: any) => !!l.options.icon);
+    const all: any[] = c.zoneLabelLayer.getLayers();
+    expect(labels).toHaveLength(1);
+    expect(labels[0].options.icon.options.html).toContain(`${fBlock}-01`);
+    // Its boundary: an unfilled outline in the zone colour.
+    expect(all.some((l: any) => l.options?.fill === false && l.options.color === '#10B981')).toBe(true);
+    // No colour: the zone keeps its label but its slots are not tinted.
+    store.saveZone({ ...store.zones()[0], colorHex: '' });
+    TestBed.flushEffects();
+    expect(c.polygonLayerGroup.getLayers().map((p: any) => p.options.color)).not.toContain('#10B981');
+    store.deleteZone('z1');
+    TestBed.flushEffects();
+    expect(c.zoneLabelLayer.getLayers()).toHaveLength(0);
+    localStorage.clear();
   });
 
   it('should have master slots initialized strictly from api/parking-spots without static old slots', () => {
@@ -190,21 +261,13 @@ describe('YardMapComponent', () => {
     expect(component.containerOptions()).toEqual(['BETU5738290', 'FINU1858126', 'IAAU2756959']); // every tier, not just the top
   });
 
-  it('quick search finds a yellow drop dot by its container number or its parking spot', () => {
-    const drop = { id: 'e1', at: '', type: 'STACKER_DROP', status: 'DROP', container: 'TRHU1202788', size: '40', spot: 'F-1-A', device: '', sensor: '', distanceMm: null, pickup: false, drop: true, lat: 18.9, lng: 72.9, tier: '' };
-    (component as any).dropEvents.set([drop]);
+  it('a stacker drop from Yard Events sits on its slot and tier (no yellow dot) and the search finds it there', () => {
+    const svc = TestBed.inject(YardMapService);
+    svc.eventDrops.set([{ taskId: '', containerNo: 'TRHU1202788', cycle: '', location: 'F-1-A-1', taskType: 'YARD_EVENT', status: 'Completed', priority: '', source: 'Yard event', equipmentId: '', operatorName: '', due: 0, createdAt: 5, containerSize: '20' }]);
+    const slot = svc.placedSlots().find((s) => s.name === 'F-1-A');
+    expect(slot?.tiers?.map((t) => [t.containerNo, t.tier])).toEqual([['TRHU1202788', 1]]);
     component.quickSearch.set('trhu1202788');
-    const byNo = component.searchSuggestions().filter((h) => h.kind === 'drop');
-    expect(byNo.map((h) => [h.no, h.slot.name])).toEqual([['TRHU1202788', 'F-1-A']]);
-    component.quickSearch.set('F1A'); // the spot, without dashes
-    expect(component.searchSuggestions().some((h) => h.kind === 'drop' && h.drop === drop)).toBe(true);
-    component.quickSearch.set('MSCU0000000');
+    expect(component.searchSuggestions()[0]).toMatchObject({ kind: 'container', no: 'TRHU1202788', tier: 1 });
     expect(component.searchSuggestions().some((h) => h.kind === 'drop')).toBe(false);
-    // Picking it highlights it (beacon on the dot, border on F-1-A); clearing the search removes the highlight.
-    component.pickSuggestion(byNo[0]);
-    expect(component.searchedDrop()).toBe(drop);
-    expect(component.selectedDrop()).toBe(drop);
-    component.clearSearch();
-    expect(component.searchedDrop()).toBeNull();
   });
 });

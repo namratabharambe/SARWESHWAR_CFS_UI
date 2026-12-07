@@ -1,18 +1,18 @@
-import { CommonModule, DecimalPipe } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  output,
-  signal,
-} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   CategoryMasterRecord,
-  EXACT_CATEGORY_MASTER_DATA,
-  EXACT_YARD_ZONES_DATA,
   YardZoneRecord,
+  ZONE_COLOR_PRESETS,
+  categoryCodeOf,
+  nextZoneId,
+  zoneHasSlot,
 } from './zone-category-master.models';
+import { ZoneStore } from './zone-store.service';
+import { ZonePreviewMapComponent } from './zone-preview-map.component';
+import { stackOf } from '../utilization-heatmap/utilization-heatmap.models';
+import { YardMapService } from '../../yard-map.service';
 
 import {
   DeleteConfirmationModalComponent,
@@ -20,17 +20,14 @@ import {
   SuccessNotificationModalComponent,
 } from 'shared/components/molecules';
 
+/** Unique record id (two saves in the same millisecond must not share one). */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
 @Component({
   selector: 'app-zone-category-master',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    DecimalPipe,
-    PaginationComponent,
-    DeleteConfirmationModalComponent,
-    SuccessNotificationModalComponent,
-  ],
+  imports: [CommonModule, FormsModule, PaginationComponent, DeleteConfirmationModalComponent, SuccessNotificationModalComponent, ZonePreviewMapComponent],
   templateUrl: './zone-category-master.component.html',
   styleUrls: ['./zone-category-master.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,14 +35,39 @@ import {
 export class ZoneCategoryMasterComponent {
   public readonly viewOnMap = output<YardZoneRecord>();
 
+  private readonly store = inject(ZoneStore);
+  private readonly yard = inject(YardMapService);
+
+  public readonly colorPresets = ZONE_COLOR_PRESETS;
+
   // Sub Tab Selection: 'yard-zones' | 'category-master'
   public readonly activeSubTab = signal<'yard-zones' | 'category-master'>('yard-zones');
 
-  // Zones list state
-  public readonly zonesList = signal<YardZoneRecord[]>([...EXACT_YARD_ZONES_DATA]);
+  public readonly zonesList = computed(() => [...this.store.zones()].sort((a, b) => byName(a.zoneId, b.zoneId)));
+  public readonly categoriesList = this.store.categories;
+  public readonly activeCategories = computed(() => this.categoriesList().filter((c) => c.status === 'Active'));
 
-  // Categories list state
-  public readonly categoriesList = signal<CategoryMasterRecord[]>([...EXACT_CATEGORY_MASTER_DATA]);
+  /** Yard blocks and their stacks, from the parking spots on the map. */
+  public readonly yardSlots = computed(() => this.yard.placedSlots());
+  /** Zones other than the one in the form (drawn dashed on the form map). */
+  public readonly otherZones = computed(() => this.store.zones().filter((z) => z.id !== this.editingZoneId()));
+  public readonly blockOptions = computed(() =>
+    [...new Set(this.yardSlots().map((s) => (s.block ?? '').trim().toUpperCase()).filter(Boolean))].sort(byName),
+  );
+
+  /** Slots covered by each zone (Slots column). */
+  public readonly slotCount = computed(() => {
+    const slots = this.yardSlots();
+    return new Map(this.store.zones().map((z) => [z.id, slots.filter((s) => zoneHasSlot(z, s)).length]));
+  });
+
+  public categoryColor(name: string): string {
+    return this.categoriesList().find((c) => c.categoryName === name)?.colorHex ?? '#94a3b8';
+  }
+
+  public zonesInCategory(name: string): number {
+    return this.store.zones().filter((z) => z.category === name).length;
+  }
 
   // Pagination options
   public readonly pageSizeOptions = [5, 10, 20, 50];
@@ -54,11 +76,8 @@ export class ZoneCategoryMasterComponent {
   public readonly currentZonesPage = signal<number>(1);
   public readonly zonesPageSize = signal<number>(10);
   public readonly paginatedZones = computed(() => {
-    const list = this.zonesList();
-    const p = this.currentZonesPage();
-    const s = this.zonesPageSize();
-    const start = (p - 1) * s;
-    return list.slice(start, start + s);
+    const start = (this.currentZonesPage() - 1) * this.zonesPageSize();
+    return this.zonesList().slice(start, start + this.zonesPageSize());
   });
 
   public setZonesPage(page: number | string): void {
@@ -75,11 +94,8 @@ export class ZoneCategoryMasterComponent {
   public readonly currentCategoriesPage = signal<number>(1);
   public readonly categoriesPageSize = signal<number>(10);
   public readonly paginatedCategories = computed(() => {
-    const list = this.categoriesList();
-    const p = this.currentCategoriesPage();
-    const s = this.categoriesPageSize();
-    const start = (p - 1) * s;
-    return list.slice(start, start + s);
+    const start = (this.currentCategoriesPage() - 1) * this.categoriesPageSize();
+    return this.categoriesList().slice(start, start + this.categoriesPageSize());
   });
 
   public setCategoriesPage(page: number | string): void {
@@ -97,22 +113,47 @@ export class ZoneCategoryMasterComponent {
 
   // Toast feedback message
   public readonly toastMessage = signal<string>('');
-
-  // Zone Modal State (Add / Edit)
-  public readonly isZoneModalOpen = signal<boolean>(false);
+  public readonly formError = signal<string>('');
 
   // Delete Confirmation State
   public readonly zoneToDelete = signal<YardZoneRecord | null>(null);
   public readonly categoryToDelete = signal<CategoryMasterRecord | null>(null);
   public readonly deleteSuccessItem = signal<{ name: string; type: string } | null>(null);
+
+  // Zone Modal State (Add / Edit)
+  public readonly isZoneModalOpen = signal<boolean>(false);
   public readonly editingZoneId = signal<string | null>(null);
-  public readonly modalZoneId = signal<string>('');
   public readonly modalZoneName = signal<string>('');
-  public readonly modalCategory = signal<string>('Import');
+  public readonly modalCategory = signal<string>('');
+  public readonly modalBlocks = signal<string[]>([]);
+  public readonly modalStacks = signal<number[]>([]);
+  public readonly modalShowColor = signal<boolean>(true);
   public readonly modalColorHex = signal<string>('#1976D2');
-  public readonly modalArea = signal<number>(45000);
-  public readonly modalBlocks = signal<string>('A-01, A-02');
   public readonly modalStatus = signal<'Active' | 'Inactive'>('Active');
+  /** Zone ID kept while editing (unless its first block changes); a new zone gets the next one of its first block. */
+  private readonly originalZoneId = signal<string>('');
+  private readonly originalFirstBlock = signal<string>('');
+
+  /** Zone ID: the first selected block + the next free number (A-01, A-02 ...). */
+  public readonly modalZoneId = computed(() => {
+    const first = this.modalBlocks()[0] ?? '';
+    if (!first) return '';
+    if (this.editingZoneId() && first === this.originalFirstBlock()) return this.originalZoneId();
+    return nextZoneId(first, this.store.zones(), this.editingZoneId());
+  });
+
+  /** Stack numbers of the selected blocks, 1, 3, 5 ... (a zone may cover only some stacks of a block). */
+  public readonly stackOptions = computed(() => {
+    const blocks = this.modalBlocks();
+    const stacks = this.yardSlots().filter((s) => blocks.includes((s.block ?? '').trim().toUpperCase())).map((s) => stackOf(s));
+    return [...new Set(stacks.filter((n): n is number => n != null))].sort((a, b) => a - b);
+  });
+
+  /** Slots the zone in the form will cover. */
+  public readonly modalSlotCount = computed(() => {
+    const zone = { blocks: this.modalBlocks(), stacks: this.modalStacks() };
+    return this.yardSlots().filter((s) => zoneHasSlot(zone, s)).length;
+  });
 
   // Category Modal State (Add / Edit)
   public readonly isCategoryModalOpen = signal<boolean>(false);
@@ -124,25 +165,8 @@ export class ZoneCategoryMasterComponent {
   public readonly modalCatPriority = signal<'High' | 'Normal' | 'Low'>('Normal');
   public readonly modalCatStatus = signal<'Active' | 'Inactive'>('Active');
 
-  // Available categories for dropdown
-  public readonly categoryOptions = [
-    { name: 'Import', color: '#1e88e5', bar: '#1976D2' },
-    { name: 'Export', color: '#fbc02d', bar: '#fbc02d' },
-    { name: 'Empty', color: '#e53935', bar: '#e53935' },
-    { name: 'Hazard', color: '#f57c00', bar: '#f57c00' },
-    { name: 'Reefer', color: '#29b6f6', bar: '#29b6f6' },
-    { name: 'Hold', color: '#8e24aa', bar: '#8e24aa' },
-    { name: 'Inspection', color: '#ec407a', bar: '#ec407a' },
-    { name: 'Customs', color: '#fbc02d', bar: '#fbc02d' },
-    { name: 'Dedicated', color: '#7b1fa2', bar: '#7b1fa2' },
-  ];
-
   public toggleActionMenu(id: string): void {
-    if (this.openActionId() === id) {
-      this.openActionId.set(null);
-    } else {
-      this.openActionId.set(id);
-    }
+    this.openActionId.set(this.openActionId() === id ? null : id);
   }
 
   public closeActionMenu(): void {
@@ -154,86 +178,96 @@ export class ZoneCategoryMasterComponent {
     this.viewOnMap.emit(zone);
   }
 
+  /** Empty Yard Zones list: add a zone, or a category first when there is none. */
+  public startFromEmpty(): void {
+    if (this.activeCategories().length) return this.openAddZoneModal();
+    this.activeSubTab.set('category-master');
+    this.openAddCategoryModal();
+  }
+
   // --- Zone Modal Handling ---
   public openAddZoneModal(): void {
     this.closeActionMenu();
+    this.formError.set('');
+    const firstCat = this.activeCategories()[0];
     this.editingZoneId.set(null);
-    this.modalZoneId.set('Z-' + Math.floor(100 + Math.random() * 900));
+    this.originalZoneId.set('');
+    this.originalFirstBlock.set('');
     this.modalZoneName.set('');
-    this.modalCategory.set('Import');
-    this.modalColorHex.set('#1976D2');
-    this.modalArea.set(20000);
-    this.modalBlocks.set('E-01');
+    this.modalCategory.set(firstCat?.categoryName ?? '');
+    this.modalBlocks.set([]);
+    this.modalStacks.set([]);
+    this.modalShowColor.set(true);
+    this.modalColorHex.set(firstCat?.colorHex ?? ZONE_COLOR_PRESETS[0]);
     this.modalStatus.set('Active');
     this.isZoneModalOpen.set(true);
   }
 
   public editZone(zone: YardZoneRecord): void {
     this.closeActionMenu();
+    this.formError.set('');
     this.editingZoneId.set(zone.id);
-    this.modalZoneId.set(zone.zoneId);
+    this.originalZoneId.set(zone.zoneId);
+    this.originalFirstBlock.set(zone.blocks[0] ?? '');
     this.modalZoneName.set(zone.zoneName);
     this.modalCategory.set(zone.category);
-    this.modalColorHex.set(zone.colorBarHex);
-    this.modalArea.set(zone.area);
-    this.modalBlocks.set(zone.blocks);
+    this.modalBlocks.set([...zone.blocks]);
+    this.modalStacks.set([...(zone.stacks ?? [])]);
+    this.modalShowColor.set(!!zone.colorHex);
+    this.modalColorHex.set(zone.colorHex || this.categoryColor(zone.category));
     this.modalStatus.set(zone.status);
     this.isZoneModalOpen.set(true);
   }
 
+  /** Picking a category suggests its colour for the zone. */
+  public onCategoryChange(name: string): void {
+    this.modalCategory.set(name);
+    const c = this.categoriesList().find((x) => x.categoryName === name);
+    if (c?.colorHex) this.modalColorHex.set(c.colorHex);
+  }
+
+  public toggleBlock(block: string): void {
+    const has = this.modalBlocks().includes(block);
+    this.modalBlocks.set(has ? this.modalBlocks().filter((b) => b !== block) : [...this.modalBlocks(), block]);
+    // Stacks that no longer belong to a selected block are dropped.
+    const stacks = new Set(this.stackOptions());
+    this.modalStacks.set(this.modalStacks().filter((n) => stacks.has(n)));
+  }
+
+  public toggleStack(stack: number): void {
+    const has = this.modalStacks().includes(stack);
+    this.modalStacks.set(has ? this.modalStacks().filter((n) => n !== stack) : [...this.modalStacks(), stack].sort((a, b) => a - b));
+  }
+
   public saveZoneModal(): void {
-    const matchedCat = this.categoryOptions.find((c) => c.name === this.modalCategory()) || {
-      name: this.modalCategory(),
-      color: this.modalColorHex(),
-      bar: this.modalColorHex(),
+    const name = this.modalZoneName().trim();
+    if (!this.modalCategory()) return this.formError.set('Pick a category (add one in Category Master first).');
+    if (!this.modalBlocks().length) return this.formError.set('Pick at least one block.');
+    if (!name) return this.formError.set('Enter a zone name.');
+    const color = this.modalColorHex().trim();
+    if (this.modalShowColor() && !/^#[0-9a-f]{6}$/i.test(color)) return this.formError.set('Colour must be a hex value such as #1976D2.');
+
+    const editing = this.store.zones().find((z) => z.id === this.editingZoneId());
+    const rec: YardZoneRecord = {
+      id: editing?.id ?? 'zone_' + uid(),
+      zoneId: this.modalZoneId(),
+      zoneName: name,
+      category: this.modalCategory(),
+      colorHex: this.modalShowColor() ? color.toUpperCase() : '',
+      blocks: [...this.modalBlocks()],
+      stacks: [...this.modalStacks()],
+      status: this.modalStatus(),
+      createdAt: editing?.createdAt ?? Date.now(),
     };
-
-    if (this.editingZoneId()) {
-      // Edit existing
-      const updated = this.zonesList().map((z) => {
-        if (z.id === this.editingZoneId()) {
-          return {
-            ...z,
-            zoneId: this.modalZoneId(),
-            zoneName: this.modalZoneName() || this.modalZoneId(),
-            category: this.modalCategory(),
-            categoryDotColor: matchedCat.color,
-            colorBarHex: this.modalColorHex(),
-            area: this.modalArea(),
-            blocks: this.modalBlocks(),
-            status: this.modalStatus(),
-          };
-        }
-        return z;
-      });
-      this.zonesList.set(updated);
-      this.showToast(`Zone ${this.modalZoneId()} updated successfully`);
-    } else {
-      // Create new
-      const newRec: YardZoneRecord = {
-        id: String(Date.now()),
-        zoneId: this.modalZoneId(),
-        zoneName: this.modalZoneName() || this.modalZoneId(),
-        category: this.modalCategory(),
-        categoryDotColor: matchedCat.color,
-        colorBarHex: this.modalColorHex(),
-        area: this.modalArea(),
-        blocks: this.modalBlocks(),
-        status: this.modalStatus(),
-      };
-      this.zonesList.set([...this.zonesList(), newRec]);
-      this.showToast(`New zone ${newRec.zoneId} created successfully`);
-    }
-
+    this.store.saveZone(rec);
+    this.showToast(editing ? `Zone ${rec.zoneId} updated` : `Zone ${rec.zoneId} created`);
     this.isZoneModalOpen.set(false);
   }
 
   public deleteZone(id: string): void {
     this.closeActionMenu();
-    const zone = this.zonesList().find((z) => z.id === id);
-    if (zone) {
-      this.zoneToDelete.set(zone);
-    }
+    const zone = this.store.zones().find((z) => z.id === id);
+    if (zone) this.zoneToDelete.set(zone);
   }
 
   public cancelDeleteZone(): void {
@@ -243,8 +277,7 @@ export class ZoneCategoryMasterComponent {
   public confirmDeleteZone(): void {
     const zone = this.zoneToDelete();
     if (!zone) return;
-
-    this.zonesList.update((list) => list.filter((z) => z.id !== zone.id));
+    this.store.deleteZone(zone.id);
     this.zoneToDelete.set(null);
     this.deleteSuccessItem.set({ name: zone.zoneId, type: 'Zone' });
   }
@@ -252,11 +285,12 @@ export class ZoneCategoryMasterComponent {
   // --- Category Modal Handling ---
   public openAddCategoryModal(): void {
     this.closeActionMenu();
+    this.formError.set('');
     this.editingCategoryId.set(null);
-    this.modalCatCode.set('CAT-' + Math.floor(100 + Math.random() * 900));
+    this.modalCatCode.set('');
     this.modalCatName.set('');
     this.modalCatDesc.set('');
-    this.modalCatColor.set('#1976D2');
+    this.modalCatColor.set(ZONE_COLOR_PRESETS[this.categoriesList().length % ZONE_COLOR_PRESETS.length]);
     this.modalCatPriority.set('Normal');
     this.modalCatStatus.set('Active');
     this.isCategoryModalOpen.set(true);
@@ -264,6 +298,7 @@ export class ZoneCategoryMasterComponent {
 
   public editCategory(cat: CategoryMasterRecord): void {
     this.closeActionMenu();
+    this.formError.set('');
     this.editingCategoryId.set(cat.id);
     this.modalCatCode.set(cat.categoryCode);
     this.modalCatName.set(cat.categoryName);
@@ -274,47 +309,48 @@ export class ZoneCategoryMasterComponent {
     this.isCategoryModalOpen.set(true);
   }
 
+  /** Typing the name fills the code (CAT-IMP for Import) until the code is typed by hand. */
+  public onCategoryNameChange(name: string): void {
+    const autoCode = categoryCodeOf(this.modalCatName());
+    this.modalCatName.set(name);
+    if (!this.modalCatCode() || this.modalCatCode() === autoCode) this.modalCatCode.set(categoryCodeOf(name));
+  }
+
   public saveCategoryModal(): void {
-    if (this.editingCategoryId()) {
-      const updated = this.categoriesList().map((c) => {
-        if (c.id === this.editingCategoryId()) {
-          return {
-            ...c,
-            categoryCode: this.modalCatCode(),
-            categoryName: this.modalCatName(),
-            description: this.modalCatDesc(),
-            colorHex: this.modalCatColor(),
-            priority: this.modalCatPriority(),
-            status: this.modalCatStatus(),
-          };
-        }
-        return c;
-      });
-      this.categoriesList.set(updated);
-      this.showToast(`Category ${this.modalCatName()} updated`);
-    } else {
-      const newCat: CategoryMasterRecord = {
-        id: 'cat_' + Date.now(),
-        categoryCode: this.modalCatCode(),
-        categoryName: this.modalCatName(),
-        description: this.modalCatDesc(),
-        colorHex: this.modalCatColor(),
-        priority: this.modalCatPriority(),
-        associatedZonesCount: 0,
-        status: this.modalStatus(),
-      };
-      this.categoriesList.set([...this.categoriesList(), newCat]);
-      this.showToast(`Category ${newCat.categoryName} added`);
-    }
+    const name = this.modalCatName().trim();
+    const code = this.modalCatCode().trim().toUpperCase();
+    if (!name) return this.formError.set('Enter a category name.');
+    if (!code) return this.formError.set('Enter a category code.');
+    if (!/^#[0-9a-f]{6}$/i.test(this.modalCatColor().trim())) return this.formError.set('Colour must be a hex value such as #1976D2.');
+    const others = this.categoriesList().filter((c) => c.id !== this.editingCategoryId());
+    if (others.some((c) => c.categoryName.toLowerCase() === name.toLowerCase())) return this.formError.set(`A category named ${name} already exists.`);
+    if (others.some((c) => c.categoryCode === code)) return this.formError.set(`Code ${code} is already used.`);
+
+    const editing = this.categoriesList().find((c) => c.id === this.editingCategoryId());
+    const rec: CategoryMasterRecord = {
+      id: editing?.id ?? 'cat_' + uid(),
+      categoryCode: code,
+      categoryName: name,
+      description: this.modalCatDesc().trim(),
+      colorHex: this.modalCatColor().trim().toUpperCase(),
+      priority: this.modalCatPriority(),
+      status: this.modalCatStatus(),
+    };
+    this.store.saveCategory(rec, editing?.categoryName);
+    this.showToast(editing ? `Category ${name} updated` : `Category ${name} added`);
     this.isCategoryModalOpen.set(false);
   }
 
   public deleteCategory(id: string): void {
     this.closeActionMenu();
     const cat = this.categoriesList().find((c) => c.id === id);
-    if (cat) {
-      this.categoryToDelete.set(cat);
+    if (!cat) return;
+    const used = this.zonesInCategory(cat.categoryName);
+    if (used) {
+      this.showToast(`${cat.categoryName} is used by ${used} zone${used > 1 ? 's' : ''}; move or delete them first.`);
+      return;
     }
+    this.categoryToDelete.set(cat);
   }
 
   public cancelDeleteCategory(): void {
@@ -324,16 +360,13 @@ export class ZoneCategoryMasterComponent {
   public confirmDeleteCategory(): void {
     const cat = this.categoryToDelete();
     if (!cat) return;
-
-    this.categoriesList.update((list) => list.filter((c) => c.id !== cat.id));
+    this.store.deleteCategory(cat.id);
     this.categoryToDelete.set(null);
     this.deleteSuccessItem.set({ name: cat.categoryName, type: 'Category' });
   }
 
   private showToast(msg: string): void {
     this.toastMessage.set(msg);
-    setTimeout(() => {
-      this.toastMessage.set('');
-    }, 3000);
+    setTimeout(() => this.toastMessage.set(''), 3000);
   }
 }

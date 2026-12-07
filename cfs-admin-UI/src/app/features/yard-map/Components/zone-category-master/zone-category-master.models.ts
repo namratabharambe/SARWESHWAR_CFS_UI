@@ -1,13 +1,23 @@
+import type { GpsPoint } from '../../yard-map.models';
+import { hull } from '../../yard-map.service';
+import { stackOf } from '../utilization-heatmap/utilization-heatmap.models';
+
+/** A yard zone: part of one or more blocks (optionally only some stacks), with a category and an optional map colour. */
 export interface YardZoneRecord {
   id: string;
+  /** Block name + running number, e.g. A-01, A-02, HS-01. */
   zoneId: string;
   zoneName: string;
+  /** Category name (Category Master). */
   category: string;
-  categoryDotColor: string;
-  colorBarHex: string;
-  area: number;
-  blocks: string;
+  /** Map colour; '' = no colour, the zone is not tinted on the map. */
+  colorHex: string;
+  /** Yard blocks the zone covers, e.g. ['A'] or ['B', 'BX']. */
+  blocks: string[];
+  /** Stack numbers of those blocks (1, 3, 5 ...); empty = every stack. */
+  stacks: number[];
   status: 'Active' | 'Inactive';
+  createdAt: number;
 }
 
 export interface CategoryMasterRecord {
@@ -17,205 +27,73 @@ export interface CategoryMasterRecord {
   description: string;
   colorHex: string;
   priority: 'High' | 'Normal' | 'Low';
-  associatedZonesCount: number;
   status: 'Active' | 'Inactive';
 }
 
-/**
- * Exact surveyed Yard Zones data as displayed in screenshot:
- * Zone ID | Zone Name | Category | Color | Area (m²) | Blocks | Status | Actions
- */
-export const EXACT_YARD_ZONES_DATA: YardZoneRecord[] = [
-  {
-    id: '1',
-    zoneId: 'Z-MP',
-    zoneName: 'Import',
-    category: 'Import',
-    categoryDotColor: '#1e88e5',
-    colorBarHex: '#1976D2',
-    area: 45000,
-    blocks: 'A-01, A-02',
-    status: 'Active',
-  },
-  {
-    id: '2',
-    zoneId: 'Z-EXP',
-    zoneName: 'Export',
-    category: 'Export',
-    categoryDotColor: '#fbc02d',
-    colorBarHex: '#fbc02d',
-    area: 52000,
-    blocks: 'B-01, B-02',
-    status: 'Active',
-  },
-  {
-    id: '3',
-    zoneId: 'Z-EMP',
-    zoneName: 'Empty',
-    category: 'Empty',
-    categoryDotColor: '#e53935',
-    colorBarHex: '#e53935',
-    area: 30000,
-    blocks: 'C-01',
-    status: 'Active',
-  },
-  {
-    id: '4',
-    zoneId: 'Z-HAZ',
-    zoneName: 'Hazard',
-    category: 'Hazard',
-    categoryDotColor: '#f57c00',
-    colorBarHex: '#f57c00',
-    area: 12000,
-    blocks: 'C-02',
-    status: 'Active',
-  },
-  {
-    id: '5',
-    zoneId: 'Z-REF',
-    zoneName: 'Reefer',
-    category: 'Reefer',
-    categoryDotColor: '#29b6f6',
-    colorBarHex: '#29b6f6',
-    area: 15000,
-    blocks: 'D-01',
-    status: 'Active',
-  },
-  {
-    id: '6',
-    zoneId: 'Z-HOL',
-    zoneName: 'Hold',
-    category: 'Hold',
-    categoryDotColor: '#8e24aa',
-    colorBarHex: '#8e24aa',
-    area: 18000,
-    blocks: 'D-02',
-    status: 'Active',
-  },
-  {
-    id: '7',
-    zoneId: 'Z-INS',
-    zoneName: 'Inspection',
-    category: 'Inspection',
-    categoryDotColor: '#ec407a',
-    colorBarHex: '#ec407a',
-    area: 10000,
-    blocks: 'A-03',
-    status: 'Active',
-  },
-  {
-    id: '8',
-    zoneId: 'Z-CUS',
-    zoneName: 'Customs',
-    category: 'Customs',
-    categoryDotColor: '#fbc02d',
-    colorBarHex: '#fbc02d',
-    area: 8000,
-    blocks: 'B-03',
-    status: 'Active',
-  },
-  {
-    id: '9',
-    zoneId: 'Z-CUST',
-    zoneName: 'Customer A',
-    category: 'Dedicated',
-    categoryDotColor: '#7b1fa2',
-    colorBarHex: '#7b1fa2',
-    area: 18000,
-    blocks: 'C-03',
-    status: 'Active',
-  },
-];
+/** Colours offered first in the pickers (any colour can still be typed or picked). */
+export const ZONE_COLOR_PRESETS = ['#1976D2', '#0EA5E9', '#10B981', '#84CC16', '#FBC02D', '#F57C00', '#E53935', '#EC407A', '#8E24AA', '#64748B'];
 
-export const EXACT_CATEGORY_MASTER_DATA: CategoryMasterRecord[] = [
-  {
-    id: 'c1',
-    categoryCode: 'CAT-IMP',
-    categoryName: 'Import',
-    description: 'Inbound container staging and customs clearance yard blocks',
-    colorHex: '#1976D2',
-    priority: 'High',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c2',
-    categoryCode: 'CAT-EXP',
-    categoryName: 'Export',
-    description: 'Outbound container consolidation and vessel marshaling blocks',
-    colorHex: '#fbc02d',
-    priority: 'High',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c3',
-    categoryCode: 'CAT-EMP',
-    categoryName: 'Empty',
-    description: 'Empty container storage, cleaning, maintenance and repair bays',
-    colorHex: '#e53935',
-    priority: 'Normal',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c4',
-    categoryCode: 'CAT-HAZ',
-    categoryName: 'Hazard',
-    description: 'IMDG dangerous goods segregated safety containment storage',
-    colorHex: '#f57c00',
-    priority: 'High',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c5',
-    categoryCode: 'CAT-REF',
-    categoryName: 'Reefer',
-    description: 'Refrigerated plugged container slots with continuous monitoring',
-    colorHex: '#29b6f6',
-    priority: 'High',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c6',
-    categoryCode: 'CAT-HOL',
-    categoryName: 'Hold',
-    description: 'Customs or carrier quarantine and discrepancy containment',
-    colorHex: '#8e24aa',
-    priority: 'Normal',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c7',
-    categoryCode: 'CAT-INS',
-    categoryName: 'Inspection',
-    description: 'Customs examination, sampling, and joint inspection bays',
-    colorHex: '#ec407a',
-    priority: 'Normal',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c8',
-    categoryCode: 'CAT-CUS',
-    categoryName: 'Customs',
-    description: 'Bonded customs controlled territory and detention slots',
-    colorHex: '#fbc02d',
-    priority: 'Normal',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-  {
-    id: 'c9',
-    categoryCode: 'CAT-DED',
-    categoryName: 'Dedicated',
-    description: 'Contracted exclusive client staging area with dedicated handling',
-    colorHex: '#7b1fa2',
-    priority: 'Low',
-    associatedZonesCount: 1,
-    status: 'Active',
-  },
-];
+/**
+ * Next zone ID for a block: the block name and the next free number, two digits (A-01, A-02 ...). Numbers already used
+ * by other zones of that block are skipped; `exceptId` leaves the zone being edited out of the count.
+ */
+export function nextZoneId(block: string, zones: readonly YardZoneRecord[], exceptId?: string | null): string {
+  const b = block.trim().toUpperCase();
+  if (!b) return '';
+  const re = new RegExp(`^${b.replace(/[^A-Z0-9]/g, '')}-(\\d+)$`);
+  const used = new Set(zones.filter((z) => z.id !== exceptId).map((z) => re.exec(z.zoneId)?.[1]).filter(Boolean).map(Number));
+  let n = 1;
+  while (used.has(n)) n++;
+  return `${b}-${String(n).padStart(2, '0')}`;
+}
+
+type ZoneArea = Pick<YardZoneRecord, 'blocks' | 'stacks'>;
+type SlotLike = { block?: string; name?: string; stackNumber?: number; stack?: string | number };
+
+/** True when the slot (by its block and stack number) lies in the zone. */
+export function zoneHasSlot(zone: ZoneArea, slot: SlotLike): boolean {
+  const block = (slot.block ?? '').trim().toUpperCase();
+  if (!block || !zone.blocks.includes(block)) return false;
+  if (!zone.stacks?.length) return true;
+  const stack = stackOf(slot as any);
+  return stack != null && zone.stacks.includes(stack);
+}
+
+/**
+ * Boundary of a zone on the map: one outline per block, or per run of neighbouring selected stacks when the zone covers
+ * only some stacks (stacks 1, 3 and 7 of a block = one outline around 1–3 and one around 7, as 5 is left out). Each
+ * outline is the convex hull of the corners of its slots.
+ */
+export function zoneOutlines(
+  zone: ZoneArea,
+  slots: readonly (SlotLike & { polygonPoints?: GpsPoint[]; lat: number; lng: number })[],
+): GpsPoint[][] {
+  const out: GpsPoint[][] = [];
+  for (const block of zone.blocks) {
+    const inBlock = slots.filter((s) => (s.block ?? '').trim().toUpperCase() === block);
+    const all = [...new Set(inBlock.map((s) => stackOf(s as any)).filter((n): n is number => n != null))].sort((a, b) => a - b);
+    // Runs of neighbouring stacks that belong to the zone (all stacks = one run).
+    const runs: number[][] = [];
+    let run: number[] = [];
+    for (const n of all) {
+      if (!zone.stacks?.length || zone.stacks.includes(n)) run.push(n);
+      else if (run.length) (runs.push(run), (run = []));
+    }
+    if (run.length) runs.push(run);
+    for (const stacks of runs) {
+      const pts = inBlock
+        .filter((s) => stacks.includes(stackOf(s as any) ?? -1))
+        .flatMap((s) => (s.polygonPoints?.length ? s.polygonPoints : [{ lat: s.lat, lng: s.lng }]))
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+      const h = hull(pts);
+      if (h.length >= 3) out.push(h);
+    }
+  }
+  return out;
+}
+
+/** Short category code from its name: CAT- + the first three letters (CAT-IMP for Import). */
+export function categoryCodeOf(name: string): string {
+  const letters = name.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 3);
+  return letters ? `CAT-${letters}` : '';
+}

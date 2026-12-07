@@ -30,7 +30,6 @@ export const ROLES: Role[] = [
       'yard-map.zones': true,
       'yard-map.gates': true,
       'yard-map.equipment': true,
-      'yard-map.rules': true,
       'yard-map.heatmap': true,
       'yard-map.settings': true,
       'reports.all': true,

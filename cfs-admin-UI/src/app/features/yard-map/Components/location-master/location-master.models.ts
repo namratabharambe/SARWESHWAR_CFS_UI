@@ -14,7 +14,15 @@ export interface LocationMasterRecord {
   tier: string;
   slotType: 'Standard' | 'Reefer' | 'Empty' | 'Hazard' | string;
   capacity: "1 x 40'" | "1 x 20'" | "1 x 20'" | string;
-  status: 'Occupied' | 'Available' | 'Blocked' | string;
+  status: 'Occupied' | 'Partially Occupied' | 'Available' | string;
+  /** Tiers G, 1, 2, 3 of the slot, bottom up, with the container on each ('' = empty). */
+  tierUse?: { name: string; no: string }[];
+  /** The 40 ft slot as the yard map names it: the even stack between two odd 20 ft slots (A-1-A + A-3-A = A-2-A). */
+  fortySlot?: string;
+  /** The two 20 ft slots that 40 ft slot covers, e.g. "A-1-A + A-3-A". */
+  fortyPair?: string;
+  /** A 40 ft container is on it now. */
+  fortyInUse?: boolean;
   occupied: 'Yes' | 'No' | string;
   assignedContainer?: string;
   isBlocked?: boolean;

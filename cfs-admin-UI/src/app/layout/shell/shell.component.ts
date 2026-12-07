@@ -26,7 +26,6 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
       { label: 'Zone & Category', link: '/yard-map', match: /^\/yard-map$/, q: 'zones' },
       { label: 'Gate Master', link: '/yard-map', match: /^\/yard-map$/, q: 'gates' },
       { label: 'Equipment Master', link: '/yard-map', match: /^\/yard-map$/, q: 'equipment' },
-      { label: 'Assignment Rules', link: '/yard-map', match: /^\/yard-map$/, q: 'assignment-rules' },
       { label: 'Heatmap', link: '/yard-map', match: /^\/yard-map$/, q: 'heatmap' },
       { label: 'Settings', link: '/yard-map', match: /^\/yard-map$/, q: 'settings' },
     ],

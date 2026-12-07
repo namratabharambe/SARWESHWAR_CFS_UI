@@ -27,6 +27,7 @@ describe('yard map tiers', () => {
           provide: TaskApi,
           useValue: {
             listTasks: () => of([]),
+            recentYardEvents: () => of([]),
             dropLocations: () => of([
               // live case: three 40 ft containers all sent to F-1-A, all with tierNo 1
               drop('FINU1858126', 'F-1-A', 3), drop('TAHU5180168', 'F-1-A', 2), drop('BETU5738290', 'F-1-A', 1),

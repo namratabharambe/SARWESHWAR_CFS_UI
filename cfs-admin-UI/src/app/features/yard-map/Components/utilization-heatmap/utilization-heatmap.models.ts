@@ -1,10 +1,22 @@
+import type { ParkingSlot } from '../../yard-map.models';
+import { SLOT_TIERS, hull } from '../../yard-map.service';
+
+/** One heatmap cell: a stack of a block (A-1, A-3, A-5 ...), i.e. every row of that stack number. */
 export interface BlockHeatmapRecord {
+  /** Block + stack, e.g. A-1. */
+  key: string;
   block: string;
-  occupancyPercent: number;
+  /** Stack number as on the slots: 1, 3, 5, 7, 9 ... */
+  stack: number;
+  /** Ground slots in the stack (one per row). */
+  slots: number;
+  /** Container positions: slots x tiers (G, 1, 2, 3). */
   totalCapacity: number;
   occupied: number;
   available: number;
+  /** Positions of slots under maintenance or reserved. */
   blocked: number;
+  occupancyPercent: number;
   category: string;
   centerLat: number;
   centerLng: number;
@@ -21,179 +33,73 @@ export interface YardCapacitySummary {
   blockedPercent: number;
 }
 
-export const EXACT_YARD_CAPACITY_SUMMARY: YardCapacitySummary = {
-  totalCapacity: 2856,
-  occupied: 1428,
-  occupiedPercent: 50.0,
-  available: 1268,
-  availablePercent: 44.4,
-  blocked: 160,
-  blockedPercent: 5.6,
-};
+/** Stack number of a slot: its stackNumber, else the number in its name (A-3-B -> 3). */
+export function stackOf(s: Pick<ParkingSlot, 'name' | 'stackNumber' | 'stack'>): number | null {
+  const n = Number(s.stackNumber ?? s.stack);
+  if (Number.isFinite(n) && n > 0) return n;
+  const m = /^[A-Z0-9]+-(\d+)-/i.exec(s.name ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
 
 /**
- * 3x3 Grid block coordinates modeled directly on the live CFS GPS layout:
- * Row 1: A-01 (85%), B-02 (64%), B-01 (45%)
- * Row 2: C-01 (32%), C-02 (90%), D-01 (58%)
- * Row 3: D-02 (70%), E-01 (36%), E-02 (25%)
+ * Heatmap cells from the yard slots: one per block + stack (A-1, A-3 ...), sorted by block then stack. Occupancy counts
+ * the tiers in use in each slot of the stack; `categoryOf` names the category (e.g. the zone the slot is in).
  */
-export const EXACT_BLOCK_HEATMAP_DATA: BlockHeatmapRecord[] = [
-  // ROW 1
-  {
-    block: 'A-01',
-    occupancyPercent: 85,
-    totalCapacity: 340,
-    occupied: 289,
-    available: 41,
-    blocked: 10,
-    category: 'Import',
-    centerLat: 18.90365,
-    centerLng: 73.04615,
-    bounds: [
-      [18.90395, 73.04580],
-      [18.90395, 73.04650],
-      [18.90335, 73.04650],
-      [18.90335, 73.04580],
-    ],
-  },
-  {
-    block: 'B-02',
-    occupancyPercent: 64,
-    totalCapacity: 320,
-    occupied: 205,
-    available: 95,
-    blocked: 20,
-    category: 'Export',
-    centerLat: 18.90365,
-    centerLng: 73.04695,
-    bounds: [
-      [18.90395, 73.04660],
-      [18.90395, 73.04730],
-      [18.90335, 73.04730],
-      [18.90335, 73.04660],
-    ],
-  },
-  {
-    block: 'B-01',
-    occupancyPercent: 45,
-    totalCapacity: 320,
-    occupied: 144,
-    available: 160,
-    blocked: 16,
-    category: 'Export',
-    centerLat: 18.90365,
-    centerLng: 73.04775,
-    bounds: [
-      [18.90395, 73.04740],
-      [18.90395, 73.04810],
-      [18.90335, 73.04810],
-      [18.90335, 73.04740],
-    ],
-  },
+export function buildStackHeatmap(slots: readonly ParkingSlot[], categoryOf: (s: ParkingSlot) => string = () => ''): BlockHeatmapRecord[] {
+  const groups = new Map<string, ParkingSlot[]>();
+  const seen = new Set<string>();
+  for (const s of slots) {
+    const block = (s.block ?? '').trim().toUpperCase();
+    const stack = stackOf(s);
+    const id = (s.name || s.code || s.id).trim().toUpperCase();
+    if (!block || stack == null || seen.has(id)) continue;
+    seen.add(id);
+    const key = `${block}-${stack}`;
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  const out: BlockHeatmapRecord[] = [];
+  for (const [key, list] of groups) {
+    const block = (list[0].block ?? '').trim().toUpperCase();
+    const stack = stackOf(list[0])!;
+    const totalCapacity = list.length * SLOT_TIERS;
+    const occupied = list.reduce((t, s) => t + Math.min(SLOT_TIERS, new Set((s.tiers ?? []).map((x) => x.tier)).size), 0);
+    const blocked = list.reduce((t, s) => t + (!s.tiers?.length && (s.status === 'maintenance' || s.status === 'reserved') ? SLOT_TIERS : 0), 0);
+    const pts = list.flatMap((s) => (s.polygonPoints?.length ? s.polygonPoints : [{ lat: s.lat, lng: s.lng }])).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+    const outline = hull(pts);
+    const categories = [...new Set(list.map(categoryOf).filter(Boolean))];
+    out.push({
+      key,
+      block,
+      stack,
+      slots: list.length,
+      totalCapacity,
+      occupied,
+      available: Math.max(0, totalCapacity - occupied - blocked),
+      blocked,
+      occupancyPercent: Math.round(pct(occupied, totalCapacity)),
+      category: categories.join(', '),
+      centerLat: list.reduce((t, s) => t + s.lat, 0) / list.length,
+      centerLng: list.reduce((t, s) => t + s.lng, 0) / list.length,
+      bounds: (outline.length >= 3 ? outline : pts).map((p) => [p.lat, p.lng] as [number, number]),
+    });
+  }
+  return out.sort((a, b) => a.block.localeCompare(b.block, undefined, { numeric: true }) || a.stack - b.stack);
+}
 
-  // ROW 2
-  {
-    block: 'C-01',
-    occupancyPercent: 32,
-    totalCapacity: 310,
-    occupied: 99,
-    available: 195,
-    blocked: 16,
-    category: 'Empty',
-    centerLat: 18.90295,
-    centerLng: 73.04615,
-    bounds: [
-      [18.90325, 73.04580],
-      [18.90325, 73.04650],
-      [18.90265, 73.04650],
-      [18.90265, 73.04580],
-    ],
-  },
-  {
-    block: 'C-02',
-    occupancyPercent: 90,
-    totalCapacity: 310,
-    occupied: 279,
-    available: 21,
-    blocked: 10,
-    category: 'Hazard',
-    centerLat: 18.90295,
-    centerLng: 73.04695,
-    bounds: [
-      [18.90325, 73.04660],
-      [18.90325, 73.04730],
-      [18.90265, 73.04730],
-      [18.90265, 73.04660],
-    ],
-  },
-  {
-    block: 'D-01',
-    occupancyPercent: 58,
-    totalCapacity: 310,
-    occupied: 180,
-    available: 112,
-    blocked: 18,
-    category: 'Reefer',
-    centerLat: 18.90295,
-    centerLng: 73.04775,
-    bounds: [
-      [18.90325, 73.04740],
-      [18.90325, 73.04810],
-      [18.90265, 73.04810],
-      [18.90265, 73.04740],
-    ],
-  },
-
-  // ROW 3
-  {
-    block: 'D-02',
-    occupancyPercent: 70,
-    totalCapacity: 315,
-    occupied: 221,
-    available: 74,
-    blocked: 20,
-    category: 'Hold',
-    centerLat: 18.90225,
-    centerLng: 73.04615,
-    bounds: [
-      [18.90255, 73.04580],
-      [18.90255, 73.04650],
-      [18.90195, 73.04650],
-      [18.90195, 73.04580],
-    ],
-  },
-  {
-    block: 'E-01',
-    occupancyPercent: 36,
-    totalCapacity: 315,
-    occupied: 113,
-    available: 182,
-    blocked: 20,
-    category: 'Inspection',
-    centerLat: 18.90225,
-    centerLng: 73.04695,
-    bounds: [
-      [18.90255, 73.04660],
-      [18.90255, 73.04730],
-      [18.90195, 73.04730],
-      [18.90195, 73.04660],
-    ],
-  },
-  {
-    block: 'E-02',
-    occupancyPercent: 25,
-    totalCapacity: 316,
-    occupied: 79,
-    available: 212,
-    blocked: 25,
-    category: 'Dedicated',
-    centerLat: 18.90225,
-    centerLng: 73.04775,
-    bounds: [
-      [18.90255, 73.04740],
-      [18.90255, 73.04810],
-      [18.90195, 73.04810],
-      [18.90195, 73.04740],
-    ],
-  },
-];
+export function summarize(records: readonly BlockHeatmapRecord[]): YardCapacitySummary {
+  const totalCapacity = records.reduce((t, r) => t + r.totalCapacity, 0);
+  const occupied = records.reduce((t, r) => t + r.occupied, 0);
+  const blocked = records.reduce((t, r) => t + r.blocked, 0);
+  const available = records.reduce((t, r) => t + r.available, 0);
+  return {
+    totalCapacity,
+    occupied,
+    occupiedPercent: pct(occupied, totalCapacity),
+    available,
+    availablePercent: pct(available, totalCapacity),
+    blocked,
+    blockedPercent: pct(blocked, totalCapacity),
+  };
+}

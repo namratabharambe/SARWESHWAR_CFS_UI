@@ -247,7 +247,6 @@ export class AuthService {
                     perms['yard-map.zones'] ||
                     perms['yard-map.gates'] ||
                     perms['yard-map.equipment'] ||
-                    perms['yard-map.rules'] ||
                     perms['yard-map.heatmap'] ||
                     perms['yard-map.settings'] ||
                     perms['yard-map.view']

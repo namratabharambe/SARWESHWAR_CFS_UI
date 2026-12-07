@@ -12,14 +12,14 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { buildGateLayer } from './gate-layer';
 import { YARD_KPIS, YardPrefs } from './yard-prefs';
-import { TaskApi } from '../tasks/task-api';
-import { YardEvent, mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
+import { YardEvent } from '../tasks/pages/yard-events/yard-events.component';
 import { dropSlots, mergeFortyFootSlots, SLOT_TIERS, slotUsage, tierName, tierRowsOf, TOP_TIER, YARD_VIEW, YardMapService } from './yard-map.service';
 import {
   ParkingSlot,
@@ -37,10 +37,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LocationMasterComponent } from './Components/location-master/location-master.component';
 import { LocationMasterRecord } from './Components/location-master/location-master.models';
 import { ZoneCategoryMasterComponent } from './Components/zone-category-master/zone-category-master.component';
-import { YardZoneRecord } from './Components/zone-category-master/zone-category-master.models';
+import { YardZoneRecord, zoneHasSlot, zoneOutlines } from './Components/zone-category-master/zone-category-master.models';
+import { ZoneStore } from './Components/zone-category-master/zone-store.service';
+
+/** Text from a user-typed field, safe inside map tooltip / label HTML. */
+const escHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 import { EquipmentMasterComponent } from './Components/equipment-master/equipment-master.component';
 import { EquipmentRecord } from './Components/equipment-master/equipment-master.models';
-import { AssignmentRulesComponent } from './Components/assignment-rules/assignment-rules.component';
 import {
   YardSettingsComponent,
   SettingsSection,
@@ -65,18 +68,9 @@ interface BlockCluster {
 /** Tab id -> its ?tab= value in the address ('' = the overview, no parameter). The top bar links use the same values. */
 const YARD_TAB_SLUGS: Record<string, string> = {
   'Yard Map Overview': '', 'Location Master': 'locations', 'Zone & Category': 'zones', 'Gate Master': 'gates',
-  'Equipment Master': 'equipment', 'Assignment Rules': 'assignment-rules', 'Utilization & Heatmap': 'heatmap', Setting: 'settings',
+  'Equipment Master': 'equipment', 'Utilization & Heatmap': 'heatmap', Setting: 'settings',
 };
 
-/** A container drop from Yard Events: a yellow dot centred exactly on its GPS point (14 px, anchor in the middle). */
-const DROP_DOT = L.divIcon({
-  className: 'yard-drop-event',
-  iconSize: [14, 14],
-  iconAnchor: [7, 7],
-  tooltipAnchor: [0, -7],
-  popupAnchor: [0, -7],
-  html: '<span style="display:block;width:14px;height:14px;border-radius:50%;background:#facc15;border:2px solid #111827;box-sizing:border-box;box-shadow:0 0 0 2px rgba(250,204,21,.35)"></span>',
-});
 
 /** A quick-search suggestion on the Yard Map. */
 export interface SearchHit { kind: 'container' | 'slot' | 'block' | 'drop'; no: string; slot: ParkingSlot; tier?: number; size?: number; slots?: ParkingSlot[]; drop?: YardEvent }
@@ -90,7 +84,6 @@ export interface SearchHit { kind: 'container' | 'slot' | 'block' | 'drop'; no: 
     LocationMasterComponent,
     ZoneCategoryMasterComponent,
     EquipmentMasterComponent,
-    AssignmentRulesComponent,
     YardSettingsComponent,
     UtilizationHeatmapComponent,
     GateMasterComponent,
@@ -120,6 +113,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private markerLayerGroup: L.LayerGroup | null = null;
   private blockBadgeLayerGroup: L.LayerGroup | null = null;
   private highlightCircleGroup: L.LayerGroup | null = null;
+  /** Zones from Zone & Category: their slots take the zone colour and a label shows the zone ID. */
+  private readonly zoneStore = inject(ZoneStore);
+  private zoneLabelLayer: L.LayerGroup | null = null;
   private currentTileLayer: L.TileLayer | null = null;
 
   // Configurable zoom thresholds and minimum pixel dimensions for Level of Detail
@@ -134,7 +130,6 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     { id: 'Zone & Category', label: 'Zone & Category', icon: 'category' },
     { id: 'Gate Master', label: 'Gate Master', icon: 'account_balance' },
     { id: 'Equipment Master', label: 'Equipment Master', icon: 'local_shipping' },
-    { id: 'Assignment Rules', label: 'Assignment Rules', icon: 'tune' },
     { id: 'Utilization & Heatmap', label: 'Utilization & Heatmap', icon: 'whatshot' },
     { id: 'Setting', label: 'Setting', icon: 'settings' },
   ];
@@ -185,7 +180,10 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // Layer Visibility Toggles
   public readonly layerBlocks = signal<boolean>(true);
+  /** Map Layers > Zones: zone colours, boundaries and labels from Zone & Category. */
   public readonly layerZones = signal<boolean>(true);
+  /** Map Layers > Slots: the slot squares (parking locations) themselves. */
+  public readonly layerSlots = signal<boolean>(true);
   public readonly layerLocations = signal<boolean>(true);
   public readonly layerContainers = signal<boolean>(false);
   public readonly layerEquipment = signal<boolean>(false);
@@ -194,8 +192,6 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Show the info tooltip when hovering blocks and slots. */
   public readonly layerHover = signal<boolean>(true);
   public readonly layerGpsLive = signal<boolean>(true);
-  /** Yard events: the stacker's container drops (yellow dots) from GET /yard-events. */
-  public readonly layerYardEvents = signal<boolean>(true);
 
   // Map layer state (Default to Pure High-Resolution Satellite)
   public readonly activeBaseLayer = signal<'google-satellite' | 'google-hybrid' | 'esri-satellite' | 'google-street'>('google-satellite');
@@ -529,17 +525,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const b = (s.block ?? '').toUpperCase();
       if (b && blockQ && b.startsWith(blockQ)) blocks.set(b, [...(blocks.get(b) ?? []), s]);
     }
-    // Yellow drop dots: matched on their container number or parking spot, exactly as the dot shows them.
-    const drops: SearchHit[] = [];
-    for (const e of this.dropEvents()) {
-      const no = e.container && e.container !== 'UNKNOWN' ? e.container : '';
-      if (!(no && this.norm(no).includes(q)) && !(e.spot && this.norm(e.spot).includes(q))) continue;
-      const at = this.mappedSlots().find((s) => !!e.spot && (this.norm(s.name) === this.norm(e.spot) || (!!s.code && this.norm(s.code) === this.norm(e.spot))));
-      drops.push({ kind: 'drop', no: no || 'Unknown container', drop: e, slot: at ?? ({ id: `drop:${e.id}`, name: e.spot || 'Drop point', lat: e.lat!, lng: e.lng! } as ParkingSlot) });
-    }
+    // Stacker drops from Yard Events sit on their slots and tiers, so the container hits above already find them.
     // Exact / starts-with matches first, then the rest.
     const rank = (v: string) => (this.norm(v) === q ? 0 : this.norm(v).startsWith(q) ? 1 : 2);
-    drops.sort((a, b) => Math.min(rank(a.no), rank(a.drop!.spot || '')) - Math.min(rank(b.no), rank(b.drop!.spot || '')));
     containers.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no));
     slots.sort((a, b) => rank(a.no) - rank(b.no) || a.no.localeCompare(b.no, undefined, { numeric: true }));
     const blockHits: SearchHit[] = [...blocks]
@@ -547,7 +535,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       .map(([b, list]) => ({ kind: 'block', no: `Block ${b}`, slot: list[0], slots: list }));
     // "B", "Block B", "B-2", "B-2-B": blocks and slots first; a container number: containers first.
     const placeLike = /^BLOCK/.test(q) || /^[A-Z]{1,2}\d{0,3}[A-Z]?\d?$/.test(q);
-    return (placeLike ? [...blockHits, ...slots, ...drops, ...containers] : [...containers, ...drops, ...blockHits, ...slots]).slice(0, 12);
+    return (placeLike ? [...blockHits, ...slots, ...containers] : [...containers, ...blockHits, ...slots]).slice(0, 12);
   });
 
   /** Block picked in the quick search ('' = none): all its slots are drawn with the highlight border. */
@@ -578,7 +566,6 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.searchedBlock.set('');
       this.searchedDrop.set(s.drop);
       this.renderGpsPolygons(); // highlight its spot and put the beacon on the dot
-      if (!this.layerYardEvents()) this.toggleLayer('yardEvents'); // show the dots layer if it was off
       this.map?.flyTo([s.drop.lat!, s.drop.lng!], 20.5, { duration: 1.0 });
       this.openDrop(s.drop);
       this.triggerToast(`Drop of ${s.no}${s.drop.spot ? ' at ' + s.drop.spot : ''}`);
@@ -751,6 +738,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         this.debouncedUpdateZoomLevelOfDetail();
       }
     });
+    // A zone created, edited or deleted in Zone & Category is redrawn on the map at once.
+    effect(() => {
+      this.zoneStore.zones();
+      untracked(() => {
+        if (this.map) this.renderGpsPolygons();
+      });
+    });
   }
 
   public ngOnInit(): void {
@@ -782,47 +776,6 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public ngAfterViewInit(): void {
     this.initializeLeafletMap();
-  }
-
-  /** Stacker drop events (GET /yard-events, DROP only) drawn at their GPS position. */
-  private dropEventLayer: L.LayerGroup | null = null;
-  private readonly taskApi = inject(TaskApi);
-  /** Number of drop events on the map (legend). */
-  public readonly dropEventCount = signal(0);
-  /** The drops drawn as yellow dots, so the quick search finds them by container number or parking spot. */
-  private readonly dropEvents = signal<YardEvent[]>([]);
-
-  /**
-   * GET /yard-events/recent?Count=50, Event = DROP: a dark blue circle where the stacker put each container down
-   * (its GPS latitude / longitude). Hover shows the container number.
-   */
-  private loadDropEvents(): void {
-    this.taskApi.recentYardEvents(50).subscribe({
-      next: (items) => {
-        const layer = this.dropEventLayer;
-        if (!this.map || !layer) return;
-        layer.clearLayers();
-        const drops = items.map(mapYardEvent).filter((e) => (e.status === 'DROP' || e.drop) && e.lat != null && e.lng != null);
-        for (const e of drops) {
-          const no = e.container && e.container !== 'UNKNOWN' ? e.container : 'Unknown container';
-          const esc = (v: string) => v.replace(/[<>&"]/g, '');
-          const row = (k: string, v: string) => (v ? `<tr><td style="color:#64748b;padding-right:8px">${k}</td><td style="font-weight:700">${esc(v)}</td></tr>` : '');
-          L.marker([e.lat!, e.lng!], { icon: DROP_DOT, zIndexOffset: 500, keyboard: false })
-            // Hover (like a slot's hover): container no., size, parking location and the event.
-            .bindTooltip(
-              `<div style="font:12px/1.45 Inter,sans-serif"><b style="font-family:ui-monospace,monospace">${esc(no)}</b><table style="margin-top:2px">` +
-                row('Size', e.size) + row('Parking spot', e.spot) + row('Event', e.status || 'DROP') + `</table></div>`,
-              { direction: 'top' },
-            )
-            // Click (like a slot's click): the full details in the card at the top right of the map.
-            .on('click', () => this.openDrop(e))
-            .addTo(layer);
-        }
-        this.dropEventCount.set(drops.length);
-        this.dropEvents.set(drops);
-      },
-      error: () => this.dropEventCount.set(0),
-    });
   }
 
   public ngOnDestroy(): void {
@@ -867,11 +820,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.blockBadgeLayerGroup = L.layerGroup().addTo(this.map);
     this.markerLayerGroup = L.layerGroup().addTo(this.map);
     this.highlightCircleGroup = L.layerGroup().addTo(this.map);
-    // Drop dots are markers: the marker pane sits above the slot squares (hover / click reach the dot) and is rotated
-    // with the map, so a dot stays on its GPS point at every zoom level.
-    this.dropEventLayer = L.layerGroup();
-    if (this.layerYardEvents()) this.dropEventLayer.addTo(this.map);
-    this.loadDropEvents();
+    this.zoneLabelLayer = L.layerGroup().addTo(this.map);
 
     // Gate In / Gate Out from api/yard/geofences (shared helper, same look on every map); follows the Gate checkbox
     this.yardService.loadGates().subscribe((gates) => {
@@ -976,7 +925,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // Settings sub-navigation state
-  public readonly activeSettingsSection = signal<SettingsSection>('auto-assignment');
+  public readonly activeSettingsSection = signal<SettingsSection>('display');
   public readonly settingsDropdownOpen = signal<boolean>(false);
 
   public toggleSettingsDropdown(event?: Event): void {
@@ -1061,6 +1010,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public toggleLayer(
     layer:
+      | 'slots'
       | 'blocks'
       | 'zones'
       | 'locations'
@@ -1069,8 +1019,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       | 'gate'
       | 'routes'
       | 'gpsLive'
-      | 'hover'
-      | 'yardEvents',
+      | 'hover',
   ): void {
     switch (layer) {
       case 'blocks':
@@ -1086,6 +1035,10 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
             }
           }
         }
+        break;
+      case 'slots':
+        this.layerSlots.update((v) => !v);
+        this.renderGpsPolygons();
         break;
       case 'zones':
         this.layerZones.update((v) => !v);
@@ -1114,13 +1067,6 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         break;
       case 'hover':
         this.layerHover.update((v) => !v);
-        break;
-      case 'yardEvents':
-        this.layerYardEvents.update((v) => !v);
-        if (this.map && this.dropEventLayer) {
-          if (this.layerYardEvents()) this.dropEventLayer.addTo(this.map);
-          else this.map.removeLayer(this.dropEventLayer);
-        }
         break;
     }
   }
@@ -1234,16 +1180,26 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const isOccupied = slot.status === 'occupied';
       const use = slotUsage(slot);
 
-      // Every slot defaults to the sky-blue outline unless the API supplies per-slot design colors.
-      const blockColor = this.blockBorderColorMap['F'];
-
       // High-visibility parking location overlay with clear boundaries; the fill shows the Legend state.
+      // Slots layer: the squares themselves. Zones layer: the zone colours on them (and the boundaries / labels).
+      const showSlots = this.layerSlots();
       const showZones = this.layerZones();
-      let strokeColor = !showZones ? 'transparent' : isSlotSelected || inSearchedBlock ? '#facc15' : slot.strokeColor || blockColor.stroke;
-      let fillColor = !showZones ? 'transparent' : isSlotSelected ? '#facc15' : use.state === 'available' ? slot.fillColor || blockColor.fill : use.color;
-      let fillOpacity = !showZones ? 0 : isSlotSelected ? 0.70 : use.state === 'available' ? 0.18 : 0.6;
-      let weight = !showZones ? 0 : isSlotSelected ? 3.5 : inSearchedBlock ? 3.0 : 2.0;
-      let opacity = !showZones ? 0 : isSlotSelected || inSearchedBlock ? 1.0 : 0.95;
+      // Legend: Available = sky-blue slot boundary (no fill); Occupied = green; Partially Used / Reserved / Maintenance = their colour.
+      const isFree = use.state === 'available';
+      let strokeColor = !showSlots ? 'transparent' : isSlotSelected || inSearchedBlock ? '#facc15' : use.color;
+      let fillColor = !showSlots ? 'transparent' : isSlotSelected ? '#facc15' : use.color;
+      let fillOpacity = !showSlots ? 0 : isSlotSelected ? 0.70 : isFree ? 0 : 0.6;
+      let weight = !showSlots ? 0 : isSlotSelected ? 3.5 : inSearchedBlock ? 3.0 : 2.0;
+      let opacity = !showSlots ? 0 : isSlotSelected || inSearchedBlock ? 1.0 : 0.95;
+      // Zone & Category: a slot in an active zone with a colour gets that colour (outline; fill while it is empty).
+      const zone = this.zoneStore.zoneOf(slot);
+      if (showSlots && showZones && zone?.colorHex && !isSlotSelected) {
+        if (!inSearchedBlock) strokeColor = zone.colorHex;
+        if (use.state === 'available') {
+          fillColor = zone.colorHex;
+          fillOpacity = 0.45;
+        }
+      }
 
       const polygon = L.polygon(latLngs, {
         color: strokeColor,
@@ -1251,6 +1207,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         fillColor,
         fillOpacity,
         weight,
+        interactive: showSlots, // hidden slots take no hover or click
         className: `cfs-enterprise-slot-polygon ${isSlotSelected ? 'slot-highlight-animated' : ''}`,
       });
 
@@ -1270,6 +1227,9 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
           <div class="cfs-tip-sub" style="font-size:11px;color:#475569;font-weight:600;">
             ${slot.zoneLabel || (slot.block ? `Block ${slot.block}` : '')}
           </div>
+          ${zone && showZones
+            ? `<div class="cfs-tip-zone" style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#0f172a;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${zone.colorHex || '#94a3b8'}"></span>Zone ${escHtml(zone.zoneId)} · ${escHtml(zone.zoneName)} · ${escHtml(zone.category)}</div>`
+            : ''}
           ${slot.tiers?.length
             ? slot.tiers
                 .slice()
@@ -1303,8 +1263,41 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.polygonLayerGroup.addLayer(polygon);
     }
 
+    this.renderZoneLabels();
     // Update Level of Detail markers based on current zoom level
     this.updateZoomLevelOfDetail();
+  }
+
+  /** Each active zone: its boundary and a label (zone ID and name) at the middle of its slots, in the zone colour. Follows the Zones layer. */
+  private renderZoneLabels(): void {
+    const layer = this.zoneLabelLayer;
+    if (!this.map || !layer) return;
+    layer.clearLayers();
+    if (!this.layerZones()) return;
+    const slots = this.allSlots();
+    for (const zone of this.zoneStore.zones()) {
+      if (zone.status !== 'Active') continue;
+      const inZone = slots.filter((s) => zoneHasSlot(zone, s) && Number.isFinite(s.lat) && Number.isFinite(s.lng));
+      if (!inZone.length) continue;
+      const lat = inZone.reduce((t, s) => t + s.lat, 0) / inZone.length;
+      const lng = inZone.reduce((t, s) => t + s.lng, 0) / inZone.length;
+      const color = zone.colorHex || '#334155';
+      // Zone boundary: one outline per block, or per run of neighbouring stacks when the zone covers only some stacks.
+      for (const outline of zoneOutlines(zone, slots)) {
+        L.polygon(outline.map((p) => [p.lat, p.lng] as [number, number]), {
+          color: zone.colorHex || '#e2e8f0', weight: 3.5, opacity: 1, dashArray: zone.colorHex ? undefined : '8 6', fill: false, interactive: false,
+          className: 'cfs-zone-boundary',
+        }).addTo(layer);
+      }
+      const html = `<div class="cfs-zone-label" style="position:absolute;top:0;left:0;transform:translate(-50%,calc(-100% - 30px)) scale(var(--block-card-scale, 1));transform-origin:bottom center;display:flex;align-items:center;gap:6px;white-space:nowrap;background:#ffffff;border:2px solid ${color};border-radius:999px;padding:2px 10px 2px 4px;box-shadow:0 2px 8px rgba(0,0,0,.35);font:800 11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#0f172a;pointer-events:auto;cursor:pointer;">
+          <span style="background:${color};color:#fff;border-radius:999px;padding:1px 7px;">${escHtml(zone.zoneId)}</span>
+          <span style="font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-weight:700;">${escHtml(zone.zoneName)}</span>
+        </div>`;
+      L.marker([lat, lng], { icon: L.divIcon({ className: 'cfs-zone-div-icon', html, iconSize: [0, 0], iconAnchor: [0, 0] }), zIndexOffset: 400, keyboard: false })
+        .bindTooltip(`${escHtml(zone.category)} · ${inZone.length} slots · blocks ${escHtml(zone.blocks.join(', '))}${zone.stacks?.length ? ' · stacks ' + escHtml(zone.stacks.join(', ')) : ''}`, { direction: 'top', offset: [0, -40] })
+        .on('click', () => this.openZoneOnMap(zone))
+        .addTo(layer);
+    }
   }
 
   // Helper to compute slot orientation angle (degrees) aligned with container's long edge
@@ -1991,24 +1984,21 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public openZoneOnMap(zone: YardZoneRecord): void {
     this.selectTab('Yard Map Overview');
-    const q = zone.zoneName.toLowerCase();
-    let zoneType = 'all';
-    if (q.includes('import')) zoneType = 'stacking-import';
-    else if (q.includes('export')) zoneType = 'stacking-export';
-    else if (q.includes('reefer')) zoneType = 'reefer-parking';
-    else if (q.includes('empty')) zoneType = 'empty-depot';
-    else if (q.includes('inspection')) zoneType = 'inspection-bay';
-    else if (q.includes('hazard')) zoneType = 'truck-parking';
-
-    this.yardService.selectedZoneFilter.set(zoneType);
+    // Show the whole yard with the Zones layer on, then fly to the zone's slots.
+    this.yardService.selectedZoneFilter.set('all');
+    this.layerZones.set(true);
     this.renderGpsPolygons();
 
-    const matches = this.displayedSlots();
+    const matches = this.allSlots().filter((s) => zoneHasSlot(zone, s) && Number.isFinite(s.lat) && Number.isFinite(s.lng));
     if (matches.length > 0 && this.map) {
       const bounds = L.latLngBounds(matches.map((s) => [s.lat, s.lng]));
       this.map.flyToBounds(bounds, { padding: [40, 40], maxZoom: 19.5, duration: 1.2 });
     }
-    this.triggerToast(`Viewing zone: ${zone.zoneName} (${zone.zoneId})`);
+    this.triggerToast(
+      matches.length
+        ? `Zone ${zone.zoneId} · ${zone.zoneName} (${matches.length} slots)`
+        : `Zone ${zone.zoneId} has no slots on the map (blocks ${zone.blocks.join(', ')}).`,
+    );
   }
 
   public openEquipmentOnMap(equip: EquipmentRecord): void {
@@ -2043,7 +2033,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.map && gate.lat && gate.lng) {
       this.map.flyTo([gate.lat, gate.lng], 19, { duration: 1.2 });
     }
-    this.triggerToast(`Navigating to Gate: ${gate.gateId} (${gate.direction} - ${gate.lane}) [Digital Board: ${gate.digitalBoard}]`);
+    this.triggerToast(`Navigating to ${gate.name} (${gate.gateId})`);
   }
 
   public triggerToast(msg: string): void {

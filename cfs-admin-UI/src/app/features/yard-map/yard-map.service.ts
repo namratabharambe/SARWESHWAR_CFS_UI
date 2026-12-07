@@ -20,6 +20,10 @@ import { AuthService } from 'core/auth/auth.service';
 import { DropLocation, TaskApi } from '../tasks/task-api';
 import { forkJoin } from 'rxjs';
 import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
+import { mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
+
+/** How many recent stacker events the map reads (GET /yard-events/recent?Count=). */
+export const RECENT_YARD_EVENTS = 1500;
 
 /** 40 for a 40 / 45 ft size text ("40", "40FT", "45' HC"), 20 for a 20 ft one, undefined when unknown. */
 export const footOf = (size: unknown): 20 | 40 | undefined => (/^\s*4[05]/.test(String(size ?? '')) ? 40 : /^\s*20/.test(String(size ?? '')) ? 20 : undefined);
@@ -93,11 +97,11 @@ export const slotUsage = (slot: Pick<ParkingSlot, 'status' | 'tiers'>) => {
     : slot.status === 'maintenance' ? 'maintenance'
     : 'available';
   const look = {
-    occupied: { label: 'OCCUPIED', color: '#ef4444' },
+    occupied: { label: 'OCCUPIED', color: '#10b981' }, // green
     partial: { label: 'PARTIALLY USED', color: '#f59e0b' },
     reserved: { label: 'RESERVED', color: '#7c3aed' },
     maintenance: { label: 'UNDER MAINTENANCE', color: '#64748b' },
-    available: { label: 'AVAILABLE', color: '#10b981' },
+    available: { label: 'AVAILABLE', color: '#56B4E9' }, // the yard map's sky-blue slot colour, shown as the slot boundary
   }[state];
   return { state, used, ...look };
 };
@@ -112,7 +116,7 @@ export const slotLabel = (location: string | undefined, containerSize?: unknown)
 const slotKey = (name: string): string => name.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
 
 /** Convex hull (monotone chain) of GPS points: the outline of two neighbouring slots drawn as one block. */
-function hull(points: GpsPoint[]): GpsPoint[] {
+export function hull(points: GpsPoint[]): GpsPoint[] {
   const p = [...points].sort((a, b) => a.lng - b.lng || a.lat - b.lat);
   if (p.length < 3) return p;
   const cross = (o: GpsPoint, a: GpsPoint, b: GpsPoint) => (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng);
@@ -540,6 +544,22 @@ export class YardMapService {
    * latest completed task. drop-locations lists only open drop tasks, so without these a finished move vanished from the map.
    */
   public readonly completedDrops = signal<DropLocation[]>([]);
+  /**
+   * Containers the stacker put down (GET /yard-events/recent?Count=1500): the backend already sends only DROP events
+   * with a known container and location, so nothing is filtered here; each container sits at its latest drop.
+   */
+  public readonly eventDrops = signal<DropLocation[]>([]);
+
+  /** One place per container: the newer of its completed task and its latest stacker drop. */
+  private readonly inYard = computed<DropLocation[]>(() => {
+    const byNo = new Map<string, DropLocation>();
+    for (const d of [...this.completedDrops(), ...this.eventDrops()]) {
+      const key = d.containerNo.trim().toUpperCase();
+      const seen = byNo.get(key);
+      if (!seen || (d.createdAt || 0) > (seen.createdAt || 0)) byNo.set(key, d);
+    }
+    return [...byNo.values()];
+  });
 
   // Live Equipment Tracking (Empty by default until real hardware connects)
   public readonly equipment = signal<YardEquipmentItem[]>([]);
@@ -558,8 +578,8 @@ export class YardMapService {
     // stacked every finished container twice (a ghost copy higher up made free tiers look taken). A container with an
     // open drop is on its way somewhere else, so its reservation replaces where it was.
     const open = this.drops().filter((d) => !/complet|cancel|fail/i.test(d.status));
-    const moving = new Set(open.map((d) => d.containerNo));
-    return this.place([...this.completedDrops().filter((d) => !moving.has(d.containerNo)), ...open]);
+    const moving = new Set(open.map((d) => d.containerNo.trim().toUpperCase()));
+    return this.place([...this.inYard().filter((d) => !moving.has(d.containerNo.trim().toUpperCase())), ...open]);
   });
 
   /**
@@ -567,7 +587,7 @@ export class YardMapService {
    * In Progress) shows nothing on the map until it is completed. Used by the Yard Map, the dashboard yard overview and
    * the Location Master.
    */
-  public readonly placedSlots = computed<ParkingSlot[]>(() => this.place(this.completedDrops()));
+  public readonly placedSlots = computed<ParkingSlot[]>(() => this.place(this.inYard()));
 
   private place(drops: DropLocation[]): ParkingSlot[] {
     const base = this._slots();
@@ -771,6 +791,38 @@ export class YardMapService {
         this.loadSizes(this.completedDrops().map((d) => d.containerNo));
       },
       error: (e) => console.error('Failed to load completed tasks:', e),
+    });
+    this.loadEventDrops();
+  }
+
+  /** Reads the latest stacker events and keeps each container's latest DROP event that has a placeable slot (and tier). */
+  public loadEventDrops(): void {
+    this.taskApi.recentYardEvents(RECENT_YARD_EVENTS).subscribe({
+      next: (items) => {
+        const time = (at: string) => { const t = Date.parse(at); return Number.isNaN(t) ? 0 : t; };
+        const latest = new Map<string, ReturnType<typeof mapYardEvent>>();
+        // No event / container / location filter: the backend does that. One place per container (its newest drop).
+        for (const e of items.map(mapYardEvent)) {
+          const no = e.container.replace(/\s+/g, '').toUpperCase();
+          const seen = latest.get(no);
+          if (!seen || time(e.at) > time(seen.at)) latest.set(no, e);
+        }
+        const drops: DropLocation[] = [];
+        for (const [no, e] of latest) {
+          const spot = e.spot.trim().toUpperCase();
+          // The event's tier goes on the slot (G = ground) unless the spot name already carries one.
+          const tier = e.tier.trim().toUpperCase();
+          const location = spot.split('-').length === 3 && /^(G|\d+)$/.test(tier) ? `${spot}-${tier}` : spot;
+          if (!dropSlots(location, footOf(e.size))) continue; // a location that is not a slot cannot be drawn
+          drops.push({
+            taskId: '', containerNo: no, cycle: '', location, taskType: 'YARD_EVENT', status: 'Completed', priority: '',
+            source: 'Yard event', equipmentId: e.device, operatorName: '', due: 0, createdAt: time(e.at), containerSize: e.size,
+          });
+        }
+        this.eventDrops.set(drops);
+        this.loadSizes(drops.map((d) => d.containerNo));
+      },
+      error: (e) => console.error('Failed to load yard events:', e),
     });
   }
 

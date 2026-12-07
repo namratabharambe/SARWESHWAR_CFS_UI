@@ -228,8 +228,10 @@
         <thead>
           <tr class="bg-[#f8fafc] dark:bg-slate-900/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-[#071330] dark:text-slate-200 select-none">
             <th scope="col" class="py-3 px-4">Block</th>
+            <th scope="col" class="py-3 px-4 text-center">Stack No.</th>
+            <th scope="col" class="py-3 px-4 text-center">Slots</th>
             <th scope="col" class="py-3 px-4">Category</th>
-            <th scope="col" class="py-3 px-4 text-center">Total Capacity</th>
+            <th scope="col" class="py-3 px-4 text-center" title="Slots × 4 tiers (G, 1, 2, 3)">Total Capacity</th>
             <th scope="col" class="py-3 px-4 text-center">Occupied</th>
             <th scope="col" class="py-3 px-4 text-center">Available</th>
             <th scope="col" class="py-3 px-4 text-center">Blocked Buffer</th>
@@ -238,10 +240,12 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-800 dark:text-slate-200">
-          @for (b of paginatedBlockRecords(); track b.block) {
+          @for (b of paginatedBlockRecords(); track b.key) {
             <tr class="capacity-row cursor-pointer transition-colors hover:bg-[#eaf4fe] dark:hover:bg-slate-800/80">
-              <td class="py-3 px-4 font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer">{{ b.block }}</td>
-              <td class="py-3 px-4 font-medium">{{ b.category }}</td>
+              <td class="py-3 px-4 font-bold text-blue-600">{{ b.block }}</td>
+              <td class="py-3 px-4 text-center font-mono font-bold">{{ b.stack }}</td>
+              <td class="py-3 px-4 text-center">{{ b.slots }}</td>
+              <td class="py-3 px-4 font-medium">{{ b.category || "—" }}</td>
               <td class="py-3 px-4 text-center font-bold">{{ b.totalCapacity }}</td>
               <td class="py-3 px-4 text-center font-semibold text-rose-600">{{ b.occupied }}</td>
               <td class="py-3 px-4 text-center font-semibold text-emerald-600">{{ b.available }}</td>
@@ -265,6 +269,8 @@
                 </span>
               </td>
             </tr>
+          } @empty {
+            <tr><td colspan="10" class="py-12 text-center text-xs text-slate-500">Loading the yard slots…</td></tr>
           }
         </tbody>
       </table>
@@ -276,7 +282,7 @@
       [currentPage]="currentCapacityPage()"
       [pageSize]="capacityPageSize()"
       [pageSizeOptions]="pageSizeOptions"
-      itemLabel="blocks"
+      itemLabel="stacks"
       (pageChange)="setCapacityPage($event)"
       (pageSizeChange)="onCapacityPageSizeChange($event)" />
   </div>

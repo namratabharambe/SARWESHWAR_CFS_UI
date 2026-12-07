@@ -161,3 +161,8 @@
     }
   }
 }
+
+// Stack labels (number + %) only when zoomed in; the block names stay.
+:host ::ng-deep .hm-far .hm-stack-lbl {
+  display: none !important;
+}

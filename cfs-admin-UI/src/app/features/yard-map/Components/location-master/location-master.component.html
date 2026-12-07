@@ -186,21 +186,6 @@
           </div>
         </div>
 
-        <!-- Slot Type -->
-        <div class="flex flex-col gap-1">
-          <label class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Slot Type</label>
-          <div class="relative">
-            <select [ngModel]="draftSlotType()" (ngModelChange)="draftSlotType.set($event)"
-              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 cursor-pointer">
-              @for (opt of slotTypeOptions; track opt) {
-              <option [value]="opt">{{ opt }}</option>
-              }
-            </select>
-            <span
-              class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
-          </div>
-        </div>
-
         <!-- Capacity -->
         <div class="flex flex-col gap-1">
           <label class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Capacity</label>
@@ -231,20 +216,6 @@
           </div>
         </div>
 
-        <!-- Occupied -->
-        <div class="flex flex-col gap-1">
-          <label class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Occupied</label>
-          <div class="relative">
-            <select [ngModel]="draftOccupied()" (ngModelChange)="draftOccupied.set($event)"
-              class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 cursor-pointer">
-              @for (opt of occupiedOptions; track opt) {
-              <option [value]="opt">{{ opt }}</option>
-              }
-            </select>
-            <span
-              class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
-          </div>
-        </div>
       </div>
 
       <!-- Filter Action Buttons: Reset & Apply in Brand Color -->
@@ -275,6 +246,10 @@
               class="px-3.5 py-3 cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition">
               <span>Location</span>
             </th>
+            <th (click)="toggleSort('fortySlot')"
+              class="px-3.5 py-3 cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition">
+              <span>40ft Slot</span>
+            </th>
             <th (click)="toggleSort('block')"
               class="px-3.5 py-3 cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition">
               <span>Block</span>
@@ -295,20 +270,13 @@
               class="px-3.5 py-3 cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition">
               <span>Tier</span>
             </th>
-            <th (click)="toggleSort('slotType')"
-              class="px-3.5 py-3 cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition">
-              <span>Slot Type</span>
-            </th>
             <th (click)="toggleSort('capacity')"
               class="px-3.5 py-3 cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition">
               <span>Capacity</span>
             </th>
-            <th class="px-3.5 py-3">
-              <span>Status</span>
-            </th>
-            <th (click)="toggleSort('occupied')"
+            <th (click)="toggleSort('status')"
               class="px-3.5 py-3 cursor-pointer hover:bg-slate-200/50 dark:hover:bg-slate-700/50 transition">
-              <span>Occupied</span>
+              <span>Status</span>
             </th>
             <th class="px-3.5 py-3 text-center">
               <span>Actions</span>
@@ -329,15 +297,37 @@
                 {{ row.location }}
               </button>
             </td>
+            <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300" [title]="row.fortyPair || 'No 40 ft pair on the map'">
+              <span class="font-bold" [class.text-emerald-600]="row.fortyInUse">{{ row.fortySlot }}</span>
+              @if (row.fortyPair) {
+              <span class="block text-[10px] text-slate-400">{{ row.fortyPair }}</span>
+              }
+            </td>
             <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">{{ row.block }}</td>
             <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">{{ row.bay }}</td>
             <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">{{ row.stack || '-' }}</td>
             <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">{{ row.row }}</td>
-            <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">-</td>
-            <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">-</td>
+            <td class="px-3.5 py-2.5">
+              <!-- Tiers G, 1, 2, 3: filled = a container sits on that tier -->
+              <div class="flex items-center gap-1">
+                @for (t of row.tierUse; track t.name) {
+                <span class="inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-[10px] font-bold"
+                  [class]="t.no ? 'bg-emerald-500 text-white' : 'border border-[#56B4E9] text-slate-500 dark:text-slate-400'"
+                  [title]="'Tier ' + t.name + ': ' + (t.no || 'empty')">{{ t.name }}</span>
+                }
+              </div>
+            </td>
             <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">{{ row.capacity || '1 × 20' }}</td>
-            <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">-</td>
-            <td class="px-3.5 py-2.5 font-medium text-slate-700 dark:text-slate-300">-</td>
+            <td class="px-3.5 py-2.5">
+              <span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold"
+                [class]="row.status === 'Occupied' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                  : row.status === 'Partially Occupied' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                  : 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'">
+                <span class="h-1.5 w-1.5 rounded-full"
+                  [class]="row.status === 'Occupied' ? 'bg-emerald-500' : row.status === 'Partially Occupied' ? 'bg-amber-500' : 'bg-[#56B4E9]'"></span>
+                {{ row.status }}
+              </span>
+            </td>
             <td class="px-3.5 py-2.5 text-center relative action-cell">
               <div class="relative inline-block text-left">
                 <button type="button" (click)="$event.stopPropagation(); toggleActionMenu(row.id)"
@@ -374,36 +364,6 @@
                     <span>View on Yard Map</span>
                   </button>
 
-                  <!-- 4. Assign Container -->
-                  <button type="button" (click)="openAssignContainer(row)"
-                    class="flex w-full items-center gap-2.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer">
-                    <span class="material-icons text-sm text-amber-500">inventory_2</span>
-                    <span>Assign Container</span>
-                  </button>
-
-                  <!-- 5. Block Location / Unblock -->
-                  <button type="button" (click)="toggleBlockLocation(row)"
-                    class="flex w-full items-center gap-2.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer">
-                    <span class="material-icons text-sm text-amber-600 dark:text-amber-400">
-                      {{ row.status === 'Blocked' ? 'lock_open' : 'lock' }}
-                    </span>
-                    <span>{{ row.status === 'Blocked' ? 'Unblock Location' : 'Block Location' }}</span>
-                  </button>
-
-                  <!-- 6. View History -->
-                  <button type="button" (click)="openHistory(row)"
-                    class="flex w-full items-center gap-2.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer">
-                    <span class="material-icons text-sm text-purple-500">history</span>
-                    <span>View History</span>
-                  </button>
-
-                  <!-- Divider & 7. Delete -->
-                  <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
-                  <button type="button" (click)="promptDeleteLocation(row); closeActionMenu()"
-                    class="flex w-full items-center gap-2.5 px-3 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer">
-                    <span class="material-icons text-sm text-rose-500">delete_outline</span>
-                    <span>Delete</span>
-                  </button>
                 </div>
                 }
               </div>
@@ -438,19 +398,6 @@
 @if (activeView() === 'edit' && selectedLocation()) {
 <app-location-edit [record]="selectedLocation()!" (cancelled)="onEditCancelled()" (saved)="onEditSaved($event)">
 </app-location-edit>
-}
-
-<!-- Delete Location Confirmation Modal (Clean without "F. ") -->
-@if (locationToDelete()) {
-<app-delete-confirmation-modal headerTitle="Delete Confirmation" title="Delete Location?" itemType="location"
-  [itemName]="locationToDelete()!.location" (confirmed)="confirmDeleteLocation()"
-  (cancelled)="cancelDeleteLocation()" />
-}
-
-<!-- Interactive Success Popup upon Delete -->
-@if (deleteSuccessItem()) {
-<app-success-notification-modal title="Deleted Successfully" [itemName]="deleteSuccessItem()!.name"
-  [itemType]="deleteSuccessItem()!.type" (closed)="closeDeleteSuccess()" />
 }
 
 <!-- 1. VIEW DETAILS MODAL -->
@@ -489,17 +436,17 @@
       <div class="text-right">
         <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
         <div>
-          @if (viewingLocation()!.status === 'Blocked') {
-          <span class="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400">
-            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> Blocked
+          @if (viewingLocation()!.status === 'Occupied') {
+          <span class="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Occupied
           </span>
-          } @else if (viewingLocation()!.status === 'Occupied') {
-          <span class="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
-            <span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span> Occupied
+          } @else if (viewingLocation()!.status === 'Partially Occupied') {
+          <span class="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400">
+            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> Partially Occupied
           </span>
           } @else {
-          <span class="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Available
+          <span class="inline-flex items-center gap-1 text-xs font-bold text-sky-600 dark:text-sky-400">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#56B4E9]"></span> Available
           </span>
           }
         </div>
@@ -517,17 +464,16 @@
         <p class="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">{{ viewingLocation()!.bay }}</p>
       </div>
       <div class="rounded-xl border border-slate-100 dark:border-slate-800 p-2.5 bg-slate-50/50 dark:bg-slate-900/40">
+        <span class="text-[10px] font-bold text-slate-400 uppercase">40ft Slot</span>
+        <p class="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5" [title]="viewingLocation()!.fortyPair">{{ viewingLocation()!.fortySlot || '-' }}</p>
+      </div>
+      <div class="rounded-xl border border-slate-100 dark:border-slate-800 p-2.5 bg-slate-50/50 dark:bg-slate-900/40">
+        <span class="text-[10px] font-bold text-slate-400 uppercase">Stack</span>
+        <p class="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">{{ viewingLocation()!.stack || '-' }}</p>
+      </div>
+      <div class="rounded-xl border border-slate-100 dark:border-slate-800 p-2.5 bg-slate-50/50 dark:bg-slate-900/40">
         <span class="text-[10px] font-bold text-slate-400 uppercase">Row</span>
         <p class="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">{{ viewingLocation()!.row }}</p>
-      </div>
-      <div class="rounded-xl border border-slate-100 dark:border-slate-800 p-2.5 bg-slate-50/50 dark:bg-slate-900/40">
-        <span class="text-[10px] font-bold text-slate-400 uppercase">Tier</span>
-        <p class="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">{{ viewingLocation()!.tier }}</p>
-      </div>
-
-      <div class="rounded-xl border border-slate-100 dark:border-slate-800 p-2.5 bg-slate-50/50 dark:bg-slate-900/40">
-        <span class="text-[10px] font-bold text-slate-400 uppercase">Slot Type</span>
-        <p class="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{{ viewingLocation()!.slotType }}</p>
       </div>
       <div class="rounded-xl border border-slate-100 dark:border-slate-800 p-2.5 bg-slate-50/50 dark:bg-slate-900/40">
         <span class="text-[10px] font-bold text-slate-400 uppercase">Capacity</span>
@@ -538,9 +484,21 @@
         <span class="text-[10px] font-bold text-slate-400 uppercase">Assigned Container</span>
         <p class="font-bold text-slate-900 dark:text-white mt-0.5 flex items-center gap-1.5">
           <span class="material-icons text-sm text-slate-400">inventory_2</span>
-          <span>{{ viewingLocation()!.assignedContainer || (viewingLocation()!.status === 'Occupied' ? 'MSKU-829104-5' :
-            'None (Slot is Empty)') }}</span>
+          <span>{{ viewingLocation()!.assignedContainer || 'None (Slot is Empty)' }}</span>
         </p>
+      </div>
+      <!-- Tiers G, 1, 2, 3 (top first) with the container on each -->
+      <div class="col-span-2 sm:col-span-4 rounded-xl border border-slate-100 dark:border-slate-800 p-2.5 bg-slate-50/50 dark:bg-slate-900/40">
+        <span class="text-[10px] font-bold text-slate-400 uppercase">Tiers</span>
+        <div class="mt-1 flex flex-col gap-1">
+          @for (t of (viewingLocation()!.tierUse ?? []).slice().reverse(); track t.name) {
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-5 w-6 items-center justify-center rounded text-[10px] font-bold"
+              [class]="t.no ? 'bg-emerald-500 text-white' : 'border border-[#56B4E9] text-slate-500'">{{ t.name }}</span>
+            <span class="font-semibold" [class]="t.no ? 'text-slate-900 dark:text-white' : 'text-slate-400'">{{ t.no || 'Empty' }}</span>
+          </div>
+          }
+        </div>
       </div>
     </div>
 
@@ -557,201 +515,6 @@
         <span>Edit Location</span>
       </button>
       <button type="button" (click)="closeViewDetails()"
-        class="rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 transition cursor-pointer">
-        Close
-      </button>
-    </div>
-  </div>
-</div>
-}
-
-<!-- 2. ASSIGN CONTAINER MODAL -->
-@if (assigningLocation()) {
-<div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
-  (click)="closeAssignContainer()">
-  <div
-    class="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111a2e] shadow-2xl p-6 text-left animate-in zoom-in-95 duration-200"
-    (click)="$event.stopPropagation()">
-    <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-      <div class="flex items-center gap-2.5">
-        <div
-          class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600">
-          <span class="material-icons text-lg">inventory_2</span>
-        </div>
-        <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">Assign Container</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Target Slot: {{ assigningLocation()!.location }}</p>
-        </div>
-      </div>
-      <button type="button" (click)="closeAssignContainer()"
-        class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 transition cursor-pointer">
-        <span class="material-icons text-base">close</span>
-      </button>
-    </div>
-
-    <div class="mt-4 space-y-3.5">
-      <div>
-        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Container Number</label>
-        <input type="text" [ngModel]="assignForm().containerNo"
-          (ngModelChange)="assignForm.set({ ...assignForm(), containerNo: $event })" placeholder="e.g. MSKU-749210-4"
-          class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-white focus:border-blue-500 focus:outline-none" />
-      </div>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Type / Size</label>
-          <select [ngModel]="assignForm().containerType"
-            (ngModelChange)="assignForm.set({ ...assignForm(), containerType: $event })"
-            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-white focus:outline-none">
-            <option value="1 x 40'">40ft Standard</option>
-            <option value="1 x 20'">20ft Standard</option>
-            <option value="40ft High Cube">40ft High Cube</option>
-            <option value="40ft Reefer">40ft Reefer</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Weight (Tons)</label>
-          <input type="number" [ngModel]="assignForm().weight"
-            (ngModelChange)="assignForm.set({ ...assignForm(), weight: $event })" step="0.1"
-            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-white focus:outline-none" />
-        </div>
-      </div>
-
-      <div>
-        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Shipping Line</label>
-        <select [ngModel]="assignForm().shippingLine"
-          (ngModelChange)="assignForm.set({ ...assignForm(), shippingLine: $event })"
-          class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-white focus:outline-none">
-          <option value="Maersk Line">Maersk Line</option>
-          <option value="Mediterranean Shipping Co (MSC)">MSC</option>
-          <option value="CMA CGM">CMA CGM</option>
-          <option value="Hapag-Lloyd">Hapag-Lloyd</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="mt-6 flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-      <button type="button" (click)="closeAssignContainer()"
-        class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 transition cursor-pointer">
-        Cancel
-      </button>
-      <button type="button" (click)="confirmAssignContainer()"
-        class="rounded-xl bg-amber-500 hover:bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition cursor-pointer">
-        Assign Container
-      </button>
-    </div>
-  </div>
-</div>
-}
-
-<!-- 3. BLOCK LOCATION MODAL -->
-@if (blockingLocation()) {
-<div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
-  (click)="closeBlockLocation()">
-  <div
-    class="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111a2e] shadow-2xl p-6 text-left animate-in zoom-in-95 duration-200"
-    (click)="$event.stopPropagation()">
-    <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-      <div class="flex items-center gap-2.5">
-        <div
-          class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600">
-          <span class="material-icons text-lg">lock</span>
-        </div>
-        <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">Block Location</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Target Slot: {{ blockingLocation()!.location }}</p>
-        </div>
-      </div>
-      <button type="button" (click)="closeBlockLocation()"
-        class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 transition cursor-pointer">
-        <span class="material-icons text-base">close</span>
-      </button>
-    </div>
-
-    <div class="mt-4 space-y-3.5">
-      <div>
-        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Block Reason</label>
-        <select [ngModel]="blockReasonInput()" (ngModelChange)="blockReasonInput.set($event)"
-          class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-white focus:outline-none">
-          <option value="Maintenance Required">Maintenance Required</option>
-          <option value="Safety Hazard / Inspection">Safety Hazard / Inspection</option>
-          <option value="Operational Restriction">Operational Restriction</option>
-          <option value="Pavement / Yard Repair">Pavement / Yard Repair</option>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Notes / Remarks</label>
-        <textarea [ngModel]="blockNotesInput()" (ngModelChange)="blockNotesInput.set($event)" rows="3"
-          placeholder="Add operational notes or estimated unblock date..."
-          class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-white focus:outline-none"></textarea>
-      </div>
-    </div>
-
-    <div class="mt-6 flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-      <button type="button" (click)="closeBlockLocation()"
-        class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 transition cursor-pointer">
-        Cancel
-      </button>
-      <button type="button" (click)="confirmBlockLocation()"
-        class="rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition cursor-pointer">
-        Confirm Block
-      </button>
-    </div>
-  </div>
-</div>
-}
-
-<!-- 4. VIEW HISTORY MODAL -->
-@if (historyLocation()) {
-<div
-  class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
-  (click)="closeHistory()">
-  <div
-    class="relative w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111a2e] shadow-2xl p-6 text-left animate-in zoom-in-95 duration-200"
-    (click)="$event.stopPropagation()">
-    <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-      <div class="flex items-center gap-2.5">
-        <div
-          class="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600">
-          <span class="material-icons text-lg">history</span>
-        </div>
-        <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">Activity History</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Location: {{ historyLocation()!.location }}</p>
-        </div>
-      </div>
-      <button type="button" (click)="closeHistory()"
-        class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 transition cursor-pointer">
-        <span class="material-icons text-base">close</span>
-      </button>
-    </div>
-
-    <!-- History timeline list -->
-    <div class="mt-4 space-y-3 max-h-72 overflow-y-auto pr-1">
-      @for (item of historyEvents(); track item.id) {
-      <div
-        class="flex items-start gap-3 rounded-xl border border-slate-100 dark:border-slate-800 p-3 bg-slate-50/60 dark:bg-slate-900/40">
-        <div
-          class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
-          <span class="material-icons text-base">{{ item.icon }}</span>
-        </div>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ item.action }}</span>
-            <span class="text-[11px] text-slate-400">{{ item.timestamp }}</span>
-          </div>
-          <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{{ item.details }}</p>
-          <span class="inline-block mt-1 text-[10px] font-semibold text-slate-400">By: {{ item.user }}</span>
-        </div>
-      </div>
-      }
-    </div>
-
-    <div class="mt-5 flex items-center justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
-      <button type="button" (click)="closeHistory()"
         class="rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 transition cursor-pointer">
         Close
       </button>

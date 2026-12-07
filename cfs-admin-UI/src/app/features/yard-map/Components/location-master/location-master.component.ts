@@ -12,11 +12,47 @@ import { FormsModule } from '@angular/forms';
 import { LocationMasterRecord } from './location-master.models';
 import { LocationEditComponent } from '../location-edit/location-edit.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
-import { DeleteConfirmationModalComponent, SuccessNotificationModalComponent } from 'shared/components/molecules';
-import { YardMapService } from '../../yard-map.service';
+import { dropSlots, slotUsage, SLOT_TIERS, tierName, YardMapService } from '../../yard-map.service';
 import { ParkingSlot } from '../../yard-map.models';
 
-function mapParkingSlotToLocationRecord(slot: ParkingSlot): LocationMasterRecord {
+/** Status of a slot from its tiers: all of G, 1, 2, 3 used = Occupied, some = Partially Occupied, none = Available. */
+export function slotStatus(slot: Pick<ParkingSlot, 'status' | 'tiers'>): 'Occupied' | 'Partially Occupied' | 'Available' {
+  const state = slotUsage(slot).state;
+  return state === 'occupied' ? 'Occupied' : state === 'partial' ? 'Partially Occupied' : 'Available';
+}
+
+/**
+ * The 40 ft slot a 20 ft slot belongs to, named as the yard map draws it: a 40 ft container lies on the even stack
+ * between two odd slots (A-1-A + A-3-A = A-2-A). A slot holding a 40 ft container shows the one it is in; otherwise the
+ * slot pairs with the next odd slot (as the map does for a 40 ft drop on an odd slot), or the previous one at the end of
+ * the row. '-' when neither neighbour is on the map.
+ */
+export function fortyFootSlotOf(slot: Pick<ParkingSlot, 'name' | 'tiers'>, names: Set<string>): { block: string; pair: string; inUse: boolean } | null {
+  const forty = slot.tiers?.find((x) => x.size === 40);
+  const used = forty ? dropSlots(forty.location, 40) : null;
+  if (used?.names.length === 2) return { block: used.block, pair: used.names.join(' + '), inUse: true };
+  const own = dropSlots(slot.name ?? '');
+  const m = /^([A-Z0-9]+)-(\d+)-([A-Z])/i.exec(slot.name ?? '');
+  if (!own || !m || own.size !== 20) return null;
+  const [bay, stack, row] = [m[1].toUpperCase(), Number(m[2]), m[3].toUpperCase()];
+  const name = (n: number) => `${bay}-${n}-${row}`;
+  for (const other of [stack + 2, stack - 2]) {
+    if (other > 0 && names.has(name(other))) {
+      const [lo, hi] = [Math.min(stack, other), Math.max(stack, other)];
+      return { block: name(lo + 1), pair: `${name(lo)} + ${name(hi)}`, inUse: false };
+    }
+  }
+  return null;
+}
+
+function mapParkingSlotToLocationRecord(slot: ParkingSlot, names: Set<string> = new Set()): LocationMasterRecord {
+  const forty = fortyFootSlotOf(slot, names);
+  const tiers = slot.tiers ?? [];
+  const tierUse = Array.from({ length: SLOT_TIERS }, (_, level) => ({
+    name: tierName(level),
+    no: tiers.filter((x) => x.tier === level).map((x) => x.containerNo).join(', '),
+  }));
+  const used = tierUse.filter((x) => x.no);
   return {
     id: slot.id,
     location: slot.name || slot.code,
@@ -24,12 +60,16 @@ function mapParkingSlotToLocationRecord(slot: ParkingSlot): LocationMasterRecord
     bay: slot.bay || '-',
     row: slot.row || '-',
     stack: slot.stackNumber != null ? slot.stackNumber : (slot.stack != null && slot.stack !== '' ? slot.stack : '-'),
-    tier: '-',
+    tier: used.length ? used.map((x) => x.name).join(', ') : '-',
+    tierUse,
+    fortySlot: forty?.block ?? '-',
+    fortyPair: forty?.pair ?? '',
+    fortyInUse: forty?.inUse ?? false,
     slotType: '-',
     capacity: '1 × 20',
-    status: '-',
-    occupied: '-',
-    assignedContainer: slot.containerNumber,
+    status: slotStatus(slot),
+    occupied: used.length ? 'Yes' : 'No',
+    assignedContainer: used.map((x) => x.no).join(', ') || undefined,
     centerLat: slot.lat,
     centerLng: slot.lng,
     maxTier: slot.maxTiers || 3,
@@ -54,8 +94,6 @@ function mapParkingSlotToLocationRecord(slot: ParkingSlot): LocationMasterRecord
     FormsModule,
     LocationEditComponent,
     PaginationComponent,
-    DeleteConfirmationModalComponent,
-    SuccessNotificationModalComponent,
   ],
   templateUrl: './location-master.component.html',
   styleUrls: ['./location-master.component.scss'],
@@ -78,73 +116,35 @@ export class LocationMasterComponent {
   public blockOptions: string[] = ['All Blocks'];
   public bayOptions: string[] = ['All Bays'];
   public rowOptions: string[] = ['All'];
-  public readonly tierOptions = ['All', '-'];
-  public readonly slotTypeOptions = ['All Types', '-'];
+  /** Tier filter: slots with a container on that tier. */
+  public readonly tierOptions = ['All', 'G', '1', '2', '3'];
   public readonly capacityOptions = ['All', '1 × 20'];
-  public readonly statusOptions = ['All', '-'];
-  public readonly occupiedOptions = ['All', '-'];
+  public readonly statusOptions = ['All', 'Occupied', 'Partially Occupied', 'Available'];
 
   // Collapsible Filters Panel State & Export Menu
   public readonly showFilters = signal<boolean>(false);
   public readonly showExportMenu = signal<boolean>(false);
   public readonly toastMessage = signal<string>('');
 
-  // Row Action Dropdown Menu & Delete Confirmation Modal State
+  // Row action menu: View Details, Edit Location, View on Yard Map
   public readonly openActionMenuId = signal<string | null>(null);
-  public readonly locationToDelete = signal<LocationMasterRecord | null>(null);
-  public readonly deleteSuccessItem = signal<{ name: string; type: string } | null>(null);
-
-  // Modals for Actions: View Details, Assign Container, Block Location, View History
   public readonly viewingLocation = signal<LocationMasterRecord | null>(null);
-  public readonly assigningLocation = signal<LocationMasterRecord | null>(null);
-  public readonly assignForm = signal<{
-    containerNo: string;
-    containerType: string;
-    weight: number;
-    shippingLine: string;
-  }>({
-    containerNo: '',
-    containerType: "1 x 40'",
-    weight: 24.5,
-    shippingLine: 'Maersk Line',
-  });
-
-  public readonly blockingLocation = signal<LocationMasterRecord | null>(null);
-  public readonly blockReasonInput = signal<string>('Maintenance Required');
-  public readonly blockNotesInput = signal<string>('');
-
-  public readonly historyLocation = signal<LocationMasterRecord | null>(null);
-  public readonly historyEvents = signal<
-    Array<{
-      id: string;
-      timestamp: string;
-      action: string;
-      details: string;
-      user: string;
-      icon: string;
-      badgeColor: string;
-    }>
-  >([]);
 
   // Active filter signals (Committed)
   public readonly filterBlock = signal<string>('All Blocks');
   public readonly filterBay = signal<string>('All Bays');
   public readonly filterRow = signal<string>('All');
   public readonly filterTier = signal<string>('All');
-  public readonly filterSlotType = signal<string>('All Types');
   public readonly filterCapacity = signal<string>('All');
   public readonly filterStatus = signal<string>('All');
-  public readonly filterOccupied = signal<string>('All');
 
   // Draft filter signals (Inside Collapsible Filters Panel)
   public readonly draftBlock = signal<string>('All Blocks');
   public readonly draftBay = signal<string>('All Bays');
   public readonly draftRow = signal<string>('All');
   public readonly draftTier = signal<string>('All');
-  public readonly draftSlotType = signal<string>('All Types');
   public readonly draftCapacity = signal<string>('All');
   public readonly draftStatus = signal<string>('All');
-  public readonly draftOccupied = signal<string>('All');
 
   // Active filter count for badge indicator
   public readonly activeFilterCount = computed<number>(() => {
@@ -153,10 +153,8 @@ export class LocationMasterComponent {
     if (this.filterBay() !== 'All Bays') count++;
     if (this.filterRow() !== 'All') count++;
     if (this.filterTier() !== 'All') count++;
-    if (this.filterSlotType() !== 'All Types') count++;
     if (this.filterCapacity() !== 'All') count++;
     if (this.filterStatus() !== 'All') count++;
-    if (this.filterOccupied() !== 'All') count++;
     return count;
   });
 
@@ -197,12 +195,7 @@ export class LocationMasterComponent {
 
     const tier = this.filterTier();
     if (tier && tier !== 'All') {
-      list = list.filter((r) => r.tier === tier);
-    }
-
-    const slotType = this.filterSlotType();
-    if (slotType && slotType !== 'All Types') {
-      list = list.filter((r) => r.slotType === slotType);
+      list = list.filter((r) => r.tierUse?.some((x) => x.name === tier && x.no));
     }
 
     const cap = this.filterCapacity();
@@ -215,22 +208,19 @@ export class LocationMasterComponent {
       list = list.filter((r) => r.status === stat);
     }
 
-    const occ = this.filterOccupied();
-    if (occ && occ !== 'All') {
-      list = list.filter((r) => r.occupied === occ);
-    }
-
     const search = this.appliedSearch().trim().toLowerCase();
     if (search) {
       list = list.filter(
         (r) =>
           r.location.toLowerCase().includes(search) ||
+          (r.fortySlot ?? '').toLowerCase().includes(search) ||
           r.block.toLowerCase().includes(search) ||
           r.bay.toLowerCase().includes(search) ||
           r.row.toLowerCase().includes(search) ||
           (r.stack != null && String(r.stack).toLowerCase().includes(search)) ||
-          r.slotType.toLowerCase().includes(search) ||
-          r.capacity.toLowerCase().includes(search)
+          r.capacity.toLowerCase().includes(search) ||
+          r.status.toLowerCase().includes(search) ||
+          (r.assignedContainer ?? '').toLowerCase().includes(search)
       );
     }
 
@@ -317,7 +307,8 @@ export class LocationMasterComponent {
   }
 
   private populateDataFromSlots(slots: ParkingSlot[]): void {
-    const mapped = (slots ?? []).map(mapParkingSlotToLocationRecord);
+    const names = new Set((slots ?? []).map((s) => (s.name ?? '').trim().toUpperCase()));
+    const mapped = (slots ?? []).map((s) => mapParkingSlotToLocationRecord(s, names));
     this.allData.set(mapped);
 
     const blocks = new Set<string>();
@@ -346,10 +337,8 @@ export class LocationMasterComponent {
       this.draftBay.set(this.filterBay());
       this.draftRow.set(this.filterRow());
       this.draftTier.set(this.filterTier());
-      this.draftSlotType.set(this.filterSlotType());
       this.draftCapacity.set(this.filterCapacity());
       this.draftStatus.set(this.filterStatus());
-      this.draftOccupied.set(this.filterOccupied());
     }
     this.showFilters.update((v) => !v);
   }
@@ -359,10 +348,8 @@ export class LocationMasterComponent {
     this.filterBay.set(this.draftBay());
     this.filterRow.set(this.draftRow());
     this.filterTier.set(this.draftTier());
-    this.filterSlotType.set(this.draftSlotType());
     this.filterCapacity.set(this.draftCapacity());
     this.filterStatus.set(this.draftStatus());
-    this.filterOccupied.set(this.draftOccupied());
     this.appliedSearch.set(this.searchQuery());
     this.currentPage.set(1);
   }
@@ -372,20 +359,16 @@ export class LocationMasterComponent {
     this.draftBay.set('All Bays');
     this.draftRow.set('All');
     this.draftTier.set('All');
-    this.draftSlotType.set('All Types');
     this.draftCapacity.set('All');
     this.draftStatus.set('All');
-    this.draftOccupied.set('All');
     this.searchQuery.set('');
 
     this.filterBlock.set('All Blocks');
     this.filterBay.set('All Bays');
     this.filterRow.set('All');
     this.filterTier.set('All');
-    this.filterSlotType.set('All Types');
     this.filterCapacity.set('All');
     this.filterStatus.set('All');
-    this.filterOccupied.set('All');
     this.appliedSearch.set('');
     this.currentPage.set(1);
   }
@@ -402,11 +385,11 @@ export class LocationMasterComponent {
 
     const csvContent =
       'data:text/csv;charset=utf-8,' +
-      ['Location,Block,Bay,Row,Tier,Slot Type,Capacity,Status,Occupied']
+      ['Location,40ft Slot,Block,Bay,Stack,Row,Tier,Capacity,Status,Containers']
         .concat(
           data.map(
             (r) =>
-              `"${r.location}","${r.block}","${r.bay}","${r.row}","${r.tier}","${r.slotType}","${r.capacity}","${r.status}","${r.occupied}"`,
+              `"${r.location}","${r.fortySlot ?? ''}","${r.block}","${r.bay}","${r.stack ?? ''}","${r.row}","${r.tier}","${r.capacity}","${r.status}","${r.assignedContainer ?? ''}"`,
           ),
         )
         .join('\n');
@@ -457,34 +440,6 @@ export class LocationMasterComponent {
     this.openActionMenuId.set(null);
   }
 
-  public promptDeleteLocation(record: LocationMasterRecord): void {
-    this.locationToDelete.set(record);
-    this.openActionMenuId.set(null);
-  }
-
-  public cancelDeleteLocation(): void {
-    this.locationToDelete.set(null);
-  }
-
-  public confirmDeleteLocation(): void {
-    const target = this.locationToDelete();
-    if (!target) return;
-
-    this.allData.update((list) => list.filter((item) => item.id !== target.id));
-    this.selectedIds.update((set) => {
-      const next = new Set(set);
-      next.delete(target.id);
-      return next;
-    });
-
-    this.locationToDelete.set(null);
-    this.deleteSuccessItem.set({ name: target.location, type: 'Location' });
-  }
-
-  public closeDeleteSuccess(): void {
-    this.deleteSuccessItem.set(null);
-  }
-
   // --- ACTION HANDLERS ---
 
   public openViewDetails(record: LocationMasterRecord): void {
@@ -499,145 +454,6 @@ export class LocationMasterComponent {
   public openViewOnMap(record: LocationMasterRecord): void {
     this.openActionMenuId.set(null);
     this.viewOnMap.emit(record);
-  }
-
-  public openAssignContainer(record: LocationMasterRecord): void {
-    const randomNum = Math.floor(100000 + Math.random() * 900000);
-    const checkDigit = Math.floor(Math.random() * 9);
-    this.assignForm.set({
-      containerNo: `MSKU-${randomNum}-${checkDigit}`,
-      containerType: record.capacity || "1 x 40'",
-      weight: 22.4,
-      shippingLine: 'Maersk Line',
-    });
-    this.assigningLocation.set(record);
-    this.openActionMenuId.set(null);
-  }
-
-  public confirmAssignContainer(): void {
-    const target = this.assigningLocation();
-    if (!target) return;
-
-    const form = this.assignForm();
-    this.allData.update((list) =>
-      list.map((item) =>
-        item.id === target.id
-          ? {
-            ...item,
-            status: 'Occupied',
-            occupied: 'Yes',
-            assignedContainer: form.containerNo,
-          }
-          : item
-      )
-    );
-
-    this.showToast(`Container ${form.containerNo} assigned to location ${target.location}`);
-    this.assigningLocation.set(null);
-  }
-
-  public closeAssignContainer(): void {
-    this.assigningLocation.set(null);
-  }
-
-  public toggleBlockLocation(record: LocationMasterRecord): void {
-    this.openActionMenuId.set(null);
-    if (record.status === 'Blocked' || record.isBlocked) {
-      // Unblock directly
-      this.allData.update((list) =>
-        list.map((item) =>
-          item.id === record.id
-            ? {
-              ...item,
-              status: 'Available',
-              occupied: 'No',
-              isBlocked: false,
-              blockReason: undefined,
-            }
-            : item
-        )
-      );
-      this.showToast(`Location ${record.location} has been unblocked and set to Available`);
-    } else {
-      // Open Block confirmation modal
-      this.blockReasonInput.set('Maintenance Required');
-      this.blockNotesInput.set('');
-      this.blockingLocation.set(record);
-    }
-  }
-
-  public confirmBlockLocation(): void {
-    const target = this.blockingLocation();
-    if (!target) return;
-
-    const reason = this.blockReasonInput();
-    this.allData.update((list) =>
-      list.map((item) =>
-        item.id === target.id
-          ? {
-            ...item,
-            status: 'Blocked',
-            isBlocked: true,
-            blockReason: reason,
-          }
-          : item
-      )
-    );
-
-    this.showToast(`Location ${target.location} has been blocked (${reason})`);
-    this.blockingLocation.set(null);
-  }
-
-  public closeBlockLocation(): void {
-    this.blockingLocation.set(null);
-  }
-
-  public openHistory(record: LocationMasterRecord): void {
-    this.openActionMenuId.set(null);
-    const assigned = record.assignedContainer || (record.status === 'Occupied' ? 'MSKU-894102-3' : 'None');
-    this.historyEvents.set([
-      {
-        id: '1',
-        timestamp: '29 Oct 2026 14:15',
-        action: 'Status Verification',
-        details: `Slot status verified as ${record.status}. Operational check passed.`,
-        user: 'YardOps Inspector',
-        icon: 'verified',
-        badgeColor: 'emerald',
-      },
-      {
-        id: '2',
-        timestamp: '28 Oct 2026 18:30',
-        action: 'Container Movement',
-        details: record.status === 'Occupied' ? `Placed container ${assigned}` : `Relocated container from slot`,
-        user: 'RTG Crane 02',
-        icon: 'swap_horiz',
-        badgeColor: 'blue',
-      },
-      {
-        id: '3',
-        timestamp: '26 Oct 2026 09:45',
-        action: 'Slot Inspection',
-        details: `Periodic bay slot structural and surface inspection verified.`,
-        user: 'Safety Engineer (Prasad K.)',
-        icon: 'fact_check',
-        badgeColor: 'purple',
-      },
-      {
-        id: '4',
-        timestamp: '23 Oct 2026 11:20',
-        action: 'Slot Allocation',
-        details: `Slot registered in Yard Block ${record.block}, Bay ${record.bay}.`,
-        user: 'Yard Administrator',
-        icon: 'add_task',
-        badgeColor: 'slate',
-      },
-    ]);
-    this.historyLocation.set(record);
-  }
-
-  public closeHistory(): void {
-    this.historyLocation.set(null);
   }
 
   public toggleSort(field: keyof LocationMasterRecord): void {

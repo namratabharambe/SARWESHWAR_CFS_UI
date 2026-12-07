@@ -9,6 +9,8 @@ import {
   OnDestroy,
   output,
   signal,
+  untracked,
+  effect,
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -16,12 +18,12 @@ import * as L from 'leaflet';
 import { YardMapService } from '../../yard-map.service';
 import { buildGateLayer } from '../../gate-layer';
 import { PaginationComponent } from 'shared/components/molecules';
-import {
-  BlockHeatmapRecord,
-  EXACT_BLOCK_HEATMAP_DATA,
-  EXACT_YARD_CAPACITY_SUMMARY,
-  YardCapacitySummary,
-} from './utilization-heatmap.models';
+import { BlockHeatmapRecord, buildStackHeatmap, summarize } from './utilization-heatmap.models';
+import { ZoneStore } from '../zone-category-master/zone-store.service';
+import { YARD_VIEW } from '../../yard-map.service';
+import 'leaflet-rotate'; // turned like the Yard Map
+
+const esc = (t: string) => t.replace(/[&<>"']/g, '');
 
 @Component({
   selector: 'app-utilization-heatmap',
@@ -37,7 +39,9 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
   public readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('heatmapLeafletMap');
   private map: L.Map | null = null;
   private layerGroup: L.LayerGroup | null = null;
-  private readonly gates$ = inject(YardMapService).loadGates();
+  private readonly yard = inject(YardMapService);
+  private readonly zones = inject(ZoneStore);
+  private readonly gates$ = this.yard.loadGates();
 
   // Active Sub Tab: 'heatmap' | 'capacity'
   public readonly activeSubTab = signal<'heatmap' | 'capacity'>('heatmap');
@@ -47,8 +51,25 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
   public readonly viewByOptions = ['Occupancy Rate', 'Dwell Time', 'Equipment Density', 'Turnover Rate'];
 
   // Data
-  public readonly blockRecords = signal<BlockHeatmapRecord[]>([...EXACT_BLOCK_HEATMAP_DATA]);
-  public readonly capacitySummary = signal<YardCapacitySummary>(EXACT_YARD_CAPACITY_SUMMARY);
+  /** One cell per block + stack (A-1, A-3, A-5 ...) from the yard slots; category = the zone the stack is in. */
+  public readonly blockRecords = computed<BlockHeatmapRecord[]>(() => {
+    this.zones.zones(); // re-read when zones change
+    return buildStackHeatmap(this.yard.placedSlots(), (s) => this.zones.zoneOf(s)?.category ?? '');
+  });
+  public readonly capacitySummary = computed(() => summarize(this.blockRecords()));
+
+  constructor() {
+    // Redraw the cells when the slots / containers / zones change.
+    effect(() => {
+      this.blockRecords();
+      untracked(() => {
+        const first = !this.fitted && this.blockRecords().length > 0;
+        this.renderHeatmapPolygons();
+        if (first && this.map) this.recenter();
+      });
+    });
+  }
+  private fitted = false;
 
   // Pagination for Capacity Setup Table
   public readonly currentCapacityPage = signal<number>(1);
@@ -120,11 +141,15 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
     }
 
     this.map = L.map(el, {
-      center: [18.90295, 73.04695],
+      center: YARD_VIEW.center,
       zoom: 18,
       zoomControl: false,
       attributionControl: false,
-    });
+      rotate: true,
+      bearing: YARD_VIEW.bearing,
+      rotateControl: false,
+      touchRotate: true,
+    } as L.MapOptions);
 
     // High-resolution Google Satellite Tiles
     L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
@@ -133,6 +158,8 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
 
     this.layerGroup = L.layerGroup().addTo(this.map);
+    this.map.on('zoomend', () => this.syncLabelZoom());
+    this.syncLabelZoom();
     const gateMap = this.map;
     this.gates$.subscribe((g) => this.map === gateMap && buildGateLayer(gateMap, g).addTo(gateMap));
     this.renderHeatmapPolygons();
@@ -148,60 +175,74 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
     if (!this.map || !this.layerGroup) return;
     this.layerGroup.clearLayers();
 
-    const blocks = this.blockRecords();
+    const cells = this.blockRecords();
+    if (cells.length) this.fitted = true;
+    const blockCenters = new Map<string, { lat: number; lng: number; n: number }>();
 
-    blocks.forEach((b) => {
+    for (const b of cells) {
       const color = this.getColorForPercent(b.occupancyPercent);
+      const c = blockCenters.get(b.block) ?? { lat: 0, lng: 0, n: 0 };
+      blockCenters.set(b.block, { lat: c.lat + b.centerLat * b.slots, lng: c.lng + b.centerLng * b.slots, n: c.n + b.slots });
 
-      // Polygon layer matching screenshot with dotted/solid border
-      const polygon = L.polygon(b.bounds, {
-        color: '#ffffff',
-        weight: 2,
-        dashArray: '4, 4',
-        fillColor: color,
-        fillOpacity: 0.72,
-      });
+      // One cell per stack (all rows of that stack number), coloured by its occupancy.
+      const polygon = L.polygon(b.bounds, { color: '#ffffff', weight: 1.2, opacity: 0.9, fillColor: color, fillOpacity: 0.72 });
 
-      // Centered badge matching exact screenshot style
-      const labelIcon = L.divIcon({
-        className: 'heatmap-block-badge',
-        html: `
-          <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffffff;text-shadow:0 2px 6px rgba(0,0,0,0.9);pointer-events:none;user-select:none;">
-            <span style="font-size:16px;font-weight:900;letter-spacing:0.5px;line-height:1.1;">${b.block}</span>
-            <span style="font-size:17px;font-weight:900;line-height:1.2;margin-top:2px;">${b.occupancyPercent}%</span>
-          </div>
-        `,
-        iconSize: [80, 50],
-        iconAnchor: [40, 25],
-      });
-
+      // Stack number and occupancy, shown when zoomed in (the cells are one slot wide).
       const marker = L.marker([b.centerLat, b.centerLng], {
-        icon: labelIcon,
         interactive: false,
+        icon: L.divIcon({
+          className: '',
+          iconSize: [0, 0],
+          html: `<div class="hm-stack-lbl" style="position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000;pointer-events:none;user-select:none;white-space:nowrap;font-family:ui-monospace,monospace;line-height:1.05;">
+              <span style="font-size:11px;font-weight:900;">${b.stack}</span>
+              <span style="font-size:9.5px;font-weight:800;">${b.occupancyPercent}%</span>
+            </div>`,
+        }),
       });
 
       polygon.on('click', () => {
         this.selectedBlock.set(b);
-        this.toastMessage.set(`Block ${b.block}: ${b.occupancyPercent}% Occupancy (${b.occupied}/${b.totalCapacity} slots)`);
+        this.toastMessage.set(`Block ${b.block} · Stack ${b.stack}: ${b.occupancyPercent}% occupied (${b.occupied}/${b.totalCapacity} positions)`);
         setTimeout(() => this.toastMessage.set(''), 3000);
       });
 
       polygon.bindTooltip(
-        `
-        <div style="font-family:sans-serif;font-size:12px;padding:4px 6px;">
-          <div style="font-weight:bold;color:#071330;font-size:13px;margin-bottom:3px;">Block ${b.block} (${b.category})</div>
+        `<div style="font-family:sans-serif;font-size:12px;padding:4px 6px;">
+          <div style="font-weight:bold;color:#071330;font-size:13px;margin-bottom:3px;">Block ${esc(b.block)} · Stack ${b.stack}${b.category ? ` (${esc(b.category)})` : ''}</div>
           <div>Occupancy: <b>${b.occupancyPercent}%</b></div>
-          <div>Capacity: <b>${b.totalCapacity}</b> slots</div>
+          <div>Capacity: <b>${b.totalCapacity}</b> positions (${b.slots} slots × 4 tiers)</div>
           <div>Occupied: <b>${b.occupied}</b> | Available: <b>${b.available}</b></div>
           <div>Blocked / Buffer: <b>${b.blocked}</b></div>
-        </div>
-        `,
-        { direction: 'top', opacity: 0.96 }
+        </div>`,
+        { direction: 'top', opacity: 0.96, sticky: true },
       );
 
-      this.layerGroup!.addLayer(polygon);
-      this.layerGroup!.addLayer(marker);
-    });
+      this.layerGroup.addLayer(polygon);
+      this.layerGroup.addLayer(marker);
+    }
+
+    // Block letter at the middle of each block, at every zoom.
+    for (const [block, c] of blockCenters) {
+      if (!c.n) continue;
+      this.layerGroup.addLayer(
+        L.marker([c.lat / c.n, c.lng / c.n], {
+          interactive: false,
+          zIndexOffset: 500,
+          icon: L.divIcon({
+            className: '',
+            iconSize: [0, 0],
+            html: `<div class="hm-block-lbl" style="position:absolute;transform:translate(-50%,-50%);padding:2px 9px;border-radius:999px;background:rgba(15,23,42,.8);border:1.5px solid rgba(255,255,255,.8);color:#fff;font:900 13px/1.2 Inter,sans-serif;white-space:nowrap;pointer-events:none;">Block ${esc(block)}</div>`,
+          }),
+        }),
+      );
+    }
+  }
+
+  /** Stack labels only from this zoom in; further out they would pile on top of each other. */
+  private syncLabelZoom(): void {
+    const el = this.map?.getContainer();
+    if (!el || !this.map) return;
+    el.classList.toggle('hm-far', this.map.getZoom() < 19);
   }
 
   private getColorForPercent(pct: number): string {
@@ -222,10 +263,12 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
 
   public recenter(): void {
     if (!this.map) return;
-    const allBounds = L.latLngBounds(
-      this.blockRecords().flatMap((b) => b.bounds)
-    );
-    this.map.fitBounds(allBounds, { padding: [35, 35], maxZoom: 19 });
+    const pts = this.blockRecords().flatMap((b) => b.bounds);
+    if (!pts.length) {
+      this.map.setView(YARD_VIEW.center, 18);
+      return;
+    }
+    this.map.fitBounds(L.latLngBounds(pts), { padding: [35, 35], maxZoom: 19 });
   }
 
   public onViewByChange(val: string): void {
