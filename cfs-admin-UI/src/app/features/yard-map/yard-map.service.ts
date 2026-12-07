@@ -1,6 +1,6 @@
 import { Injectable, computed, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
+import { Observable, catchError, finalize, from, map, mergeMap, of, shareReplay, tap, toArray } from 'rxjs';
 import { DEFAULT_GATES, type YardGate } from './gate-layer';
 import { ApiUrlService } from 'core/services/api.url.service';
 import {
@@ -18,7 +18,6 @@ import {
 } from './yard-map.models';
 import { AuthService } from 'core/auth/auth.service';
 import { DropLocation, TaskApi } from '../tasks/task-api';
-import { forkJoin } from 'rxjs';
 import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
 import { mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
 import { dummyYardDrops } from './dummy-yard-fill'; // DUMMY: remove with dummy-yard-fill.ts
@@ -521,18 +520,27 @@ export class YardMapService {
   private readonly sizes = signal<Map<string, 20 | 40>>(new Map());
 
   /** Looks up, once each, the size of placed containers not known yet (one small search per container). */
+  /** Containers whose size is being looked up (so the same one is not asked twice). */
+  private readonly sizing = new Set<string>();
   private loadSizes(containerNos: string[]): void {
     const known = this.sizes();
-    const todo = [...new Set(containerNos.filter((n) => n && !known.has(n)))];
+    const todo = [...new Set(containerNos.filter((n) => n && !known.has(n) && !this.sizing.has(n)))];
     if (!todo.length) return;
-    forkJoin(
-      todo.map((no) =>
-        this.inventoryApi.containers({ search: no, page: 1, pageSize: 5 }).pipe(
-          map((r) => [no, footOf(rowsOf(r).find((x: any) => String(x.containerNo ?? '').toUpperCase() === no)?.sizeType)] as const),
-          catchError(() => of([no, undefined] as const)),
-        ),
+    todo.forEach((n) => this.sizing.add(n));
+    // At most 2 lookups at a time: the browser sends only about 6 requests at once to one server, and hundreds of
+    // lookups fired together queued every other call (e.g. Create Task > AI Suggestion) behind them for minutes.
+    from(todo).pipe(
+      mergeMap(
+        (no) =>
+          this.inventoryApi.containers({ search: no, page: 1, pageSize: 5 }).pipe(
+            map((r) => [no, footOf(rowsOf(r).find((x: any) => String(x.containerNo ?? '').toUpperCase() === no)?.sizeType)] as const),
+            catchError(() => of([no, undefined] as const)),
+          ),
+        2,
       ),
+      toArray(),
     ).subscribe((pairs) => {
+      todo.forEach((n) => this.sizing.delete(n));
       const next = new Map(this.sizes());
       for (const [no, ft] of pairs) if (ft) next.set(no, ft);
       this.sizes.set(next);
@@ -823,7 +831,8 @@ export class YardMapService {
           });
         }
         this.eventDrops.set(drops);
-        this.loadSizes(drops.map((d) => d.containerNo));
+        // The yard event already says the size (20 / 40): look up only the containers it does not.
+        this.loadSizes(drops.filter((d) => !footOf(d.containerSize)).map((d) => d.containerNo));
       },
       error: (e) => console.error('Failed to load yard events:', e),
     });

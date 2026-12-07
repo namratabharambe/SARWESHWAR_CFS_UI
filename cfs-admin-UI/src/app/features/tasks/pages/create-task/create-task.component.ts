@@ -129,8 +129,8 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                     }
                   </div>
                   <button type="button" class="flex h-10 shrink-0 items-center gap-1.5 rounded-r-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                    [disabled]="!type || !query.trim() || loadingContainer()" (click)="aiSuggest()" title="Ask Parking AI for the best slot for this container and task type">
-                    <span class="material-icons text-lg" [class.animate-spin]="loadingContainer()">{{ loadingContainer() ? 'autorenew' : 'auto_awesome' }}</span>AI Suggestion
+                    [disabled]="busy()" (click)="aiSuggest()" title="Ask Parking AI for the best slot for this container and task type" data-ai-suggest>
+                    <span class="material-icons text-lg" [class.animate-spin]="busy()">{{ busy() ? 'autorenew' : 'auto_awesome' }}</span>{{ busy() ? 'Working…' : 'AI Suggestion' }}
                   </button>
                 </div>
                 @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
@@ -766,11 +766,20 @@ export class CreateTaskComponent {
    * then opens the AI Recommendation popup. Every click asks again, so a changed container, task type or detail is used.
    */
   aiSuggest(): void {
-    if (!this.type) return void this.typeMissing.set(true);
-    if (!this.query.trim()) return;
+    // Every click either asks the APIs or says why it cannot (the button is only disabled while it is working).
+    if (this.busy()) return;
+    if (!this.type) {
+      this.typeMissing.set(true);
+      return void this.error.set('Select a task type first, then click AI Suggestion.');
+    }
+    if (!this.query.trim()) return void this.error.set('Type a container number (e.g. GESU1234567), then click AI Suggestion.');
+    this.typeMissing.set(false);
+    this.error.set('');
     this.open.set(false);
     this.lookup();
   }
+  /** Finding the container or asking Parking AI. */
+  readonly busy = computed(() => this.searching() || this.loadingContainer());
   /** Shown under Task Type when AI Suggestion is used before a type is picked. */
   readonly typeMissing = signal(false);
 
@@ -801,6 +810,8 @@ export class CreateTaskComponent {
         // Reefer from the size text or the gate's ISO code (type letter R, e.g. 45R1).
         if (full.sizeType.includes('Reefer') || /^\w{2}R/i.test(full.isoCode ?? '')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
         this.c.set(full);
+        // Parking AI did not answer (its error is caught so the container still loads): say so instead of nothing.
+        if (!full.suggested?.slot) this.error.set(`Parking AI gave no slot suggestion for ${h.no} (the AI service may be unavailable). Pick a destination yourself, or try again.`);
         this.popTab.set('optimize');
         this.scoring.set(true);
       },
