@@ -156,9 +156,11 @@ export class TaskWorkbenchComponent {
 
   /** Dashboard metrics from the server (GET /tasks/summary?view=latest); counted from the list while it is not available. */
   private readonly summary = signal<any>(undefined);
-  private readonly loader = effect(() => {
+  private readonly loader = effect((onCleanup) => {
     this.store.latest(); // reload the metrics whenever the list changes
-    untracked(() => this.api.summary('latest').subscribe({ next: (s) => this.summary.set(s), error: () => this.summary.set(undefined) }));
+    // A newer reload cancels the previous summary request, so a slow earlier answer never shows over a newer one.
+    const sub = untracked(() => this.api.summary('latest').subscribe({ next: (s) => this.summary.set(s), error: () => this.summary.set(undefined) }));
+    onCleanup(() => sub.unsubscribe());
   });
   /** A card count from the summary (`byStatus`, `byType`, ... as an object or a list), or undefined when the server did not give it. */
   private served(group: string, label: string): number | undefined {

@@ -1,7 +1,9 @@
 import { LOGOUT_WARNING, activeTask, operatorKey } from 'app/operator/active-task';
 import { OPERATOR } from 'app/operator/operator.data';
-import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, HostListener, inject, signal, untracked } from '@angular/core';
 import { TaskToastsComponent } from 'app/features/tasks/task-notifier';
+import { RealtimeScope, TaskRealtimeService } from 'app/features/tasks/task-realtime.service';
+import { environment } from 'environment/environment';
 import { ProfileDialogComponent } from './profile-dialog.component';
 import { MyProfileService } from 'core/services/my-profile.service';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet, NavigationEnd } from '@angular/router';
@@ -81,6 +83,10 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
 })
 export class ShellComponent {
   public readonly auth = inject(AuthService);
+  /** Live task notifications (SignalR); connects only after a confirmed context switch. */
+  private readonly live = inject(TaskRealtimeService);
+  private readonly liveScope = signal<RealtimeScope | null>(null);
+  private liveContextRequest = 0;
   public readonly repository = inject(AdminRepository);
   public readonly theme = inject(ThemeService);
   public readonly localization = inject(LocalizationService);
@@ -292,6 +298,7 @@ export class ShellComponent {
   /** Sign Out: an operator with a started, unfinished task is asked first (the task reopens on the next login). */
   public signOut(): void {
     if (activeTask(operatorKey(this.auth)) && !confirm(LOGOUT_WARNING)) return;
+    this.resetLiveScope();
     this.auth.logout();
   }
 
@@ -352,6 +359,36 @@ export class ShellComponent {
         });
       }
     });
+
+    inject(DestroyRef).onDestroy(() => {
+      this.liveContextRequest++;
+      this.live.setScope(null);
+    });
+    // The live connection follows the confirmed scope; it drops on session expiry, sign-out, site change or operator screens.
+    effect(() => {
+      const s = this.liveScope();
+      const eligible =
+        environment.yardOpsRealtimeEnabled &&
+        !!s &&
+        this.auth.authenticated() &&
+        !this.auth.sessionExpired() &&
+        !this.auth.isBypassMode() &&
+        this.auth.hasAdminAccess() &&
+        !this.auth.contextLoading() &&
+        !this.switchingContext() &&
+        !this.loadingSites() &&
+        !this.opMode() &&
+        this.auth.selectedClientId() === s.clientId &&
+        this.auth.selectedSiteId() === s.siteId &&
+        this.auth.getUserId() === s.userId;
+      untracked(() => this.live.setScope(eligible ? s : null));
+    });
+  }
+
+  private resetLiveScope(): void {
+    this.liveContextRequest++;
+    this.liveScope.set(null);
+    this.live.setScope(null);
   }
 
   public isAdminRoute(url: string = this.currentUrl()): boolean {
@@ -397,6 +434,7 @@ export class ShellComponent {
   public onClientSelect(eventOrValue: Event | string): void {
     const clientId = typeof eventOrValue === 'string' ? eventOrValue : (eventOrValue.target as HTMLSelectElement).value;
     if (!clientId) return;
+    this.resetLiveScope();
 
     this.auth.selectedClientId.set(clientId);
     if (typeof sessionStorage !== 'undefined') {
@@ -442,6 +480,7 @@ export class ShellComponent {
     const clientId = this.auth.getActiveClientId() || this.auth.selectedClientId();
 
     if (!siteId) return;
+    this.resetLiveScope();
     this.auth.selectedSiteId.set(siteId);
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.setItem('cfs_selected_site_id', siteId);
@@ -453,12 +492,29 @@ export class ShellComponent {
   }
 
   private performContextSwitch(clientId: string, siteId: string): void {
+    this.resetLiveScope();
+    const request = this.liveContextRequest;
     this.switchingContext.set(true);
     this.auth.switchContext(clientId, siteId).subscribe({
-      next: () => {
+      next: (contextToken) => {
         this.switchingContext.set(false);
         this.showToast('Context updated successfully');
         this.repository.loadAll(clientId, siteId);
+        // syncContext() returns '' on failure: only a returned context JWT counts as a confirmed scope.
+        if (
+          environment.yardOpsRealtimeEnabled &&
+          contextToken &&
+          request === this.liveContextRequest &&
+          this.auth.authenticated() &&
+          !this.auth.isBypassMode() &&
+          this.auth.selectedClientId() === clientId &&
+          this.auth.selectedSiteId() === siteId &&
+          clientId &&
+          siteId
+        ) {
+          const userId = this.auth.getUserId();
+          if (userId) this.liveScope.set({ clientId, siteId, userId });
+        }
       },
       error: () => {
         this.switchingContext.set(false);

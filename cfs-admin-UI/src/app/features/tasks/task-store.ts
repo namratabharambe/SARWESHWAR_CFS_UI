@@ -1,7 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { EMPTY, Observable, catchError, concat, defer, distinctUntilChanged, exhaustMap, filter, forkJoin, fromEvent, interval, last, map, merge, of, skip, startWith, switchMap, tap, throwError } from 'rxjs';
+import { EMPTY, Observable, Subscription, auditTime, catchError, concat, defer, distinctUntilChanged, exhaustMap, filter, forkJoin, fromEvent, interval, last, map, merge, of, share, skip, startWith, switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../yard-map/Components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
+import { TaskRealtimeEvents } from './task-realtime-events';
 import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-models';
 
 // The models live in task-models.ts; they are re-exported here so every screen keeps one import.
@@ -47,6 +48,27 @@ export class TaskStore {
   /** Bumped after every change made through this store, so a screen that pages on the server reloads its page. */
   readonly changed = signal(0);
   private started = false;
+  private readonly live = inject(TaskRealtimeEvents);
+  private listSub?: Subscription;
+  /**
+   * Live updates (SignalR): a burst of hub events becomes one quiet reload (250 ms), dropped if the client / site changed
+   * meanwhile. Shared, so several open task screens reload once. The full lists reload only if a screen loaded them.
+   */
+  private readonly liveWatch = this.live.invalidations$.pipe(
+    auditTime(250),
+    filter((event) => this.live.isCurrent(event)),
+    tap((event) => {
+      this.changed.update((n) => n + 1);
+      if (this.started) this.load(true, () => this.live.isCurrent(event));
+    }),
+    map(() => undefined),
+    share(),
+  );
+
+  /** Reloads on live task events while subscribed; use with takeUntilDestroyed, next to watch() (which stays as fallback). */
+  watchLive(): Observable<void> {
+    return this.liveWatch;
+  }
 
   /**
    * The full lists load once, when a screen first reads `tasks` or `latest` (the Task List table pages on the server and
@@ -65,18 +87,24 @@ export class TaskStore {
     this.load(quiet);
   }
 
-  /** `quiet` keeps the current rows on screen (no loading state), for background polling. */
-  private load(quiet = false): void {
+  /**
+   * `quiet` keeps the current rows on screen (no loading state), for background polling. The latest request wins (a slow
+   * earlier response never overwrites a newer one); `valid` drops a live-triggered result after a client / site change.
+   */
+  private load(quiet = false, valid: () => boolean = () => true): void {
+    this.listSub?.unsubscribe();
     if (!quiet) this.loading.set(true);
-    forkJoin({ all: this.api.listTasks(), latest: this.api.listTasks({ view: 'latest', sort: '-updatedAt' }) }).subscribe({
+    this.listSub = forkJoin({ all: this.api.listTasks(), latest: this.api.listTasks({ view: 'latest', sort: '-updatedAt' }) }).subscribe({
       next: ({ all, latest }) => {
-        this.everyTask.set(all);
-        this.latestRows.set(latest);
-        this.error.set('');
+        if (valid()) {
+          this.everyTask.set(all);
+          this.latestRows.set(latest);
+          this.error.set('');
+        }
         this.loading.set(false);
       },
       error: (err) => {
-        this.error.set(apiError(err, 'Unable to load tasks.'));
+        if (valid()) this.error.set(apiError(err, 'Unable to load tasks.'));
         this.loading.set(false);
       },
     });

@@ -19,6 +19,11 @@ export class TaskNotifier {
     this.toasts.update((l) => [...l.slice(-3), { id, kind, message }]);
     setTimeout(() => this.dismiss(id), kind === 'error' ? 7000 : 4500);
   }
+  /** A live (SignalR) notification; returns its id so it can be dismissed when the client / site changes. */
+  showRealtime(message: string): number {
+    this.show(message, 'success');
+    return this.seq;
+  }
   dismiss(id: number): void {
     this.toasts.update((l) => l.filter((t) => t.id !== id));
   }

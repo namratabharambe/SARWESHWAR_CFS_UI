@@ -1,8 +1,8 @@
 import { typeName } from 'app/features/tasks/task-models';
 import { NewOperatorComponent } from '../../dialogs/task-new-operator';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { forkJoin, map } from 'rxjs';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { TierElevationComponent } from 'app/features/yard-map/Components/tier-elevation.component';
 import { BackLinkComponent } from '../../dialogs/task-header';
@@ -310,6 +310,8 @@ export class TaskDetailComponent {
   });
 
   constructor() {
+    // Live updates (SignalR, when enabled): the store reloads, and the follow effect below reloads this task if it changed.
+    this.store.watchLive().pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe();
     // Each task shown on this page (first, or another step picked in Dependencies): fresh data, Details tab.
     effect(() => {
       this.idInUrl();

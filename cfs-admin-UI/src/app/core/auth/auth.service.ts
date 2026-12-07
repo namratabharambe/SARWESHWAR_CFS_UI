@@ -1030,6 +1030,17 @@ export class AuthService {
     return modules;
   }
 
+  /**
+   * The current JWT for the live task connection (SignalR), read fresh on every negotiate / reconnect; '' when there is
+   * no valid session. Read-only: refresh stays with refreshSession() and the HTTP interceptor.
+   */
+  public getRealtimeAccessToken(): string {
+    if (!this.authenticated() || this.sessionExpired() || this.isBypassMode() || this.isTokenExpired(0)) {
+      return '';
+    }
+    return typeof sessionStorage === 'undefined' ? '' : (sessionStorage.getItem(this.tokenKey) ?? '');
+  }
+
   public hasRefreshToken(): boolean {
     if (typeof sessionStorage === 'undefined') return false;
     return Boolean(sessionStorage.getItem(this.refreshTokenKey));

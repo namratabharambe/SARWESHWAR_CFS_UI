@@ -6,4 +6,6 @@ export const environment = {
   inventoryApiBaseUrl: 'https://api.smartyard.prosperinfotech.com/gate/api/v1',
   yardOpsApiBaseUrl: 'https://api.smartyard.prosperinfotech.com/yardops/api',
   yardOpsApiUrl: 'https://api.smartyard.prosperinfotech.com/yardops/api',
+  /** Live task notifications (SignalR hub at <yardOpsApiBaseUrl>/tasks/hub). Off until acceptance tests pass. */
+  yardOpsRealtimeEnabled: false,
 };
