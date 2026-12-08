@@ -101,6 +101,8 @@ import { User, UserDraft, UserRole } from './users.models';
             @for (r of roles; track r) { <option [value]="r">{{ r }}</option> }
           </select>
           @if (invalid('role')) { <small class="err" role="alert">Role is required.</small> }
+          @else if (roleChanged()) { <small class="hint" data-role-changed>Role changes from {{ user()?.role }} to {{ newRole() }} when you save.</small> }
+          @else if (lockedSystemAdmin()) { <small class="hint">A System Admin's role is changed from the System Admin switch, not here.</small> }
         </div>
         <div class="f">
           <label for="uf-phone">Phone Number (optional)</label>
@@ -182,9 +184,21 @@ export class UserFormComponent implements OnInit, OnDestroy {
   readonly roleOptions = input<string[]>(ROLES);
   readonly tenantOptions = input<string[]>(TENANT_NAMES);
   readonly siteMap = input<Record<string, string[]>>(TENANT_SITES);
-  /** Real sign-in: the invitation is emailed by the API and role/scope are fixed on edit. */
+  /** Real sign-in: the invitation is emailed by the API. On edit the role and site can be changed; the tenant stays. */
   readonly live = input(false);
-  get roles() { return this.roleOptions(); }
+  /** Role choices; on edit System Admin is not offered (that is the System Admin switch), unless the user is one. */
+  get roles() {
+    const all = this.roleOptions();
+    if (!this.user() || !this.live()) return all;
+    const sys = (r: string) => /^(systemadmin|super admin)$/i.test(r);
+    return all.filter((r) => !sys(r) || r === this.user()!.role);
+  }
+  /** Editing a System Admin: the role stays as it is here. */
+  readonly lockedSystemAdmin = computed(() => !!this.user() && this.live() && /^(systemadmin|super admin)$/i.test(this.user()!.role ?? ''));
+  /** The role picked differs from the user's current one. */
+  readonly roleChanged = computed(() => !!this.user() && !!this.v().role && this.v().role !== this.user()!.role);
+  /** The role picked in the form (for the "Role changes from … to …" note). */
+  readonly newRole = computed(() => this.v().role ?? '');
   get tenants() { return this.tenantOptions(); }
   readonly expiries = EXPIRIES;
   readonly submitted = signal(false);
@@ -232,7 +246,8 @@ export class UserFormComponent implements OnInit, OnDestroy {
   /** Valid + scope-complete + not a duplicate. Drives the submit button. */
   readonly canSubmit = computed(() => {
     const v = this.v();
-    if (this.user() && this.live()) return !!v.firstName?.trim() && this.form.valid; // role and scope are read-only here
+    // Edit: name, phone, role and site (the tenant stays); a site-level role needs a site.
+    if (this.user() && this.live()) return !!v.firstName?.trim() && this.form.valid && !!this.form.getRawValue().role && (!this.scope().site || !this.form.controls.tenant.value || !!v.site);
     const sc = this.scope();
     const isCreate = !this.user() && this.mode() === 'create';
     if (isCreate) {
@@ -270,8 +285,12 @@ export class UserFormComponent implements OnInit, OnDestroy {
       this.form.patchValue({ username: u.username ?? '', firstName: u.firstName ?? first, lastName: u.lastName ?? rest.join(' '), email: u.email, phone: u.phone, role: u.role, tenant: u.tenant === 'Platform' ? '' : u.tenant, site: u.sites.length === 1 && u.sites[0] !== 'All Sites' ? u.sites[0] : '' });
       this.form.controls.email.disable();
       this.form.controls.username.disable(); // the sign-in name is fixed once assigned
-      // The existing API edits name and phone only; role and scope are set when the user is created.
-      if (this.live()) [this.form.controls.role, this.form.controls.tenant, this.form.controls.site].forEach((c) => c.disable({ emitEvent: false }));
+      // Edit: role and site can be changed (saved through the user's client / site roles); the tenant stays, and a
+      // System Admin keeps its role (the System Admin switch changes that).
+      if (this.live()) {
+        this.form.controls.tenant.disable({ emitEvent: false });
+        if (this.lockedSystemAdmin()) [this.form.controls.role, this.form.controls.site].forEach((c) => c.disable({ emitEvent: false }));
+      }
     } else {
       this.setMode(this.initialMode());
     }
@@ -292,7 +311,7 @@ export class UserFormComponent implements OnInit, OnDestroy {
       f.tenant.value && this.scope().site ? f.site.enable({ emitEvent: false }) : f.site.disable({ emitEvent: false });
       if (!this.scope().site) f.site.setValue('', { emitEvent: false });
     });
-    if (this.form.controls.tenant.value && this.scope().site) this.form.controls.site.enable({ emitEvent: false });
+    if (this.form.controls.tenant.value && this.scope().site && !this.lockedSystemAdmin()) this.form.controls.site.enable({ emitEvent: false });
   }
 
   invalid(key: 'firstName' | 'username' | 'email' | 'phone' | 'role'): boolean {

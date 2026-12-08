@@ -229,33 +229,63 @@ describe('Dwell Monitoring list: search, Dwell (Days) and Status', () => {
   const row = (no: string, days: number, out = false) => ({ containerNo: no, isoCode: '22G1', sizeType: '20', yardStatus: out ? 'Gate Out' : 'In Yard', gateInAt: '2026-11-01T00:00:00Z', gateOutAt: out ? '2026-11-02T00:00:00Z' : null, daysInYard: days });
   const PAGE = [row('D2', 2), row('D5', 5), row('D10', 10), row('D20', 20), row('D20OUT', 20, true), row('D40', 40)];
 
-  it('Dwell 15-30 / > 30 filter the page on screen; Overstay is sent as yardStatus=Overstay; one call of 10 per page', async () => {
+  // The live summary (GET /inventory/dwell/summary, 8 Dec 2026): the server names the tiers and gives their ranges.
+  const SUMMARY = { at: '2026-12-08T06:44:45Z', inYard: 2157, avgDwellDays: 20.8, previousInYard: 1749, tiers: [
+    { label: '0-3', min: 0, max: 3, count: 539, previousCount: 444 }, { label: '4-7', min: 4, max: 7, count: 295, previousCount: 184 },
+    { label: '8-15', min: 8, max: 15, count: 276, previousCount: 327 }, { label: '16-30', min: 16, max: 30, count: 255, previousCount: 139 },
+    { label: '>30', min: 31, max: null, count: 792, previousCount: 655 } ] };
+
+  it('Dwell (Days) and Status go to the server (dwellMin / dwellMax / yardStatus, sort=dwellDesc); the page shows the rows as sent', async () => {
     setup();
     const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
     const f = TestBed.createComponent(DwellMonitoringComponent);
-    f.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    const flushPages = () => http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10').forEach((r) => r.flush({ items: PAGE, total: PAGE.length }));
-    http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') !== '10').forEach((r) => r.flush({ items: [], total: 0 }));
-    flushPages();
-    const c = f.componentInstance;
-
-    c.setDwell('15-30');
     f.detectChanges();
-    flushPages();
-    expect(c.rows().map((x) => x.no)).toEqual(['D20']); // the gated-out stay is left out when filtering
+    http.match((r) => r.url.endsWith('/dwell/summary')).forEach((r) => r.flush(SUMMARY));
+    http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') !== '10').forEach((r) => r.flush({ items: [], total: 0 }));
+    const page = () => {
+      const reqs = http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10');
+      const last = reqs[reqs.length - 1];
+      reqs.forEach((r) => r.flush({ items: PAGE.filter((x) => !x.gateOutAt), total: 255 }));
+      const q = last.request.params;
+      return { yardStatus: q.getAll('yardStatus'), dwellMin: q.get('dwellMin'), dwellMax: q.get('dwellMax'), sort: q.get('sort') };
+    };
+    const c = f.componentInstance;
+    expect(page()).toEqual({ yardStatus: ['In Yard', 'Overstay'], dwellMin: null, dwellMax: null, sort: 'dwellDesc' });
+
+    // The options are the server's tiers.
+    expect(c.tiers().map((t) => t.label)).toEqual(['0-3', '4-7', '8-15', '16-30', '> 30']);
+    c.setDwell('16-30');
+    f.detectChanges();
+    expect(page()).toEqual({ yardStatus: ['In Yard', 'Overstay'], dwellMin: '16', dwellMax: '30', sort: 'dwellDesc' });
+    expect(c.rows().map((x) => x.no)).toEqual(['D2', 'D5', 'D10', 'D20', 'D40']); // not filtered again here
+    expect(c.total()).toBe(255); // the filtered total from the server = the 16-30 card
 
     c.setDwell('> 30');
     f.detectChanges();
-    flushPages();
-    expect(c.rows().map((x) => x.no)).toEqual(['D40']);
+    expect(page()).toEqual({ yardStatus: ['In Yard', 'Overstay'], dwellMin: '31', dwellMax: null, sort: 'dwellDesc' });
 
     c.setDwell('');
     c.setStatus('Overstay');
+    c.setSort('gateInDesc');
     f.detectChanges();
-    expect(http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '10').map((r) => (r.flush({ items: PAGE, total: PAGE.length }), r.request.params.getAll('yardStatus')))).toEqual([['Overstay']]);
-    expect(c.rows().map((x) => x.no)).toEqual(['D10', 'D20', 'D40']);
+    expect(page()).toEqual({ yardStatus: ['Overstay'], dwellMin: null, dwellMax: null, sort: 'gateInDesc' });
     expect(http.match((r) => r.url.endsWith('/inventory/containers') && r.params.get('pageSize') === '200').length).toBe(0);
+  });
+
+  it('cards: the server\'s tier labels and counts, change vs the previous period, average dwell', async () => {
+    setup();
+    const { DwellMonitoringComponent } = await import('./dwell-monitoring.component');
+    const f = TestBed.createComponent(DwellMonitoringComponent);
+    const http = TestBed.inject(HttpTestingController);
+    f.detectChanges();
+    http.match((r) => r.url.endsWith('/dwell/summary')).forEach((r) => r.flush(SUMMARY));
+    f.detectChanges();
+    const k = f.componentInstance.kpis();
+    expect(k.map((x) => [x.label, x.value])).toEqual([['Total Containers', '2,157'], ['0-3 Days', '539'], ['4-7 Days', '295'], ['8-15 Days', '276'], ['16-30 Days', '255'], ['> 30 Days', '792']]);
+    expect(k[0].delta).toBe('Avg 20.8 days in yard');
+    expect(k[4]).toMatchObject({ delta: '+116 vs prev.', deltaTone: 'bad' });
+    expect(k[3]).toMatchObject({ delta: '-51 vs prev.', deltaTone: 'good' });
   });
 
   it('search goes to the API', async () => {

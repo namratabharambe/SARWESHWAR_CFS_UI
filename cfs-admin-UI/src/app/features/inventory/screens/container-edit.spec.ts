@@ -79,3 +79,57 @@ describe('Container form (Add one container)', () => {
     expect(fixture.nativeElement.querySelector('[data-field="block"]')).not.toBeNull(); // Yard location only when adding
   });
 });
+
+describe('Container Detail > Edit: answers of PUT /inventory/containers/{no}', () => {
+  const saveRename = async () => {
+    setup();
+    const { ContainerDetailComponent } = await import('./container-detail.component');
+    const fixture = TestBed.createComponent(ContainerDetailComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-edit]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    type(field(el, 'containerNo'), 'GESU1234568');
+    fixture.detectChanges();
+    type(field(el, 'reason'), 'OCR misread');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-edit-save]')!.click();
+    const put = TestBed.inject(HttpTestingController).expectOne((r) => r.method === 'PUT');
+    return { fixture, el, put };
+  };
+
+  it('200: saved; the page moves to the new number and says so', async () => {
+    const { fixture, el, put } = await saveRename();
+    put.flush({ containerNo: 'GESU1234568' });
+    fixture.detectChanges();
+    const c = fixture.componentInstance as any;
+    expect(c.editNotice()).toBe('Saved. Container GESU1234567 is now GESU1234568.');
+    expect(c.editOpen()).toBe(false);
+    expect(c.editError()).toBe('');
+    expect(el).toBeTruthy();
+  });
+
+  it('409 from the API (new number already in the yard): the form stays open with the message', async () => {
+    const { fixture, el, put } = await saveRename();
+    put.flush({ message: 'GESU1234568 is already in inventory' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-error]')?.textContent).toContain('GESU1234568 is already in inventory');
+    expect(el.querySelector('[data-edit-notice]')).toBeNull();
+  });
+
+  it('404 from the API ("… not found") is an error, not the route-missing fallback', async () => {
+    const { fixture, el, put } = await saveRename();
+    put.flush({ message: 'GESU1234567 not found' }, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-error]')?.textContent).toContain('GESU1234567 not found');
+  });
+
+  it('the gateway\'s 404 "Resource not found" (route not deployed) keeps the page-only fallback', async () => {
+    const { fixture, el, put } = await saveRename();
+    put.flush({ statusCode: 404, message: 'Resource not found' }, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-edit-notice]')?.textContent).toContain('not saved');
+  });
+});

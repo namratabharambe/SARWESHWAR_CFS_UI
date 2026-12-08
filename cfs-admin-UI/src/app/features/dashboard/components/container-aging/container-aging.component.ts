@@ -69,9 +69,11 @@ export class ContainerAgingComponent {
     const data = this.counts();
     const sum = data.reduce((a, b) => a + b, 0) || 1;
     let acc = 0;
+    const names = this.dwell.apiTiers()?.tiers;
     return DWELL_BUCKETS.map((t, i) => {
       const len = (data[i] / sum) * C;
-      const s = { label: `${t.label} Days`, short: t.label, color: t.color, count: data[i], pct: Math.round((data[i] / sum) * 100), dash: `${len} ${C - len}`, offset: -acc };
+      const short = names?.[i]?.label ?? t.label; // the server's tier name (e.g. 8-15) when it sends one
+      const s = { label: `${short} Days`, short, color: t.color, count: data[i], pct: Math.round((data[i] / sum) * 100), dash: `${len} ${C - len}`, offset: -acc };
       acc += len;
       return s;
     });

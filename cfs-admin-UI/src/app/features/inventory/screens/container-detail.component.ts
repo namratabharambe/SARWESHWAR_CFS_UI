@@ -53,6 +53,14 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
 }
 
 /** Screens 03-06 and 09: Container 360 view with Overview, Movement History, Holds, Documents and Photos tabs. */
+/** True when PUT /inventory/containers/{no} is not deployed on this server (as opposed to an error from the API). */
+export function editRouteMissing(err: any): boolean {
+  if (err?.status === 405 || err?.status === 501) return true;
+  if (err?.status !== 404) return false;
+  const msg = String(err?.error?.message ?? err?.error?.title ?? (typeof err?.error === 'string' ? err.error : ''));
+  return !msg || /resource not found|^not found$/i.test(msg.trim());
+}
+
 @Component({
   selector: 'app-container-detail',
   standalone: true,
@@ -544,14 +552,15 @@ export class ContainerDetailComponent {
       },
       error: (err) => {
         this.editSaving.set(false);
-        // No edit API on the backend yet (404 / 405 / 501): show the change on this page only and say so.
-        if ([404, 405, 501].includes(err?.status)) {
+        // The edit route is not on this server (the gateway's own 404 "Resource not found", or 405 / 501): show the
+        // change on this page only and say so. A 404 from the API itself ("GESU1234567 not found") is a real error.
+        if (editRouteMissing(err)) {
           this.editOpen.set(false);
           this.edited.update((e) => ({ ...e, ...changes }));
           this.editNotice.set('Shown on this page only, not saved: the backend API for editing containers (PUT /inventory/containers/{no}) is not available yet. The change is lost when the page reloads.');
           return;
         }
-        this.editError.set(saveError(err));
+        this.editError.set(saveError(err, 'edit'));
       },
     });
   }

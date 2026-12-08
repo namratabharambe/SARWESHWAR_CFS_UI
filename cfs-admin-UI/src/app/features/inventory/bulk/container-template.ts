@@ -193,13 +193,13 @@ export function containerBody(d: AddInventoryFormData): Record<string, unknown> 
 }
 
 /** A readable reason from a failed save (the API's message when it sends one). */
-export function saveError(err: any): string {
+export function saveError(err: any, action: 'add' | 'edit' = 'add'): string {
   const e = err?.error;
   const fromErrors = e?.errors && typeof e.errors === 'object' ? Object.values(e.errors).flat().filter(Boolean).join(' ') : '';
   const msg = (typeof e === 'string' ? e : e?.message || e?.detail || e?.title || fromErrors) || '';
   if (msg) return String(msg);
-  if (err?.status === 409) return 'This container is already in the inventory.';
-  if (err?.status === 401 || err?.status === 403) return 'You do not have permission to add containers.';
+  if (err?.status === 409) return action === 'edit' ? 'That container number is already in the inventory.' : 'This container is already in the inventory.';
+  if (err?.status === 401 || err?.status === 403) return `You do not have permission to ${action} containers.`;
   if (err?.status === 0) return 'The server could not be reached.';
-  return `The container could not be added${err?.status ? ` (error ${err.status})` : ''}.`;
+  return `The container could not be ${action === 'edit' ? 'saved' : 'added'}${err?.status ? ` (error ${err.status})` : ''}.`;
 }

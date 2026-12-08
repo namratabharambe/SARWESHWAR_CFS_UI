@@ -6,14 +6,25 @@ import { PaginationComponent } from 'shared/components/molecules/pagination/pagi
 import { downloadCsv } from 'shared/components/rp/rp-export';
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
-import { InventoryDwellService } from '../inventory-dwell.service';
+import { DwellTier, InventoryDwellService } from '../inventory-dwell.service';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 
 const TIER_ICONS = ['schedule', 'warning_amber', 'hourglass_top', 'event_busy', 'crisis_alert'] as const;
 const TIER_TONES = ['green', 'green', 'amber', 'orange', 'red'] as const;
 
-/** The shared dwell tiers (also used by the Inventory Dwell Time card). */
-const TIERS = DWELL_BUCKETS;
+/** Dwell tiers until the summary API answers (then its own labels and day ranges are used). */
+const FALLBACK_TIERS: DwellTier[] = DWELL_BUCKETS.map((b) => ({ label: b.label, min: b.min, max: b.max, count: 0, previous: null }));
+
+/** Sort orders GET /inventory/containers takes (sort=). */
+export const DWELL_SORTS = [
+  { value: 'dwellDesc', label: 'Longest in yard' },
+  { value: 'dwellAsc', label: 'Shortest in yard' },
+  { value: 'gateInDesc', label: 'Latest gate-in' },
+] as const;
+type DwellSort = (typeof DWELL_SORTS)[number]['value'];
+
+/** "+95" / "-12" / "" against the previous period. */
+const deltaOf = (now: number | undefined, prev: number | null | undefined): string => (now == null || prev == null || now === prev ? '' : `${now > prev ? '+' : ''}${n(now - prev)} vs prev.`);
 
 const n = (v: number): string => v.toLocaleString('en-US');
 
@@ -50,6 +61,9 @@ const inYardRows = (rows: any[]) => listRows(rows.filter((x) => !isOut(x)));
   template: `
     <rp-page title="Dwell Monitoring & Aging Analysis" [heading]="true" [exportable]="true" (exported)="export()">
       <rp-kpis [items]="kpis()" />
+      @if (exporting() || exportError()) {
+        <p class="mt-2 text-xs font-semibold" [class.text-rose-600]="exportError()" style="color: var(--rp-muted)" data-export-status>{{ exportError() || 'Preparing the export…' }}</p>
+      }
 
       <!-- Containers in the yard (GET /inventory/containers, gated-out stays hidden), 10 per page -->
       <section class="rp-card mt-4 !p-0 overflow-hidden">
@@ -68,7 +82,7 @@ const inYardRows = (rows: any[]) => listRows(rows.filter((x) => !isOut(x)));
               <select class="h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none" [value]="dwellRange()" (change)="setDwell($any($event.target).value)"
                 [class]="dwellRange() ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'">
                 <option value="">All</option>
-                @for (t of tiers; track t.label) {<option [value]="t.label">{{ t.label }} days</option>}
+                @for (t of tiers(); track t.label) {<option [value]="t.label">{{ t.label }} days</option>}
               </select>
             </label>
             <!-- Filter: Status = In Yard (every container in the list) / Overstay (in the yard more than 7 days) -->
@@ -76,6 +90,12 @@ const inYardRows = (rows: any[]) => listRows(rows.filter((x) => !isOut(x)));
               <select class="h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none" [value]="status()" (change)="setStatus($any($event.target).value)"
                 [class]="status() ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'">
                 <option value="">All</option><option value="In Yard">In Yard</option><option value="Overstay">Overstay (&gt; 7 days)</option>
+              </select>
+            </label>
+            <!-- Sort, done by the server before paging -->
+            <label class="flex items-center gap-1.5 text-xs font-bold" style="color: var(--rp-muted)">Sort
+              <select data-dwell-sort class="h-9 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" [value]="sort()" (change)="setSort($any($event.target).value)">
+                @for (o of sorts; track o.value) {<option [value]="o.value">{{ o.label }}</option>}
               </select>
             </label>
             @if (q() || dwellRange() || status()) {
@@ -120,7 +140,14 @@ export class DwellMonitoringComponent {
   public readonly q = signal('');
   private readonly query = signal(''); // q, debounced
   public readonly dwellRange = signal('');
-  public readonly tiers = TIERS;
+  /** The summary API's tiers (labels and day ranges), so a card count equals the list filtered by that tier. */
+  public readonly tiers = computed<DwellTier[]>(() => this.dwell.apiTiers()?.tiers ?? FALLBACK_TIERS);
+  public readonly sorts = DWELL_SORTS;
+  public readonly sort = signal<DwellSort>('dwellDesc');
+  public setSort(v: string): void {
+    this.sort.set(DWELL_SORTS.some((o) => o.value === v) ? (v as DwellSort) : 'dwellDesc');
+    this.page.set(1);
+  }
   private searchTimer?: ReturnType<typeof setTimeout>;
   public onSearch(v: string): void {
     this.q.set(v);
@@ -135,7 +162,7 @@ export class DwellMonitoringComponent {
     this.page.set(1);
   }
   public setDwell(v: string): void {
-    this.dwellRange.set(TIERS.some((t) => t.label === v) ? v : '');
+    this.dwellRange.set(this.tiers().some((t) => t.label === v) ? v : '');
     this.page.set(1);
   }
   public readonly rows = signal<ReturnType<typeof listRows>>([]);
@@ -153,22 +180,20 @@ export class DwellMonitoringComponent {
       const page = this.page();
       const pageSize = this.pageSize();
       const search = this.query();
-      this.dwellRange(); // re-filter when the dwell range or status filter changes
-      this.status();
+      const query = this.listQuery();
       untracked(() => {
         this.listSub?.unsubscribe();
         this.listLoading.set(true);
         this.listError.set('');
         const fail = () => { this.rows.set([]); this.listLoading.set(false); this.listError.set('Containers could not be loaded.'); };
-        // One call per page: GET /inventory/containers?page=N&pageSize=10 (+ search), the next page only when it is opened,
-        // filtered to the containers in the yard by yardStatus: In Yard + Overstay (or just Overstay with that filter).
-        // Rows are also checked here, so a gated-out one never shows even if the API ignores yardStatus.
-        // ponytail: the Dwell (Days) range applies to the page on screen (the API ignores dwellMin / dwellMax).
-        this.listSub = this.api.containers({ page, pageSize, ...(search ? { search } : {}), yardStatus: this.status() === 'Overstay' ? 'Overstay' : ['In Yard', 'Overstay'] }).subscribe({
+        // One call per page: GET /inventory/containers?page=N&pageSize=10 with search, yardStatus (In Yard + Overstay, or
+        // Overstay only), dwellMin / dwellMax and sort, all applied by the server before paging, so total is the filtered
+        // count and every page is full.
+        this.listSub = this.api.containers({ page, pageSize, ...(search ? { search } : {}), ...query }).subscribe({
           next: (r) => {
-            const items = this.applyDays(listRows(rowsOf(r)));
+            const items = listRows(rowsOf(r)).filter((c) => !c.out); // in the yard only
             this.rows.set(items);
-            this.total.set(Number(pick(r, 'total', 'totalCount') ?? items.length) || items.length);
+            this.total.set(Number(pick(r, 'total', 'totalCount') ?? items.length) || 0);
             this.listLoading.set(false);
           },
           error: fail,
@@ -185,27 +210,59 @@ export class DwellMonitoringComponent {
   public readonly kpis = computed<RpKpiData[]>(() => {
     const api = this.dwell.apiTiers();
     const v = (x: number | undefined) => (api && x != null ? n(x) : '—');
+    // More containers in the long tiers is bad; in the short ones it is just traffic.
+    const tone = (i: number, now?: number, prev?: number | null): RpKpiData['deltaTone'] => (now == null || prev == null || now === prev || i < 2 ? 'flat' : now > prev ? 'bad' : 'good');
     return [
-      { label: 'Total Containers', value: v(api?.total), icon: 'inventory_2', tone: 'blue', delta: '', deltaTone: 'flat' },
-      ...TIERS.map((t, i) => ({ label: `${t.label} Days`, value: v(api?.counts[i]), icon: TIER_ICONS[i], tone: TIER_TONES[i], delta: '', deltaTone: 'flat' }) satisfies RpKpiData),
+      { label: 'Total Containers', value: v(api?.total), icon: 'inventory_2', tone: 'blue', delta: api?.avgDays != null ? `Avg ${api.avgDays} days in yard` : deltaOf(api?.total, api?.previousTotal), deltaTone: 'flat' },
+      ...this.tiers().map((t, i) => ({ label: `${t.label} Days`, value: v(api?.counts[i]), icon: TIER_ICONS[i], tone: TIER_TONES[i], delta: deltaOf(api?.counts[i], t.previous), deltaTone: tone(i, api?.counts[i], t.previous) }) satisfies RpKpiData),
     ];
   });
 
-  /** Dwell (Days) range and Status = Overstay, applied to the days in yard here (the API does not filter on dwell). */
+  /** The list filters as GET /inventory/containers (and /containers/export) take them. */
+  public readonly listQuery = computed(() => {
+    const tier = this.tiers().find((t) => t.label === this.dwellRange());
+    return {
+      yardStatus: this.status() === 'Overstay' ? 'Overstay' : ['In Yard', 'Overstay'],
+      ...(tier ? { dwellMin: tier.min, ...(Number.isFinite(tier.max) ? { dwellMax: tier.max } : {}) } : {}),
+      sort: this.sort(),
+    };
+  });
+
+  /** Old export only (no export route on the server): Dwell (Days) range and Status = Overstay, applied here. */
   private applyDays<T extends { days: number }>(list: T[]): T[] {
-    const tier = TIERS.find((t) => t.label === this.dwellRange());
+    const tier = this.tiers().find((t) => t.label === this.dwellRange());
     return list.filter((c: any) => (!tier || (c.days >= tier.min && c.days <= tier.max)) && !c.out && // in the yard only
       (this.status() !== 'Overstay' || c.days > OVERSTAY_DAYS));
   }
 
   public readonly exporting = signal(false);
+  public readonly exportError = signal('');
   /**
-   * Export: the report header and the KPIs, then the WHOLE Containers In Yard list (every page, with the search and the
-   * Dwell filter applied), not only the page on screen.
+   * Export: GET /inventory/containers/export with the list's filters returns the whole filtered list as one CSV file,
+   * saved as the server names it. If this server has no export route (404 / 405 / 501) the old way is used.
    */
   public export(): void {
     if (this.exporting()) return;
     this.exporting.set(true);
+    this.exportError.set('');
+    const search = this.query();
+    this.api.exportContainers({ ...(search ? { search } : {}), ...this.listQuery() }).subscribe({
+      next: (res) => {
+        const cd = res.headers.get('Content-Disposition') ?? '';
+        const name = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1] ?? /filename="?([^";]+)"?/i.exec(cd)?.[1] ?? `dwell-monitoring-${new Date().toISOString().slice(0, 10)}.csv`;
+        saveBlob(res.body ?? new Blob([], { type: 'text/csv' }), decodeURIComponent(name));
+        this.exporting.set(false);
+      },
+      error: (err) => {
+        if ([404, 405, 501].includes(err?.status)) return this.exportInBrowser();
+        this.exporting.set(false);
+        void readMessage(err).then((m) => this.exportError.set(m || 'The export could not be made.'));
+      },
+    });
+  }
+
+  /** Fallback export: every page of /containers, filtered and written to CSV here. */
+  private exportInBrowser(): void {
     this.api
       .allContainers(this.query() ? { search: this.query() } : {})
       .pipe(last(), catchError(() => of([] as any[])))
@@ -224,5 +281,27 @@ export class DwellMonitoringComponent {
         ]);
         this.exporting.set(false);
       });
+  }
+}
+
+/** Saves a downloaded file. */
+function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** The API's { message } from an error whose body came back as a Blob (export) or JSON. */
+async function readMessage(err: any): Promise<string> {
+  const body = err?.error;
+  try {
+    const text = body instanceof Blob ? await body.text() : typeof body === 'string' ? body : JSON.stringify(body ?? {});
+    const j = JSON.parse(text);
+    return String(j?.message ?? j?.title ?? '');
+  } catch {
+    return '';
   }
 }

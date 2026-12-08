@@ -176,3 +176,27 @@ describe('Truck Queue helpers', () => {
     expect(laneFromDevice('')).toBe('—');
   });
 });
+
+describe('GateEventsComponent All tab: event count', () => {
+  it('Direction All shows Gate In + Gate Out events (65 = 40 in + 25 out), not the 40 visits; In / Out and Inbound show the API total', () => {
+    const { c, getVisits } = setup();
+    c.setMode('all');
+    expect(c.allEventsTotal()).toBe(65); // a visit that came in and went out is 2 rows
+    expect(c.totalItems()).toBe(40); // pages are still counted in visits: no empty pages at the end
+    const counts = getVisits.mock.calls.map((a) => a[0] as any).filter((o) => o.pageSize === 1);
+    expect(counts.map((o) => [o.eventType, o.includeImages])).toEqual([['GATE_IN', false], ['GATE_OUT', false]]);
+
+    // Page change: the count is not asked again.
+    c.setPage(2);
+    expect(getVisits.mock.calls.filter((a) => (a[0] as any).pageSize === 1).length).toBe(2);
+
+    c.onFilterApply({ values: { direction: 'IN' }, sort: '' } as any);
+    expect(c.allEventsTotal()).toBeNull();
+    expect(c.totalItems()).toBe(40);
+    c.onFilterApply({ values: { direction: 'All' }, sort: '' } as any);
+    expect(c.allEventsTotal()).toBe(65);
+
+    c.setMode('in');
+    expect(c.allEventsTotal()).toBeNull();
+  });
+});

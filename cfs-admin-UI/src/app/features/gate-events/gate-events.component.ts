@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, HostL
 import { FormsModule } from '@angular/forms';
 import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
-import { filter, map, of, skip, Observable } from 'rxjs';
+import { catchError, filter, forkJoin, map, of, skip, Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GateEventsActions } from './gate-events-layout/gate-events-layout.component';
 import { containerUnread, demoBookingNo, demoGatePass, demoTaskId, stableHash } from './gate-events.util';
@@ -379,6 +379,13 @@ export class GateEventsComponent implements OnInit {
 
   /** Visits on the server for the current filters while paging server-side; null when every row is loaded. */
   private readonly serverTotal = signal<number | null>(null);
+  /**
+   * All tab with Direction "All": the number of events, Gate In total + Gate Out total. The API counts visits, and a
+   * visit that came in and went out is 2 rows, so its totalCount is too low there. Null elsewhere (In / Out, Inbound,
+   * Outbound: one row per visit, the API total is right).
+   */
+  public readonly allEventsTotal = signal<number | null>(null);
+  private allEventsKey = '';
   private loadSeq = 0;
 
   /**
@@ -701,6 +708,8 @@ export class GateEventsComponent implements OnInit {
       });
     }
 
+    this.loadAllEventsTotal(query$);
+
     // Server paging: page / pageSize follow the pager ("rows per page"), so only one page of visits is loaded.
     // A browser-only filter (size, status, OCR confidence, sort, KPI card) needs every matching visit instead.
     const seq = ++this.loadSeq;
@@ -727,6 +736,31 @@ export class GateEventsComponent implements OnInit {
         this.events.set([]);
         this.totalCount.set(0);
       },
+    });
+  }
+
+  /**
+   * All tab, Direction All, server paging: two count-only calls (eventType GATE_IN and GATE_OUT, 1 row each, no images)
+   * with the same filters; their totals added are the events. Asked again only when the filters change, not per page.
+   */
+  private loadAllEventsTotal(query$: ReturnType<GateEventsComponent['visitQuery']>): void {
+    if (this.gateMode() !== 'all' || query$.eventType || this.needsAllRows()) {
+      this.allEventsKey = '';
+      this.allEventsTotal.set(null);
+      return;
+    }
+    const key = JSON.stringify(query$);
+    if (key === this.allEventsKey) return;
+    this.allEventsKey = key;
+    this.allEventsTotal.set(null);
+    const count = (eventType: string) =>
+      this.gateEventService.getVisits({ ...query$, eventType, page: 1, pageSize: 1, includeImages: false }).pipe(
+        map((r: VisitsPagedResponse) => (typeof r?.totalCount === 'number' ? r.totalCount : null)),
+        catchError(() => of(null)),
+      );
+    forkJoin([count('GATE_IN'), count('GATE_OUT')]).subscribe(([inN, outN]) => {
+      if (key !== this.allEventsKey) return; // filters changed meanwhile
+      this.allEventsTotal.set(inN !== null && outN !== null ? inN + outN : null);
     });
   }
 

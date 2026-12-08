@@ -1,5 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { catchError, from, map, mergeMap, Observable, of, Subscription, tap, toArray } from 'rxjs';
+import { catchError, concatMap, from, map, mergeMap, Observable, of, Subscription, tap, toArray } from 'rxjs';
 import { containerBody, saveError } from 'app/features/inventory/bulk/container-template';
 import {
   AddInventoryFormData,
@@ -39,7 +39,18 @@ export interface BulkAddResult {
   containerNo: string;
   ok: boolean;
   error: string;
+  /** Excel row number, when known. */
+  rowNo?: number;
 }
+
+/** One row of a bulk upload: its Excel row number and the container. */
+export interface BulkRow {
+  rowNo: number;
+  data: AddInventoryFormData;
+}
+
+/** Most rows POST /inventory/containers/bulk takes in one request. */
+export const BULK_MAX = 500;
 
 @Injectable({ providedIn: 'root' })
 export class InventoryService {
@@ -1041,25 +1052,65 @@ export class InventoryService {
   }
 
   /**
-   * Bulk upload: POST /inventory/containers once per container, 3 at a time (the API has no bulk route). Each result is
-   * reported (onEach) as it comes; a failed row does not stop the others. The table reloads once at the end.
+   * Bulk upload: POST /inventory/containers/bulk with up to 500 rows per request (more are sent in turn). The API saves
+   * each row on its own and answers per row (rowNo, ok, error), which is reported through onEach. If the server has no
+   * bulk route yet (404 / 405 / 501) the rows are sent one by one instead. The table reloads once at the end.
    */
-  public addInventoryBulk(list: AddInventoryFormData[], onEach?: (r: BulkAddResult) => void): Observable<BulkAddResult[]> {
-    return from(list).pipe(
+  public addInventoryBulk(rows: BulkRow[], onEach?: (r: BulkAddResult) => void, fileName?: string): Observable<BulkAddResult[]> {
+    const chunks: BulkRow[][] = [];
+    for (let i = 0; i < rows.length; i += BULK_MAX) chunks.push(rows.slice(i, i + BULK_MAX));
+    let oneByOne = false;
+    return from(chunks).pipe(
+      concatMap((chunk) => (oneByOne ? this.addOneByOne(chunk, onEach) : this.addChunk(chunk, fileName, onEach, () => (oneByOne = true)))),
+      toArray(),
+      map((parts) => parts.flat()),
+      tap((results) => {
+        if (results.some((r) => r.ok)) this.reloadAfterAdd();
+      }),
+    );
+  }
+
+  /** One POST /bulk for up to 500 rows; a row the API leaves out of its results is counted as failed. */
+  private addChunk(chunk: BulkRow[], fileName: string | undefined, onEach: ((r: BulkAddResult) => void) | undefined, noRoute: () => void): Observable<BulkAddResult[]> {
+    const items = chunk.map((r) => ({ rowNo: r.rowNo, ...containerBody(r.data) }));
+    return this.api.addContainersBulk({ ...(fileName ? { fileName } : {}), items }).pipe(
+      map((res) => {
+        const list: any[] = Array.isArray(res?.results) ? res.results : Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+        return chunk.map((r): BulkAddResult => {
+          const no = r.data.containerNo.toUpperCase();
+          const hit = list.find((x) => Number(x?.rowNo) === r.rowNo) ?? list.find((x) => String(x?.containerNo ?? '').toUpperCase() === no);
+          if (!hit) return { rowNo: r.rowNo, containerNo: r.data.containerNo, ok: false, error: 'The server sent no result for this row.' };
+          const ok = hit.ok === true || hit.success === true || /^(added|created|ok|success)$/i.test(String(hit.status ?? ''));
+          return { rowNo: r.rowNo, containerNo: r.data.containerNo, ok, error: ok ? '' : String(hit.error ?? hit.message ?? 'Not added.') };
+        });
+      }),
+      tap((results) => results.forEach((x) => onEach?.(x))),
+      catchError((err) => {
+        if ([404, 405, 501].includes(err?.status)) {
+          noRoute();
+          return this.addOneByOne(chunk, onEach);
+        }
+        const error = saveError(err);
+        const failed = chunk.map((r): BulkAddResult => ({ rowNo: r.rowNo, containerNo: r.data.containerNo, ok: false, error }));
+        failed.forEach((x) => onEach?.(x));
+        return of(failed);
+      }),
+    );
+  }
+
+  /** Fallback while the bulk route is missing: POST /inventory/containers once per row, 3 at a time. */
+  private addOneByOne(chunk: BulkRow[], onEach?: (r: BulkAddResult) => void): Observable<BulkAddResult[]> {
+    return from(chunk).pipe(
       mergeMap(
-        (d) =>
-          this.api.addContainer(containerBody(d)).pipe(
-            map((): BulkAddResult => ({ containerNo: d.containerNo, ok: true, error: '' })),
-            catchError((err) => of<BulkAddResult>({ containerNo: d.containerNo, ok: false, error: saveError(err) })),
-            tap((r) => onEach?.(r)),
+        (r) =>
+          this.api.addContainer(containerBody(r.data)).pipe(
+            map((): BulkAddResult => ({ rowNo: r.rowNo, containerNo: r.data.containerNo, ok: true, error: '' })),
+            catchError((err) => of<BulkAddResult>({ rowNo: r.rowNo, containerNo: r.data.containerNo, ok: false, error: saveError(err) })),
+            tap((x) => onEach?.(x)),
           ),
         3,
       ),
       toArray(),
-      tap((results) => {
-        const added = results.filter((r) => r.ok).length;
-        if (added) this.reloadAfterAdd();
-      }),
     );
   }
 

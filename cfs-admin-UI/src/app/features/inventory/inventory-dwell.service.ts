@@ -23,6 +23,56 @@ export { DWELL_BUCKETS };
  * its latest gate event is a Gate In, and its dwell is the time since that Gate In. The in-yard total comes from the
  * Dashboard's In Yard KPI logic, evaluated at the date picked on the Inventory page (now when none is picked).
  */
+/** One dwell tier as the summary API names it, with its day range (max = Infinity for the last). */
+export interface DwellTier {
+  label: string;
+  min: number;
+  max: number;
+  count: number;
+  /** The count for the previous period, when the API sends it. */
+  previous: number | null;
+}
+
+/** GET /inventory/dwell/summary, read. */
+export interface DwellSummary {
+  total: number;
+  counts: number[];
+  tiers: DwellTier[];
+  /** Average days in yard, when sent. */
+  avgDays: number | null;
+  previousTotal: number | null;
+}
+
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+
+/** Reads the summary: the server's tier labels and ranges when it sends them, else the shared DWELL_BUCKETS. */
+export function parseDwellTiers(s: any, counts: (v: any) => number[] | null): DwellSummary | null {
+  const raw = pick(s, 'tiers', 'distribution', 'buckets');
+  const c = counts(raw);
+  if (!c) return null;
+  const list: any[] = Array.isArray(raw) ? raw : [];
+  const tiers = DWELL_BUCKETS.map((b, i): DwellTier => {
+    const t = list[i] && typeof list[i] === 'object' ? list[i] : {};
+    const min = numOrNull(pick(t, 'min', 'from'));
+    const max = numOrNull(pick(t, 'max', 'to'));
+    const label = String(pick(t, 'label', 'name') ?? '').trim();
+    return {
+      label: label ? label.replace(/^>\s*/, '> ') : b.label,
+      min: min ?? b.min,
+      max: max ?? (min != null && i === DWELL_BUCKETS.length - 1 ? Infinity : b.max),
+      count: c[i],
+      previous: numOrNull(pick(t, 'previousCount', 'previous')),
+    };
+  });
+  return {
+    total: Number(pick(s, 'inYard', 'total', 'totalContainers', 'totalInYard') ?? c.reduce((a, b) => a + b, 0)),
+    counts: c,
+    tiers,
+    avgDays: numOrNull(pick(s, 'avgDwellDays', 'averageDwellDays')),
+    previousTotal: numOrNull(pick(s, 'previousInYard')),
+  };
+}
+
 @Injectable({ providedIn: 'root' })
 export class InventoryDwellService {
   private readonly gate = inject(GateEventService);
@@ -31,8 +81,13 @@ export class InventoryDwellService {
   private readonly inventory = inject(InventoryService);
   private readonly api = inject(InventoryApiService);
 
-  /** GET /inventory/dwell/summary: containers per dwell tier (0-3, 4-7, 8-14, 15-30, >30) and the total. Null until (unless) the API answers in that shape. */
-  public readonly apiTiers = signal<{ total: number; counts: number[] } | null>(null);
+  /**
+   * GET /inventory/dwell/summary: containers per dwell tier and the total. The server names each tier and gives its day
+   * range (min / max, max null for the last), e.g. 0-3, 4-7, 8-15, 16-30, >30 for tierDays 3, 7, 15, 30; screens show
+   * those labels and filter with those ranges so a card's count equals the list filtered by it. Null until (unless) the
+   * API answers in that shape.
+   */
+  public readonly apiTiers = signal<DwellSummary | null>(null);
 
   private readonly visits = signal<any[]>([]);
   /** False until the gate visits have loaded (or failed), so a page can show a placeholder instead of zeros. */
@@ -86,10 +141,7 @@ export class InventoryDwellService {
       return n.length === DWELL_BUCKETS.length && n.every((x) => !isNaN(x)) ? n : null;
     };
     this.api.dwellSummary().subscribe({
-      next: (s) => {
-        const c = counts(pick(s, 'tiers', 'distribution', 'buckets'));
-        this.apiTiers.set(c ? { counts: c, total: Number(pick(s, 'inYard', 'total', 'totalContainers', 'totalInYard') ?? c.reduce((a, b) => a + b, 0)) } : null);
-      },
+      next: (s) => this.apiTiers.set(parseDwellTiers(s, counts)),
       error: () => {},
     });
   }
@@ -247,7 +299,7 @@ export class InventoryDwellService {
     // Now (no date picked): GET /inventory/dwell/summary, one call. A picked date: counted from the gate visits.
     const api = this.apiTiers();
     if (api && !this.inventory.rangeTo() && !this.inventory.dateFilter()) {
-      const bars = DWELL_BUCKETS.map((b, i) => ({ ...b, count: api.counts[i], percent: api.total ? Math.min(100, +((api.counts[i] / api.total) * 100).toFixed(1)) : 0 }));
+      const bars = DWELL_BUCKETS.map((b, i) => ({ ...b, label: api.tiers[i].label, min: api.tiers[i].min, max: api.tiers[i].max, count: api.counts[i], percent: api.total ? Math.min(100, +((api.counts[i] / api.total) * 100).toFixed(1)) : 0 }));
       return { total: api.total, bars };
     }
     const at = this.at();

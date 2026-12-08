@@ -5,7 +5,11 @@
   <div class="flex flex-wrap items-center gap-3">
     <div class="pagination-info font-medium">
       @if (totalItems() > 0) {
+        @if (shownTotal() !== null) {
+          <span data-shown-total>Page <strong class="font-bold text-slate-900 dark:text-white">{{ currentPage() }}</strong> of <strong class="font-bold text-slate-900 dark:text-white">{{ totalPages() }}</strong> · <strong class="font-bold text-slate-900 dark:text-white">{{ shownTotal() }}</strong> {{ itemLabel() }}</span>
+        } @else {
         <span>Showing <strong class="font-bold text-slate-900 dark:text-white">{{ startIndex() }}</strong> to <strong class="font-bold text-slate-900 dark:text-white">{{ endIndex() }}</strong> of <strong class="font-bold text-slate-900 dark:text-white">{{ totalItems() }}</strong> {{ itemLabel() }}</span>
+        }
       } @else {
         <span>No {{ itemLabel() }} to display</span>
       }

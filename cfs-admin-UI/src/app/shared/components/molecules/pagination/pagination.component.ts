@@ -15,6 +15,12 @@ export class PaginationComponent {
   public readonly pageSize = input<number>(10);
   public readonly pageSizeOptions = input<number[]>([5, 10, 20, 50, 100]);
   public readonly itemLabel = input<string>('items');
+  /**
+   * The number of items to show when the pages are counted in something else (Gate Events All tab: pages of visits,
+   * each visit 1 or 2 event rows). Then the footer reads "Page 3 of 788 · 8,865 events"; the page count still comes
+   * from totalItems, so there is no empty page at the end.
+   */
+  public readonly shownTotal = input<number | null>(null);
   public readonly showPageSize = input<boolean>(true);
 
   public readonly pageChange = output<number>();

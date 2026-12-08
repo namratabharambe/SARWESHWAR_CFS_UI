@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, concat, finalize, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray } from 'rxjs';
 import { environment } from 'environment/environment';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
@@ -220,6 +220,10 @@ export class InventoryApiService {
     );
   }
 
+  /** GET /inventory/containers/export: the whole filtered list (same filters as /containers, no paging) as a CSV file. */
+  public exportContainers(q: ContainerQuery = {}): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.base}/containers/export`, { params: this.params({ ...q }), responseType: 'blob', observe: 'response' });
+  }
   public containers(q: ContainerQuery = {}): Observable<any> {
     return this.http.get(`${this.base}/containers`, { params: this.params({ ...q }) });
   }
@@ -264,7 +268,11 @@ export class InventoryApiService {
   public addContainer(body: Record<string, unknown>): Observable<any> {
     return this.http.post(`${this.base}/containers`, body);
   }
-  /** PUT /inventory/containers/{no}: edit a container's basic data, including its number (backend API pending). */
+  /** POST /inventory/containers/bulk: up to 500 containers in one request; 200 with a result per row (rowNo, ok, error). */
+  public addContainersBulk(body: { fileName?: string; items: Record<string, unknown>[] }): Observable<any> {
+    return this.http.post(`${this.base}/containers/bulk`, body);
+  }
+  /** PUT /inventory/containers/{no}: edit a container's basic data; a new containerNo renames it everywhere (atomic). */
   public updateContainer(no: string, body: Record<string, unknown>): Observable<any> {
     return this.http.put(this.container(no), body);
   }

@@ -191,12 +191,12 @@ export class BulkUploadModalComponent {
   }
 
   public addAll(): void {
-    const list = this.ready().map((r) => r.data!);
+    const list = this.ready().map((r) => ({ rowNo: r.line, data: r.data! }));
     if (!list.length || this.busy()) return;
     this.busy.set(true);
     this.results.set(new Map());
     this.inventory
-      .addInventoryBulk(list, (r) => this.results.update((m) => new Map(m).set(r.containerNo, r)))
+      .addInventoryBulk(list, (r) => this.results.update((m) => new Map(m).set(r.containerNo, r)), this.fileName() || undefined)
       .subscribe({
         next: (all) => {
           const added = all.filter((r) => r.ok).length;

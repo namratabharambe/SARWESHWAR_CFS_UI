@@ -1,5 +1,5 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
-import { catchError, forkJoin, map } from 'rxjs';
+import { Observable, catchError, concat, forkJoin, map, of, switchMap, toArray } from 'rxjs';
 import { ClientService } from 'shared/services/client.service';
 import { RoleService } from 'shared/services/role.service';
 import { SiteService } from 'shared/services/site.service';
@@ -322,7 +322,7 @@ export class UsersComponent {
     const siteId = this.apiSites().find((x) => x.name === d.site && x.clientId === clientId)?.id;
     const isCreate = d.mode === 'create';
     const call = editing
-      ? this.api.updateDetails(editing.id, { firstName: first, lastName: last, email: editing.email, mobileNumber: d.phone || null })
+      ? this.api.updateDetails(editing.id, { firstName: first, lastName: last, email: editing.email, mobileNumber: d.phone || null }).pipe(switchMap(() => this.changeRole(editing, d)))
       : isCreate
       ? this.api.createUser({
           UserName: d.username.trim() || d.email,
@@ -346,6 +346,32 @@ export class UsersComponent {
       },
       error: (e) => this.toast.show(apiError(e, 'The user could not be saved.'), 'error'),
     });
+  }
+
+  /**
+   * Edit User: a changed role or site is saved through the user's roles. The new role is given first (a site role when a
+   * site is picked, else a client role, as when the user is created), then the old ones are taken away, so the user is
+   * never left without a role. Nothing is called when role and site are unchanged.
+   */
+  private changeRole(editing: User, d: UserDraft): Observable<unknown> {
+    const a = this.fromApi().find((u) => u.id === editing.id);
+    if (!a || a.isSystemAdmin || !d.role) return of(null);
+    const clientId = a.clientId ?? this.tenantStore.tenants().find((t) => t.name === editing.tenant)?.id;
+    const siteId = d.site ? this.apiSites().find((x) => x.name === d.site && (!clientId || x.clientId === clientId))?.id : undefined;
+    const oldSites = a.assignedSites ?? [];
+    const sameSite = !!siteId && oldSites.length === 1 && oldSites[0].siteId === siteId && oldSites[0].role === d.role;
+    const sameClient = !siteId && !oldSites.length && a.roleName === d.role;
+    if (sameSite || sameClient) return of(null);
+    if (!siteId && !clientId) return of(null);
+
+    const give = siteId ? this.api.assignSiteRole(a.id, { SiteId: siteId, Role: d.role }) : this.api.assignClientRole(a.id, { ClientId: clientId!, Role: d.role });
+    // Old roles to take away: every site role other than the new one, and the client role when it differs. One that is
+    // already gone (404) is fine.
+    const removals = [
+      ...oldSites.filter((x) => !(x.siteId === siteId && x.role === d.role)).map((x) => this.api.removeSiteRole(a.id, x.siteId, x.role)),
+      ...(clientId && a.roleName && !oldSites.some((x) => x.role === a.roleName) && (siteId || a.roleName !== d.role) ? [this.api.removeClientRole(a.id, clientId, a.roleName)] : []),
+    ].map((r$) => r$.pipe(catchError((e) => (e?.status === 404 ? of(null) : (this.toast.show(apiError(e, 'The old role could not be removed; the user may have both roles.'), 'error'), of(null))))));
+    return give.pipe(switchMap(() => (removals.length ? concat(...removals).pipe(toArray()) : of(null))));
   }
 
   save(d: UserDraft): void {
