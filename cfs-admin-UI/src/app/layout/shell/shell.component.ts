@@ -377,7 +377,6 @@ export class ShellComponent {
         !this.auth.contextLoading() &&
         !this.switchingContext() &&
         !this.loadingSites() &&
-        !this.opMode() &&
         this.auth.selectedClientId() === s.clientId &&
         this.auth.selectedSiteId() === s.siteId &&
         this.auth.getUserId() === s.userId;
