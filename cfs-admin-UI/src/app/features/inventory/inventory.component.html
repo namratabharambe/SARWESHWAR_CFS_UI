@@ -297,6 +297,12 @@
                 class="h-14 cursor-pointer transition-colors duration-150 hover:bg-[#F4F9FF] dark:hover:bg-blue-950/20">
                 <td class="whitespace-nowrap px-4 py-3">
                   <span class="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400">{{ c.containerNo }}</span>
+                  @if (c.event) {
+                    <span data-event-pill class="ml-1.5 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0 align-middle text-[10px] font-extrabold uppercase"
+                      [ngClass]="c.event === 'Gate In' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'"
+                      [title]="c.event + ' at ' + fmtDateTime(c.eventAt || '')"><span class="material-icons text-[11px]">{{ c.event === 'Gate In' ? 'login' : 'logout' }}</span>{{ c.event }}</span>
+                    <div class="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400" data-event-time>{{ fmtDateTime(c.eventAt || '') }}</div>
+                  }
                   @if (hasHold(c)) {
                     <span data-held-badge class="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-0 align-middle text-[10px] font-extrabold uppercase text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" title="This container is on hold"><span class="material-icons text-[11px]">lock</span>On Hold</span>
                   }
@@ -380,7 +386,7 @@
       [currentPage]="inventoryService.displayPage()"
       [pageSize]="inventoryService.pageSize()"
       [pageSizeOptions]="[10, 15, 25, 50, 100]"
-      itemLabel="containers"
+      [itemLabel]="inventoryService.eventMode() ? 'gate events' : 'containers'"
       (pageChange)="setPage($event)"
       (pageSizeChange)="setPageSize($event)" />
   </div>

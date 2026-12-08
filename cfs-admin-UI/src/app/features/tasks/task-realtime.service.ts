@@ -20,7 +20,7 @@ type State = 'Disconnected' | 'Connecting' | 'Connected' | 'Reconnecting';
 
 /**
  * One SignalR connection per eligible browser tab to the YardOps task hub (<yardOpsApiUrl>/tasks/hub). Messages are
- * invalidation hints: the task screens reload from REST; the 15 s polling stays as the fallback. Remote completions
+ * invalidation hints: the task screens reload from REST (no timed polling). Remote completions
  * show a toast through the existing TaskNotifier. Admin users in the operational shell only (initial release).
  */
 @Injectable({ providedIn: 'root' })

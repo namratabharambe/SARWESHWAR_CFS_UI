@@ -22,7 +22,8 @@ describe('yard map tiers', () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
-        { provide: InventoryApiService, useValue: { containers: (q: any) => of({ items: [{ containerNo: q.search, sizeType: SIZES[q.search] }] }) } },
+        // Sizes come from one list of the in-yard containers (allContainers), not a search per container.
+        { provide: InventoryApiService, useValue: { allContainers: () => of(Object.entries(SIZES).map(([containerNo, sizeType]) => ({ containerNo, sizeType }))) } },
         {
           provide: TaskApi,
           useValue: {

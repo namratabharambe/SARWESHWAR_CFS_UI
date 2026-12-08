@@ -197,6 +197,27 @@ export interface AdvancedQuery {
  * empty text / date fields are left out; Yes / No become true / false. Truck Number has no API filter, so it is not sent.
  * includeNullYardLocation=true: every record, containers without a yard slot too.
  */
+/**
+ * A date range bound as the API needs it: the user's local time (the site's, IST) as a UTC instant, like Gate Events
+ * sends. The server reads a date without a zone as UTC, so "7 Dec" used to mean 05:30 7 Dec to 05:29 8 Dec IST, and
+ * a bare To day ended at its midnight (a one-day range returned 0).
+ * - "2026-12-07" → From 2026-12-06T18:30:00Z, To 2026-12-07T18:29:59Z (the whole local day)
+ * - "2026-12-07T10:30" (local, no seconds) → that minute; To runs to its :59 second
+ * - a value with a zone (Z / +05:30) is sent as it is
+ */
+export function rangeBound(v: string | undefined, end: boolean): string | undefined {
+  const t = (v ?? '').trim();
+  if (!t) return undefined;
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(t)) return t;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(t);
+  if (!m) return t;
+  const [, y, mo, d, hh, mm, ss] = m;
+  const local = hh === undefined
+    ? new Date(+y, +mo - 1, +d, end ? 23 : 0, end ? 59 : 0, end ? 59 : 0)
+    : new Date(+y, +mo - 1, +d, +hh, +mm, ss !== undefined ? +ss : end ? 59 : 0);
+  return local.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
 export function recordsParams(a: AdvancedQuery, page: number, pageSize: number): Record<string, string | number | boolean | undefined> {
   const all = (v: string) => v || 'All';
   const yesNo = (v: string) => (v === 'Yes' ? true : v === 'No' ? false : undefined);
@@ -206,7 +227,7 @@ export function recordsParams(a: AdvancedQuery, page: number, pageSize: number):
     status: all(a.status), byCargo: 'All', size: all(a.size), type: all(a.type), shippingLine: all(a.line), yardBlock: all(a.block),
     holdStatus: all(a.hold), location: 'All locations', dwell: 'All',
     containerNo: text(a.containerNo), customer: text(a.customer), booking: text(a.booking), boe: text(a.boe),
-    gateInFrom: text(a.gateInFrom), gateInTo: text(a.gateInTo), gateOutFrom: text(a.gateOutFrom), gateOutTo: text(a.gateOutTo),
+    gateInFrom: rangeBound(a.gateInFrom, false), gateInTo: rangeBound(a.gateInTo, true), gateOutFrom: rangeBound(a.gateOutFrom, false), gateOutTo: rangeBound(a.gateOutTo, true),
     dwellMin: text(a.dwellMin), dwellMax: text(a.dwellMax), hazardous: yesNo(a.hazardous), reefer: yesNo(a.reefer),
   };
 }

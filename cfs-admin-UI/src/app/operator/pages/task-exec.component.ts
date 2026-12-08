@@ -2,7 +2,7 @@ import { typeName } from 'app/features/tasks/task-models';
 import { Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Location } from '@angular/common';
-import { interval, map } from 'rxjs';
+import { map } from 'rxjs';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { Task } from 'app/features/tasks/task-store';
@@ -254,13 +254,10 @@ export class TaskExecComponent {
         this.poll();
       });
     });
-    // Every 7 s while the task is In Progress on this screen: GET /tasks/{id}/status (see poll).
-    // ponytail: polling; a push from the server (SignalR) would replace it.
-    interval(7_000).pipe(takeUntilDestroyed()).subscribe(() => this.poll());
   }
 
   /**
-   * Asks the server for the task's status while it is In Progress here. Completed (the yard reported the drop): the task
+   * Asks the server for the task's status once, when the task is opened In Progress here (no repeats). Completed (the yard reported the drop): the task
    * is finished automatically (see autoDone).
    */
   private poll(): void {
@@ -275,7 +272,7 @@ export class TaskExecComponent {
           this.autoDone(t);
         }
       },
-      error: () => undefined, // next try in 7 s
+      error: () => undefined, // checked again when the task is opened again
     });
   }
 

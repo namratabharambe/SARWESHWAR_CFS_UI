@@ -1,6 +1,6 @@
 import { Injectable, computed, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, finalize, from, map, mergeMap, of, shareReplay, tap, toArray } from 'rxjs';
+import { Observable, catchError, finalize, from, last, map, of, shareReplay, tap } from 'rxjs';
 import { DEFAULT_GATES, type YardGate } from './gate-layer';
 import { ApiUrlService } from 'core/services/api.url.service';
 import {
@@ -519,30 +519,27 @@ export class YardMapService {
   /** Real size of each placed container (inventory API, i.e. what the gate recorded), by container number. */
   private readonly sizes = signal<Map<string, 20 | 40>>(new Map());
 
-  /** Looks up, once each, the size of placed containers not known yet (one small search per container). */
-  /** Containers whose size is being looked up (so the same one is not asked twice). */
-  private readonly sizing = new Set<string>();
+  /**
+   * Sizes of the containers in the yard, loaded ONCE per session: GET /inventory/containers for In Yard + Overstay
+   * (pages of 200, about 11 calls for 2,100 containers) instead of one search per placed container, which re-asked
+   * every container it could not find each time a yard screen opened. A container placed after this load is drawn
+   * from the size its task / yard event sends (or as a 20 ft) until the next sign-in.
+   */
+  private sizesAsked = false;
   private loadSizes(containerNos: string[]): void {
     const known = this.sizes();
-    const todo = [...new Set(containerNos.filter((n) => n && !known.has(n) && !this.sizing.has(n)))];
-    if (!todo.length) return;
-    todo.forEach((n) => this.sizing.add(n));
-    // At most 2 lookups at a time: the browser sends only about 6 requests at once to one server, and hundreds of
-    // lookups fired together queued every other call (e.g. Create Task > AI Suggestion) behind them for minutes.
-    from(todo).pipe(
-      mergeMap(
-        (no) =>
-          this.inventoryApi.containers({ search: no, page: 1, pageSize: 5 }).pipe(
-            map((r) => [no, footOf(rowsOf(r).find((x: any) => String(x.containerNo ?? '').toUpperCase() === no)?.sizeType)] as const),
-            catchError(() => of([no, undefined] as const)),
-          ),
-        2,
-      ),
-      toArray(),
-    ).subscribe((pairs) => {
-      todo.forEach((n) => this.sizing.delete(n));
+    if (this.sizesAsked || !containerNos.some((n) => n && !known.has(n))) return;
+    this.sizesAsked = true;
+    this.inventoryApi.allContainers({ yardStatus: ['In Yard', 'Overstay'] }).pipe(
+      last(), // allContainers sends page 1 first, then the whole list
+      catchError(() => of([] as any[])),
+    ).subscribe((rows) => {
       const next = new Map(this.sizes());
-      for (const [no, ft] of pairs) if (ft) next.set(no, ft);
+      for (const r of rows) {
+        const no = String(r?.containerNo ?? '').trim().toUpperCase();
+        const ft = footOf(r?.sizeType);
+        if (no && ft) next.set(no, ft);
+      }
       this.sizes.set(next);
     });
   }
@@ -609,7 +606,7 @@ export class YardMapService {
     const placements = drops
       .filter((d) => d.containerNo && !/cancel|fail/i.test(d.status))
       // Size: the container's own (inventory / gate), else what drop-locations says, else the slot number decides.
-      .map((d) => ({ d, at: dropSlots(d.location, this.sizes().get(d.containerNo) ?? footOf(d.containerSize)) }))
+      .map((d) => ({ d, at: dropSlots(d.location, this.sizes().get(d.containerNo.trim().toUpperCase()) ?? footOf(d.containerSize)) }))
       .filter((p): p is { d: DropLocation; at: NonNullable<ReturnType<typeof dropSlots>> } => !!p.at)
       // Containers already in the yard first, in the order they were put down; drops still to happen go on top of them
       // (an old open task must not slide under containers that have since been placed).

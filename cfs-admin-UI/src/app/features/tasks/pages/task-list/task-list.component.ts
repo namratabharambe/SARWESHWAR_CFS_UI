@@ -467,9 +467,8 @@ export class TaskListComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.pageSub?.unsubscribe());
-    // Auto refresh: new / changed tasks show without pressing Refresh (also on the workbench, which embeds this list).
-    this.store.watch().pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe();
-    // Live updates (SignalR, when enabled): reload at once on task events; the 15 s watch above stays as the fallback.
+    // Loaded once when opened; no timed re-checks. Live updates (SignalR, when enabled) reload only when the backend
+    // sends a task event; otherwise Refresh reloads.
     this.store.watchLive().pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe();
     this.cTyped
       .pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => this.containers.search(q)), takeUntilDestroyed(inject(DestroyRef)))

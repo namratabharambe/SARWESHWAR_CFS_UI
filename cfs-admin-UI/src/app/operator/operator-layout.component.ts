@@ -86,12 +86,6 @@ export class OperatorLayoutComponent {
   readonly s = inject(OperatorStore);
   readonly prefs = inject(OperatorPrefs);
   private readonly tasks = inject(TaskStore);
-  /**
-   * New / changed tasks (created in the Tasks module or on another device) show here without a reload: while the operator
-   * module is open and the tab visible, one 1-row call every 15 s; the task list reloads only when that newest task changes.
-   * ponytail: polling; switch to a push channel (SignalR) if the backend gets one.
-   */
-  private readonly watch = this.tasks.watch().pipe(takeUntilDestroyed()).subscribe();
   /** Every 15 s while the tab is visible: the yard's pick / drop for a task the operator is working on (see autoProgress). */
   private readonly yardWatch =
     typeof document === 'undefined'

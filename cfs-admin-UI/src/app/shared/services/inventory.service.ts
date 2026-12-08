@@ -15,7 +15,7 @@ import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, pagedTotal, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
-import { AdvancedQuery, EMPTY_ADVANCED, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, recordsParams, statusMatches } from 'shared/types/inventory/inventory-view';
+import { AdvancedQuery, EMPTY_ADVANCED, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, rangeBound, recordsParams, statusMatches } from 'shared/types/inventory/inventory-view';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
@@ -136,11 +136,12 @@ export class InventoryService {
     p['dwell'] = set(this.dwellFilter()) || 'All';
     p['containerNo'] ??= this.containerFilter().replace(/\s+/g, '') || undefined;
     p['search'] = this.filter().searchQuery?.trim() || undefined;
-    p['date'] = this.dateFilter() ? day(this.dateFilter()) : undefined;
-    // With a picked time: yyyy-mm-ddTHH:mm:ss (To ends at :59); else just the day.
-    const at = (v: string, end: boolean) => (/T\d{2}:\d{2}/.test(v) ? `${day(v)}T${v.slice(11, 16)}:${end ? '59' : '00'}` : day(v));
-    p['gateInFrom'] ??= this.rangeFrom() ? at(this.rangeFrom(), false) : undefined;
-    p['gateInTo'] ??= this.rangeTo() ? at(this.rangeTo(), true) : undefined;
+    // Date / range: the local (IST) day or minute as a UTC instant (rangeBound), as Gate Events sends it. The API's own
+    // date=yyyy-mm-dd is a UTC day (05:30 to 05:29 IST), so a single date goes as that local day's gateIn range instead.
+    const at = (v: string, end: boolean) => rangeBound(/T\d{2}:\d{2}/.test(v) ? `${day(v)}T${v.slice(11, 16)}` : day(v), end);
+    const one = this.dateFilter() && !this.rangeFrom() && !this.rangeTo() ? this.dateFilter() : '';
+    p['gateInFrom'] ??= this.rangeFrom() ? at(this.rangeFrom(), false) : one ? at(one, false) : undefined;
+    p['gateInTo'] ??= this.rangeTo() ? at(this.rangeTo(), true) : one ? at(one, true) : undefined;
     p['sort'] = this.sortBy().replace('-', '_'); // date-desc -> date_desc
     return p;
   });
@@ -148,7 +149,16 @@ export class InventoryService {
   public readonly serverPage = signal<{ items: ContainerInventoryItem[]; total: number } | null>(null);
   public readonly pageLoading = signal(false);
   private pageSub?: Subscription;
+  /**
+   * With a date (or date range) on the Inventory screen the table lists gate EVENTS, like Gate Events: a container
+   * that came in and went out in the range is two rows (Gate In, Gate Out), so the counts match.
+   */
+  public readonly eventMode = computed(() => !!(this.dateFilter() || this.rangeFrom() || this.rangeTo()));
+  /** Every event row for the current filters (all pages of both calls), reused while only the page changes. */
+  private eventCache: { key: string; rows: ContainerInventoryItem[] } | null = null;
+
   public loadPage(): void {
+    if (this.eventMode()) return this.loadEventPage();
     this.pageSub?.unsubscribe();
     this.pageLoading.set(true);
     this.pageSub = this.api.records(this.tableQuery()).subscribe({
@@ -163,6 +173,62 @@ export class InventoryService {
       },
     });
   }
+  /**
+   * Event list: GET /containers/records twice with the same filters, once by gate-in time (gateInFrom / To) and once
+   * by gate-out time (gateOutFrom / To), every page of each. A record whose gate-in time equals its gate-out time is a
+   * gate-out with no gate-in (the gate saw only the departure), so it is not a Gate In row. Rows sorted by event time,
+   * paged here.
+   * ponytail: loads every event in the range (pages of 100); move to a server event list if ranges get large.
+   */
+  private loadEventPage(): void {
+    const q = { ...this.tableQuery() };
+    delete q['page'];
+    delete q['pageSize'];
+    const key = JSON.stringify(q);
+    const show = (rows: ContainerInventoryItem[]) => {
+      const start = (this.currentPage() - 1) * this.pageSize();
+      this.serverPage.set({ items: rows.slice(start, start + this.pageSize()), total: rows.length });
+      this.pageLoading.set(false);
+    };
+    if (this.eventCache?.key === key) return show(this.eventCache.rows);
+    this.pageSub?.unsubscribe();
+    this.pageLoading.set(true);
+    const outQ: Record<string, string | number | boolean | undefined> = { ...q, gateOutFrom: q['gateInFrom'], gateOutTo: q['gateInTo'] };
+    delete outQ['gateInFrom'];
+    delete outQ['gateInTo'];
+    const every = (query: Record<string, any>): Observable<ContainerInventoryItem[]> =>
+      this.api.records({ ...query, page: 1, pageSize: 100 }).pipe(
+        mergeMap((first) => {
+          const total = Number(pick(first, 'totalCount', 'total') ?? 0);
+          const pages = Math.min(Math.ceil(total / 100), 100);
+          const rest = Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2);
+          return from(rest).pipe(
+            mergeMap((page) => this.api.records({ ...query, page, pageSize: 100 }), 4),
+            toArray(),
+            map((more) => [first, ...more].flatMap((r) => rowsOf(r).map(toInventoryItem))),
+          );
+        }),
+      );
+    const desc = !this.sortBy().endsWith('asc');
+    this.pageSub = every(q).pipe(
+      mergeMap((ins) => every(outQ).pipe(map((outs) => ({ ins, outs })))),
+    ).subscribe({
+      next: ({ ins, outs }) => {
+        const time = (s?: string) => parseAnyDate(s)?.getTime() ?? 0;
+        const rows: ContainerInventoryItem[] = [
+          ...ins.filter((c) => !(c.gateOutDate && c.arrivalDate === c.gateOutDate)).map((c) => ({ ...c, id: `${c.id}|in`, event: 'Gate In' as const, eventAt: c.arrivalDate })),
+          ...outs.filter((c) => c.gateOutDate).map((c) => ({ ...c, id: `${c.id}|out`, event: 'Gate Out' as const, eventAt: c.gateOutDate })),
+        ].sort((a, b) => (desc ? time(b.eventAt) - time(a.eventAt) : time(a.eventAt) - time(b.eventAt)));
+        this.eventCache = { key, rows };
+        show(rows);
+      },
+      error: () => {
+        this.serverPage.set({ items: [], total: 0 });
+        this.pageLoading.set(false);
+      },
+    });
+  }
+
   /** Rows matching the filters: the server's total while paging there, else the filtered list. */
   public readonly listTotal = computed(() => (this.serverPaged() && this.serverPage() ? this.serverPage()!.total : this.filteredContainers().length));
   /** Table spinner: the page request while paging on the server, else the every-container load. */

@@ -75,6 +75,7 @@ export class InventoryComponent {
     return tone[s];
   }
   public readonly gateIn = (c: ContainerInventoryItem): string => fmtDateTime(c.arrivalDate || c.lastUpdated);
+  public readonly fmtDateTime = fmtDateTime;
 
   public readonly searchFocus = signal<boolean>(false);
   public readonly rowMenu = signal<string>('');
