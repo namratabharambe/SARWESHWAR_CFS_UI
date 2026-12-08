@@ -22,6 +22,7 @@
     "INVENTORY": "Inventory",
     "REPORTS": "Reports",
     "ALERTS": "Alerts",
+    "CUSTOMS_HOLDS": "Retenues Douanières",
     "STACKER_OPERATOR": "Opérateur Gerbeur",
     "YARD_MAP": "Plan du Parc"
   },

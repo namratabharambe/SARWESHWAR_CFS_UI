@@ -385,3 +385,12 @@
     border-radius: 2px;
   }
 }
+
+// Customs Hold Summary (customs officers): same layout as the Gate Summary card.
+.hold-on {
+  --gate-fg: #be123c;
+  --gate-bg: #ffe4e6;
+}
+.hold-over .hold-ic { color: #d97706; }
+.hold-today .hold-ic { color: var(--db-accent); }
+.hold-released .hold-ic { color: #059669; }

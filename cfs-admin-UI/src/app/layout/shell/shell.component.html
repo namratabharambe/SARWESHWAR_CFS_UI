@@ -47,6 +47,14 @@
         </a>
       }
 
+      <!-- Customs Holds (customs officers) -->
+      @if (auth.hasModuleAccess('customs-holds')) {
+        <a routerLink="/customs-holds" routerLinkActive="active" class="nav-item" data-nav-customs (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">gpp_maybe</span>
+          <span class="nav-label-text">{{ 'NAV.CUSTOMS_HOLDS' | translate }}</span>
+        </a>
+      }
+
       <!-- Yard Map -->
       @if (auth.hasModuleAccess('yard-map')) {
         <a routerLink="/yard-map" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">

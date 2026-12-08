@@ -97,6 +97,12 @@ export const routes: Routes = [
         loadChildren: () => import('app/features/yard-map/yard-map.routes').then((m) => m.YARD_MAP_ROUTES),
       },
       {
+        // Customs Holds (customs officers)
+        path: AppRoutes.CUSTOMS_HOLDS,
+        canActivate: [moduleGuard('customs-holds')],
+        loadComponent: () => import('app/features/customs/customs-holds.component').then((m) => m.CustomsHoldsComponent),
+      },
+      {
         // Stacker Operator module
         path: AppRoutes.STACKER_OPERATOR,
         canActivate: [moduleGuard('stacker-operator')],

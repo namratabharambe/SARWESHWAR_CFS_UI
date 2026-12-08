@@ -12,10 +12,16 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h1 class="text-[28px] md:text-3xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ 'INVENTORY.TITLE' | translate }}</h1>
     <div class="flex flex-wrap items-center gap-2.5">
+      @if (store.canManageHolds()) {
+        <a routerLink="/customs-holds" [queryParams]="{ new: 1 }" data-top-create-hold class="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-sm ring-2 ring-red-600/20 transition-all hover:bg-red-700 active:scale-95 cursor-pointer">
+          <span class="material-icons text-base">lock</span><span>Create Hold</span>
+        </a>
+      }
       <a routerLink="/inventory/search"
         class="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-[#111a2e] dark:text-white">
         <span class="material-icons-outlined text-base">manage_search</span><span>Advanced Search</span>
       </a>
+      @if (auth.canAddContainers()) {
       <!-- Add Containers: one (form) or bulk (Excel template download + upload) -->
       <div class="relative">
         <button type="button" (click)="addMenuOpen.set(!addMenuOpen())" aria-haspopup="menu" [attr.aria-expanded]="addMenuOpen()" data-add-menu
@@ -36,6 +42,7 @@
           </div>
         }
       </div>
+      }
       <button type="button" (click)="showCards.set(!showCards())" [title]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'"
         class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-all hover:bg-slate-50 hover:text-brand dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-300">
         <span class="material-icons text-xl">{{ showCards() ? 'visibility' : 'visibility_off' }}</span>
@@ -290,6 +297,9 @@
                 class="h-14 cursor-pointer transition-colors duration-150 hover:bg-[#F4F9FF] dark:hover:bg-blue-950/20">
                 <td class="whitespace-nowrap px-4 py-3">
                   <span class="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400">{{ c.containerNo }}</span>
+                  @if (hasHold(c)) {
+                    <span data-held-badge class="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-0 align-middle text-[10px] font-extrabold uppercase text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" title="This container is on hold"><span class="material-icons text-[11px]">lock</span>On Hold</span>
+                  }
                 </td>
 
                 <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-400">{{ sizeLabel(c) }}</td>
@@ -317,7 +327,7 @@
 
                 <td class="whitespace-nowrap px-4 py-3">
                   <span class="inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold"
-                    [ngClass]="hasHold(c) ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'">{{ hasHold(c) ? 'Yes' : 'No' }}</span>
+                    [ngClass]="hasHold(c) ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'">{{ hasHold(c) ? 'On Hold' : 'No' }}</span>
                 </td>
 
                 <td class="whitespace-nowrap px-4 py-3">
@@ -338,7 +348,7 @@
                     <ul class="fixed z-[60] w-48 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" [style.top.px]="rowMenuPos().top" [style.bottom.px]="rowMenuPos().bottom" [style.right.px]="rowMenuPos().right" (click)="rowMenu.set('')">
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="openDetail(c)">View Details</button></li>
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="requestMove(c)">Move Container</button></li>
-                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'createHold', c })">Create Hold</button></li>
+                      @if (store.canManageHolds()) {<li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'createHold', c })">Create Hold</button></li>}
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="locate(c)">Locate on Yard Map</button></li>
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'printCard', c })">Print Container Card</button></li>
                       <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" [routerLink]="['/tasks/create']" [queryParams]="{ container: c.containerNo }">Create Task</button></li>

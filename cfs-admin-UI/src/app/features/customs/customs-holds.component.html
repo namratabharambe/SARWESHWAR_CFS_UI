@@ -1,0 +1,282 @@
+<div class="customs-view flex flex-col gap-4">
+  @if (toast()) {
+    <div class="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md dark:bg-white/95 dark:text-slate-900" role="status">
+      <span class="material-icons text-base text-emerald-400 dark:text-emerald-600">check_circle</span>
+      <span>{{ toast() }}</span>
+    </div>
+  }
+
+  <!-- Title row -->
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h1 class="text-[28px] md:text-3xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Customs Holds</h1>
+      <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Containers held by customs cannot be moved or gated out until the hold is released.</p>
+    </div>
+    @if (store.canManage()) {
+    <button type="button" data-new-hold (click)="openNew()" class="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-sm ring-2 ring-red-600/20 transition-all hover:bg-red-700 active:scale-95 cursor-pointer">
+      <span class="material-icons text-base">lock</span><span>Create Hold</span>
+    </button>
+    } @else {
+    <span class="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800" data-view-only><span class="material-icons-outlined text-base">visibility</span>View only: holds are created and released by customs officers</span>
+    }
+  </div>
+
+  <!-- KPI cards -->
+  <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Hold totals">
+    @for (k of kpis(); track k.label) {
+      <div class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white p-4 shadow-xs dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" [ngClass]="k.tone">
+            <span class="material-icons-outlined text-xl">{{ k.icon }}</span>
+          </div>
+          <div class="overflow-hidden">
+            <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">{{ k.label }}</span>
+            <strong class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white" [attr.data-kpi]="k.label">{{ k.value }}</strong>
+          </div>
+        </div>
+      </div>
+    }
+  </section>
+
+  <!-- Table card -->
+  <div class="table-card overflow-hidden rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white shadow-xs dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
+    <!-- Toolbar: search left, status tabs right -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+      <div class="relative flex min-w-[260px] max-w-lg flex-1 items-center">
+        <span class="material-icons pointer-events-none absolute left-3 text-base text-slate-400">search</span>
+        <input type="search" data-hold-search
+          class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          placeholder="Search container, reason, material or hold ref" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+      </div>
+      <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Hold status">
+        @for (t of tabs; track t) {
+          <button type="button" role="tab" [attr.aria-selected]="tab() === t" (click)="tab.set(t)"
+            class="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
+            [class.bg-brand]="tab() === t" [class.text-white]="tab() === t"
+            [class.bg-slate-100]="tab() !== t" [class.text-slate-600]="tab() !== t" [class.hover:bg-slate-200]="tab() !== t"
+            [class.dark:bg-slate-800]="tab() !== t" [class.dark:text-slate-300]="tab() !== t">
+            {{ t === 'Active' ? 'On Hold' : t }} ({{ count(t) }})
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-center text-xs text-slate-700 dark:text-slate-300">
+        <thead class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
+          <tr>
+            <th class="whitespace-nowrap px-4 py-3.5">Container No.</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Hold Ref / Type</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Reason</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Material / Cargo</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Held By</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Held On</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Held For</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Status</th>
+            <th class="whitespace-nowrap px-4 py-3.5">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          @for (h of rows(); track h.ref) {
+            <tr class="h-14 transition-colors duration-150 hover:bg-[#F4F9FF] dark:hover:bg-blue-950/20" data-hold-row>
+              <td class="whitespace-nowrap px-4 py-3">
+                <a class="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400" [routerLink]="['/inventory/container', h.containerNo]">{{ h.containerNo }}</a>
+                <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ meta(h) }}</p>
+              </td>
+              <td class="whitespace-nowrap px-4 py-3">
+                <span class="font-mono font-bold text-[#0f2851] dark:text-white">{{ h.ref }}</span>
+                <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ h.type }}</p>
+              </td>
+              <td class="max-w-[240px] px-4 py-3 text-left">
+                <span class="font-semibold text-slate-800 dark:text-slate-100">{{ h.reason }}</span>
+                @if (h.notes) {<p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Note: {{ h.notes }}</p>}
+              </td>
+              <td class="max-w-[200px] px-4 py-3">{{ h.material || '—' }}</td>
+              <td class="whitespace-nowrap px-4 py-3 font-medium">{{ h.createdBy }}</td>
+              <td class="whitespace-nowrap px-4 py-3">{{ when(h.createdAt) }}</td>
+              <td class="whitespace-nowrap px-4 py-3 font-mono font-bold" [class.text-rose-600]="h.status === 'Active' && over48(h)">{{ duration(h) }}</td>
+              <td class="whitespace-nowrap px-4 py-3">
+                <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                  [ngClass]="h.status === 'Active' ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'">
+                  <span class="material-icons text-[12px]">{{ h.status === 'Active' ? 'lock' : 'lock_open' }}</span>{{ h.status === 'Active' ? 'On Hold' : 'Released' }}
+                </span>
+                @if (h.status === 'Released') {
+                  <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ h.releasedBy }} · {{ when(h.releasedAt) }}</p>
+                  @if (h.releaseNote) {<p class="mt-0.5 max-w-[200px] whitespace-normal text-[11px] text-slate-500 dark:text-slate-400">Note: {{ h.releaseNote }}</p>}
+                }
+              </td>
+              <td class="whitespace-nowrap px-4 py-3">
+                <div class="flex items-center justify-center gap-1.5">
+                  <a [routerLink]="['/inventory/container', h.containerNo]" title="View container" aria-label="View container"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-brand dark:border-slate-700 dark:hover:bg-slate-800">
+                    <span class="material-icons-outlined text-base">visibility</span>
+                  </a>
+                  @if (h.status === 'Active' && store.canManage()) {
+                    <button type="button" data-release (click)="openRelease(h)"
+                      class="flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                      <span class="material-icons text-sm">lock_open</span>Release
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="9" class="p-10 text-center">
+                <span class="material-icons-outlined text-4xl text-slate-300 dark:text-slate-600">gpp_good</span>
+                <p class="mt-2 text-sm font-bold text-slate-600 dark:text-slate-300">{{ search() ? 'No holds match your search' : tab() === 'Released' ? 'No released holds yet' : 'No containers on hold' }}</p>
+                <p class="mt-0.5 text-xs text-slate-400">{{ search() ? 'Try another search or tab.' : store.canManage() ? 'Use "Create Hold" to hold a container.' : '' }}</p>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Create Hold -->
+@if (formOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" (click)="formOpen.set(false)">
+    <form class="relative flex max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#111a2e]"
+      role="dialog" aria-labelledby="hold-title" (click)="$event.stopPropagation()" (ngSubmit)="create()" novalidate>
+      <!-- Header -->
+      <div class="flex items-center justify-between border-b border-slate-100 px-6 py-5 dark:border-slate-800">
+        <div class="flex items-center gap-3">
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-red-600 text-white shadow-sm">
+            <span class="material-icons text-2xl">lock</span>
+          </div>
+          <div>
+            <h2 id="hold-title" class="text-lg font-black tracking-tight text-red-700 dark:text-red-300">Create Hold</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Fields with <span class="req">*</span> are required.</p>
+          </div>
+        </div>
+        <button type="button" (click)="formOpen.set(false)" aria-label="Close"
+          class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+          <span class="material-icons-outlined text-lg">close</span>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5 text-xs">
+        @if (tried() && (!validNo() || !reason().trim())) {
+          <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" role="alert">Please fill the required fields.</div>
+        }
+
+        <!-- 1. Container -->
+        <section class="sec">
+          <p class="sec-title"><span class="material-icons-outlined text-sm">inventory_2</span>Container</p>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label class="lbl" for="ch-no">Container No <span class="req">*</span></label>
+              <input id="ch-no" name="containerNo" appContainerNo data-f-container class="fld font-mono font-bold uppercase" [class.bad]="tried() && !validNo()" placeholder="e.g. MSCU1234567" [ngModel]="containerNo()" (ngModelChange)="setContainer($event)" />
+              <p class="hint" [class.err]="tried() && !validNo()">{{ tried() && !validNo() ? 'Enter 4 letters + 7 digits.' : '4 letters + 7 digits' }}</p>
+            </div>
+            <div>
+              <label class="lbl" for="ch-type">Hold Type <span class="req">*</span></label>
+              <select id="ch-type" name="type" class="fld" [ngModel]="type()" (ngModelChange)="type.set($event)">
+                @for (t of holdTypes; track t) {<option [value]="t">{{ t }}</option>}
+              </select>
+            </div>
+          </div>
+          @if (found()) {
+            <div class="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" data-found>
+              <span class="material-icons text-base">check_circle</span>In inventory: <b>{{ found() }}</b>
+            </div>
+          }
+          @if (alreadyHeld()) {
+            <div class="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+              <span class="material-icons text-base">warning</span>This container is already on hold. This adds another hold.
+            </div>
+          }
+        </section>
+
+        <!-- 2. Hold details -->
+        <section class="sec">
+          <p class="sec-title"><span class="material-icons-outlined text-sm">gpp_maybe</span>Hold details</p>
+          <div class="grid grid-cols-1 gap-3">
+            <div>
+              <label class="lbl flex justify-between" for="ch-reason"><span>Reason for Hold <span class="req">*</span></span><span class="font-medium text-slate-400">{{ reason().length }}/250</span></label>
+              <textarea id="ch-reason" name="reason" data-f-reason rows="3" maxlength="250" class="fld resize-none" [class.bad]="tried() && !reason().trim()"
+                placeholder="Why is this container held? e.g. Mis-declaration suspected, examination required" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
+              @if (tried() && !reason().trim()) {<p class="hint err">Reason is required.</p>}
+            </div>
+            <div>
+              <label class="lbl" for="ch-material">Material / Cargo</label>
+              <input id="ch-material" name="material" data-f-material class="fld" maxlength="200" placeholder="e.g. Electronic goods, 120 cartons" [ngModel]="material()" (ngModelChange)="material.set($event)" />
+              <p class="hint">What is inside the container. Filled from inventory when known.</p>
+            </div>
+            <div>
+              <label class="lbl" for="ch-notes">Notes</label>
+              <textarea id="ch-notes" name="notes" data-f-notes rows="2" maxlength="500" class="fld resize-none" placeholder="BOE no., officer instructions, reference" [ngModel]="notes()" (ngModelChange)="notes.set($event)"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <p class="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          <span class="material-icons text-base">info</span>The container shows "On Hold" in Inventory, and moving or gating it out is blocked until the hold is released.
+        </p>
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
+        <button type="button" (click)="formOpen.set(false)"
+          class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Cancel</button>
+        <button type="submit" data-f-submit
+          class="flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-red-700 active:scale-95">
+          <span class="material-icons text-sm">lock</span>Create Hold
+        </button>
+      </div>
+    </form>
+  </div>
+}
+
+<!-- Release -->
+@if (releasing(); as h) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" (click)="releasing.set(null)">
+    <div class="relative flex w-full max-w-lg flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#111a2e]"
+      role="dialog" aria-labelledby="release-title" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-100 px-6 py-5 dark:border-slate-800">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+            <span class="material-icons-outlined text-2xl">lock_open</span>
+          </div>
+          <div>
+            <h2 id="release-title" class="text-lg font-bold tracking-tight text-[#0f2851] dark:text-white">Release hold</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">The container will be free to move and gate out.</p>
+          </div>
+        </div>
+        <button type="button" (click)="releasing.set(null)" aria-label="Close"
+          class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+          <span class="material-icons-outlined text-lg">close</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-4 px-6 py-5 text-xs">
+        <section class="sec">
+          <p class="sec-title"><span class="material-icons-outlined text-sm">gpp_maybe</span>Hold</p>
+          <dl class="grid grid-cols-[110px_1fr] gap-y-1.5">
+            <dt class="text-slate-500">Container</dt><dd class="font-mono font-bold text-[#0f2851] dark:text-white">{{ h.containerNo }}</dd>
+            <dt class="text-slate-500">Hold Ref</dt><dd class="font-mono">{{ h.ref }} · {{ h.type }}</dd>
+            <dt class="text-slate-500">Reason</dt><dd>{{ h.reason }}</dd>
+            @if (h.material) {<dt class="text-slate-500">Material</dt><dd>{{ h.material }}</dd>}
+            <dt class="text-slate-500">Held</dt><dd>{{ when(h.createdAt) }} by {{ h.createdBy }} ({{ duration(h) }})</dd>
+          </dl>
+        </section>
+        <div>
+          <label class="lbl" for="ch-release-note">Release Note</label>
+          <textarea id="ch-release-note" name="releaseNote" data-f-release-note rows="3" maxlength="500" class="fld resize-none" placeholder="Optional, e.g. Examination done, Out of Charge given" [ngModel]="releaseNote()" (ngModelChange)="releaseNote.set($event)"></textarea>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
+        <button type="button" (click)="releasing.set(null)"
+          class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Cancel</button>
+        <button type="button" data-f-release (click)="release()"
+          class="flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-95">
+          <span class="material-icons text-sm">lock_open</span>Release Hold
+        </button>
+      </div>
+    </div>
+  </div>
+}

@@ -287,11 +287,11 @@ export class InventoryApiService {
   public holds(no: string): Observable<any> {
     return this.http.get(`${this.container(no)}/holds`);
   }
-  public createHold(no: string, body: { ref: string; type: string; reason: string; remarks?: string }): Observable<any> {
+  public createHold(no: string, body: { ref: string; type: string; reason: string; remarks?: string; material?: string; notes?: string }): Observable<any> {
     return this.http.post(`${this.container(no)}/holds`, body);
   }
-  public releaseHold(holdId: string): Observable<any> {
-    return this.http.post(`${this.base}/holds/${encodeURIComponent(holdId)}/release`, {});
+  public releaseHold(holdId: string, note?: string): Observable<any> {
+    return this.http.post(`${this.base}/holds/${encodeURIComponent(holdId)}/release`, note ? { note, remarks: note } : {});
   }
 
   // 5. Dwell analytics

@@ -369,6 +369,12 @@ export class GateEventsComponent implements OnInit {
   public readonly queueTab = signal<QueueTab>('all');
   public readonly departureTab = signal<DepartureTab>('all');
   public readonly openRowMenu = signal<string | null>(null);
+  /** Only customs officers can put a container on hold from here (opens Customs Holds › New Hold). */
+  public readonly canHold = computed(() => this.authService.isCustomsOfficer());
+  public putOnHold(containerNo: string): void {
+    this.openRowMenu.set(null);
+    void this.router?.navigate(['/customs-holds'], { queryParams: { container: containerNo } });
+  }
   public readonly menuPos = signal({ top: 0, left: 0 });
 
   /** Visits on the server for the current filters while paging server-side; null when every row is loaded. */

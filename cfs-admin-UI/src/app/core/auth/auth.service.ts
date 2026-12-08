@@ -98,6 +98,18 @@ export class AuthService {
     return this.hasRole('SiteAdmin');
   });
 
+  /**
+   * Customs officer (role "CustomOfficer" / "CustomsOfficer"): sees every operational module except Stacker Operator,
+   * can create and release holds, and gets the Customs Holds module and the customs dashboard.
+   */
+  public readonly isCustomsOfficer = computed<boolean>(() => {
+    const claims = this.userClaims();
+    if (!claims || this.isSystemAdmin()) return false;
+    const raw = claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ?? claims['role'] ?? claims['roles'] ?? claims['Role'] ?? claims['Roles'];
+    const roles = (Array.isArray(raw) ? raw : [raw]).map((r) => String(r ?? '').split('|').pop()!.replace(/[\s_-]+/g, '').toLowerCase());
+    return roles.some((r) => r === 'customofficer' || r === 'customsofficer' || r === 'customs' || r === 'custom');
+  });
+
   public readonly isUserRole = computed<boolean>(() => {
     return this.hasRole('User') || (!this.isSystemAdmin() && !this.isClientAdmin() && !this.isSiteAdmin());
   });
@@ -163,9 +175,27 @@ export class AuthService {
    * SystemAdmin and SiteAdmin have access to all operational modules.
    * Other roles are restricted based on permissions present in their JWT token claims.
    */
+  /**
+   * May add containers to inventory (Add one / Bulk upload): System, Client and Site admins, customs officers, and any
+   * role whose token carries an inventory add / manage permission (yard-inventory.manage, inventory.create, ...).
+   */
+  public readonly canAddContainers = computed<boolean>(() => {
+    if (!this.authenticated()) return false;
+    if (this.isSystemAdmin() || this.isClientAdmin() || this.isSiteAdmin() || this.isCustomsOfficer()) return true;
+    const claims = this.userClaims();
+    if (!claims) return false;
+    const raw = claims['permission'] ?? claims['permissions'] ?? claims['Permissions'] ?? [];
+    const perms = (Array.isArray(raw) ? raw : [raw]).map((p: unknown) => String(p).toLowerCase());
+    return perms.some((p) => /^(yard-)?inventory\.(manage|create|add|edit)$/.test(p));
+  });
+
   public hasModuleAccess(moduleKey: string): boolean {
     if (!this.authenticated()) return false;
+    // Customs Holds: customs officers only (System Admin too, to check it).
+    if (moduleKey === 'customs-holds') return this.isCustomsOfficer() || this.isSystemAdmin();
     if (this.isSystemAdmin() || this.isClientAdmin()) return true;
+    // Customs officers see everything operational, except the Stacker Operator screens and Admin.
+    if (this.isCustomsOfficer()) return moduleKey !== 'stacker-operator' && moduleKey !== 'admin';
 
     const claims = this.userClaims();
     if (!claims) return false;

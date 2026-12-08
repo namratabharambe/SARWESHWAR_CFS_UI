@@ -22,6 +22,7 @@
     "INVENTORY": "Inventory",
     "REPORTS": "Reports",
     "ALERTS": "Alerts",
+    "CUSTOMS_HOLDS": "Retenciones Aduaneras",
     "STACKER_OPERATOR": "Operador de Apilador",
     "YARD_MAP": "Mapa de Patio"
   },

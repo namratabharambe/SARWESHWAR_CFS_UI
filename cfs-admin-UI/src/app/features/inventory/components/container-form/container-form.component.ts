@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ContainerNoDirective } from 'shared/directives/container-no.directive';
 import { AddInventoryFormData, ContainerFullEmpty, ContainerYardStatus } from 'shared/types/inventory/inventory.interface';
 import { checkContainer, FULL_EMPTY, isoSizeType, SIZE_TYPES, tidyContainerNo, YARD_STATUSES } from '../../bulk/container-template';
 
@@ -21,7 +22,7 @@ const TIERS = ['', 'G', '1', '2', '3'];
 @Component({
   selector: 'app-container-form',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ContainerNoDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -49,7 +50,7 @@ const TIERS = ['', 'G', '1', '2', '3'];
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="sm:col-span-2">
             <label class="lbl" for="cf-no">Container No <span class="req">*</span></label>
-            <input id="cf-no" class="fld font-mono font-bold uppercase" [ngModel]="containerNo()" (ngModelChange)="containerNo.set($event)" placeholder="e.g. MSCU1234567" maxlength="15" data-field="containerNo" />
+            <input id="cf-no" appContainerNo class="fld font-mono font-bold uppercase" [ngModel]="containerNo()" (ngModelChange)="containerNo.set($event)" placeholder="e.g. MSCU1234567" data-field="containerNo" />
             @if (mode() === 'edit' && changedNo()) {
               <p class="hint">Was {{ initial()?.containerNo }}. The number changes on every screen once the backend supports it.</p>
             } @else {

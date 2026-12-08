@@ -10,6 +10,7 @@ import { BulkUploadModalComponent } from './components/bulk-upload-modal/bulk-up
 import { InventoryDwellService } from './inventory-dwell.service';
 import { InventoryStoreService } from './inventory-store.service';
 import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, lifecycleOf, locationCode, sizeLabel, statusOf, typeCounts, typeLabel, Lifecycle, RowStatus } from 'shared/types/inventory/inventory-view';
+import { CustomsHoldService } from '../customs/customs-hold.service';
 import { MoveContainerModalComponent } from './components/move-container-modal/move-container-modal.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
@@ -43,13 +44,15 @@ import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 })
 export class InventoryComponent {
   public readonly inventoryService = inject(InventoryService);
-  private readonly auth = inject(AuthService);
+  public readonly auth = inject(AuthService);
   public readonly store = inject(InventoryStoreService);
   private readonly router = inject(Router);
 
   // Row helpers for the Screen 01 columns
   public readonly statusOf = statusOf;
-  public readonly hasHold = hasHold;
+  private readonly holdRegister = inject(CustomsHoldService);
+  /** On hold per the API row, or per a hold made in the portal (Customs Holds). */
+  public readonly hasHold = (c: ContainerInventoryItem): boolean => hasHold(c) || this.holdRegister.isHeld(c.containerNo);
   public readonly conditionOf = conditionOf;
   public readonly locationCode = locationCode;
   /** Customer and CHA from the inventory API; '—' when neither is recorded (never the truck driver). */

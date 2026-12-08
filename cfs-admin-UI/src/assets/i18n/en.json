@@ -13,6 +13,7 @@
     "INVENTORY": "Inventory",
     "REPORTS": "Reports",
     "ALERTS": "Alerts",
+    "CUSTOMS_HOLDS": "Customs Holds",
     "STACKER_OPERATOR": "Stacker Operator",
     "YARD_MAP": "Yard Map",
     "ALL_CLIENTS": "All Clients",

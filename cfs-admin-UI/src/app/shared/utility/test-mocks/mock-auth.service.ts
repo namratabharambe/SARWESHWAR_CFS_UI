@@ -7,6 +7,8 @@ export class MockAuthService {
   public readonly contextLoading = signal<boolean>(false);
   public readonly sessionExpired = signal<boolean>(false);
   public readonly isSystemAdmin = computed<boolean>(() => true);
+  public readonly isCustomsOfficer = computed<boolean>(() => false);
+  public readonly canAddContainers = computed<boolean>(() => true);
   public readonly userClaims = signal<any>({ role: 'SystemAdmin' });
   public readonly canManageClients = computed<boolean>(() => true);
   public readonly hasAdminAccess = computed<boolean>(() => true);

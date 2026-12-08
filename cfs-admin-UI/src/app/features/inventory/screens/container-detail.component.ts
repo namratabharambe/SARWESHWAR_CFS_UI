@@ -58,13 +58,38 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
   standalone: true,
   imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent, ContainerCardComponent, ContainerFormComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      /* On-hold label and banner: red, so a held container is caught at a glance. */
+      .hold-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; background: #dc2626; color: #fff; padding: 3px 10px; font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; box-shadow: 0 0 0 3px rgb(220 38 38 / 0.18); animation: hold-pulse 2s ease-in-out infinite; }
+      @keyframes hold-pulse { 50% { box-shadow: 0 0 0 6px rgb(220 38 38 / 0.08); } }
+      @media (prefers-reduced-motion: reduce) { .hold-pill { animation: none; } }
+      .hold-banner { border-radius: 14px; border: 1px solid #fecaca; border-left: 6px solid #dc2626; background: #fef2f2; color: #991b1b; padding: 14px 16px; }
+      :host-context(.dark) .hold-banner { border-color: #7f1d1d; border-left-color: #ef4444; background: rgb(127 29 29 / 0.25); color: #fecaca; }
+      .hold-banner-icon { display: grid; place-items: center; height: 44px; width: 44px; flex-shrink: 0; border-radius: 12px; background: #dc2626; color: #fff; }
+      .hold-banner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; border-radius: 10px; background: rgb(255 255 255 / 0.7); padding: 8px 10px; font-size: 12px; }
+      :host-context(.dark) .hold-banner-row { background: rgb(0 0 0 / 0.2); }
+      .hold-banner-type { border-radius: 6px; background: #fee2e2; padding: 1px 8px; font-size: 11px; font-weight: 800; color: #b91c1c; }
+      :host-context(.dark) .hold-banner-type { background: rgb(220 38 38 / 0.3); color: #fecaca; }
+      .hold-banner-btn { display: inline-flex; align-items: center; gap: 4px; height: 34px; cursor: pointer; border-radius: 10px; border: 1px solid #fca5a5; background: #fff; padding: 0 14px; font-size: 12px; font-weight: 800; color: #b91c1c; }
+      .hold-banner-btn:hover { background: #fee2e2; }
+      .hold-banner-btn.solid { border-color: #059669; background: #059669; color: #fff; }
+      .hold-banner-btn.solid:hover { background: #047857; }
+    `,
+  ],
   template: `
     @if (c(); as c) {
       <rp-page [title]="c.containerNo" [heading]="true" backLink="/inventory" backLabel="Back to inventory">
         <ng-container filters>
+          @if (activeHolds().length) {
+            <span class="hold-pill" data-hold-pill title="This container is on hold"><span class="material-icons text-[14px]">lock</span>{{ holdLabel() }}</span>
+          }
           <span class="rp-pill blue">{{ c.sizeType }}</span>
           <span [class]="'rp-pill ' + (status() === 'Gate-Out' ? 'gray' : 'green')">{{ status() }}</span>
           <span [class]="'rp-pill ' + yardPill().tone">{{ yardPill().text }}</span>
+          @if (store.canManageHolds()) {
+            <button type="button" data-top-create-hold class="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-sm ring-2 ring-red-600/20 transition-all hover:bg-red-700 active:scale-95 cursor-pointer" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons text-base">lock</span>Create Hold</button>
+          }
           <button type="button" class="rp-btn" (click)="openEdit()" data-edit><span class="material-icons-outlined">edit</span>Edit Container</button>
           <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'printCard', c })"><span class="material-icons-outlined">print</span>Print Container Card</button>
           <button type="button" class="rp-btn" (click)="createTask(c.containerNo)"><span class="material-icons-outlined">add_task</span>Create Task</button>
@@ -72,7 +97,6 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
             <button type="button" class="rp-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">More Actions<span class="material-icons-outlined">expand_more</span></button>
             @if (menu()) {
               <ul class="absolute right-0 top-full z-30 mt-1 w-52 rounded-xl border p-1 shadow-xl" style="background: var(--rp-surface); border-color: var(--rp-line)" (click)="menu.set(false)">
-                <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="store.dialog.set({ kind: 'createHold', c })">Create Hold</button></li>
                 <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="move(c)">Move Container</button></li>
                 <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="store.requestDispatch(c)">Dispatch (Gate Out)</button></li>
               </ul>
@@ -81,6 +105,37 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
         </ng-container>
 
         @if (store.isDemo()) {<div><span class="rp-demo">Sample container data</span></div>}
+
+        <!-- On hold: a red banner first, so it cannot be missed -->
+        @if (activeHolds().length) {
+          <section class="hold-banner" role="alert" data-hold-banner>
+            <div class="flex flex-wrap items-start gap-3">
+              <span class="hold-banner-icon"><span class="material-icons text-2xl">lock</span></span>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-black uppercase tracking-wide">{{ holdLabel() }}</p>
+                <p class="text-xs font-semibold opacity-90">This container is on hold. Moving it and gating it out are blocked until the hold is released{{ store.canManageHolds() ? '' : ' by a customs officer' }}.</p>
+                <div class="mt-2 flex flex-col gap-2">
+                  @for (h of activeHolds(); track h.ref) {
+                    <div class="hold-banner-row" data-hold-banner-row>
+                      <span class="font-mono font-bold">{{ h.ref }}</span>
+                      <span class="hold-banner-type">{{ h.type }}</span>
+                      <span><b>Reason:</b> {{ h.reason }}</span>
+                      @if (h.material) {<span><b>Material:</b> {{ h.material }}</span>}
+                      @if (h.remarks) {<span><b>Notes:</b> {{ h.remarks }}</span>}
+                      <span class="opacity-80">Held by {{ h.createdBy }} on {{ h.createdOn }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+              <div class="flex shrink-0 flex-wrap gap-2">
+                <button type="button" class="hold-banner-btn" (click)="tab.set('Holds')">View Holds</button>
+                @if (activeHolds().length === 1 && store.canManageHolds()) {
+                  <button type="button" class="hold-banner-btn solid" data-banner-release (click)="store.dialog.set({ kind: 'releaseHold', c, hold: activeHolds()[0] })"><span class="material-icons text-sm">lock_open</span>Release</button>
+                }
+              </div>
+            </div>
+          </section>
+        }
         @if (editNotice()) {
           <div class="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status" data-edit-notice>
             <span class="material-icons-outlined text-base">info</span>
@@ -137,7 +192,7 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
                 </dl>
                 <h4 class="mt-4 text-xs font-extrabold">Quick Links</h4>
                 <div class="mt-2 flex flex-col gap-2">
-                  <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add_circle_outline</span>Create Hold</button>
+                  @if (store.canManageHolds()) {<button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add_circle_outline</span>Create Hold</button>}
                 </div>
               </div>
             </section>
@@ -261,21 +316,25 @@ export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
             <section class="rp-card">
               <div class="rp-card-head">
                 <h3 class="rp-card-title">Holds ({{ holds().length }})</h3>
-                <button type="button" class="rp-btn accent" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add</span>Create Hold</button>
+                @if (store.canManageHolds()) {<button type="button" class="rp-btn accent" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add</span>Create Hold</button>}
               </div>
               <div class="flex flex-col gap-3">
                 @for (h of holds(); track h.ref) {
                   <article class="rounded-xl border p-3" style="border-color: var(--rp-line)">
                     <header class="flex items-center justify-between gap-2">
                       <div class="flex items-center gap-2"><span [class]="'rp-pill ' + (h.type.startsWith('Damage') ? 'amber' : 'red')">{{ h.type }}</span><span [class]="'rp-pill ' + (h.status === 'Active' ? 'red' : 'green')">{{ h.status }}</span></div>
-                      @if (h.status === 'Active') {<button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'releaseHold', c, hold: h })">Release</button>}
+                      @if (h.status === 'Active' && store.canManageHolds()) {<button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'releaseHold', c, hold: h })">Release</button>}
                     </header>
                     <dl class="mt-2 grid gap-1" style="grid-template-columns: 110px 1fr">
                       <dt style="color: var(--rp-muted)">Hold Ref</dt><dd class="font-mono">{{ h.ref }}</dd>
                       <dt style="color: var(--rp-muted)">Reason</dt><dd>{{ h.reason }}</dd>
+                      @if (h.material) {<dt style="color: var(--rp-muted)">Material</dt><dd>{{ h.material }}</dd>}
+                      @if (h.remarks) {<dt style="color: var(--rp-muted)">Notes</dt><dd>{{ h.remarks }}</dd>}
                       <dt style="color: var(--rp-muted)">Created By</dt><dd>{{ h.createdBy }}</dd>
                       <dt style="color: var(--rp-muted)">Created On</dt><dd>{{ h.createdOn }}</dd>
                       @if (h.releasedOn) {<dt style="color: var(--rp-muted)">Released On</dt><dd>{{ h.releasedOn }}</dd>}
+                      @if (h.releasedBy) {<dt style="color: var(--rp-muted)">Released By</dt><dd>{{ h.releasedBy }}</dd>}
+                      @if (h.releaseNote) {<dt style="color: var(--rp-muted)">Release Note</dt><dd>{{ h.releaseNote }}</dd>}
                     </dl>
                   </article>
                 } @empty {
@@ -518,6 +577,12 @@ export class ContainerDetailComponent {
   public readonly profile = computed(() => profileOf(this.c()!));
   public readonly holds = computed<Hold[]>(() => this.store.holdsFor(this.c()!));
   public readonly activeHolds = computed(() => this.holds().filter((h) => h.status === 'Active'));
+  /** "CUSTOMS HOLD" when a customs hold is active, else the hold type (or "ON HOLD" for several kinds). */
+  public readonly holdLabel = computed(() => {
+    const types = [...new Set(this.activeHolds().map((h) => h.type || 'Hold'))];
+    if (types.some((t) => /custom/i.test(t))) return 'Customs Hold';
+    return types.length === 1 ? types[0] : 'On Hold';
+  });
   public readonly docs = computed(() => this.store.docsFor(this.c()!));
   public readonly dwell = inject(InventoryDwellService);
   /** Real gate events of this container (Gate In / Gate Out). */

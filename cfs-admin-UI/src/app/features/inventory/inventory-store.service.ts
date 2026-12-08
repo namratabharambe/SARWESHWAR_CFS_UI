@@ -4,8 +4,25 @@ import { catchError, forkJoin, Observable, of } from 'rxjs';
 import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { InventoryService } from 'shared/services/inventory.service';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
-import { AdvancedQuery, fmtDateTime, NO_QUICK, QuickFilters } from 'shared/types/inventory/inventory-view';
+import { AdvancedQuery, fmtDateTime, locationCode, NO_QUICK, QuickFilters } from 'shared/types/inventory/inventory-view';
+import { CustomsHold, CustomsHoldService } from '../customs/customs-hold.service';
 import { DocItem, Hold, seedDocs, seedHolds } from './inventory-detail.data';
+
+/** A hold of the portal's hold register, as the inventory screens show it. */
+const fromRegister = (h: CustomsHold): Hold => ({
+  id: h.id,
+  ref: h.ref,
+  type: h.type,
+  reason: h.reason,
+  remarks: h.notes || undefined,
+  material: h.material || undefined,
+  createdBy: h.createdBy,
+  createdOn: fmtDateTime(h.createdAt) || h.createdAt,
+  status: h.status,
+  releasedOn: h.releasedAt ? fmtDateTime(h.releasedAt) || h.releasedAt : undefined,
+  releasedBy: h.releasedBy,
+  releaseNote: h.releaseNote,
+});
 
 export type InventoryDialog =
   | { kind: 'createHold'; c: ContainerInventoryItem }
@@ -119,6 +136,9 @@ export class InventoryStoreService {
   private readonly inventory = inject(InventoryService);
   private readonly router = inject(Router);
   private readonly api = inject(InventoryApiService);
+  private readonly register = inject(CustomsHoldService);
+  /** Create / release hold: customs officers only. */
+  public readonly canManageHolds = this.register.canManage;
 
   public readonly dialog = signal<InventoryDialog | null>(null);
   public readonly toast = signal<string>('');
@@ -196,7 +216,9 @@ export class InventoryStoreService {
   public readonly isDemo = this.inventory.isDemo;
 
   public holdsFor(c: ContainerInventoryItem): Hold[] {
-    return this.holdMap()[c.containerNo] ?? this.fromApi(c, 'holds') ?? seedHolds(c);
+    const mine = this.register.holdsOf(c.containerNo).map(fromRegister);
+    const other = this.holdMap()[c.containerNo] ?? this.fromApi(c, 'holds') ?? (mine.length ? [] : seedHolds(c));
+    return [...mine, ...other.filter((h) => !mine.some((m) => m.ref === h.ref))];
   }
   public activeHolds(c: ContainerInventoryItem): Hold[] {
     return this.holdsFor(c).filter((h) => h.status === 'Active');
@@ -227,18 +249,24 @@ export class InventoryStoreService {
     return this.docsFor(c).some((d) => d.type === 'BOE');
   }
 
-  public createHold(c: ContainerInventoryItem, type: string, reason: string, remarks: string): void {
-    const hold: Hold = { ref: `HOLD${new Date().toISOString().slice(0, 10).replace(/-/g, '')}${String(this.nextId++).padStart(3, '0')}`, type, reason, remarks, createdBy: 'You', createdOn: stamp(), status: 'Active' };
-    this.holdMap.update((m) => ({ ...m, [c.containerNo]: [hold, ...this.holdsFor(c)] }));
+  /** Creates the hold in the hold register (which sends it to the API), so it also shows in Customs Holds. */
+  public createHold(c: ContainerInventoryItem, type: string, reason: string, remarks: string, material = ''): void {
+    if (!this.canManageHolds()) return this.say('Only a customs officer can create a hold.');
+    const hold = this.register.create({ containerNo: c.containerNo, type, reason, material, notes: remarks, size: c.sizeType || undefined, line: c.line, location: locationCode(c) || undefined });
     this.syncHoldColumn(c.id, type);
-    this.api.createHold(c.containerNo, { ref: hold.ref, type, reason, remarks: remarks || undefined }).subscribe({ error: () => {} });
-    this.say(`${type} ${hold.ref} created.`);
+    if (!hold) return;
+    this.say(`${type} ${hold.ref} created. ${c.containerNo} is now on hold.`);
   }
 
-  public releaseHold(c: ContainerInventoryItem, ref: string): void {
-    const id = this.holdsFor(c).find((h) => h.ref === ref)?.id;
-    if (id) this.api.releaseHold(id).subscribe({ error: () => {} });
-    this.holdMap.update((m) => ({ ...m, [c.containerNo]: this.holdsFor(c).map((h) => (h.ref === ref ? { ...h, status: 'Released' as const, releasedOn: stamp() } : h)) }));
+  public releaseHold(c: ContainerInventoryItem, ref: string, note = ''): void {
+    if (!this.canManageHolds()) return this.say('Only a customs officer can release a hold.');
+    if (this.register.find(ref)) {
+      this.register.release(ref, note).subscribe();
+    } else {
+      const id = this.holdsFor(c).find((h) => h.ref === ref)?.id;
+      if (id) this.api.releaseHold(id, note || undefined).subscribe({ error: () => {} });
+      this.holdMap.update((m) => ({ ...m, [c.containerNo]: this.holdsFor(c).filter((h) => !this.register.find(h.ref)).map((h) => (h.ref === ref ? { ...h, status: 'Released' as const, releasedOn: stamp(), releaseNote: note || undefined } : h)) }));
+    }
     this.syncHoldColumn(c.id, this.activeHolds(c)[0]?.type ?? '');
     this.say(`Hold ${ref} released.`);
   }

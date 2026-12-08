@@ -5,8 +5,20 @@
     <div class="min-w-0">
       <h1 class="dashboard-title">Dashboard</h1>
     </div>
-    <app-date-range-preset-picker [value]="dashboardService.range()" (valueChange)="dashboardService.range.set($event)"
-      [(timeFrom)]="dashboardService.timeFrom" [(timeTo)]="dashboardService.timeTo" />
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <!-- Customs officers: quick links, in line with the date picker -->
+      @if (auth.isCustomsOfficer()) {
+        @for (l of customsLinks; track l.label) {
+          <a [routerLink]="l.to" [queryParams]="l.query" data-customs-link
+            class="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold shadow-xs transition-all active:scale-95"
+            [class]="l.primary ? 'border-transparent bg-red-600 text-white ring-2 ring-red-600/20 hover:bg-red-700' : 'border-slate-200 bg-white text-brand-navy hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111a2e] dark:text-white'">
+            <span class="material-icons-outlined text-base">{{ l.icon }}</span>{{ l.label }}
+          </a>
+        }
+      }
+      <app-date-range-preset-picker [value]="dashboardService.range()" (valueChange)="dashboardService.range.set($event)"
+        [(timeFrom)]="dashboardService.timeFrom" [(timeTo)]="dashboardService.timeTo" />
+    </div>
   </header>
 
   <!-- Row 1: six KPI tiles -->
@@ -23,6 +35,34 @@
       [end]="dashboardService.rangeBounds().end" [series]="dashboardService.gateSeries()" [inYardAt]="dashboardService.inYardAt" [showInYard]="dashboardService.longRange()" />
     <app-yard-capacity-utilization class="dashboard-panel min-w-0" />
 
+    @if (auth.isCustomsOfficer()) {
+    <!-- Customs officers: Customs Hold Summary in place of Gate Summary -->
+    <div class="dashboard-panel min-w-0" data-customs-summary>
+      <div class="dashboard-card flex h-full flex-col p-4">
+        <div class="mb-3 flex items-baseline justify-between gap-2">
+          <h3 class="card-title">Customs Hold Summary</h3>
+          <a routerLink="/customs-holds" class="card-link">View all</a>
+        </div>
+        <div class="flex flex-1 flex-col justify-center divide-y divide-[var(--db-line)]">
+          <div class="flex items-center gap-2.5 pb-3 hold-on">
+            <span class="gate-icon" aria-hidden="true"><span class="material-icons-outlined text-xl">lock</span></span>
+            <div class="flex min-w-0 flex-col">
+              <span class="gate-count" data-hold-count>{{ holdSummary().onHold }}</span>
+              <span class="gate-sub truncate">Containers on hold</span>
+            </div>
+            <span class="gate-chip ml-auto !self-center">On Hold</span>
+          </div>
+          @for (r of holdSummary().rows; track r.key) {
+            <div class="flex items-center gap-2.5 py-2.5 last:pb-0" [class]="'hold-' + r.key">
+              <span class="material-icons-outlined text-lg hold-ic">{{ r.icon }}</span>
+              <span class="gate-sub flex-1 !text-xs font-semibold">{{ r.label }}</span>
+              <b class="text-base" style="color: var(--db-text)">{{ r.count }}</b>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+    } @else {
     <div class="dashboard-panel min-w-0">
       <div class="dashboard-card flex h-full flex-col p-4">
         <div class="mb-3 flex items-baseline justify-between gap-2">
@@ -49,6 +89,7 @@
         </div>
       </div>
     </div>
+    }
   </section>
 
   <!-- Row 3: Shipping Line wise Inventory | Block wise Inventory with Empty Slots | Yard Map (Live) -->
@@ -57,6 +98,40 @@
 
     <app-block-inventory class="dashboard-panel min-w-0" />
 
+    @if (auth.isCustomsOfficer()) {
+    <!-- Customs officers: containers on hold (longest first) in place of Yard Map (Live) -->
+    <div class="dashboard-panel min-w-0" data-customs-list>
+      <div class="dashboard-card flex h-full flex-col p-4">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <h3 class="card-title truncate">Customs Hold Containers</h3>
+          <a routerLink="/customs-holds" class="card-link">View all</a>
+        </div>
+        <ul class="flex flex-1 flex-col divide-y divide-[var(--db-line)]">
+          @for (h of holdList(); track h.ref) {
+            <li class="py-2" data-customs-row>
+              <div class="flex items-center justify-between gap-2">
+                <a class="font-mono text-xs font-bold hover:underline" style="color: var(--db-accent)" [routerLink]="['/inventory/container', h.containerNo]">{{ h.containerNo }}</a>
+                <span class="whitespace-nowrap rounded-md bg-rose-50 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">{{ heldFor(h.createdAt) }}</span>
+              </div>
+              <p class="mt-0.5 truncate text-[11px]" style="color: var(--db-text-2)">{{ h.reason }}@if (h.material) { · {{ h.material }}}</p>
+              <p class="text-[10.5px]" style="color: var(--db-muted)">since {{ holdWhen(h.createdAt) }}</p>
+            </li>
+          } @empty {
+            <li class="flex flex-1 flex-col items-center justify-center py-6 text-center">
+              <span class="material-icons-outlined text-3xl" style="color: var(--db-muted)">gpp_good</span>
+              <span class="gate-sub mt-1">No containers on hold</span>
+            </li>
+          }
+        </ul>
+        @if (holdMore()) {
+          <a routerLink="/customs-holds" data-customs-more class="mt-2 flex h-8 items-center justify-center gap-1 rounded-lg border text-xs font-bold hover:opacity-80" style="border-color: var(--db-line); color: var(--db-accent)">
+            +{{ holdMore() }} more <span class="material-icons text-sm">chevron_right</span>
+          </a>
+        }
+      </div>
+    </div>
+    } @else {
     <app-yard-overview class="dashboard-panel min-w-0" />
+    }
   </section>
 </div>

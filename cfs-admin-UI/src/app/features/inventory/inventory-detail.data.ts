@@ -21,6 +21,11 @@ export interface Hold {
   createdOn: string;
   status: 'Active' | 'Released';
   releasedOn?: string;
+  /** What is in the container (customs holds). */
+  material?: string;
+  releasedBy?: string;
+  /** Optional note given on release. */
+  releaseNote?: string;
 }
 
 export interface DocItem {

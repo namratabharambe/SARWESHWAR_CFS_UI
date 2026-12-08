@@ -13,6 +13,8 @@ import { GatePerformanceComponent } from './components/gate-performance/gate-per
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
 import { RouterLink } from '@angular/router';
+import { CustomsHoldService } from '../customs/customs-hold.service';
+import { fmtWhen, heldFor } from '../customs/customs-holds.component';
 
 @Component({
   selector: 'app-dashboard',
@@ -34,6 +36,35 @@ import { RouterLink } from '@angular/router';
 export class DashboardComponent {
   public readonly dashboardService = inject(DashboardService);
   public readonly auth = inject(AuthService);
+
+  // ---- Customs officers: quick links by the date picker, hold summary (in place of Gate Summary) and the hold list
+  // (in place of Yard Map (Live)).
+  private readonly customsHolds = inject(CustomsHoldService);
+  public readonly customsLinks = [
+    { to: '/customs-holds', query: { new: 1 }, label: 'Create Hold', icon: 'lock', primary: true },
+    { to: '/customs-holds', query: null, label: 'Customs Holds', icon: 'gpp_maybe', primary: false },
+    { to: '/inventory', query: null, label: 'Inventory', icon: 'inventory_2', primary: false },
+    { to: '/inventory/dwell', query: null, label: 'Dwell', icon: 'hourglass_bottom', primary: false },
+    { to: '/gate-events', query: null, label: 'Gate Events', icon: 'sensor_occupied', primary: false },
+  ];
+  public readonly holdSummary = computed(() => {
+    const now = Date.now();
+    const today = new Date().toDateString();
+    const active = this.customsHolds.active();
+    return {
+      onHold: active.length,
+      rows: [
+        { key: 'over', label: 'Held over 48h', icon: 'schedule', count: active.filter((h) => now - Date.parse(h.createdAt) > 48 * 3_600_000).length },
+        { key: 'today', label: 'Held today', icon: 'lock', count: this.customsHolds.holds().filter((h) => new Date(h.createdAt).toDateString() === today).length },
+        { key: 'released', label: 'Released today', icon: 'lock_open', count: this.customsHolds.released().filter((h) => h.releasedAt && new Date(h.releasedAt).toDateString() === today).length },
+      ],
+    };
+  });
+  /** The 5 containers on hold longest. */
+  public readonly holdList = computed(() => [...this.customsHolds.active()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, 5));
+  public readonly holdMore = computed(() => Math.max(0, this.customsHolds.active().length - 5));
+  public readonly holdWhen = fmtWhen;
+  public readonly heldFor = (iso: string) => heldFor(iso);
   public readonly repository = inject(AdminRepository);
   public readonly inventoryService = inject(InventoryService);
 

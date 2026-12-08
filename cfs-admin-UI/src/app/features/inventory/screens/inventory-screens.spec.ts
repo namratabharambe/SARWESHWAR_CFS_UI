@@ -5,7 +5,15 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { InventoryService } from 'shared/services/inventory.service';
 import { advancedIsEmpty, EMPTY_ADVANCED, hasHold, matchesAdvanced, statusOf } from 'shared/types/inventory/inventory-view';
 import { demoContainers } from 'shared/types/inventory/inventory-demo';
+import { AuthService } from 'core/auth/auth.service';
 import { InventoryStoreService } from '../inventory-store.service';
+
+/** Signs in with the given role (holds can be created / released by a CustomOfficer only). */
+const signInAs = (role: string) => {
+  const auth = TestBed.inject(AuthService);
+  auth.authenticated.set(true);
+  auth.userClaims.set({ 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role': [role], permission: [] });
+};
 
 const setup = (no = 'GESU1234567') => {
   TestBed.configureTestingModule({
@@ -36,6 +44,7 @@ describe('inventory screens (sample data)', () => {
 
   it('active hold blocks a move; releasing it allows the move', () => {
     setup();
+    signInAs('CustomOfficer');
     const store = TestBed.inject(InventoryStoreService);
     const c = store.find('GESU1234567')!;
     expect(store.activeHolds(c).length).toBe(2);
@@ -46,8 +55,22 @@ describe('inventory screens (sample data)', () => {
     expect(store.canMove(c)).toBe(true);
   });
 
+  it('only a customs officer can create or release a hold (Site Admin cannot)', () => {
+    setup();
+    signInAs('SiteAdmin');
+    const store = TestBed.inject(InventoryStoreService);
+    const c = store.find('TCLU9876543')!;
+    store.createHold(c, 'Customs Hold', 'Check', '');
+    expect(store.activeHolds(c).length).toBe(0);
+    expect(store.toast()).toContain('Only a customs officer');
+    const held = store.find('GESU1234567')!;
+    store.holdsFor(held).forEach((h) => store.releaseHold(held, h.ref));
+    expect(store.activeHolds(held).length).toBe(2);
+  });
+
   it('creating a hold updates the list Hold column', () => {
     setup();
+    signInAs('CustomOfficer');
     const store = TestBed.inject(InventoryStoreService);
     const c = store.find('TCLU9876543')!;
     expect(hasHold(c)).toBe(false);
