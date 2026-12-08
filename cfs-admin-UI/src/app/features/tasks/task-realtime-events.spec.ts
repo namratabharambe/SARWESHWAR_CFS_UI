@@ -21,4 +21,13 @@ describe('TaskRealtimeEvents', () => {
     bus.reset();
     expect(bus.isCurrent(e)).toBe(false);
   });
+
+  it('forwards optional taskId and status metadata when provided', () => {
+    const bus = new TaskRealtimeEvents();
+    const got: any[] = [];
+    bus.invalidations$.subscribe((e) => got.push(e));
+    const epoch = bus.reset();
+    bus.publish(epoch, { taskId: 'TSK-1', status: 'COMPLETED' });
+    expect(got).toEqual([{ epoch, taskId: 'TSK-1', status: 'COMPLETED' }]);
+  });
 });

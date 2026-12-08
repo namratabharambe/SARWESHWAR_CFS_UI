@@ -60,7 +60,7 @@ describe('TaskRealtimeService', () => {
   const note = (over: Partial<TaskStatusNotification> = {}): TaskStatusNotification =>
     ({ taskId: 'TSK-1', clientId: CLIENT, siteId: SITE, containerNo: 'MSCU1234567', status: 'COMPLETED', previousStatus: 'IN_PROGRESS', updatedAt: '2026-12-07T10:00:00Z', destination: 'A-01-02', changedBy: 'user-2', ...over }) as TaskStatusNotification;
 
-  const setup = (bypass = false) => {
+  const setup = (bypass = false, role: { admin?: boolean; modules?: string[] } = { admin: true }) => {
     hub.built.length = 0;
     hub.setFailStart(false);
     env.yardOpsRealtimeEnabled = true;
@@ -69,6 +69,7 @@ describe('TaskRealtimeService', () => {
     dismissed = [];
     published = 0;
     let seq = 0;
+    const mods = new Set(role.modules ?? []);
     auth = {
       authenticated: signal(true),
       sessionExpired: signal(false),
@@ -76,7 +77,8 @@ describe('TaskRealtimeService', () => {
       selectedClientId: signal(CLIENT),
       selectedSiteId: signal(SITE),
       isBypassMode: () => bypass,
-      hasAdminAccess: () => true,
+      hasAdminAccess: () => role.admin ?? false,
+      hasModuleAccess: (m: string) => mods.has(m),
       getUserId: () => USER,
       getRealtimeAccessToken: () => token,
     };
@@ -106,6 +108,28 @@ describe('TaskRealtimeService', () => {
     live.setScope(scope());
     await flush();
     expect(hub.built.length).toBe(0);
+  });
+
+  it('non-admin stacker operator or task users can connect; users without task/operator access cannot', async () => {
+    const opLive = setup(false, { admin: false, modules: ['stacker-operator'] });
+    opLive.setScope(scope());
+    await flush();
+    expect(hub.built.length).toBe(1);
+    expect(opLive.connectionStatus()).toBe('Connected');
+
+    TestBed.resetTestingModule();
+    const taskLive = setup(false, { admin: false, modules: ['tasks'] });
+    taskLive.setScope(scope());
+    await flush();
+    expect(hub.built.length).toBe(1);
+    expect(taskLive.connectionStatus()).toBe('Connected');
+
+    TestBed.resetTestingModule();
+    const gateLive = setup(false, { admin: false, modules: ['gate-events'] });
+    gateLive.setScope(scope());
+    await flush();
+    expect(hub.built.length).toBe(0);
+    expect(gateLive.connectionStatus()).toBe('Disconnected');
   });
 
   it('valid scope starts once at <yardOpsApiUrl>/tasks/hub; the same scope again does nothing', async () => {
@@ -162,8 +186,9 @@ describe('TaskRealtimeService', () => {
     const before = published;
     on(note({ changedBy: USER }));
     on(note({ status: 'IN_PROGRESS', previousStatus: 'ASSIGNED', updatedAt: 'x' }));
+    on(note({ status: 'ASSIGNED', previousStatus: null as any, updatedAt: null as any }));
     expect(shown).toEqual([]);
-    expect(published).toBe(before + 2);
+    expect(published).toBe(before + 3);
   });
 
   it('malformed or other-site payloads are ignored', async () => {

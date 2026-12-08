@@ -29,6 +29,8 @@ export interface TaskStatusNotification {
 
 export interface LiveInvalidation {
   epoch: number;
+  taskId?: string;
+  status?: string;
 }
 
 /**
@@ -50,7 +52,7 @@ export class TaskRealtimeEvents {
   isCurrent(value: LiveInvalidation): boolean {
     return value.epoch === this.epoch;
   }
-  publish(epoch: number): void {
-    if (epoch === this.epoch) this.subject.next({ epoch });
+  publish(epoch: number, info?: { taskId?: string; status?: string }): void {
+    if (epoch === this.epoch) this.subject.next({ epoch, ...info });
   }
 }

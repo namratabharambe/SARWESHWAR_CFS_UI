@@ -21,7 +21,7 @@ type State = 'Disconnected' | 'Connecting' | 'Connected' | 'Reconnecting';
 /**
  * One SignalR connection per eligible browser tab to the YardOps task hub (<yardOpsApiUrl>/tasks/hub). Messages are
  * invalidation hints: the task screens reload from REST (no timed polling). Remote completions
- * show a toast through the existing TaskNotifier. Admin users in the operational shell only (initial release).
+ * show a toast through the existing TaskNotifier. Eligible for admins and task / stacker-operator users.
  */
 @Injectable({ providedIn: 'root' })
 export class TaskRealtimeService {
@@ -42,12 +42,16 @@ export class TaskRealtimeService {
 
   /** Eligibility filter only; the backend JWT and scope checks are the authorization boundary. */
   private allowed(s: RealtimeScope): boolean {
+    const authorized =
+      this.auth.hasAdminAccess() ||
+      (typeof this.auth.hasModuleAccess === 'function' &&
+        (this.auth.hasModuleAccess('stacker-operator') || this.auth.hasModuleAccess('tasks')));
     return (
       environment.yardOpsRealtimeEnabled &&
       this.auth.authenticated() &&
       !this.auth.sessionExpired() &&
       !this.auth.isBypassMode() &&
-      this.auth.hasAdminAccess() &&
+      authorized &&
       !this.auth.contextLoading() &&
       norm(this.auth.selectedClientId()) === norm(s.clientId) &&
       norm(this.auth.selectedSiteId()) === norm(s.siteId) &&
@@ -164,24 +168,24 @@ export class TaskRealtimeService {
       typeof n.clientId !== 'string' ||
       typeof n.siteId !== 'string' ||
       typeof n.status !== 'string' ||
-      typeof n.updatedAt !== 'string' ||
-      typeof n.previousStatus !== 'string' ||
       norm(n.clientId) !== norm(s.clientId) ||
       norm(n.siteId) !== norm(s.siteId)
     )
       return;
-    const key = `${n.taskId}|${n.status}|${n.updatedAt}`;
+    const updatedAt = n.updatedAt == null ? '' : String(n.updatedAt);
+    const prevStatus = typeof n.previousStatus === 'string' ? n.previousStatus : '';
+    const key = `${n.taskId}|${n.status}|${updatedAt}`;
     if (this.seen.has(key)) return;
     if (this.seen.size >= 1000) {
       const first = this.seen.values().next().value;
       if (first !== undefined) this.seen.delete(first);
     }
     this.seen.add(key);
-    this.events.publish(e);
+    this.events.publish(e, { taskId: n.taskId, status: n.status });
     // Toast only for a transition into COMPLETED made by someone else (own actions already confirm locally).
     if (
       n.status.toUpperCase() !== 'COMPLETED' ||
-      n.previousStatus.toUpperCase() === 'COMPLETED' ||
+      prevStatus.toUpperCase() === 'COMPLETED' ||
       (typeof n.changedBy === 'string' && norm(n.changedBy) === norm(s.userId))
     )
       return;

@@ -364,16 +364,20 @@ export class ShellComponent {
       this.liveContextRequest++;
       this.live.setScope(null);
     });
-    // The live connection follows the confirmed scope; it drops on session expiry, sign-out, site change or operator screens.
+    // The live connection follows the confirmed scope; it drops on session expiry, sign-out or site change.
     effect(() => {
       const s = this.liveScope();
+      const authorized =
+        this.auth.hasAdminAccess() ||
+        (typeof this.auth.hasModuleAccess === 'function' &&
+          (this.auth.hasModuleAccess('stacker-operator') || this.auth.hasModuleAccess('tasks')));
       const eligible =
         environment.yardOpsRealtimeEnabled &&
         !!s &&
         this.auth.authenticated() &&
         !this.auth.sessionExpired() &&
         !this.auth.isBypassMode() &&
-        this.auth.hasAdminAccess() &&
+        authorized &&
         !this.auth.contextLoading() &&
         !this.switchingContext() &&
         !this.loadingSites() &&

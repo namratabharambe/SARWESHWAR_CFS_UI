@@ -86,6 +86,8 @@ export class OperatorLayoutComponent {
   readonly s = inject(OperatorStore);
   readonly prefs = inject(OperatorPrefs);
   private readonly tasks = inject(TaskStore);
+  /** Live updates (SignalR): quiet reload when the backend emits a task event. */
+  private readonly liveWatch = this.tasks.watchLive().pipe(takeUntilDestroyed()).subscribe();
   /** Every 15 s while the tab is visible: the yard's pick / drop for a task the operator is working on (see autoProgress). */
   private readonly yardWatch =
     typeof document === 'undefined'

@@ -2,10 +2,11 @@ import { typeName } from 'app/features/tasks/task-models';
 import { Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Location } from '@angular/common';
-import { map } from 'rxjs';
+import { filter, map } from 'rxjs';
 import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { TaskApi } from 'app/features/tasks/task-api';
-import { Task } from 'app/features/tasks/task-store';
+import { TaskRealtimeEvents } from 'app/features/tasks/task-realtime-events';
+import { Task, TaskStore } from 'app/features/tasks/task-store';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OperatorStore, STARTABLE, hhmm, stamp } from '../operator.store';
 import { OperatorPrefs } from '../operator-prefs';
@@ -232,13 +233,34 @@ export class TaskExecComponent {
   });
   readonly index = computed(() => Math.max(0, this.s.pending().findIndex((t) => t.id === this.task()?.id)));
   private readonly api = inject(TaskApi);
+  private readonly store = inject(TaskStore);
+  private readonly liveEvents = inject(TaskRealtimeEvents);
   readonly checking = signal(false);
   /** The task's status on the server (GET /tasks/{id}/status); '' until the first answer. */
   readonly serverStatus = signal<string>('');
   /** The "drop detected" popup was shown for this task (only once). */
   private asked = false;
+  /** Task ID currently open in active work state (`canWork() && step() === 1`), so completion detection survives store refresh. */
+  private workingTaskId = '';
+  /** Task ID for which a SignalR-triggered `taskStatus` verification is currently in flight. */
+  private checkingCompletionFor = '';
 
   constructor() {
+    // Keep TaskStore fresh on live SignalR invalidations even if this screen is opened directly.
+    this.store.watchLive().pipe(takeUntilDestroyed()).subscribe();
+    // Direct SignalR completion event for the active task: verify authoritative status via REST and run autoDone once.
+    this.liveEvents.invalidations$
+      .pipe(
+        filter((ev) => this.liveEvents.isCurrent(ev)),
+        takeUntilDestroyed(),
+      )
+      .subscribe((ev) => {
+        const t = this.task();
+        if (!t || this.asked || this.checking() || ev.taskId !== t.id || ev.status?.toUpperCase() !== 'COMPLETED') return;
+        if (this.workingTaskId !== t.id && !(this.canWork() && this.step() === 1)) return;
+        if (!this.s.canOpen(t)) return;
+        this.verifyAndAutoDone(t);
+      });
     // The open panel was switched off in Settings: close it.
     effect(() => {
       const p = this.panel();
@@ -250,9 +272,47 @@ export class TaskExecComponent {
       untracked(() => {
         this.serverStatus.set('');
         this.asked = false;
+        this.workingTaskId = '';
+        this.checkingCompletionFor = '';
         this.open();
         this.poll();
       });
+    });
+    // Authoritative store state transition: when the active task transitions to Completed after store refresh, trigger autoDone once.
+    effect(() => {
+      const t = this.task();
+      if (!t || t.id !== this.id()) return;
+      if (this.canWork() && this.step() === 1) {
+        this.workingTaskId = t.id;
+        return;
+      }
+      if (this.workingTaskId === t.id && t.status === 'Completed' && !this.asked && !this.checking() && this.s.canOpen(t)) {
+        untracked(() => {
+          this.asked = true;
+          this.serverStatus.set('Completed');
+          this.autoDone(t);
+        });
+      }
+    });
+  }
+
+  /** Verifies server status once after a SignalR completion notification and completes the active task locally if Completed. */
+  private verifyAndAutoDone(t: Task): void {
+    if (this.checkingCompletionFor === t.id || this.asked) return;
+    this.checkingCompletionFor = t.id;
+    this.api.taskStatus(t.id).subscribe({
+      next: (st) => {
+        if (this.checkingCompletionFor === t.id) this.checkingCompletionFor = '';
+        if (this.task()?.id !== t.id || this.asked) return;
+        this.serverStatus.set(st);
+        if (st === 'Completed') {
+          this.asked = true;
+          this.autoDone(t);
+        }
+      },
+      error: () => {
+        if (this.checkingCompletionFor === t.id) this.checkingCompletionFor = '';
+      },
     });
   }
 
@@ -334,6 +394,7 @@ export class TaskExecComponent {
 
   /** Finishes the task here. onServer: the server already has it Completed, so no complete call is sent. */
   drop(onServer = false): void {
+    this.asked = true;
     const t = this.task()!;
     const rest = this.s.stepsAfter(t); // before complete(): the list still shows this step as open
     if (onServer) this.s.completedOnServer(t);
