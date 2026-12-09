@@ -110,6 +110,13 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     createdByUserId?: string;
     userId?: string;
     eventType?: string;
+    /**
+     * Event-time range (ISO UTC): events whose capturedAt is inside it, whatever day the visit was created. With either
+     * one, totalCount and paging count events, each visit carries only its events in the range, and a visit may come as
+     * two items (one per event). from / to keep selecting visits by creation time.
+     */
+    eventFrom?: string;
+    eventTo?: string;
     /** false: no image data in the list (the Dashboard shows none); the gateway still needs the parameter sent. */
     includeImages?: boolean;
   }): Observable<VisitsPagedResponse> {
@@ -147,6 +154,8 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
       params = params.set('fromDate', options.from);
       params = params.set('startDate', options.from);
     }
+    if (options?.eventFrom) params = params.set('eventFrom', options.eventFrom);
+    if (options?.eventTo) params = params.set('eventTo', options.eventTo);
     if (options?.to) {
       params = params.set('to', options.to);
       params = params.set('toDate', options.to);

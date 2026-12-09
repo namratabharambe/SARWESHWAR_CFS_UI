@@ -58,6 +58,12 @@ export type EventStatus = 'Verified' | 'Review';
 /** Inbound Truck Queue (PN120 board M09, screen 2). */
 /** One day in ms: the window of the 24 Hrs KPI cards. */
 const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * eventFrom when no date is picked: before any record, so the list is still by event time (newest capturedAt first).
+ * Without it the API sorts visits by the day they were created, and a gate-out today of a container that came in
+ * days ago sits pages down.
+ */
+export const ALL_EVENTS_FROM = '2000-01-01T00:00:00.000Z';
 
 export type QueueTab = 'all' | 'queued' | 'processing' | 'review' | 'exceptions';
 export type QueueStatus = 'Processed' | 'OCR Review' | 'Exception';
@@ -659,6 +665,8 @@ export class GateEventsComponent implements OnInit {
   /**
    * Filters sent to the API: site, client, date range, container / search text, and direction (eventType GATE_IN on
    * Inbound, GATE_OUT on Outbound, or All's In / Out filter), which the API applies before paging.
+   * The date range goes as eventFrom / eventTo: events whose capturedAt is in it, so a gate-out on 7 Dec of a container
+   * that came in on 5 Dec is listed under 7 Dec (from / to would pick visits by the day they were created).
    */
   private visitQuery() {
     const siteId = this.authService.getActiveSiteId() || undefined;
@@ -679,7 +687,7 @@ export class GateEventsComponent implements OnInit {
     const start = kpi.startsWith('Today') ? new Date().setHours(0, 0, 0, 0) : kpi.startsWith('Total Gate') ? Date.now() - DAY_MS : 0;
     const since = start && !from ? new Date(start).toISOString() : from;
 
-    return { siteId, clientId, from: since, to, containerNumber, eventType };
+    return { siteId, clientId, eventFrom: since || ALL_EVENTS_FROM, eventTo: to, containerNumber, eventType };
   }
 
   private countsKey = '';
@@ -744,7 +752,8 @@ export class GateEventsComponent implements OnInit {
    * with the same filters; their totals added are the events. Asked again only when the filters change, not per page.
    */
   private loadAllEventsTotal(query$: ReturnType<GateEventsComponent['visitQuery']>): void {
-    if (this.gateMode() !== 'all' || query$.eventType || this.needsAllRows()) {
+    // With a date range the API already counts events (eventFrom / eventTo), so its totalCount is the number.
+    if (this.gateMode() !== 'all' || query$.eventType || this.needsAllRows() || query$.eventFrom || query$.eventTo) {
       this.allEventsKey = '';
       this.allEventsTotal.set(null);
       return;
@@ -782,6 +791,12 @@ export class GateEventsComponent implements OnInit {
         const generated = this.mapVisitToGateEventItems(visit, this.gateMode());
         mapped.push(...generated);
       });
+      // A visit sent as two items (one per event, event-time paging) gives two rows with the visit's id: keep them apart.
+      const ids = new Set<string>();
+      for (const row of mapped) {
+        if (ids.has(row.id)) row.id = `${row.id}-${row.direction.toLowerCase()}`;
+        ids.add(row.id);
+      }
 
       // Sort descending by event date/time (newest visits first on all pages)
       mapped.sort((a, b) => {
@@ -917,6 +932,9 @@ export class GateEventsComponent implements OnInit {
       if (inEvent && outEvent) {
         items.push(this.mapVisitToGateEventItem(visit, 'OUT', outEvent, `${visit.visitId || visit.id}-out`));
         items.push(this.mapVisitToGateEventItem(visit, 'IN', inEvent, `${visit.visitId || visit.id}-in`));
+      } else if (outEvent || inEvent) {
+        // One event (e.g. only the one inside the date range): its own direction, whatever the visit's status says.
+        items.push(this.mapVisitToGateEventItem(visit, outEvent ? 'OUT' : 'IN', outEvent || inEvent));
       } else if (hasOut) {
         items.push(this.mapVisitToGateEventItem(visit, 'OUT', outEvent || eventsList[0]));
       } else {

@@ -224,8 +224,11 @@ export function matchesDateFilter(
 export function uniqueVisits<T>(visits: T[]): T[] {
   const seen = new Set<string>();
   return (visits ?? []).filter((v: any) => {
-    const id = v?.visitId ?? v?.VisitId;
-    if (!id) return true;
+    const visitId = v?.visitId ?? v?.VisitId;
+    if (!visitId) return true;
+    // With an event-time filter a visit can come twice, one item per event: those are different rows, not repeats.
+    const events: any[] = Array.isArray(v?.events) ? v.events : Array.isArray(v?.Events) ? v.Events : [];
+    const id = `${visitId}|${events.map((e) => e?.id ?? e?.eventId ?? e?.Id ?? e?.eventType ?? e?.EventType ?? '').join(',')}`;
     if (seen.has(id)) return false;
     seen.add(id);
     return true;
