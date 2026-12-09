@@ -80,13 +80,121 @@
     <p class="foot">© 2026 Prosper Infotech</p>
   </main>
 
-  <!-- After a successful sign-in: a short hand-off while the app loads -->
+  <!-- 2-3 Second Luxury Blue Gradient Logo Splash Animation Overlay (Plays After Login) -->
   @if (isAuthenticating()) {
-    <div class="handoff" role="status">
-      <img src="/assets/images/logo.png" alt="" class="handoff-logo" />
-      <p class="handoff-step">{{ splashStep() }}</p>
-      <div class="handoff-bar"><span></span></div>
+  <div
+    class="login-splash-overlay fixed inset-0 z-[100] flex flex-col items-center justify-center select-none overflow-hidden">
+    <!-- Soft Luxury Radial Ambient Glow Layers (#E3F2FD, #90CAF9, #2196F3, #0D47A1) -->
+    <div
+      class="pointer-events-none absolute h-[700px] w-[700px] rounded-full bg-[#E3F2FD]/60 blur-[120px] animate-pulse">
     </div>
+    <div class="pointer-events-none absolute h-[500px] w-[500px] rounded-full bg-[#90CAF9]/40 blur-[90px]"></div>
+    <div class="pointer-events-none absolute -bottom-20 h-[400px] w-full bg-[#0D47A1]/20 blur-[100px]"></div>
+
+    <!-- Subtle Cyber Grid Mesh -->
+    <div class="splash-grid-bg pointer-events-none absolute inset-0 opacity-15"></div>
+
+    <!-- Centerpiece: Majestic 3D Floating Logo with Orbital Tech Rings -->
+    <div class="relative mb-6 flex items-center justify-center">
+      <!-- Shockwave Expansion Wave 1 (#90CAF9) -->
+      <div
+        class="splash-shockwave-1 pointer-events-none absolute h-[380px] w-[380px] rounded-full border border-[#90CAF9]/50">
+      </div>
+      <!-- Shockwave Expansion Wave 2 (#2196F3) -->
+      <div
+        class="splash-shockwave-2 pointer-events-none absolute h-[460px] w-[460px] rounded-full border border-[#2196F3]/30">
+      </div>
+
+      <!-- Outer Orbiting Compass Ring (#2196F3) -->
+      <div
+        class="splash-ring-outer absolute h-[350px] w-[350px] rounded-full border-2 border-dashed border-[#2196F3]/40">
+      </div>
+
+      <!-- Middle Orbiting Tech Ring with Glowing Nodes (#90CAF9) -->
+      <div class="splash-ring-inner absolute h-[300px] w-[300px] rounded-full border border-[#90CAF9]/60">
+        <div
+          class="absolute -top-1.5 left-1/2 -translate-x-1/2 h-3 w-3 rounded-full bg-[#2196F3] shadow-[0_0_10px_#2196F3]">
+        </div>
+        <div
+          class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 h-3 w-3 rounded-full bg-[#90CAF9] shadow-[0_0_10px_#90CAF9]">
+        </div>
+      </div>
+
+      <!-- Inner Core Hyper Glow (#E3F2FD & #90CAF9) -->
+      <div
+        class="splash-core-glow pointer-events-none absolute h-[260px] w-[260px] rounded-full bg-[#90CAF9]/40 blur-2xl">
+      </div>
+
+      <!-- Big Majestic Official Round Seal Logo Container with 3D Float & Light Reflection -->
+      <div
+        class="splash-logo-container relative z-10 flex h-60 w-60 sm:h-72 sm:w-72 items-center justify-center rounded-full bg-white p-1 border-2 border-white shadow-[0_20px_60px_rgba(13,71,161,0.35),0_0_45px_rgba(33,150,243,0.4)]">
+        <img src="/assets/images/logo.png" alt="PROSPER CFS"
+          class="splash-logo-img h-full w-full object-contain rounded-full drop-shadow-[0_10px_22px_rgba(13,71,161,0.35)]" />
+
+        <!-- Diagonal Laser Shimmer Sweep over the logo -->
+        <div class="splash-logo-shimmer pointer-events-none absolute inset-0 rounded-full overflow-hidden">
+          <div class="shimmer-light-beam"></div>
+        </div>
+      </div>
+
+      <!-- Floating HUD Status Chips around the Logo (Positioned safely outside the logo) -->
+      <div
+        class="hud-chip-top-right absolute -top-3 -right-20 sm:-right-24 flex items-center gap-1.5 rounded-full border border-[#90CAF9] bg-white/95 px-3 py-1 text-[10.5px] font-bold tracking-wide text-[#0D47A1] shadow-md backdrop-blur-md">
+        <span class="h-2 w-2 animate-ping rounded-full bg-[#2196F3]"></span>
+        <span>SSL 256-BIT ENCRYPTED</span>
+      </div>
+      <div
+        class="hud-chip-bottom-left absolute -bottom-3 -left-20 sm:-left-24 flex items-center gap-1.5 rounded-full border border-[#2196F3]/40 bg-white/95 px-3 py-1 text-[10.5px] font-bold tracking-wide text-[#0D47A1] shadow-md backdrop-blur-md">
+        <span class="h-2 w-2 rounded-full bg-[#2196F3] shadow-[0_0_6px_#2196F3]"></span>
+        <span>GATE OCR VERIFIED</span>
+      </div>
+    </div>
+
+    <!-- Direct Floating Typography & Loading Line (No Card Box) -->
+    <div class="relative z-10 flex flex-col items-center text-center px-4">
+      <!-- Brand Title with Rapid Staggered Letter-by-Letter Entrance Animation -->
+      <h2
+        class="splash-title mb-2.5 flex flex-wrap items-center justify-center font-sans text-xl sm:text-2xl font-black tracking-[0.2em] text-[#0D47A1]">
+        <span class="animated-brand-word inline-flex">
+          <span class="stagger-letter" style="--i: 0">P</span>
+          <span class="stagger-letter" style="--i: 1">R</span>
+          <span class="stagger-letter" style="--i: 2">O</span>
+          <span class="stagger-letter" style="--i: 3">S</span>
+          <span class="stagger-letter" style="--i: 4">P</span>
+          <span class="stagger-letter" style="--i: 5">E</span>
+          <span class="stagger-letter" style="--i: 6">R</span>
+        </span>
+        <span class="mx-2 inline-block text-[#2196F3] font-normal">•</span>
+        <span class="animated-brand-word inline-flex">
+          <span class="stagger-letter" style="--i: 7">C</span>
+          <span class="stagger-letter" style="--i: 8">F</span>
+          <span class="stagger-letter" style="--i: 9">S</span>
+        </span>
+      </h2>
+
+      <!-- Outlined Live Status Pill directly on background -->
+      <div
+        class="splash-step-pill mb-4 inline-flex items-center gap-2 rounded-full border border-[#2196F3]/50 bg-white/70 px-5 py-1.5 shadow-sm backdrop-blur-md">
+        <span class="h-2 w-2 rounded-full bg-[#2196F3] animate-pulse shadow-[0_0_8px_#2196F3]"></span>
+        <span class="splash-step text-xs sm:text-[12.5px] font-bold tracking-wider uppercase text-[#0D47A1] font-mono">
+          {{ splashStep() }}
+        </span>
+      </div>
+
+      <!-- Charging Gradient Loading Line Bar -->
+      <div class="flex flex-col items-center gap-2">
+        <div
+          class="relative h-2 w-72 sm:w-80 overflow-hidden rounded-full bg-[#E3F2FD] border border-[#90CAF9]/80 shadow-[inset_0_1px_3px_rgba(13,71,161,0.15)]">
+          <div
+            class="splash-progress-bar h-full rounded-full bg-gradient-to-r from-[#90CAF9] via-[#2196F3] to-[#0D47A1] shadow-[0_0_12px_rgba(33,150,243,0.8)]">
+          </div>
+        </div>
+        <span class="text-[10px] font-bold tracking-widest uppercase text-[#0D47A1]/70">
+          INITIALIZING TERMINAL CONTROL TOWER...
+        </span>
+      </div>
+    </div>
+  </div>
   }
 
   <!-- Forgot password -->

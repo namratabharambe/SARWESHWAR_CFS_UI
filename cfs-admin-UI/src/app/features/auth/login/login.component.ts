@@ -39,7 +39,7 @@ export class LoginComponent {
   });
 
   public readonly isAuthenticating = signal<boolean>(false);
-  public readonly splashStep = signal<string>('Checking your account');
+  public readonly splashStep = signal<string>('AUTHENTICATING TERMINAL CREDENTIALS...');
 
   // Forgot password modal state
   public readonly showForgotPassword = signal<boolean>(false);
@@ -124,18 +124,18 @@ export class LoginComponent {
         // By default, activate light mode on login
         this.theme.setDarkMode(false);
         this.isAuthenticating.set(true);
-        this.splashStep.set('Checking your account');
+        this.splashStep.set('AUTHENTICATING TERMINAL CREDENTIALS...');
 
         setTimeout(() => {
-          this.splashStep.set('Connecting to the control tower');
+          this.splashStep.set('CONNECTING TO CFS CONTROL TOWER...');
         }, 700);
 
         setTimeout(() => {
-          this.splashStep.set('Loading gate and yard data');
+          this.splashStep.set('SYNCING GATE OCR & YARD TELEMETRY...');
         }, 1400);
 
         setTimeout(() => {
-          this.splashStep.set('Welcome to Prosper CFS');
+          this.splashStep.set('WELCOME TO PROSPER CFS !');
         }, 2100);
 
         setTimeout(() => {
