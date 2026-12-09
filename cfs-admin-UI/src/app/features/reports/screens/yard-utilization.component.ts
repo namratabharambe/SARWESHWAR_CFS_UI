@@ -22,7 +22,7 @@ import { downloadCsv, kpiSection, seriesSection } from 'shared/components/rp/rp-
   template: `
     <rp-page title="Yard Utilization & Block Heatmap" [exportable]="true" (exported)="export()">
       <ng-container filters>
-        <app-date-range-preset-picker [(value)]="data.range" />
+        <app-date-range-preset-picker [(value)]="data.range" [(timeFrom)]="data.timeFrom" [(timeTo)]="data.timeTo" />
       </ng-container>
 
       <rp-kpis [items]="kpis()" />
@@ -104,7 +104,7 @@ export class YardUtilizationComponent {
   });
 
   public export(): void {
-    downloadCsv('yard-utilization', 'Yard Utilization', this.data.range().label, [
+    downloadCsv('yard-utilization', 'Yard Utilization', this.data.window().label, [
       kpiSection(this.kpis()),
       seriesSection('Occupancy Trend (Demo)', this.trend.labels, this.trend.lines),
       { title: 'Block Utilization', head: ['Block', 'Utilization %', 'Note'], rows: this.util().map((b) => [b.block, b.pct, b.label]) },

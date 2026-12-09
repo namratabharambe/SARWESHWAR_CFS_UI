@@ -17,6 +17,7 @@ import { EquipmentStore } from './equipment.store';
 import { apiError } from '../../../tasks/task-store';
 import {
   EquipmentRecord,
+  DeviceHealth,
   EquipmentStatus,
   EquipmentType,
   EXACT_EQUIPMENT_MASTER_DATA,
@@ -166,6 +167,18 @@ export class EquipmentMasterComponent {
   public selectTab(tab: FilterTabKey): void {
     this.selectedTab.set(tab);
     this.currentPage.set(1);
+  }
+
+  public healthClass(h?: DeviceHealth): string {
+    const base = 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ';
+    return base + (h === 'Good' ? 'bg-emerald-50 border-emerald-200/70 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
+      : h === 'Warning' ? 'bg-amber-50 border-amber-200/70 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300'
+      : h === 'Critical' ? 'bg-rose-50 border-rose-200/70 text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300'
+      : 'bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300');
+  }
+
+  public healthIcon(h?: DeviceHealth): string {
+    return h === 'Good' ? 'check_circle' : h === 'Warning' ? 'warning' : h === 'Critical' ? 'error' : 'help_outline';
   }
 
   public setSort(column: keyof EquipmentRecord): void {

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, effect, inject, linkedSignal, untracked } from '@angular/core';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { AuthService } from 'core/auth/auth.service';
+import { legacyPrefsKeys, prefsUserKey, readPrefs, writePrefs } from 'shared/utils/user-prefs.util';
 
 export interface PrefItem { key: string; label: string; locked?: boolean; children?: PrefItem[] }
 
@@ -42,30 +43,50 @@ const HIDDEN_DEFAULT: Record<Group, string[]> = { visuals: [], columns: ['create
  * Each user's own display choices for the Task module, stored as the list of HIDDEN keys so new items default to shown.
  * Saved per user on the server (GET / PUT /tasks/display-settings) so they follow the user to another device, and in
  * the browser per user for an instant start: another login on the same computer starts from its own choices.
- * The server copy wins when it arrives; if the server cannot be reached the browser copy is used.
+ * The newer copy wins: the server's when it was saved later (savedAt) or this browser has none; otherwise this
+ * browser's, which is sent to the server again. If the server cannot be reached the browser copy is used.
  */
 @Injectable({ providedIn: 'root' })
 export class TaskPrefs {
   private readonly http = inject(HttpClient);
   private readonly api = `${inject(ApiUrlService).yardOpsApiUrl}/tasks/display-settings`;
   private readonly auth = inject(AuthService);
-  /** Browser storage key of the signed-in user (user id from the token, else the user name). */
-  private readonly key = computed(() => `${KEY}:${this.auth.getUserId() || this.auth.userName()}`);
-  private readonly hidden = linkedSignal(() => this.load(this.key()));
+  /** Browser storage key of the signed-in user ('' while no one is signed in: nothing is loaded or saved). */
+  private readonly key = computed(() => {
+    const user = prefsUserKey(this.auth);
+    return user ? `${KEY}:${user}` : '';
+  });
+  /** When this browser's copy was last changed (ms; 1 = saved by an older version, 0 = none). */
+  private savedAt = 0;
+  /** Bumped on every change, so a server answer that left before the change cannot overwrite it. */
+  private changes = 0;
+  private readonly hidden = linkedSignal<string, Record<Group, string[]>>({
+    source: this.key,
+    computation: (key, prev) => (key ? this.load(key) : (prev?.value ?? { ...HIDDEN_DEFAULT })),
+  });
 
   /** On start and whenever another user signs in: that user's choices from the server. */
   private readonly fetch = effect(() => {
-    this.key();
+    if (!this.key()) return;
     untracked(() => this.pull());
   });
 
   private pull(): void {
+    const at = this.changes;
+    const key = this.key();
     this.http.get<any>(this.api).subscribe({
       next: (res) => {
-        const h = (res?.data ?? res?.result ?? res)?.hidden;
-        if (!h || typeof h !== 'object') return; // nothing saved for this user yet
+        if (this.key() !== key) return; // another user signed in meanwhile
+        if (this.changes !== at) return this.push(); // changed here while it was on its way: this browser's is newer
+        const cur = this.hidden(); // loads this browser's copy (and its savedAt) first
+        const body = res?.data ?? res?.result ?? res;
+        const h = body?.hidden;
+        if (!h || typeof h !== 'object') return this.savedAt ? this.push() : undefined; // nothing saved there yet
+        const serverAt = Date.parse(body?.savedAt ?? body?.updatedAt ?? '') || 0;
+        if (this.savedAt && serverAt < this.savedAt) return this.push(); // this browser's choice is the later one
         const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
-        this.hidden.set({ visuals: list(h.visuals) ?? this.hidden().visuals, columns: list(h.columns) ?? this.hidden().columns, fields: list(h.fields) ?? this.hidden().fields, detail: list(h.detail) ?? this.hidden().detail });
+        this.hidden.set({ visuals: list(h.visuals) ?? cur.visuals, columns: list(h.columns) ?? cur.columns, fields: list(h.fields) ?? cur.fields, detail: list(h.detail) ?? cur.detail });
+        this.savedAt = serverAt || Date.now();
         this.keep();
       },
       error: () => undefined, // the browser copy stays
@@ -73,21 +94,26 @@ export class TaskPrefs {
   }
 
   private keep(): void {
-    try { localStorage.setItem(this.key(), JSON.stringify(this.hidden())); } catch { /* private mode: keeps for this session only */ }
+    writePrefs(this.key(), { ...this.hidden(), savedAt: new Date(this.savedAt).toISOString() });
   }
   /** `hidden` is this screen's own key; `columns` and `visibleCards` are the API's documented lists of what is shown. */
   private push(): void {
+    if (!this.key()) return;
     const h = this.hidden();
     const shown = (items: PrefItem[], off: string[]) => items.map((i) => i.key).filter((k) => !off.includes(k));
-    this.http.put(this.api, { hidden: h, columns: shown(COLUMNS, h.columns), visibleCards: shown(VISUALS, h.visuals) }).subscribe({ error: () => undefined });
+    const savedAt = new Date(this.savedAt || Date.now()).toISOString();
+    this.http.put(this.api, { hidden: h, columns: shown(COLUMNS, h.columns), visibleCards: shown(VISUALS, h.visuals), savedAt }).subscribe({ error: () => undefined });
   }
 
   private load(key: string): Record<Group, string[]> {
-    try {
-      return { ...HIDDEN_DEFAULT, ...JSON.parse(localStorage.getItem(key) ?? '{}') };
-    } catch {
+    const v = readPrefs(key, untracked(() => legacyPrefsKeys(KEY, this.auth))) as any;
+    if (!v || typeof v !== 'object') {
+      this.savedAt = 0;
       return { ...HIDDEN_DEFAULT };
     }
+    this.savedAt = Date.parse(v.savedAt ?? '') || 1;
+    const list = (x: unknown, d: string[]) => (Array.isArray(x) ? x.map(String) : d);
+    return { visuals: list(v.visuals, HIDDEN_DEFAULT.visuals), columns: list(v.columns, HIDDEN_DEFAULT.columns), fields: list(v.fields, HIDDEN_DEFAULT.fields), detail: list(v.detail, HIDDEN_DEFAULT.detail) };
   }
   /** Reads the signal, so templates and computeds update when a switch is flipped. */
   shows(g: Group, k: string): boolean {
@@ -96,12 +122,17 @@ export class TaskPrefs {
   set(g: Group, k: string, on: boolean): void {
     const rest = this.hidden()[g].filter((x) => x !== k);
     this.hidden.update((h) => ({ ...h, [g]: on ? rest : [...rest, k] }));
-    this.keep();
-    this.push();
+    this.saved();
   }
+  /** Back to the defaults, saved like any other choice (so the server's old copy does not come back). */
   reset(): void {
     this.hidden.set({ ...HIDDEN_DEFAULT });
-    try { localStorage.removeItem(this.key()); } catch { /* ignore */ }
+    this.saved();
+  }
+  private saved(): void {
+    this.changes++;
+    this.savedAt = Date.now();
+    this.keep();
     this.push();
   }
 }

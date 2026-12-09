@@ -9,7 +9,8 @@ import { DatePickerComponent } from 'shared/components/molecules/date-picker/dat
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { StatusBadgeComponent } from 'shared/components/atoms/status-badge/status-badge.component';
-import { matchesDateFilter, parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { TimeRangePickerComponent, filterWindow } from 'shared/components/molecules/date-picker/time-range-picker.component';
 
 export type GateOperationKpiFilter = 'ALL' | 'GATE_IN' | 'GATE_OUT' | 'NON_ERP_GATE_IN' | 'NON_ERP_GATE_OUT' | 'EXCEPTION';
 export type GateExportScope = 'ALL' | 'GATE_IN' | 'GATE_OUT';
@@ -36,7 +37,12 @@ export interface GateOperationDraftFilter {
   date: string;
   rangeFrom: string;
   rangeTo: string;
+  /** Time range "HH:mm" ('' = none): From time on the first day, To time on the last (as Gate Events). */
+  timeFrom: string;
+  timeTo: string;
 }
+
+const DAY_MS = 86_400_000;
 
 const DEFAULT_GATE_FILTER: GateOperationDraftFilter = {
   sort: 'date-desc',
@@ -48,6 +54,8 @@ const DEFAULT_GATE_FILTER: GateOperationDraftFilter = {
   date: '',
   rangeFrom: '',
   rangeTo: '',
+  timeFrom: '',
+  timeTo: '',
 };
 
 @Component({
@@ -59,6 +67,7 @@ const DEFAULT_GATE_FILTER: GateOperationDraftFilter = {
     PaginationComponent,
     DatePickerComponent,
     DateRangePickerComponent,
+    TimeRangePickerComponent,
     DropdownComponent,
     StatusBadgeComponent,
   ],
@@ -88,6 +97,8 @@ export class ReportsComponent implements OnInit, OnDestroy {
   }
 
   public ngOnInit(): void {
+    // Fresh 24-hour totals each time the page opens, as Gate Events loads them (not the ones from earlier in the session).
+    this.reportService.refreshGateCounts();
     this.loadGateOperations();
   }
 
@@ -141,6 +152,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
     if (f.status !== 'All') count++;
     if (f.date.trim()) count++;
     if (f.rangeFrom.trim() || f.rangeTo.trim()) count++;
+    if (f.timeFrom || f.timeTo) count++;
     return count;
   });
 
@@ -234,18 +246,19 @@ export class ReportsComponent implements OnInit, OnDestroy {
     );
   });
 
-  // Dynamic Gate Operation KPI counts from GET /gate/counts with fallback to loaded visits
+  /**
+   * Gate In / Gate Out cards: the gate events of the last 24 hours, counted as on Gate Events' "(24 Hrs)" cards and the
+   * Dashboard (GateEventService.last24hGateCounts). Until that answers, GET /gate/counts, else the loaded rows of 24 hours.
+   */
   public readonly gateOpKpis = computed(() => {
     const rows = this.reportService.gateOperationsData();
     const counts = this.reportService.gateCounts();
+    const since = Date.now() - DAY_MS;
+    const last24 = (dir: 'IN' | 'OUT') => rows.filter((r) => r.direction === dir && !r.isNonErp && this.rowTimestampMs(r) >= since).length;
 
-    const gateIn = typeof counts?.totalGateIn === 'number'
-      ? counts.totalGateIn
-      : rows.filter((r) => r.direction === 'IN' && !r.isNonErp).length;
-
-    const gateOut = typeof counts?.totalGateOut === 'number'
-      ? counts.totalGateOut
-      : rows.filter((r) => r.direction === 'OUT' && !r.isNonErp).length;
+    const n24 = this.reportService.last24();
+    const gateIn = n24?.gateIn ?? (typeof counts?.totalGateIn === 'number' ? counts.totalGateIn : last24('IN'));
+    const gateOut = n24?.gateOut ?? (typeof counts?.totalGateOut === 'number' ? counts.totalGateOut : last24('OUT'));
 
     const nonErpGateIn = rows.filter((r) => r.direction === 'IN' && r.isNonErp).length;
     const nonErpGateOut = rows.filter((r) => r.direction === 'OUT' && r.isNonErp).length;
@@ -276,9 +289,8 @@ export class ReportsComponent implements OnInit, OnDestroy {
     const containerQ = f.containerNo.replace(/\s+/g, '').toLowerCase();
     const ocrQ = f.ocrResult.replace(/\s+/g, '').toLowerCase();
     const st = f.status && f.status !== 'All' ? f.status : '';
-    const df = f.date.trim();
-    const rangeStart = parseAnyDate(f.rangeFrom)?.setHours(0, 0, 0, 0);
-    const rangeEnd = parseAnyDate(f.rangeTo)?.setHours(23, 59, 59, 999);
+    // Date / Date range / Time range as one window: the rows' event time must be in it (the API was asked the same).
+    const { start: rangeStart, end: rangeEnd } = this.activeWindow();
 
     const out = source.filter((r) => {
       if (cycle !== 'All' && r.direction !== cycle) return false;
@@ -298,7 +310,6 @@ export class ReportsComponent implements OnInit, OnDestroy {
         if (!ocrText.includes(ocrQ) && !matchesDual) return false;
       }
       if (st && this.displayStatus(r) !== st) return false;
-      if (df && !matchesDateFilter(r.rawDate || r.timestamp, df)) return false;
       if (rangeStart !== undefined || rangeEnd !== undefined) {
         const t = this.rowTimestampMs(r);
         if ((rangeStart !== undefined && t < rangeStart) || (rangeEnd !== undefined && t > rangeEnd)) return false;
@@ -392,26 +403,29 @@ export class ReportsComponent implements OnInit, OnDestroy {
     return found ? found.label : 'Today';
   });
 
-  private getDateRangeBounds(): { from?: string; to?: string } {
-    const f = this.appliedFilter();
-    if (f.date && f.date.trim()) {
-      const parsed = parseAnyDate(f.date);
-      if (!parsed) return {};
-      const year = parsed.getFullYear();
-      const month = parsed.getMonth();
-      const day = parsed.getDate();
-      return {
-        from: new Date(year, month, day, 0, 0, 0).toISOString(),
-        to: new Date(year, month, day, 23, 59, 59, 999).toISOString(),
-      };
-    }
+  /** The filter window in words for exports: "09 Dec 2026, 09:30 AM – 09 Dec 2026, 06:00 PM", or "All dates". */
+  public windowLabel(): string {
+    const { start, end } = filterWindow(this.appliedFilter());
+    const f = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+    if (start === undefined && end === undefined) return 'All dates';
+    return `${start !== undefined ? f(start) : '…'} – ${end !== undefined ? f(end) : '…'}`;
+  }
 
-    const fromDate = parseAnyDate(f.rangeFrom);
-    const toDate = parseAnyDate(f.rangeTo);
-    return {
-      from: fromDate ? new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate(), 0, 0, 0).toISOString() : undefined,
-      to: toDate ? new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate(), 23, 59, 59, 999).toISOString() : undefined,
-    };
+  /**
+   * The window the table shows: the filters' date / date range / time range. With none picked, a clicked Gate In or Gate
+   * Out card shows that card's last 24 hours (as on Gate Events).
+   */
+  private activeWindow(): { start?: number; end?: number } {
+    const w = filterWindow(this.appliedFilter());
+    const kpi = this.selectedKpiFilter();
+    if (w.start === undefined && w.end === undefined && (kpi === 'GATE_IN' || kpi === 'GATE_OUT')) return { start: Date.now() - DAY_MS };
+    return w;
+  }
+
+  /** The filter window as ISO for the API (eventFrom / eventTo): the date or date range, with the time range on it. */
+  private getDateRangeBounds(): { from?: string; to?: string } {
+    const { start, end } = this.activeWindow();
+    return { from: start !== undefined ? new Date(start).toISOString() : undefined, to: end !== undefined ? new Date(end).toISOString() : undefined };
   }
 
   private getApiEventType(): string | undefined {
@@ -517,6 +531,8 @@ export class ReportsComponent implements OnInit, OnDestroy {
       date: (d.date || '').trim(),
       rangeFrom: (d.rangeFrom || '').trim(),
       rangeTo: (d.rangeTo || '').trim(),
+      timeFrom: d.timeFrom || '',
+      timeTo: d.timeTo || '',
     });
     this.currentPage.set(1);
     this.showFilters.set(false);
@@ -681,7 +697,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
           r.driverName,
           r.containerNo,
           r.ocrResult || r.containerNo,
-          r.status,
+          this.displayStatus(r),
         ]
           .map(esc)
           .join(','),
@@ -711,7 +727,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
             <td>${escHtml(r.driverName)}</td>
             <td><b>${escHtml(r.containerNo)}</b></td>
             <td>${escHtml(r.ocrResult || r.containerNo)}</td>
-            <td>${escHtml(r.status)}</td>
+            <td>${escHtml(this.displayStatus(r))}</td>
           </tr>`,
       )
       .join('');
@@ -727,7 +743,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
         </head>
         <body>
           <h2 style="color: #0f172a; margin-bottom: 4px;">Gate Operations Report (${escHtml(scopeLabel)})</h2>
-          <p style="color: #64748b; font-size: 10pt; margin-top: 0;">Records: <b>${data.length}</b> | Exported: <b>${escHtml(new Date().toLocaleString())}</b></p>
+          <p style="color: #64748b; font-size: 10pt; margin-top: 0;">Period: <b>${escHtml(this.windowLabel())}</b> | Records: <b>${data.length}</b> | Exported: <b>${escHtml(new Date().toLocaleString())}</b></p>
           <table>
             <thead>
               <tr style="background-color: #1e3a8a; color: #ffffff; font-weight: bold;">

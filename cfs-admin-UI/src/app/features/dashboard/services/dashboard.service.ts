@@ -115,6 +115,19 @@ export class DashboardService {
     };
   });
 
+  /** Gate events of the last 24 hours up to now (GateEventService.last24hGateCounts): the count Gate Events and the reports show. */
+  public readonly last24 = signal<{ gateIn: number | null; gateOut: number | null } | null>(null);
+
+  /**
+   * The default view (Last 24 Hours, no time range) shows that count for Gate In / Gate Out / Total, so the cards match
+   * Gate Events' "(24 Hrs)" cards. The hourly series covers whole hours (14:00 yesterday to 14:00 today), so it would not.
+   */
+  public readonly gate24 = computed<{ gateIn: number; gateOut: number } | null>(() => {
+    const n = this.last24();
+    if (this.range().label !== 'Last 24 Hours' || this.timeFrom() || this.timeTo() || n?.gateIn == null || n?.gateOut == null) return null;
+    return { gateIn: n.gateIn, gateOut: n.gateOut };
+  });
+
   /** Preset name ("Last 24 Hours") or the custom dates: used as the caption for range-based numbers. */
   public readonly rangeLabel = computed<string>(() => this.range().label);
 
@@ -302,9 +315,10 @@ export class DashboardService {
     const ds = parseDwellSummary(this.dwellSummary());
     // With GET /gate/counts/series loaded, Gate In / Out / Total are the selected range's (with the trend vs the period
     // before); In Yard and Avg Dwell come from GET /inventory/yard/summary at the range's end. Else the older all-time APIs.
-    const live = !!this.gateSeries();
+    const g24 = this.gate24();
+    const live = !!this.gateSeries() || !!g24;
     const ys = this.yardSummary();
-    const rin = this.rangeGateIn(), rout = this.rangeGateOut();
+    const rin = g24?.gateIn ?? this.rangeGateIn(), rout = g24?.gateOut ?? this.rangeGateOut();
     const api = (n: number | undefined, fallback: number) => (typeof n === 'number' ? n : fallback);
     return [
       // Gate In / Gate Out / Total: the totals from GET /gate/counts (totalGateIn / totalGateOut / totalCount), so the
@@ -698,6 +712,9 @@ export class DashboardService {
         error: () => this.cargoNow.set(null),
       });
     }
+
+    // Gate In / Out of the last 24 hours, counted as Gate Events and the reports count them.
+    gateService.last24hGateCounts(activeSiteId, activeClientId).subscribe((n) => this.last24.set(n));
 
     // Fetch database gate counts directly from GET /gate/counts
     gateService.getGateCounts(activeSiteId, activeClientId).subscribe({

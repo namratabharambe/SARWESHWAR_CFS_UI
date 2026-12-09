@@ -79,10 +79,16 @@ describe('report screens', () => {
     const visitsReq = httpMock.expectOne(
       (r) =>
         r.url === `${GateEventService.getResolvedGateBaseUrl()}/gate/visits` &&
-        r.params.has('from') &&
-        r.params.has('to'),
+        r.params.has('eventFrom') &&
+        r.params.has('eventTo') &&
+        r.params.get('pageSize') !== '1' &&
+        !r.params.has('from'),
     );
     visitsReq.flush({ page: 1, pageSize: 200, totalCount: 0, totalPages: 0, items: [] });
+    // Last 24 Hours: Gate In / Out are the last 24 hours' gate events (the Dashboard / Gate Events count: eventType, 1 row).
+    const counts24 = httpMock.match((r) => r.url.endsWith('/gate/visits') && r.params.get('pageSize') === '1');
+    expect(counts24.map((r) => r.request.params.get('eventType')).sort()).toEqual(['GATE_IN', 'GATE_OUT']);
+    counts24.forEach((r) => r.flush({ items: [], totalCount: r.request.params.get('eventType') === 'GATE_IN' ? 171 : 187 }));
 
     const invCountsReq = httpMock.expectOne(
       (r) => r.url.endsWith('/inventory/counts') && r.method === 'GET',
@@ -143,8 +149,8 @@ describe('report screens', () => {
 
     const kpis = fixture.componentInstance.kpis();
     expect(kpis.find((k) => k.label === 'Total Containers')?.value).toBe('320');
-    expect(kpis.find((k) => k.label === 'Gate In')?.value).toBe('185');
-    expect(kpis.find((k) => k.label === 'Gate Out')?.value).toBe('135');
+    expect(kpis.find((k) => k.label === 'Gate In')?.value).toBe('171');
+    expect(kpis.find((k) => k.label === 'Gate Out')?.value).toBe('187');
     expect(kpis.find((k) => k.label === 'Gate On-Site')?.value).toBe('50');
     expect(kpis.find((k) => k.label === 'Avg Dwell Time')).toMatchObject({ value: '5.9', unit: 'days' });
     expect(kpis.find((k) => k.label === 'Active Alerts')?.value).toBe('7');
@@ -167,7 +173,7 @@ describe('report screens', () => {
 
     const nowIso = new Date().toISOString();
     const visitsReq7 = httpMock.expectOne(
-      (r) => r.url === `${GateEventService.getResolvedGateBaseUrl()}/gate/visits` && r.params.has('from') && r.params.has('to'),
+      (r) => r.url === `${GateEventService.getResolvedGateBaseUrl()}/gate/visits` && r.params.has('eventFrom') && r.params.has('eventTo') && r.params.get('pageSize') !== '1',
     );
     visitsReq7.flush({
       page: 1,
@@ -184,11 +190,13 @@ describe('report screens', () => {
         },
       ],
     });
+    // (Last 7 Days is not the last 24 hours: the 24 h count asked again is not used)
+    httpMock.match((r) => r.url.endsWith('/gate/visits') && r.params.get('pageSize') === '1').forEach((r) => r.flush({ items: [], totalCount: 5 }));
     fixture.detectChanges();
 
     const updatedKpis = fixture.componentInstance.kpis();
     expect(updatedKpis.find((k) => k.label === 'Total Containers')?.value).toBe('610');
-    expect(updatedKpis.find((k) => k.label === 'Gate In')?.value).toBe('350');
+    expect(updatedKpis.find((k) => k.label === 'Gate In')?.value).toBe('1');
     expect(fixture.componentInstance.data.hasGateData()).toBe(true);
 
     // Export dropdown shows CSV and Excel options
@@ -209,8 +217,7 @@ describe('report screens', () => {
     expect(blob!.type).toContain('application/vnd.ms-excel');
     const xlsText = await blob!.text();
     expect(xlsText).toContain('Executive KPI Dashboard');
-    expect(xlsText).toContain('350');
-    expect(xlsText).toContain('260');
+    expect(xlsText).toContain('610');
 
     httpMock.verify();
   });

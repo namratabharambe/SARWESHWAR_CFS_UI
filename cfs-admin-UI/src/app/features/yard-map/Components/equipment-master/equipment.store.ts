@@ -1,24 +1,40 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, map, tap } from 'rxjs';
 import { EquipmentDto, TaskApi, pick } from '../../../tasks/task-api';
-import { EquipmentRecord, EquipmentStatus, EquipmentType } from './equipment-master.models';
+import { EquipmentRecord, EquipmentStatus, EquipmentType, deviceHealth } from './equipment-master.models';
 
 const STATUS_IN: Record<string, EquipmentStatus> = { AVAILABLE: 'Active', ACTIVE: 'Active', IN_SERVICE: 'In Service', MAINTENANCE: 'Maintenance', OFFLINE: 'Offline' };
 const STATUS_OUT: Record<EquipmentStatus, string> = { Active: 'Active', 'In Service': 'Active', Maintenance: 'Maintenance', Offline: 'Offline' };
 const fmt = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '') : (v ?? ''));
 
-const toRecord = (d: EquipmentDto): EquipmentRecord => ({
-  id: d.id,
-  equipmentId: d.code || d.name,
-  type: (d.type || 'Reach Stacker') as EquipmentType,
-  makeModel: String(pick(d.raw, 'makeModel', 'model', 'make') ?? ''),
-  status: STATUS_IN[d.status] ?? 'Active',
-  currentLocation: String(pick(d.raw, 'currentLocation', 'location') ?? ''),
-  lastUpdate: fmt(pick(d.raw, 'lastUpdate', 'updatedAt', 'lastSeenAt')),
-  batteryLevel: pick(d.raw, 'batteryLevel', 'battery') as number | undefined,
-  assignedOperator: String(pick(d.raw, 'assignedOperator', 'operatorName', 'operator') ?? '') || undefined,
-  serialNumber: String(pick(d.raw, 'serialNumber', 'serialNo') ?? '') || undefined,
-});
+const ms = (v: unknown): number | undefined => {
+  const t = typeof v === 'string' || typeof v === 'number' ? new Date(v).getTime() : NaN;
+  return Number.isNaN(t) ? undefined : t;
+};
+const num = (v: unknown): number | undefined => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? undefined : Number(v));
+
+const toRecord = (d: EquipmentDto): EquipmentRecord => {
+  const status = STATUS_IN[d.status] ?? 'Active';
+  const batteryLevel = num(pick(d.raw, 'batteryLevel', 'battery'));
+  // Device signal time only: updatedAt is when the record was edited, not when the device last reported.
+  const lastSeenAt = ms(pick(d.raw, 'lastSeenAt', 'lastHeartbeatAt', 'lastHeartbeat', 'lastUpdate'));
+  const apiHealth = String(pick(d.raw, 'deviceHealth', 'healthStatus', 'health') ?? '');
+  const h = deviceHealth({ status, batteryLevel, lastSeenAt, apiHealth });
+  return {
+    id: d.id,
+    equipmentId: d.code || d.name,
+    type: (d.type || 'Reach Stacker') as EquipmentType,
+    makeModel: String(pick(d.raw, 'makeModel', 'model', 'make') ?? ''),
+    status,
+    currentLocation: String(pick(d.raw, 'currentLocation', 'location') ?? ''),
+    lastUpdate: fmt(pick(d.raw, 'lastUpdate', 'updatedAt', 'lastSeenAt')),
+    batteryLevel,
+    assignedOperator: String(pick(d.raw, 'assignedOperator', 'operatorName', 'operator') ?? '') || undefined,
+    serialNumber: String(pick(d.raw, 'serialNumber', 'serialNo') ?? '') || undefined,
+    health: h.health,
+    healthNote: h.note,
+  };
+};
 
 /**
  * Registered equipment, kept on the server (GET / POST / PUT / DELETE /equipment). The Equipment screen pages it on the

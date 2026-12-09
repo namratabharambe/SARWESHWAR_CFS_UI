@@ -267,7 +267,7 @@ describe('ReportsComponent live /gate/visits API integration', () => {
     );
     page2Req.flush({ page: 2, pageSize: 10, totalCount: 2, totalPages: 1, items: [] });
 
-    // Gate In KPI filter sends eventType=GATE_IN, resets to page=1, and keeps only IN rows (matching Gate Events)
+    // Gate In KPI filter sends eventType=GATE_IN for the last 24 hours, resets to page=1, keeps only IN rows (as Gate Events)
     component.selectKpiFilter('GATE_IN');
     const gateInReq = httpMock.expectOne(
       (r) =>
@@ -287,8 +287,8 @@ describe('ReportsComponent live /gate/visits API integration', () => {
           containerNumber: 'MSCU1111111',
           status: 'DEPARTED',
           events: [
-            { eventType: 'GATE_IN', capturedAt: '2026-11-25T08:00:00.000Z' },
-            { eventType: 'GATE_OUT', capturedAt: '2026-11-25T09:30:00.000Z' },
+            { eventType: 'GATE_IN', capturedAt: new Date(Date.now() - 3_600_000).toISOString() }, // within the card's 24 hours
+            { eventType: 'GATE_OUT', capturedAt: new Date(Date.now() - 1_800_000).toISOString() },
           ],
         },
       ],
@@ -311,7 +311,7 @@ describe('ReportsComponent live /gate/visits API integration', () => {
     expect(panelText).toContain('Date');
     expect(panelText).toContain('Date range');
 
-    // Picking a single date sends from/to bounds for that date and clears range; picking range clears single date
+    // Picking a single date sends that day as eventFrom / eventTo (event time, as Gate Events) and clears range
     component.setDraft('date', '2026-11-25');
     expect(component.draft().rangeFrom).toBe('');
     component.applyDraft();
@@ -320,8 +320,9 @@ describe('ReportsComponent live /gate/visits API integration', () => {
         r.url.endsWith('/gate/visits') &&
         r.params.get('page') === '1' &&
         r.params.get('pageSize') === '10' &&
-        Boolean(r.params.get('from')) &&
-        Boolean(r.params.get('to')),
+        r.params.get('eventFrom') === new Date(2026, 10, 25).toISOString() &&
+        r.params.get('eventTo') === new Date(2026, 10, 25, 23, 59, 59, 999).toISOString() &&
+        !r.params.has('from'),
     );
     dateFilteredReq.flush({
       page: 1,
@@ -390,6 +391,8 @@ describe('ReportsComponent live /gate/visits API integration', () => {
     resetReq.flush({ page: 1, pageSize: 10, totalCount: 0, totalPages: 1, items: [] });
     expect(component.activeFilterCount()).toBe(0);
 
+    // The Gate In / Out (24 Hrs) cards' own count requests (eventType, 1 row)
+    httpMock.match((r) => r.url.endsWith('/gate/visits') && r.params.get('pageSize') === '1').forEach((r) => r.flush({ items: [], totalCount: 0 }));
     httpMock.verify();
   });
 });

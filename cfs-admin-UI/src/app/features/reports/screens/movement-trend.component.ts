@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { ReportsDataService } from '../reports-data.service';
 import { C, INVENTORY_STATUS, lastDays, wave } from '../reports-demo.data';
@@ -20,7 +20,7 @@ const n = (v: number): string => v.toLocaleString('en-US');
       <ng-container filters>
         <select class="rp-select" aria-label="Fleet operator"><option>All Fleet Operators</option></select>
         <select class="rp-select" aria-label="Container type"><option>All Container Types</option><option>Import</option><option>Export</option><option>Empty</option></select>
-        <app-date-range-preset-picker [(value)]="data.range" />
+        <app-date-range-preset-picker [(value)]="data.range" [(timeFrom)]="data.timeFrom" [(timeTo)]="data.timeTo" />
       </ng-container>
 
       <rp-kpis [items]="kpis()" />
@@ -60,6 +60,14 @@ const n = (v: number): string => v.toLocaleString('en-US');
 })
 export class MovementTrendComponent {
   public readonly data = inject(ReportsDataService);
+
+  constructor() {
+    // Gate events for the picked window (dates + time range), asked as Gate Events asks; again whenever it changes.
+    effect(() => {
+      this.data.window();
+      untracked(() => this.data.loadForRange());
+    });
+  }
 
   public readonly trend = computed(() => {
     const d = this.data.daily();
@@ -115,7 +123,7 @@ export class MovementTrendComponent {
 
   public export(): void {
     const t = this.trend();
-    downloadCsv('container-movement-inventory-trend', 'Container Movement & Inventory Trend', this.data.range().label, [
+    downloadCsv('container-movement-inventory-trend', 'Container Movement & Inventory Trend', this.data.window().label, [
       kpiSection(this.kpis()),
       seriesSection('Movement Trend by Type (per day)', t.labels, [...t.bars, ...t.lines]),
       sliceSection('Inventory by Status', this.inventory().slices),

@@ -63,11 +63,11 @@ export const CATALOG_DOMAINS: CatalogDomain[] = [
   },
   {
     id: 'equipment', title: 'Equipment & Assets', blurb: 'Maintenance status, fuel, utilization', icon: 'precision_manufacturing', tone: 'green', tab: 'Equipment',
-    reports: [{ key: 'task-productivity', tab: 'Task Productivity', built: true }, soon('Equipment Utilization'), soon('Fuel & Maintenance Log')],
+    reports: [{ key: 'equipment-register', tab: 'Equipment Register', built: true }, soon('Equipment Utilization'), soon('Fuel & Maintenance Log')],
   },
   {
     id: 'gate', title: 'Gate & Appointments', blurb: 'Pre-advise, bookings, gate appointments', icon: 'event_available', tone: 'violet', tab: 'Operations',
-    reports: [{ key: 'gate-passes', tab: 'Gate Pass Summary', built: true }, soon('Appointment Adherence'), soon('Pre-advise vs Arrival')],
+    reports: [{ key: 'gate-passes', tab: 'Gate Pass Summary', built: true }, { key: 'gate-pass-list', tab: 'Gate Pass List', built: true }, soon('Appointment Adherence'), soon('Pre-advise vs Arrival')],
   },
   {
     id: 'containers', title: 'Containers & Inventory', blurb: 'Status, aging, location, yard map', icon: 'inventory_2', tone: 'sky', tab: 'Containers',
@@ -154,22 +154,6 @@ export const TOP_AGING = [
   { id: 'CMAU1122334', age: 35, block: 'C3', status: 'Customs Hold', customer: 'Oceanic Ltd' },
   { id: 'CMAU1122335', age: 31, block: 'D2', status: 'To Inspection', customer: 'Transworld' },
   { id: 'MSCU1234568', age: 28, block: 'F9', status: 'Available', customer: 'FastLink' },
-];
-
-// ---- Task productivity (screen 11) ----
-export const TASK_TYPES = [
-  { label: 'Yard Moves', value: 456, color: C.navy },
-  { label: 'Gate In', value: 400, color: C.green },
-  { label: 'Gate Out', value: 257, color: C.blue },
-  { label: 'Cascading', value: 171, color: C.amber },
-  { label: 'Rehandles', value: 144, color: C.red },
-];
-export const OPERATORS = [
-  { eq: 'RS-01', name: 'R. Sharma', total: 286, rehandle: 0.6, cascade: 8, prod: 45.2 },
-  { eq: 'RS-02', name: 'A. Khan', total: 245, rehandle: 0.9, cascade: 15, prod: 38.6 },
-  { eq: 'RS-03', name: 'M. Singh', total: 198, rehandle: 0.5, cascade: 7, prod: 42.1 },
-  { eq: 'RS-04', name: 'S. Patel', total: 182, rehandle: 1.1, cascade: 18, prod: 35.4 },
-  { eq: 'RS-05', name: 'J. Doe', total: 110, rehandle: 1.2, cascade: 22, prod: 30.2 },
 ];
 
 // ---- Customs / CHA (screen 12) ----

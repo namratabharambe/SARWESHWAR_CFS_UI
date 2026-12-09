@@ -1,6 +1,6 @@
-import { Injectable, computed, inject, linkedSignal } from '@angular/core';
+import { Injectable, computed, inject, linkedSignal, untracked } from '@angular/core';
 import { AuthService } from 'core/auth/auth.service';
-import { operatorKey } from './active-task';
+import { legacyPrefsKeys, prefsUserKey, readPrefs, writePrefs } from 'shared/utils/user-prefs.util';
 import { PrefItem } from 'app/features/tasks/task-prefs';
 
 /** Stacker Operator display switches (same idea as the Task module's settings). `locked` items always show. */
@@ -48,19 +48,25 @@ const HIDDEN_DEFAULT: Record<OpGroup, string[]> = { kpis: [], tiles: [], columns
 @Injectable({ providedIn: 'root' })
 export class OperatorPrefs {
   private readonly auth = inject(AuthService);
-  /** Storage key of the signed-in user; the choices reload when another user signs in. */
-  private readonly key = computed(() => `${KEY}:${operatorKey(this.auth)}`);
-  private readonly hidden = linkedSignal(() => this.load(this.key()));
+  /** Storage key of the signed-in user ('' while no one is signed in); the choices reload when another user signs in. */
+  private readonly key = computed(() => {
+    const user = prefsUserKey(this.auth);
+    return user ? `${KEY}:${user}` : '';
+  });
+  private readonly hidden = linkedSignal<string, Record<OpGroup, string[]>>({
+    source: this.key,
+    computation: (key, prev) => (key ? this.load(key) : (prev?.value ?? { ...HIDDEN_DEFAULT })),
+  });
 
   private load(key: string): Record<OpGroup, string[]> {
-    try {
-      return { ...HIDDEN_DEFAULT, ...JSON.parse(localStorage.getItem(key) ?? '{}') };
-    } catch {
-      return { ...HIDDEN_DEFAULT };
-    }
+    const v = readPrefs(key, untracked(() => legacyPrefsKeys(KEY, this.auth))) as any;
+    const list = (x: unknown, d: string[]) => (Array.isArray(x) ? x.map(String) : d);
+    return v && typeof v === 'object'
+      ? { kpis: list(v.kpis, []), tiles: list(v.tiles, []), columns: list(v.columns, []), task: list(v.task, []) }
+      : { ...HIDDEN_DEFAULT };
   }
   private keep(): void {
-    try { localStorage.setItem(this.key(), JSON.stringify(this.hidden())); } catch { /* private mode: this session only */ }
+    writePrefs(this.key(), this.hidden());
   }
   shows(g: OpGroup, k: string): boolean {
     return !this.hidden()[g].includes(k);
@@ -70,8 +76,9 @@ export class OperatorPrefs {
     this.hidden.update((h) => ({ ...h, [g]: on ? rest : [...rest, k] }));
     this.keep();
   }
+  /** Back to the defaults, saved like any other choice. */
   reset(): void {
     this.hidden.set({ ...HIDDEN_DEFAULT });
-    try { localStorage.removeItem(this.key()); } catch { /* ignore */ }
+    this.keep();
   }
 }

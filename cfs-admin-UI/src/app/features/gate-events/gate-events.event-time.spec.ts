@@ -51,7 +51,7 @@ describe('Gate Events: date filter by event time (eventFrom / eventTo)', () => {
     const q = spy.mock.calls.at(-1)![0]!;
     expect([q.eventFrom, q.eventTo, q.from, q.to]).toEqual([FROM, TO, undefined, undefined]);
     // the API's totalCount is already events: no extra Gate In + Gate Out count calls
-    expect(spy.mock.calls.filter((call) => call[0]?.pageSize === 1)).toHaveLength(0);
+    expect(spy.mock.calls.filter((call) => call[0]?.pageSize === 1 && call[0]?.eventFrom === q.eventFrom)).toHaveLength(0); // (the 24 Hrs cards' own count is separate)
     expect(c.allEventsTotal()).toBeNull();
     expect(c.totalItems()).toBe(274);
 
@@ -85,7 +85,7 @@ describe('Gate Events: date filter by event time (eventFrom / eventTo)', () => {
     c.onDateFilterChange('');
     const q = spy.mock.calls.at(-1)![0]!;
     expect([q.eventFrom, q.eventTo, q.from]).toEqual([ALL_EVENTS_FROM, undefined, undefined]);
-    expect(spy.mock.calls.filter((call) => call[0]?.pageSize === 1)).toHaveLength(0); // totalCount is events already
+    expect(spy.mock.calls.filter((call) => call[0]?.pageSize === 1 && call[0]?.eventFrom === q.eventFrom)).toHaveLength(0); // (the 24 Hrs cards' own count is separate) // totalCount is events already
   });
 
   it('uniqueVisits keeps the two items of a split visit, and still drops a real repeat', () => {

@@ -65,6 +65,14 @@
               <span>Status</span>
             </th>
 
+            <!-- Device Health -->
+            <th
+              scope="col"
+              (click)="setSort('health')"
+              class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition">
+              <span>Device Health</span>
+            </th>
+
             @if (!adminMode()) {
             <!-- Current Location -->
             <th
@@ -142,6 +150,20 @@
                     <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
                     <span>Offline</span>
                   </span>
+                }
+              </td>
+
+              <!-- Device Health (Good = green, Warning = amber, Critical = red, Unknown = grey); the reason shows on hover -->
+              <td class="py-3 px-4 whitespace-nowrap" data-eq-health>
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold"
+                  [class]="healthClass(equip.health)"
+                  [title]="equip.healthNote || ''">
+                  <span class="material-icons text-[13px]">{{ healthIcon(equip.health) }}</span>
+                  <span>{{ equip.health || 'Unknown' }}</span>
+                </span>
+                @if (equip.healthNote) {
+                  <div class="mt-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">{{ equip.healthNote }}</div>
                 }
               </td>
 

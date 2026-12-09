@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, model, signal } from '@angular/core';
-import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate, rangeEndMs, rangeStartMs } from 'shared/utils/date-filter.util';
 
 type Side = 'from' | 'to';
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -152,4 +152,15 @@ export function timedRange(date: string, from: string, to: string, timeFrom: str
   const first = date || from || to || today;
   const last = date || to || from || today;
   return { from: withTime(first, timeFrom), to: withTime(last, timeTo) };
+}
+
+/**
+ * A filter panel's Date, Date range and Time range as one window of epoch ms, both ends included (the To minute counts
+ * whole). The Time range goes on the dates as timedRange puts it; with no time, whole days. An end left out is open.
+ */
+export function filterWindow(f: { date?: string; rangeFrom?: string; rangeTo?: string; timeFrom?: string; timeTo?: string }): { start?: number; end?: number } {
+  const timed = timedRange(f.date ?? '', f.rangeFrom ?? '', f.rangeTo ?? '', f.timeFrom ?? '', f.timeTo ?? '');
+  if (timed) return { start: rangeStartMs(timed.from), end: rangeEndMs(timed.to) };
+  if (f.date) return { start: rangeStartMs(f.date), end: rangeEndMs(f.date) };
+  return { start: rangeStartMs(f.rangeFrom), end: rangeEndMs(f.rangeTo) };
 }

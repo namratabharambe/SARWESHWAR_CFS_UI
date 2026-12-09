@@ -17,7 +17,7 @@ import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-e
       <ng-container filters>
         <select class="rp-select" aria-label="Customs"><option>All Customs</option></select>
         <select class="rp-select" aria-label="CHA"><option>All CHA (Customs House Agents)</option></select>
-        <app-date-range-preset-picker [(value)]="data.range" />
+        <app-date-range-preset-picker [(value)]="data.range" [(timeFrom)]="data.timeFrom" [(timeTo)]="data.timeTo" />
       </ng-container>
 
       <rp-kpis [items]="kpis" />
@@ -69,7 +69,7 @@ export class CustomsChaComponent {
   ];
 
   public export(): void {
-    downloadCsv('customs-cha-status', 'Customs / CHA Status Report', this.data.range().label, [
+    downloadCsv('customs-cha-status', 'Customs / CHA Status Report', this.data.window().label, [
       kpiSection(this.kpis),
       { title: 'Clearance Turnaround Time (Demo)', head: ['Turnaround Bucket', 'Containers'], rows: this.tat.labels.map((l, i) => [l, this.tat.data[i]]) },
       sliceSection('Document Submission (Demo)', this.docs),

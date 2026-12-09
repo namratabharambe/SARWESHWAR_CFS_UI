@@ -16,7 +16,7 @@ describe('Dashboard cards from the range APIs', () => {
       { at: now - 2 * H, gateIn: 3, gateOut: 1, inYard: 431 },
     ];
     const yard = { at: '', inYard: 431, avgDwell: { value: 3.44, unit: 'days' }, byCargo: { import: 210, export: 150, empty: 71, hazardousBreakdown: { import: 6, export: 3, empty: 0 } } };
-    const gate = { getCountsSeries: vi.fn(() => of(series)), getGateCounts: () => of({ totalGateIn: 9999, totalGateOut: 9999 }), getVisits: () => of({ items: [] }) };
+    const gate = { last24hGateCounts: () => of({ gateIn: null, gateOut: null }), getCountsSeries: vi.fn(() => of(series)), getGateCounts: () => of({ totalGateIn: 9999, totalGateOut: 9999 }), getVisits: () => of({ items: [] }) };
     const inv = { yardSummary: vi.fn(() => of(yard)), dwellSummary: () => of(null), summary: () => of(null) };
     TestBed.configureTestingModule({ providers: [{ provide: GateEventService, useValue: gate }, { provide: InventoryApiService, useValue: inv }] });
     const d = TestBed.inject(DashboardService);

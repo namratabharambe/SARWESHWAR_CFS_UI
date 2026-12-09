@@ -107,6 +107,14 @@ export class DashboardComponent {
    */
   public readonly gateSummary = computed(() => {
     const avg = this.dashboardService.gateAverages();
+    // Default view: the last 24 hours' gate events, the same count as Gate Events' "(24 Hrs)" cards.
+    const g24 = this.dashboardService.gate24();
+    if (g24) {
+      return [
+        { key: 'in', label: 'IN', count: g24.gateIn, avg: avg.in, unit: avg.unit },
+        { key: 'out', label: 'OUT', count: g24.gateOut, avg: avg.out, unit: avg.unit },
+      ];
+    }
     // The selected range's counts once GET /gate/counts/series is loaded; else the all-time GET /gate/counts.
     const c = this.dashboardService.gateSeries() ? null : this.dashboardService.gateCounts();
     return [
@@ -115,6 +123,7 @@ export class DashboardComponent {
     ];
   });
   public readonly gateTotal = computed(() => {
+    if (this.dashboardService.gate24()) return this.gateSummary().reduce((s, g) => s + g.count, 0);
     const c = this.dashboardService.gateSeries() ? null : this.dashboardService.gateCounts();
     return c?.totalCount ?? (c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.gateSummary().reduce((s, g) => s + g.count, 0));
   });

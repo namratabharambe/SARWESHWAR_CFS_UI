@@ -13,18 +13,28 @@ import {
 import { GateEventService } from 'shared/services/gate-event.service';
 import { AuthService } from 'core/auth/auth.service';
 import { GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
-import { isVisitArrival, isVisitDeparture } from 'shared/utils/date-filter.util';
+import { ALL_EVENTS_FROM, isVisitArrival, isVisitDeparture, uniqueVisits } from 'shared/utils/date-filter.util';
 
 export interface GateOperationsQueryOptions {
   page?: number;
   pageSize?: number;
   siteId?: string;
   clientId?: string;
+  /** Window start / end (ISO). Sent as eventFrom / eventTo: gate events whose capturedAt is in it, as Gate Events asks. */
   from?: string;
   to?: string;
   eventType?: string;
   loadAll?: boolean;
 }
+
+/** The visits query for a window, by event time like Gate Events: no start = every event (newest capturedAt first). */
+const eventQuery = (siteId?: string, clientId?: string, from?: string, to?: string, eventType?: string) => ({
+  siteId,
+  clientId,
+  eventFrom: from || ALL_EVENTS_FROM,
+  eventTo: to || undefined,
+  eventType,
+});
 
 @Injectable({ providedIn: 'root' })
 export class ReportService {
@@ -47,11 +57,18 @@ export class ReportService {
 
   // Live Database Gate Counts & Paging Metadata
   public readonly gateCounts = signal<GateCountsResponse | null>(null);
+  /** Gate In / Gate Out cards: gate events of the last 24 hours (GateEventService.last24hGateCounts), as Gate Events. */
+  public readonly last24 = signal<{ gateIn: number | null; gateOut: number | null } | null>(null);
   public readonly gateVisitsTotal = signal<number | null>(null);
   public readonly isLoading = signal<boolean>(false);
 
   // Toast feedback
   public readonly toastMessage = signal<string | null>(null);
+
+  /** Asks GET /gate/counts again on the next load (the Gate Operations page calls it when it opens, as Gate Events does). */
+  public refreshGateCounts(): void {
+    this.countsKey = '';
+  }
 
   public loadGateOperationsData(
     optionsOrSiteId?: GateOperationsQueryOptions | string,
@@ -79,6 +96,8 @@ export class ReportService {
     const nextCountsKey = `${activeSiteId ?? ''}|${activeClientId ?? ''}`;
     if (nextCountsKey !== this.countsKey) {
       this.countsKey = nextCountsKey;
+      this.last24.set(null);
+      this.gateEventService.last24hGateCounts(activeSiteId, activeClientId).subscribe((n) => this.last24.set(n));
       this.gateEventService.getGateCounts(activeSiteId, activeClientId).subscribe({
         next: (counts) => {
           if (counts) {
@@ -92,13 +111,7 @@ export class ReportService {
     const seq = ++this.loadSeq;
     this.isLoading.set(true);
 
-    const query = {
-      siteId: activeSiteId,
-      clientId: activeClientId,
-      from: opts.from,
-      to: opts.to,
-      eventType: opts.eventType,
-    };
+    const query = eventQuery(activeSiteId, activeClientId, opts.from, opts.to, opts.eventType);
 
     const source$ = opts.loadAll
       ? this.gateEventService.getAllVisits(query).pipe(
@@ -142,27 +155,14 @@ export class ReportService {
     const activeSiteId = options?.siteId || this.authService?.getActiveSiteId() || undefined;
     const activeClientId = options?.clientId || this.authService?.getActiveClientId() || undefined;
     return this.gateEventService
-      .getAllVisits({
-        siteId: activeSiteId,
-        clientId: activeClientId,
-        from: options?.from,
-        to: options?.to,
-        eventType: options?.eventType,
-      })
+      .getAllVisits(eventQuery(activeSiteId, activeClientId, options?.from, options?.to, options?.eventType))
       .pipe(map((res) => this.mapVisitsToGateOperationRows(res?.items ?? [], options?.eventType)));
   }
 
   public mapVisitsToGateOperationRows(rawItems: any[], eventType?: string): GateOperationsReportRow[] {
     if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
-    const seen = new Set<string>();
-    const visits = rawItems.filter((v: any) => {
-      const id = v?.visitId ?? v?.VisitId ?? v?.id ?? v?.Id;
-      if (!id) return true;
-      const key = String(id);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    // A visit can come twice under an event-time filter, one item per event: keep both (as Gate Events does).
+    const visits = uniqueVisits(rawItems);
 
     const mode: 'all' | 'in' | 'out' =
       eventType === 'GATE_IN' ? 'in' : eventType === 'GATE_OUT' ? 'out' : 'all';
@@ -368,6 +368,9 @@ export class ReportService {
         if (inEvent && outEvent) {
           mapped.push(buildRow('OUT', outEvent, '-out'));
           mapped.push(buildRow('IN', inEvent, '-in'));
+        } else if (inEvent || outEvent) {
+          // One event (e.g. only the one inside the window): its own direction, whatever the visit's status says.
+          mapped.push(outEvent ? buildRow('OUT', outEvent, '') : buildRow('IN', inEvent, ''));
         } else if (hasOut) {
           mapped.push(buildRow('OUT', outEvent || eventsList[0], ''));
         } else {
@@ -375,6 +378,13 @@ export class ReportService {
         }
       }
     });
+
+    // A visit sent as two items (one per event) gives two rows with the visit's id: keep them apart for selection.
+    const ids = new Set<string>();
+    for (const row of mapped) {
+      if (ids.has(row.id)) row.id = `${row.id}-${row.direction.toLowerCase()}`;
+      ids.add(row.id);
+    }
 
     mapped.sort((a, b) => {
       const tB = b.rawDate ? new Date(b.rawDate).getTime() : 0;

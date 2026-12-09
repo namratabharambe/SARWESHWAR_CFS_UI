@@ -110,14 +110,14 @@ const EXEC_DB_STYLES = `
       (exported)="export('csv')"
       (exportedFormat)="export($event)">
       <ng-container filters>
-        <app-date-range-preset-picker [(value)]="data.range" />
+        <app-date-range-preset-picker [(value)]="data.range" [(timeFrom)]="data.timeFrom" [(timeTo)]="data.timeTo" />
       </ng-container>
 
       <rp-kpis [items]="kpis()" />
 
       <!-- Container Movement Trend and Yard Inventory: the same cards as the main Dashboard -->
       <section class="rp-grid exec-db" style="--cols: 4">
-        <app-gate-performance class="rp-span-2 block min-w-0" [activities]="data.rangeActivities()" [start]="data.range().start" [end]="data.range().end" [showInYard]="false" />
+        <app-gate-performance class="rp-span-2 block min-w-0" [activities]="data.rangeActivities()" [start]="data.window().start" [end]="data.window().end" [showInYard]="false" />
         <div class="dashboard-card flex h-full min-w-0 flex-col p-4">
           <div class="mb-3 flex items-center justify-between gap-2">
             <h3 class="card-title truncate">Yard Inventory (Live)</h3>
@@ -186,7 +186,7 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
 
   constructor() {
     effect(() => {
-      this.data.range();
+      this.data.window();
       if (!this.rangeEffectInitialized) {
         this.rangeEffectInitialized = true;
         return;
@@ -342,16 +342,21 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
         ? (counts?.totalGateIn ?? 0) + (counts?.totalGateOut ?? 0)
         : d.totalContainers() || 1428;
 
-    const gateIn = hasTotalIn ? counts!.totalGateIn! : real ? d.gateIn() : 892;
-    const gateOut = hasTotalOut ? counts!.totalGateOut! : real ? d.gateOut() : 286;
+    // Gate In / Out: the window's gate events, counted as Gate Events counts them (same eventFrom / eventTo query);
+    // /gate/counts only while those have not loaded.
+    // Default view (Last 24 Hours, no time range): the last 24 hours' gate events, the same count as the Dashboard and Gate Events.
+    const g24 = d.gate24();
+    const live = !!g24 || d.eventsLoaded();
+    const gateIn = g24 ? g24.gateIn : live ? d.gateIn() : hasTotalIn ? counts!.totalGateIn! : 892;
+    const gateOut = g24 ? g24.gateOut : live ? d.gateOut() : hasTotalOut ? counts!.totalGateOut! : 286;
     const activeAlerts = hasAlerts ? rawAlerts! : d.activeAlerts() || 98;
     const ds = parseDwellSummary(this.liveDwellSummary());
 
     // Gate On-Site and Avg Dwell Time come from GET /inventory/dwell/summary.
     return [
       { label: 'Total Containers', value: n(totalContainers), icon: 'inventory_2', tone: 'blue', delta: '↑ 1.2% vs last month', demo: !hasTotalCount && !hasTotalIn && !hasTotalOut && !d.totalContainers() },
-      { label: 'Gate In', value: n(gateIn), icon: 'login', tone: 'green', delta: '↑ 1.5%', demo: !hasTotalIn && !real },
-      { label: 'Gate Out', value: n(gateOut), icon: 'logout', tone: 'amber', delta: '↓ 1.2%', deltaTone: 'bad', demo: !hasTotalOut && !real },
+      { label: 'Gate In', value: n(gateIn), icon: 'login', tone: 'green', delta: '↑ 1.5%', demo: !live && !hasTotalIn },
+      { label: 'Gate Out', value: n(gateOut), icon: 'logout', tone: 'amber', delta: '↓ 1.2%', deltaTone: 'bad', demo: !live && !hasTotalOut },
       { label: 'Gate On-Site', value: ds.inYard !== null ? n(ds.inYard) : '—', icon: 'local_shipping', tone: 'sky', delta: '' },
       { label: 'Avg Dwell Time', value: ds.avgDwellValue ?? '—', unit: ds.avgDwellValue !== null ? ds.avgDwellUnit : '', icon: 'schedule', tone: 'gray', delta: '' },
       { label: 'Active Alerts', value: n(activeAlerts), icon: 'warning_amber', tone: 'red', delta: '↑ 21%', deltaTone: 'bad', demo: !hasAlerts && !d.activeAlerts() },
@@ -445,9 +450,9 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
     ];
 
     if (format === 'excel') {
-      downloadExcel('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.range().label, sections);
+      downloadExcel('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.window().label, sections);
     } else {
-      downloadCsv('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.range().label, sections);
+      downloadCsv('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.window().label, sections);
     }
   }
 }

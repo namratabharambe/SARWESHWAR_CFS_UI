@@ -221,6 +221,12 @@ export function matchesDateFilter(
 }
 
 /** Drops repeated visits (same visitId) that can appear when several API pages are merged. */
+/**
+ * eventFrom for "every event": before any record, so a list asked with it is by event time (capturedAt) with no lower
+ * bound. Gate Events and the reports send it when no date is picked.
+ */
+export const ALL_EVENTS_FROM = '2000-01-01T00:00:00.000Z';
+
 export function uniqueVisits<T>(visits: T[]): T[] {
   const seen = new Set<string>();
   return (visits ?? []).filter((v: any) => {

@@ -2,10 +2,11 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { DashboardService } from 'app/features/dashboard/services/dashboard.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DateRangeValue, presetRange } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
+import { fmtAmPm } from 'shared/components/molecules/date-picker/time-range-picker.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { GateActivityItem } from 'shared/types/dashboard/dashboard.interface';
 import { GateCountsResponse, VisitListItemDto } from 'shared/types/gate-event/gate-event.interface';
-import { isVisitDeparture, parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate, uniqueVisits } from 'shared/utils/date-filter.util';
 
 const DAY_MS = 86_400_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -26,8 +27,39 @@ export class ReportsDataService {
   private readonly auth = inject(AuthService, { optional: true });
   private loadSeq = 0;
 
-  /** Date range shared by the report screens (defaults to Last 24 Hours). */
+  /** Dates picked on the report screens (defaults to Last 24 Hours). The numbers use `window`, which adds the time range. */
   public readonly range = signal<DateRangeValue>(presetRange('Last 24 Hours'));
+  /** Time range from the same picker ("HH:mm", '' = none): From time on the first day, To time on the last (as Gate Events). */
+  public readonly timeFrom = signal('');
+  public readonly timeTo = signal('');
+
+  /** The window every report number covers: the dates with the time range on them; [start, end) in epoch ms. */
+  public readonly window = computed<DateRangeValue>(() => {
+    const { start, end, label } = this.range();
+    const from = this.timeFrom();
+    const to = this.timeTo();
+    if (!from && !to) return { start, end, label };
+    const day = (t: number) => new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate()).getTime();
+    const ms = (hhmm: string) => (+hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5)) * 60_000;
+    return {
+      start: from ? day(start) + ms(from) : start,
+      end: to ? day(end - 1) + ms(to) + 60_000 : end, // the To minute is included
+      label: `${label} · ${fmtAmPm(from) || '…'} – ${fmtAmPm(to) || '…'}`,
+    };
+  });
+
+  /** Gate events of the last 24 hours up to now (GateEventService.last24hGateCounts): the Dashboard / Gate Events count. */
+  public readonly last24 = signal<{ gateIn: number | null; gateOut: number | null } | null>(null);
+
+  /**
+   * On the default view (Last 24 Hours, no time range) Gate In / Gate Out are that count, so they match the Dashboard,
+   * Gate Events and Gate Operations "(24 Hrs)" cards. (The preset itself runs to the next whole hour.)
+   */
+  public readonly gate24 = computed<{ gateIn: number; gateOut: number } | null>(() => {
+    const n = this.last24();
+    if (this.range().label !== 'Last 24 Hours' || this.timeFrom() || this.timeTo() || n?.gateIn == null || n?.gateOut == null) return null;
+    return { gateIn: n.gateIn, gateOut: n.gateOut };
+  });
 
   /** Live counts from GET /gate/counts for the active filter range. */
   public readonly gateCounts = signal<GateCountsResponse | null>(null);
@@ -36,6 +68,8 @@ export class ReportsDataService {
   private readonly _activities = signal<GateActivityItem[]>([]);
   private readonly _visits = signal<VisitListItemDto[]>([]);
   private readonly _hasLoadedVisits = signal<boolean>(false);
+  /** True once the window's gate events came back: gateIn / gateOut are then counted as Gate Events counts them. */
+  public readonly eventsLoaded = this._hasLoadedVisits.asReadonly();
 
   public loadGateCounts(): void {
     this.loadForRange();
@@ -45,10 +79,14 @@ export class ReportsDataService {
     if (!this.gateEventService) return;
     const siteId = this.auth?.getActiveSiteId() || undefined;
     const clientId = this.auth?.getActiveClientId() || undefined;
-    const { start, end } = this.range();
+    const { start, end } = this.window();
     const fromIso = new Date(start).toISOString();
     const toIso = new Date(end).toISOString();
     const seq = ++this.loadSeq;
+
+    this.gateEventService.last24hGateCounts(siteId, clientId).subscribe((n) => {
+      if (seq === this.loadSeq) this.last24.set(n);
+    });
 
     this.gateEventService.getGateCounts(siteId, clientId, fromIso, toIso).subscribe({
       next: (counts) => {
@@ -60,7 +98,8 @@ export class ReportsDataService {
       error: () => {},
     });
 
-    this.gateEventService.getAllVisits({ siteId, clientId, from: fromIso, to: toIso }).subscribe({
+    // Same query as Gate Events with a date range: events whose capturedAt is in the window (eventFrom / eventTo).
+    this.gateEventService.getAllVisits({ siteId, clientId, eventFrom: fromIso, eventTo: new Date(end - 1).toISOString() }).subscribe({
       next: ({ items }) => {
         if (seq !== this.loadSeq) return;
         const list = Array.isArray(items) ? items : [];
@@ -72,7 +111,7 @@ export class ReportsDataService {
         if (seq !== this.loadSeq) return;
         this._visits.set([]);
         this._activities.set([]);
-        this._hasLoadedVisits.set(true);
+        this._hasLoadedVisits.set(false);
       },
     });
   }
@@ -102,19 +141,23 @@ export class ReportsDataService {
       };
     };
 
-    for (const visit of items) {
-      const events = visit.events ?? [];
-      const outEvent = events.find((ev: any) => String(ev.eventType ?? '').toUpperCase().includes('OUT'));
-      const inEvent = events.find((ev: any) => String(ev.eventType ?? '').toUpperCase().includes('IN'));
-
-      if (inEvent && outEvent) {
-        mapped.push(buildItem(visit, 'OUT', outEvent, `${visit.visitId}-out`));
-        mapped.push(buildItem(visit, 'IN', inEvent, `${visit.visitId}-in`));
-      } else if (outEvent || isVisitDeparture(visit)) {
-        mapped.push(buildItem(visit, 'OUT', outEvent || events[0]));
-      } else {
-        mapped.push(buildItem(visit, 'IN', inEvent || events[0]));
-      }
+    // As Gate Events lists them: a visit with both events is two rows; one event is its own direction. A visit sent once per
+    // event (event-time paging) gives the same rows twice over, so rows are kept once by visit and direction.
+    const seen = new Set<string>();
+    const add = (visit: any, type: 'IN' | 'OUT', ev: any) => {
+      const id = `${visit.visitId ?? visit.id}-${type.toLowerCase()}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      mapped.push(buildItem(visit, type, ev, id));
+    };
+    for (const visit of uniqueVisits(items)) {
+      const events: any[] = visit.events ?? [];
+      const type = (ev: any) => String(ev?.eventType ?? '').toUpperCase();
+      const outEvent = events.find((ev) => /OUT|EXIT/.test(type(ev)));
+      const inEvent = events.find((ev) => /IN|ENTER/.test(type(ev)) && !/OUT|EXIT/.test(type(ev)));
+      if (outEvent) add(visit, 'OUT', outEvent);
+      if (inEvent) add(visit, 'IN', inEvent);
+      if (!inEvent && !outEvent) add(visit, /DEPART/i.test(String(visit.status ?? '')) ? 'OUT' : 'IN', events[0]);
     }
     return mapped;
   }
@@ -124,7 +167,7 @@ export class ReportsDataService {
   );
 
   private readonly inRange = computed(() => {
-    const { start, end } = this.range();
+    const { start, end } = this.window();
     return this.activities().filter((a) => (a.timestamp ?? 0) >= start && (a.timestamp ?? 0) < end);
   });
 
@@ -136,7 +179,7 @@ export class ReportsDataService {
 
   /** Gate In / Gate Out per day across the selected range. */
   public readonly daily = computed(() => {
-    const { start, end } = this.range();
+    const { start, end } = this.window();
     const days: number[] = [];
     for (let t = dayStart(start); t < end; t += DAY_MS) days.push(t);
     const rows = days.slice(-31);
@@ -153,7 +196,7 @@ export class ReportsDataService {
   /** Containers in the yard split Import / Export / Empty for the active range (or dashboard fallback). */
   public readonly yard = computed(() => {
     if (this._hasLoadedVisits()) {
-      const { start, end } = this.range();
+      const { start, end } = this.window();
       const inYard = new Map<string, 'Import' | 'Export' | 'Empty'>();
       for (const v of this._visits() as any[]) {
         const events: any[] = v.events ?? v.Events ?? [];

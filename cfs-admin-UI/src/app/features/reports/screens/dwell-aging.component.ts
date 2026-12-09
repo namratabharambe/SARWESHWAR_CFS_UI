@@ -6,12 +6,13 @@ import { Subscription, last } from 'rxjs';
 import { AuthService } from 'core/auth/auth.service';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
+import { TimeRangePickerComponent, filterWindow } from 'shared/components/molecules/date-picker/time-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { InventoryApiService, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { Lifecycle, fmtDateTime, lifecycleOf, locationCode, oneRowPerStay } from 'shared/types/inventory/inventory-view';
-import { matchesDateFilter, parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate } from 'shared/utils/date-filter.util';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { RpExportFormat, RpExportScope, RpPageComponent } from 'shared/components/rp/rp-page.component';
 import { RP_UI } from 'shared/components/rp/rp-widgets';
@@ -39,6 +40,9 @@ interface ContainerDraftFilter {
   date: string;
   rangeFrom: string;
   rangeTo: string;
+  /** Time range "HH:mm" ('' = none) on the gate-in time, as on Inventory: From on the first day, To on the last. */
+  timeFrom: string;
+  timeTo: string;
 }
 
 const DEFAULT_FILTER: ContainerDraftFilter = {
@@ -51,6 +55,8 @@ const DEFAULT_FILTER: ContainerDraftFilter = {
   date: '',
   rangeFrom: '',
   rangeTo: '',
+  timeFrom: '',
+  timeTo: '',
 };
 
 function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
@@ -87,6 +93,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
     RpPageComponent,
     DatePickerComponent,
     DateRangePickerComponent,
+    TimeRangePickerComponent,
     DropdownComponent,
     PaginationComponent,
     ...RP_UI,
@@ -385,6 +392,12 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
                   (fromChange)="setDraft('rangeFrom', $event)"
                   (toChange)="setDraft('rangeTo', $event)" />
               </div>
+              <div>
+                <!-- Time range on the gate-in time, as on Inventory -->
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Time range</label>
+                <app-time-range-picker data-dwell-time-range [from]="draft().timeFrom" [to]="draft().timeTo"
+                  (fromChange)="setDraft('timeFrom', $event)" (toChange)="setDraft('timeTo', $event)" />
+              </div>
             </div>
             <div class="mt-4 flex justify-end gap-2">
               <button
@@ -529,6 +542,7 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
     if (f.customer.trim()) count++;
     if (f.date.trim()) count++;
     if (f.rangeFrom.trim() || f.rangeTo.trim()) count++;
+    if (f.timeFrom || f.timeTo) count++;
     return count;
   });
 
@@ -545,6 +559,8 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
       !!f.date.trim() ||
       !!f.rangeFrom.trim() ||
       !!f.rangeTo.trim() ||
+      !!f.timeFrom ||
+      !!f.timeTo ||
       bothSearchAndContainer
     );
   });
@@ -583,9 +599,8 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
     const loc = f.yardLocation.trim().toLowerCase();
     const st = f.status && f.status !== 'All' ? f.status : '';
     const cust = f.customer.trim().toLowerCase();
-    const dStr = f.date.trim();
-    const rangeStart = parseAnyDate(f.rangeFrom)?.setHours(0, 0, 0, 0);
-    const rangeEnd = parseAnyDate(f.rangeTo)?.setHours(23, 59, 59, 999);
+    // Date / Date range / Time range as one window on the gate-in time (as Inventory filters).
+    const { start: rangeStart, end: rangeEnd } = filterWindow(f);
 
     let out = rows.filter((c) => {
       if (
@@ -602,7 +617,6 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
       if (loc && !locationCode(c).toLowerCase().includes(loc)) return false;
       if (st && lifecycleOf(c) !== st) return false;
       if (cust && !this.customerCha(c).toLowerCase().includes(cust)) return false;
-      if (dStr && !(matchesDateFilter(c.arrivalDate, dStr) || matchesDateFilter(c.lastUpdated, dStr))) return false;
       if (rangeStart !== undefined || rangeEnd !== undefined) {
         const t = parseAnyDate(c.arrivalDate || c.lastUpdated)?.getTime() ?? 0;
         if ((rangeStart !== undefined && t < rangeStart) || (rangeEnd !== undefined && t > rangeEnd)) return false;
@@ -782,6 +796,8 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
       date: (d.date || '').trim(),
       rangeFrom: (d.rangeFrom || '').trim(),
       rangeTo: (d.rangeTo || '').trim(),
+      timeFrom: d.timeFrom || '',
+      timeTo: d.timeTo || '',
     });
     this.currentPage.set(1);
     this.showFilters.set(false);
@@ -886,6 +902,14 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
     this.performExport(format, this.top());
   }
 
+  /** Export period: the gate-in window picked in the filters, else the current yard. */
+  public periodLabel(): string {
+    const { start, end } = filterWindow(this.appliedFilter());
+    if (start === undefined && end === undefined) return 'Current yard';
+    const f = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+    return `Gate in ${start !== undefined ? f(start) : '…'} – ${end !== undefined ? f(end) : '…'}`;
+  }
+
   private performExport(format: RpExportFormat, exportRows: ContainerInventoryItem[]): void {
     const sections = [
       {
@@ -901,9 +925,9 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
     ];
 
     if (format === 'excel') {
-      downloadExcel('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', 'Current yard', sections);
+      downloadExcel('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', this.periodLabel(), sections);
     } else {
-      downloadCsv('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', 'Current yard', sections);
+      downloadCsv('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', this.periodLabel(), sections);
     }
   }
 }

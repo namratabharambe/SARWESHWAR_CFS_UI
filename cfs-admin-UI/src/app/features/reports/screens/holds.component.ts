@@ -17,7 +17,7 @@ import { downloadCsv, kpiSection, sliceSection } from 'shared/components/rp/rp-e
       <ng-container filters>
         <select class="rp-select" aria-label="Customs type"><option>All Custom Types</option></select>
         <select class="rp-select" aria-label="Hold category"><option>Hold Category</option><option>Customs</option><option>Operational</option><option>Finance</option><option>Inspection</option></select>
-        <app-date-range-preset-picker [(value)]="data.range" />
+        <app-date-range-preset-picker [(value)]="data.range" [(timeFrom)]="data.timeFrom" [(timeTo)]="data.timeTo" />
       </ng-container>
 
       <rp-kpis [items]="kpis" />
@@ -76,7 +76,7 @@ export class HoldsComponent {
   ];
 
   public export(): void {
-    downloadCsv('hold-clearance-aging', 'Hold and Clearance Aging Report', this.data.range().label, [
+    downloadCsv('hold-clearance-aging', 'Hold and Clearance Aging Report', this.data.window().label, [
       kpiSection(this.kpis),
       sliceSection('Hold Type Distribution (Demo)', this.types),
       { title: 'OCR Capture (Demo)', head: ['Container No.', 'Co-Hold Status', 'Detected On', 'Gate/Lane'], rows: [['GESU1234567', 'Active', '24 Apr 2024 10:24', 'Gate 1 Inbound']] },

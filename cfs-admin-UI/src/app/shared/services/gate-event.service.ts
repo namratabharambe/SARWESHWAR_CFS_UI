@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, catchError, finalize, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray } from 'rxjs';
+import { EMPTY, Observable, catchError, expand, finalize, forkJoin, from, map, mergeMap, of, reduce, shareReplay, switchMap, tap, toArray } from 'rxjs';
 import { BaseApiService } from 'shared/services/base-api.service';
 import { environment } from 'environment/environment';
 import {
@@ -303,6 +303,24 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
   }
 
   /**
+   * Every gate pass (raw items), page by page: the reports search and export the whole list. Pages of 100 (the most the
+   * Gate Pass tab asks for); if page 1 is refused, pages of 30 (what that tab sends). A later page that fails ends the
+   * list with what came so far. At most maxPages pages. Errors only when page 1 cannot be had at all.
+   */
+  public getAllGatePasses(maxPages = 100): Observable<any[]> {
+    const all = (size: number) =>
+      this.getGatePasses(1, size).pipe(
+        expand((r, i) =>
+          r.items.length >= size && i + 1 < maxPages
+            ? this.getGatePasses(i + 2, size).pipe(catchError(() => of({ items: [] as any[], total: null })))
+            : EMPTY,
+        ),
+        reduce((acc, r) => [...acc, ...r.items], [] as any[]),
+      );
+    return all(100).pipe(catchError(() => all(30)));
+  }
+
+  /**
    * Fetches gate activity counts from GET /gate/counts
    * Headers: X-Site-Id, X-Client-Id
    */
@@ -327,6 +345,26 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
           .filter((p) => !isNaN(p.at));
       }),
     );
+  }
+
+  /**
+   * Gate In / Gate Out of the last 24 hours, the same on every page (Dashboard, Gate Events, Gate Operations report): the
+   * gate events whose capturedAt is in [now - 24 h, now], counted by GET /gate/visits with eventFrom / eventTo and the
+   * eventType (1 row, no images; its totalCount is the count). It is the list a "24 Hrs" card shows when clicked.
+   * A count that fails is null, so the page can fall back.
+   */
+  public last24hGateCounts(siteId?: string, clientId?: string, now = Date.now()): Observable<{ gateIn: number | null; gateOut: number | null; from: number; to: number }> {
+    const eventFrom = new Date(now - 86_400_000).toISOString();
+    const eventTo = new Date(now).toISOString();
+    const count = (eventType: 'GATE_IN' | 'GATE_OUT') =>
+      this.getVisits({ siteId, clientId, eventFrom, eventTo, eventType, page: 1, pageSize: 1, includeImages: false }).pipe(
+        map((r: any) => {
+          const n = r?.totalCount ?? r?.TotalCount;
+          return typeof n === 'number' ? n : null;
+        }),
+        catchError(() => of(null)),
+      );
+    return forkJoin([count('GATE_IN'), count('GATE_OUT')]).pipe(map(([gateIn, gateOut]) => ({ gateIn, gateOut, from: now - 86_400_000, to: now })));
   }
 
   public getGateCounts(siteId?: string, clientId?: string, from?: string, to?: string): Observable<GateCountsResponse> {

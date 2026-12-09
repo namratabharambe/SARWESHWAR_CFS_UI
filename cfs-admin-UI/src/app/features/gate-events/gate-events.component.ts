@@ -50,6 +50,7 @@ import {
   uniqueVisits,
   rangeEndMs,
   rangeStartMs,
+  ALL_EVENTS_FROM,
 } from 'shared/utils/date-filter.util';
 
 export type GateDirection = 'IN' | 'OUT';
@@ -63,7 +64,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Without it the API sorts visits by the day they were created, and a gate-out today of a container that came in
  * days ago sits pages down.
  */
-export const ALL_EVENTS_FROM = '2000-01-01T00:00:00.000Z';
+export { ALL_EVENTS_FROM };
 
 export type QueueTab = 'all' | 'queued' | 'processing' | 'review' | 'exceptions';
 export type QueueStatus = 'Processed' | 'OCR Review' | 'Exception';
@@ -690,6 +691,9 @@ export class GateEventsComponent implements OnInit {
     return { siteId, clientId, eventFrom: since || ALL_EVENTS_FROM, eventTo: to, containerNumber, eventType };
   }
 
+  /** "Total Gate In / Out (24 Hrs)" cards: gate events of the last 24 hours (GateEventService.last24hGateCounts). */
+  public readonly last24 = signal<{ gateIn: number | null; gateOut: number | null } | null>(null);
+
   private countsKey = '';
   public loadGateEvents(): void {
     this.isLoading.set(true);
@@ -700,6 +704,7 @@ export class GateEventsComponent implements OnInit {
     const countsKey = `${siteId}|${clientId}`;
     if (countsKey !== this.countsKey) {
       this.countsKey = countsKey;
+      this.gateEventService.last24hGateCounts(siteId, clientId).subscribe((n) => this.last24.set(n));
       this.gateEventService.getGateCounts(siteId, clientId).subscribe({
         next: (counts) => {
           if (counts) {
@@ -1322,8 +1327,11 @@ export class GateEventsComponent implements OnInit {
     const counts = this.gateCounts();
     const todayArrivalsFromApi = counts?.todayArrivals ?? counts?.todayGateIn;
     const todayDeparturesFromApi = counts?.todayDepartures ?? counts?.todayGateOut;
-    const totalGateInFromApi = counts?.totalGateIn;
-    const totalGateOutFromApi = counts?.totalGateOut;
+    // The "(24 Hrs)" cards: the last 24 hours' gate events (as the Dashboard and the Gate Operations report count them);
+    // /gate/counts' totals only while that count is not there.
+    const last24 = this.last24();
+    const totalGateInFromApi = last24?.gateIn ?? counts?.totalGateIn;
+    const totalGateOutFromApi = last24?.gateOut ?? counts?.totalGateOut;
     const totalCountFromApi = counts?.totalCount;
 
     // Calculate today arrivals/departures strictly for TODAY

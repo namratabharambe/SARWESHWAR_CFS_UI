@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { GateEventsComponent, queueStatus } from './gate-events.component';
+import { ALL_EVENTS_FROM, GateEventsComponent, queueStatus } from './gate-events.component';
 import { laneFromDevice } from './gate-events.util';
 import { GateEventService } from 'shared/services/gate-event.service';
 
@@ -183,7 +183,8 @@ describe('GateEventsComponent All tab: event count', () => {
     c.setMode('all');
     expect(c.allEventsTotal()).toBeNull();
     expect(c.totalItems()).toBe(40); // the API's totalCount (events, with eventFrom)
-    expect(getVisits.mock.calls.filter((a) => (a[0] as any).pageSize === 1)).toHaveLength(0);
+    // (the 24 Hrs cards' own count asks from now - 24 h; the list has no such count calls)
+    expect(getVisits.mock.calls.filter((a) => (a[0] as any).pageSize === 1 && (a[0] as any).eventFrom === ALL_EVENTS_FROM)).toHaveLength(0);
     expect(getVisits.mock.calls.every((a) => !!(a[0] as any).eventFrom)).toBe(true);
     c.onFilterApply({ values: { direction: 'IN' }, sort: '' } as any);
     expect(c.totalItems()).toBe(40);
