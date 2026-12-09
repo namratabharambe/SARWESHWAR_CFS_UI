@@ -7,11 +7,12 @@ import { SuperAdminAuthService } from 'app/super-admin/auth/super-admin-auth.ser
 import { FocusInvalidFieldDirective } from 'shared/directives';
 
 import { ThemeService } from 'core/services/theme.service';
+import { YardSceneComponent } from './yard-scene/yard-scene.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule, FocusInvalidFieldDirective],
+  imports: [ReactiveFormsModule, FocusInvalidFieldDirective, YardSceneComponent],
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +39,7 @@ export class LoginComponent {
   });
 
   public readonly isAuthenticating = signal<boolean>(false);
-  public readonly splashStep = signal<string>('AUTHENTICATING TERMINAL CREDENTIALS...');
+  public readonly splashStep = signal<string>('Checking your account');
 
   // Forgot password modal state
   public readonly showForgotPassword = signal<boolean>(false);
@@ -123,18 +124,18 @@ export class LoginComponent {
         // By default, activate light mode on login
         this.theme.setDarkMode(false);
         this.isAuthenticating.set(true);
-        this.splashStep.set('AUTHENTICATING TERMINAL CREDENTIALS...');
+        this.splashStep.set('Checking your account');
 
         setTimeout(() => {
-          this.splashStep.set('CONNECTING TO CFS CONTROL TOWER...');
+          this.splashStep.set('Connecting to the control tower');
         }, 700);
 
         setTimeout(() => {
-          this.splashStep.set('SYNCING GATE OCR & YARD TELEMETRY...');
+          this.splashStep.set('Loading gate and yard data');
         }, 1400);
 
         setTimeout(() => {
-          this.splashStep.set('WELCOME TO PROSPER CFS !');
+          this.splashStep.set('Welcome to Prosper CFS');
         }, 2100);
 
         setTimeout(() => {

@@ -1,0 +1,285 @@
+// The sky is CSS (so the panel above the picture blends into it); the yard is drawn on canvas.
+$navy: #0f2851;
+
+:host {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--scene-ink);
+}
+
+// The sky panel above the picture ends exactly on the colour the picture starts with.
+.top {
+  flex: none;
+  padding: 32px 48px 0;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-upper) 100%);
+}
+
+// The stage takes whatever height is left, so the page fits the screen without scrolling. The picture sits
+// on its bottom edge: a short screen trims some sky off its top, a tall one shows more sky above it.
+.stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 190px;
+  overflow: hidden;
+  background: var(--sky-upper);
+}
+.picture {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  aspect-ratio: 1200 / 440;
+  // Same stops as the picture: sky to the horizon (60% down), where the yard begins.
+  background: linear-gradient(180deg, var(--sky-upper) 0%, var(--sky-horizon) 59.6%, var(--sky-horizon) 100%);
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+}
+
+// ---------- Closing logo card (about 3 s, then the loop starts again) ----------
+.outro {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--scene-ink);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  > * {
+    opacity: 0;
+  }
+  &.play {
+    visibility: visible;
+    animation: outro-card 3.4s ease both;
+    > * {
+      animation: outro-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    .outro-mark {
+      animation-name: outro-pop;
+      animation-duration: 0.7s;
+      animation-delay: 0.1s;
+    }
+    .outro-name {
+      animation-delay: 0.35s;
+    }
+    .outro-band {
+      animation-delay: 0.6s;
+      i {
+        animation: outro-band 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+      @for $k from 1 through 5 {
+        i:nth-child(#{$k}) {
+          animation-delay: #{0.6 + $k * 0.07}s;
+        }
+      }
+    }
+    .outro-line {
+      animation-delay: 1s;
+    }
+  }
+}
+.outro-mark {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 22px;
+  background: #ffffff;
+  box-shadow: 0 14px 40px rgba(8, 20, 40, 0.28);
+  img {
+    width: 66px;
+    height: 66px;
+    object-fit: contain;
+  }
+}
+.outro-name {
+  margin-top: 6px;
+  font-family: 'Lexend', 'Inter', sans-serif;
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+// The card's container colours, laid down box by box
+.outro-band {
+  display: grid;
+  grid-template-columns: 3fr 2fr 2fr 1fr 2fr;
+  width: min(240px, 50%);
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  i {
+    transform-origin: left;
+  }
+  i:nth-child(1) { background: #b5532f; }
+  i:nth-child(2) { background: #27466f; }
+  i:nth-child(3) { background: #2c7378; }
+  i:nth-child(4) { background: #f2b33d; }
+  i:nth-child(5) { background: #c39a58; }
+}
+.outro-line {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--scene-muted);
+}
+@keyframes outro-card {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes outro-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes outro-pop {
+  0% { opacity: 0; transform: scale(0.6) rotate(-8deg); }
+  70% { opacity: 1; transform: scale(1.06) rotate(1deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes outro-band {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+// ---------- Progress strip ----------
+.progress {
+  padding: 14px 48px 18px;
+  background: #1f252c;
+  color: #e9eef4;
+}
+.steps {
+  --p: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  // track and fill run between the first and last dot centres
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: calc(100% / 12);
+    height: 3px;
+    border-radius: 3px;
+  }
+  &::before {
+    right: calc(100% / 12);
+    background: #3a434e;
+  }
+  &::after {
+    width: calc((100% - 100% / 6) * var(--p));
+    background: linear-gradient(90deg, #2fbf7a, #f2b33d);
+  }
+  li {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #8a96a6;
+    transition: color 0.3s;
+  }
+  .dot {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #1f252c;
+    border: 3px solid #3a434e;
+    transition: border-color 0.3s, background 0.3s, box-shadow 0.3s;
+  }
+  li.done {
+    color: #dfe6ee;
+    .dot {
+      border-color: #2fbf7a;
+      background: #2fbf7a;
+    }
+  }
+  li.current {
+    color: #ffffff;
+    .dot {
+      border-color: #f2b33d;
+      background: #f2b33d;
+      box-shadow: 0 0 0 5px rgba(242, 179, 61, 0.25);
+    }
+  }
+}
+
+.now {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 12px;
+  font-size: 13px;
+  .no {
+    font-family: 'Lexend', 'Inter', sans-serif;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: #ffffff;
+  }
+  .where {
+    color: #c3ccd7;
+  }
+  .last {
+    margin-left: auto;
+    color: #9aa6b4;
+    time {
+      font-variant-numeric: tabular-nums;
+      color: #dfe6ee;
+    }
+  }
+}
+.pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  &[data-tone='neutral'] { background: #333c47; color: #c9d2dc; }
+  &[data-tone='info'] { background: #1d3b66; color: #a9cbff; }
+  &[data-tone='warn'] { background: #4a3a12; color: #ffd27a; }
+  &[data-tone='ok'] { background: #15452e; color: #7ef0b3; }
+}
+
+@media (max-width: 960px) {
+  // Stacked layout scrolls as a page; the picture keeps its own height.
+  .stage {
+    flex: none;
+    aspect-ratio: 1200 / 440;
+    min-height: 0;
+  }
+  .top {
+    padding: 20px 20px 0;
+  }
+  .progress {
+    padding: 12px 16px 14px;
+  }
+  .steps li {
+    font-size: 11px;
+  }
+  .now .last {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .steps * {
+    transition: none;
+  }
+}

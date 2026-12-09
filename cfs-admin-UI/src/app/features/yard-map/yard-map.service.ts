@@ -20,7 +20,6 @@ import { AuthService } from 'core/auth/auth.service';
 import { DropLocation, TaskApi } from '../tasks/task-api';
 import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
 import { mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
-import { dummyYardDrops } from './dummy-yard-fill'; // DUMMY: remove with dummy-yard-fill.ts
 
 /** How many recent stacker events the map reads (GET /yard-events/recent?Count=). */
 export const RECENT_YARD_EVENTS = 2500;
@@ -564,9 +563,7 @@ export class YardMapService {
       const seen = byNo.get(key);
       if (!seen || (d.createdAt || 0) > (seen.createdAt || 0)) byNo.set(key, d);
     }
-    const real = [...byNo.values()];
-    // DUMMY: made-up containers in blocks E, G, F, I (dummy-yard-fill.ts); remove this line with that file.
-    return [...real, ...dummyYardDrops(this._slots(), new Set(real.flatMap((d) => dropSlots(d.location)?.names ?? [])))];
+    return [...byNo.values()];
   });
 
   // Live Equipment Tracking (Empty by default until real hardware connects)

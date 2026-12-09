@@ -66,6 +66,11 @@ export function editRouteMissing(err: any): boolean {
   standalone: true,
   imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent, ContainerCardComponent, ContainerFormComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'closeLightbox()',
+    '(document:keydown.arrowleft)': 'stepLightbox(-1)',
+    '(document:keydown.arrowright)': 'stepLightbox(1)',
+  },
   styles: [
     `
       /* On-hold label and banner: red, so a held container is caught at a glance. */
@@ -357,7 +362,10 @@ export function editRouteMissing(err: any): boolean {
             <section class="rp-card">
               <div class="rp-card-head">
                 <h3 class="rp-card-title">Photos & Condition Inspection</h3>
-                <span class="rp-pill" [class.red]="condition() !== 'Good'" [class.green]="condition() === 'Good'" title="As reported at the gate">Condition: {{ condition() }}</span>
+                <div class="flex items-center gap-3">
+                  @if (photos().length) {<span class="text-[10px] font-medium text-slate-400">Click photo for full preview</span>}
+                  <span class="rp-pill" [class.red]="condition() !== 'Good'" [class.green]="condition() === 'Good'" title="As reported at the gate">Condition: {{ condition() }}</span>
+                </div>
               </div>
               @if (photosState() === 'loading') {
                 <p class="py-8 text-center text-xs" style="color: var(--rp-muted)">Loading photos…</p>
@@ -369,21 +377,54 @@ export function editRouteMissing(err: any): boolean {
                 </div>
                 <div class="grid gap-3 md:grid-cols-[2fr_1fr]">
                   @if (photo(); as p) {
-                    <div class="relative flex h-64 items-end overflow-hidden rounded-xl bg-slate-900">
-                      <img [src]="p.url" [alt]="p.label" class="absolute inset-0 h-full w-full object-contain" />
+                    <button type="button" class="group relative flex h-64 cursor-pointer items-end overflow-hidden rounded-xl bg-slate-900 text-left" [attr.aria-label]="'Open full preview: ' + p.label" (click)="openLightbox(p)">
+                      <img [src]="p.url" [alt]="p.label" class="absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
+                      <span class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100"></span>
                       <span class="relative m-3 rounded bg-black/60 px-2 py-1 text-xs font-bold text-white">{{ p.at }}{{ p.at ? ' · ' : '' }}{{ p.label }}</span>
-                    </div>
+                    </button>
                   }
                   <div class="grid grid-cols-2 content-start gap-2">
                     @for (p of shownPhotos(); track p.url; let i = $index) {
-                      <button type="button" class="relative h-[76px] overflow-hidden rounded-lg border" [style.border-color]="photoIdx() === i ? 'var(--rp-accent)' : 'var(--rp-line)'" [attr.aria-label]="p.label" (click)="photoIdx.set(i)">
-                        <img [src]="p.url" [alt]="p.label" class="h-full w-full object-cover" loading="lazy" />
+                      <button type="button" class="relative h-[76px] overflow-hidden rounded-lg border" [style.border-color]="photoIdx() === i ? 'var(--rp-accent)' : 'var(--rp-line)'" [attr.aria-label]="'Open full preview: ' + p.label" (click)="photoIdx.set(i); openLightbox(p)">
+                        <img [src]="p.url" [alt]="p.label" class="h-full w-full cursor-pointer object-cover transition-transform duration-300 hover:scale-105" loading="lazy" />
                       </button>
                     }
                   </div>
                 </div>
               }
             </section>
+
+            <!-- Full-size photo preview, same as Gate events -->
+            @if (lightbox(); as lb) {
+              <div class="lightbox-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md transition-all" (click)="closeLightbox()">
+                <div class="lightbox-dialog relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl" role="dialog" aria-modal="true" [attr.aria-label]="lb.title" (click)="$event.stopPropagation()">
+                  <div class="lightbox-header flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4 py-3 backdrop-blur-sm">
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-sm font-bold text-white">{{ lb.title }}</h3>
+                      <span class="text-[10px] text-slate-400">• High Resolution</span>
+                      @if (lb.total > 1) {<span class="lightbox-count rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-300">{{ lb.index + 1 }} / {{ lb.total }}</span>}
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <a [href]="lb.url" target="_blank" download
+                        class="flex h-7 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
+                        title="Open full size"><span>Full Size</span></a>
+                      <button type="button"
+                        class="btn-close-lightbox flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-400 transition-colors hover:bg-slate-700 hover:text-white"
+                        (click)="closeLightbox()" title="Close (Esc)">✕</button>
+                    </div>
+                  </div>
+                  <div class="lightbox-body relative flex min-h-[300px] items-center justify-center overflow-auto bg-slate-950 p-3">
+                    <img [src]="lb.url" [alt]="lb.title" class="lightbox-img max-h-[75vh] w-auto max-w-full rounded-xl object-contain shadow-2xl" />
+                    @if (lb.total > 1) {
+                      <button type="button" class="lightbox-prev absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-700 bg-slate-900/80 text-2xl leading-none text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-slate-700"
+                        (click)="stepLightbox(-1)" title="Previous photo (←)" aria-label="Previous photo">‹</button>
+                      <button type="button" class="lightbox-next absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-700 bg-slate-900/80 text-2xl leading-none text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-slate-700"
+                        (click)="stepLightbox(1)" title="Next photo (→)" aria-label="Next photo">›</button>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
           }
 
           @case ('Alerts') {
@@ -626,6 +667,30 @@ export class ContainerDetailComponent {
   public readonly photosState = signal<'idle' | 'loading' | 'done'>('idle');
   public readonly photoGroup = signal('All');
   public readonly photoIdx = signal(0);
+  /** Photo open in the full-size preview (same viewer as Gate events). */
+  private readonly lightboxIdx = signal<number | null>(null);
+  public readonly lightbox = computed(() => {
+    const i = this.lightboxIdx();
+    const list = this.shownPhotos();
+    const p = i === null ? undefined : list[i];
+    return p ? { title: [p.at, p.label].filter(Boolean).join(' · '), url: p.url, index: i!, total: list.length } : null;
+  });
+  public openLightbox(p: ContainerPhoto): void {
+    const i = this.shownPhotos().indexOf(p);
+    if (p.url && i >= 0) this.lightboxIdx.set(i);
+  }
+  public closeLightbox(): void {
+    this.lightboxIdx.set(null);
+  }
+  /** Previous (-1) or next (+1) photo in the preview, wrapping round; the large photo on the tab follows. */
+  public stepLightbox(by: number): void {
+    const i = this.lightboxIdx();
+    const n = this.shownPhotos().length;
+    if (i === null || n < 2) return;
+    const next = (i + by + n) % n;
+    this.lightboxIdx.set(next);
+    this.photoIdx.set(next);
+  }
   public readonly photoGroups = computed(() => {
     const all = this.photos();
     return ['All', ...new Set(all.map((p) => p.group))].map((name) => ({ name, count: name === 'All' ? all.length : all.filter((p) => p.group === name).length }));

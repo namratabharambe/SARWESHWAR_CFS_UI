@@ -1,493 +1,514 @@
+// Login: the CFS workflow played as one looping yard scene (left) and a calm sign-in panel (right).
+// Palette from the yard: harbour navy, morning sky, asphalt, container corten, reach-stacker safety yellow, mist.
+$navy: #0f2851;
+$navy-2: #17396f;
+$dusk: #3e5a7c;
+$asphalt: #2a2f36;
+$corten: #b5532f;
+$safety: #f2b33d;
+$mist: #f3f6f9;
+$ink: #14233a;
+$muted: #5a6b80;
+$line: #cdd6e0;
+$loop: 16s; // one gate-to-stack cycle
+
 :host {
   display: block;
-  min-height: 100vh;
+}
+
+// Fits the screen exactly at normal zoom. Zoomed in far enough that the content cannot fit, the 620px floor
+// takes over and the page scrolls like any other.
+.login {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 620px;
+  font-family: 'Inter', system-ui, sans-serif;
+  color: $ink;
+  background: $mist;
+}
+
+// ---------- Scene (the yard itself lives in YardSceneComponent) ----------
+.scene {
+  min-width: 0;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  padding: 5px;
+  box-shadow: 0 4px 12px -4px rgba(15, 40, 81, 0.3);
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+.brand-name {
+  font-family: 'Lexend', 'Inter', sans-serif;
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: 0.01em;
+  color: var(--scene-ink, $navy);
+}
+
+.pitch {
+  margin-top: 32px;
+  max-width: 560px;
+  // !important: global styles.scss forces every app-login h1 to white (it was written for the old dark login).
+  h1 {
+    margin: 0;
+    font-family: 'Lexend', 'Inter', sans-serif !important;
+    font-weight: 600 !important;
+    font-size: clamp(32px, 3.4vw, 50px) !important;
+    line-height: 1.08 !important;
+    letter-spacing: -0.02em !important;
+    color: var(--scene-ink, $navy) !important; // navy by day, white in the evening and at night
+    text-shadow: none;
+  }
+  p {
+    margin: 16px 0 0;
+    max-width: 42ch;
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--scene-muted, #34506f);
+  }
+}
+
+// ---------- Sign-in panel ----------
+// The panel wall is corrugated like a container side; the card carries a band in the scene's box colours.
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 40px 20px;
+  overflow-y: auto;
+  background-color: #e9eef4;
+  background-image:
+    radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 65%),
+    repeating-linear-gradient(90deg, rgba(15, 40, 81, 0.035) 0 9px, transparent 9px 22px);
+}
+.card {
   width: 100%;
-}
-
-/* ==========================================================================
-   Login Page Animations
-   ========================================================================== */
-
-/* 1. Background Fade-in (500ms) */
-@keyframes bgFadeIn {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-.animate-bg-fade {
-  animation: bgFadeIn 500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* 2. Logo Fade + Slide Down (400ms) */
-@keyframes logoSlideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-16px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-logo-slide-down {
-  animation: logoSlideDown 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* 3. Hero Heading Fade + Slide Up (500ms) */
-@keyframes heroSlideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-hero-slide-up {
-  animation: heroSlideUp 500ms cubic-bezier(0.16, 1, 0.3, 1) 80ms backwards;
-}
-
-/* 4. Login Card Fade + Slide Up (450ms) */
-@keyframes cardSlideUp {
-  from {
-    opacity: 0;
-    transform: translateY(22px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-card-slide-up {
-  animation: cardSlideUp 450ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards;
-}
-
-/* Validation Messages Fade-in (150ms) */
-@keyframes validationFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-validation-fade {
-  animation: validationFadeIn 150ms ease-out forwards;
-}
-
-/* Spinner Animation */
-@keyframes authSpinner {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-auth-spinner {
-  animation: authSpinner 0.75s linear infinite;
-}
-
-/* ==========================================================================
-   Frosted Glassmorphism Styles (Matches Reference Screenshot)
-   ========================================================================== */
-
-.glass-login-card {
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  max-width: 420px;
+  border-radius: 18px;
+  background: #fff;
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.38),
-    0 0 25px rgba(56, 189, 248, 0.22),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.6);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
-
-  .card-glow-rim {
-    box-shadow: 0 0 16px 2px rgba(56, 189, 248, 0.75);
+    0 1px 2px rgba(15, 40, 81, 0.08),
+    0 18px 48px -12px rgba(15, 40, 81, 0.28);
+  overflow: hidden;
+}
+.card-band {
+  display: grid;
+  grid-template-columns: 3fr 2fr 2fr 1fr 2fr;
+  height: 6px;
+  span:nth-child(1) { background: $corten; }
+  span:nth-child(2) { background: #24426b; }
+  span:nth-child(3) { background: #2e6f73; }
+  span:nth-child(4) { background: $safety; }
+  span:nth-child(5) { background: #b8924e; }
+}
+.card-body {
+  padding: 36px 36px 34px;
+  // !important: the app-wide h2 style is 20px Inter with !important.
+  h2 {
+    margin: 0;
+    font-family: 'Lexend', 'Inter', sans-serif !important;
+    font-weight: 600 !important;
+    font-size: 30px !important;
+    line-height: 1.2 !important;
+    letter-spacing: -0.015em !important;
+    color: $navy !important;
   }
 }
-
-.glass-input {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  color: #ffffff !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
-  transition: all 180ms ease;
-
-  &::placeholder {
-    color: rgba(226, 232, 240, 0.55);
-  }
-
-  &:hover {
-    border-color: rgba(255, 255, 255, 0.6) !important;
-    background: rgba(255, 255, 255, 0.12) !important;
-  }
-
-  &:focus {
-    border-color: #38bdf8 !important;
-    background: rgba(255, 255, 255, 0.14) !important;
-    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28);
-  }
-
-  /* Saved-login autofill: Chrome paints its own pale background; cover it with an OPAQUE dark fill (a see-through one lets the white show) in every state, incl. while editing. */
-  &:-webkit-autofill,
-  &:-webkit-autofill:hover,
-  &:-webkit-autofill:active,
-  &:-webkit-autofill:focus {
-    -webkit-text-fill-color: #ffffff !important;
-    caret-color: #ffffff;
-    -webkit-box-shadow: 0 0 0 1000px #1c2b44 inset !important;
-    box-shadow: 0 0 0 1000px #1c2b44 inset !important;
-    transition: background-color 5000s ease-in-out 0s;
-  }
-
-  &:-webkit-autofill:focus {
-    -webkit-box-shadow: 0 0 0 1000px #1c2b44 inset, 0 0 0 3px rgba(56, 189, 248, 0.28) !important;
-    box-shadow: 0 0 0 1000px #1c2b44 inset, 0 0 0 3px rgba(56, 189, 248, 0.28) !important;
-  }
+.lede {
+  margin: 8px 0 28px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: $muted;
 }
 
-/* Custom Glass Checkbox */
-.glass-checkbox {
-  appearance: none;
-  -webkit-appearance: none;
-  background: rgba(15, 23, 42, 0.4);
-  border: 1.2px solid rgba(255, 255, 255, 0.45);
-  border-radius: 4px;
-  cursor: pointer;
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.field-label,
+.modal .field > span:first-child {
+  font-size: 14px;
+  font-weight: 600;
+  color: $ink;
+}
+.control {
   position: relative;
-  display: inline-grid;
-  place-content: center;
-  transition: all 150ms ease;
-
-  &:checked {
-    background-color: #0069bc;
-    border-color: #0069bc;
-
-    &::after {
-      content: '';
-      width: 9px;
-      height: 5px;
-      border-left: 2px solid #ffffff;
-      border-bottom: 2px solid #ffffff;
-      transform: rotate(-45deg) translate(1px, -1px);
-    }
-  }
-
-  &:focus {
-    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.4);
-    outline: none;
-  }
+  display: block;
 }
-
-/* Primary Sign In Button */
-.btn-sign-in {
-  background: #0069bc;
-  transition: all 180ms ease;
-  box-shadow: 0 8px 24px rgba(0, 105, 188, 0.42);
-
-  &:hover:not(:disabled) {
-    background: #07559a;
-    box-shadow: 0 10px 28px rgba(0, 105, 188, 0.55);
-    transform: translateY(-1px);
-  }
-
-  &:active:not(:disabled) {
-    transform: translateY(0) scale(0.99);
-  }
+.control-icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  font-size: 20px;
+  color: #8796a8;
+  pointer-events: none;
+  transition: color 0.15s;
 }
-
-/* Hero Section Pill & Chips */
-.hero-pill {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-}
-
-.feature-chip {
-  transition: all 200ms ease;
-
+.field input,
+.control input {
+  box-sizing: border-box;
+  height: 48px;
+  width: 100%;
+  padding: 0 14px;
+  border: 1px solid $line;
+  border-radius: 11px;
+  background: #f6f8fb;
+  font: 400 15px 'Inter', sans-serif;
+  color: $ink;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  &::placeholder {
+    color: #9aa7b6;
+  }
   &:hover {
-    background: rgba(14, 38, 77, 0.85);
-    border-color: rgba(56, 189, 248, 0.65);
-    box-shadow: 0 0 16px rgba(56, 189, 248, 0.3);
+    border-color: #b3c0cf;
+  }
+  &:focus {
+    border-color: $navy;
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(15, 40, 81, 0.12);
+  }
+}
+.control input {
+  padding-left: 44px;
+}
+.control:focus-within .control-icon {
+  color: $navy;
+}
+.control:has(.pw-toggle) input {
+  padding-right: 48px;
+}
+.pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b7b8f;
+  cursor: pointer;
+  .material-icons-outlined {
+    font-size: 20px;
+  }
+  &:hover {
+    color: $navy;
+    background: #e9eef4;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: $muted;
+  cursor: pointer;
+  input {
+    width: 16px;
+    height: 16px;
+    accent-color: $navy;
+  }
+}
+.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 600 14px 'Inter', sans-serif;
+  color: $navy-2;
+  cursor: pointer;
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.submit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 50px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 11px;
+  background: $navy;
+  box-shadow: inset 0 -3px 0 $safety, 0 8px 20px -8px rgba(15, 40, 81, 0.6);
+  font: 600 15px 'Inter', sans-serif;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
+  &:hover:not(:disabled) {
+    background: $navy-2;
     transform: translateY(-1px);
+    box-shadow: inset 0 -3px 0 $safety, 0 12px 24px -8px rgba(15, 40, 81, 0.6);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    box-shadow: none;
   }
 }
-
-/* ==========================================================================
-   Splash Animation Overlay
-   ========================================================================== */
-
-@keyframes splashFadeIn {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.spin {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
-
-@keyframes spinClockwise {
-  from {
-    transform: rotate(0deg);
-  }
+@keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes spinCounterClockwise {
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border: 1px solid #f1c1c1;
+  border-radius: 11px;
+  background: #fdf1f1;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #8c1d21;
+}
+.alert-icon {
+  font-size: 20px;
+  color: #d6363b;
+}
+.alert-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.alert-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: #b4474b;
+  cursor: pointer;
+}
+
+.help {
+  margin: 22px 0 0;
+  font-size: 14px;
+  color: $muted;
+}
+.foot {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #8592a3;
+}
+
+:is(button, input, a):focus-visible {
+  outline: 2px solid $safety;
+  outline-offset: 2px;
+}
+
+// ---------- After sign-in ----------
+.handoff {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: $navy;
+  color: #fff;
+}
+.handoff-logo {
+  width: 84px;
+  height: 84px;
+  padding: 8px;
+  border-radius: 50%;
+  background: #fff;
+  object-fit: contain;
+}
+.handoff-step {
+  margin: 0;
+  font: 500 16px 'Inter', sans-serif;
+  color: #d5e0ee;
+}
+.handoff-bar {
+  width: 240px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  span {
+    display: block;
+    height: 100%;
+    background: $safety;
+    animation: fill 2.6s ease-out forwards;
+  }
+}
+@keyframes fill {
   from {
-    transform: rotate(0deg);
+    width: 0;
   }
   to {
-    transform: rotate(-360deg);
-  }
-}
-
-@keyframes shockwavePulse1 {
-  0% {
-    transform: scale(0.7);
-    opacity: 0.9;
-  }
-  50% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: scale(1.35);
-    opacity: 0;
-  }
-}
-
-@keyframes shockwavePulse2 {
-  0% {
-    transform: scale(0.65);
-    opacity: 0.8;
-  }
-  50% {
-    opacity: 0.35;
-  }
-  100% {
-    transform: scale(1.45);
-    opacity: 0;
-  }
-}
-
-@keyframes logo3dFloat {
-  0% {
-    transform: scale(0.75) translateY(20px);
-    opacity: 0;
-    filter: drop-shadow(0 0 10px rgba(33, 150, 243, 0.4));
-  }
-  35% {
-    transform: scale(1.05) translateY(-6px);
-    opacity: 1;
-    filter: drop-shadow(0 15px 35px rgba(13, 71, 161, 0.45));
-  }
-  65% {
-    transform: scale(0.98) translateY(2px);
-  }
-  100% {
-    transform: scale(1) translateY(0);
-    filter: drop-shadow(0 10px 25px rgba(13, 71, 161, 0.35));
-  }
-}
-
-@keyframes shimmerPass {
-  0% {
-    transform: translateX(-120%) rotate(30deg);
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.8;
-  }
-  50% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 0.8;
-  }
-  100% {
-    transform: translateX(220%) rotate(30deg);
-    opacity: 0;
-  }
-}
-
-@keyframes splashProgressCharge {
-  0% {
-    width: 0%;
-  }
-  25% {
-    width: 32%;
-  }
-  55% {
-    width: 68%;
-  }
-  85% {
-    width: 90%;
-  }
-  100% {
     width: 100%;
   }
 }
 
-@keyframes pulseCoreGlow {
-  0%,
-  100% {
-    transform: scale(0.95);
-    opacity: 0.4;
+// ---------- Reset password ----------
+.modal-back {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 40, 81, 0.55);
+}
+.modal {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 28px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 40, 81, 0.3);
+  h3 {
+    margin: 0;
+    font-family: 'Lexend', 'Inter', sans-serif !important;
+    font-weight: 600 !important;
+    font-size: 21px !important;
+    color: $navy !important;
   }
-  50% {
-    transform: scale(1.2);
-    opacity: 0.85;
+  .lede {
+    margin-bottom: 20px;
   }
 }
-
-@keyframes letterPopFast {
-  0% {
-    opacity: 0;
-    transform: translateY(18px) scale(0.6) rotateX(40deg);
-    filter: blur(4px);
-  }
-  60% {
-    transform: translateY(-2px) scale(1.08) rotateX(0deg);
-    filter: blur(0);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1) rotateX(0deg);
-    filter: blur(0);
-  }
-}
-
-@keyframes hudFloat1 {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
+.modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: $muted;
+  cursor: pointer;
+  &:hover {
+    background: #eef2f7;
   }
 }
-
-@keyframes hudFloat2 {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(4px);
+.modal-ok {
+  margin: 14px 0 20px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #ecf8f2;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1d6b47;
+}
+.modal .submit {
+  width: 100%;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+  .submit {
+    width: auto;
+    margin: 0;
+    padding: 0 20px;
+    height: 42px;
   }
 }
+.ghost {
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid $line;
+  border-radius: 10px;
+  background: #fff;
+  font: 600 14px 'Inter', sans-serif;
+  color: $ink;
+  cursor: pointer;
+}
+.field-error {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #b4232a;
+}
 
-.login-splash-overlay {
-  background: radial-gradient(
-    circle at 50% 38%,
-    #ffffff 0%,
-    #e3f2fd 28%,
-    #90caf9 58%,
-    #2196f3 86%,
-    #0d47a1 100%
-  );
-  animation: splashFadeIn 350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-
-  .splash-grid-bg {
-    background-image: linear-gradient(rgba(33, 150, 243, 0.12) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(33, 150, 243, 0.12) 1px, transparent 1px);
-    background-size: 32px 32px;
+// ---------- Small screens: the scene becomes a band above the form ----------
+@media (max-width: 960px) {
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 100dvh;
   }
-
-  .splash-shockwave-1 {
-    animation: shockwavePulse1 2.2s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+  .panel {
+    min-width: 0;
   }
-
-  .splash-shockwave-2 {
-    animation: shockwavePulse2 2.2s cubic-bezier(0.2, 0.8, 0.4, 1) 0.6s infinite;
-  }
-
-  .splash-ring-outer {
-    animation: spinClockwise 8s linear infinite;
-  }
-
-  .splash-ring-inner {
-    animation: spinCounterClockwise 5s linear infinite;
-  }
-
-  .splash-core-glow {
-    animation: pulseCoreGlow 1.8s ease-in-out infinite;
-  }
-
-  .splash-logo-container {
-    animation: logo3dFloat 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  .splash-logo-shimmer {
-    .shimmer-light-beam {
-      position: absolute;
-      top: -50%;
-      left: -50%;
-      width: 200%;
-      height: 200%;
-      background: linear-gradient(
-        90deg,
-        transparent,
-        rgba(255, 255, 255, 0.2),
-        rgba(255, 255, 255, 0.8),
-        rgba(255, 255, 255, 0.2),
-        transparent
-      );
-      animation: shimmerPass 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.4s infinite;
+  .pitch {
+    margin-top: 20px;
+    h1 {
+      font-size: 30px !important;
+    }
+    p {
+      font-size: 14px;
     }
   }
-
-  .hud-chip-top-right {
-    animation: hudFloat1 3.2s ease-in-out infinite;
+  .panel {
+    padding: 32px 16px 28px;
   }
-
-  .hud-chip-bottom-left {
-    animation: hudFloat2 3.2s ease-in-out infinite 0.6s;
-  }
-
-  .splash-title {
-    font-family: 'Lexend', 'Outfit', sans-serif !important;
-
-    .stagger-letter {
-      display: inline-block;
-      opacity: 0;
-      animation: letterPopFast 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
-      animation-delay: calc(0.15s + var(--i) * 0.04s);
-      color: #0d47a1;
-      text-shadow: 0 2px 10px rgba(33, 150, 243, 0.3);
-      will-change: transform, opacity;
-    }
-  }
-
-  .splash-step-pill {
-    transition: all 0.25s ease;
-  }
-
-  .splash-progress-bar {
-    width: 0%;
-    animation: splashProgressCharge 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  .card-body {
+    padding: 28px 22px 26px;
   }
 }
