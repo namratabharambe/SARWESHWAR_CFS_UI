@@ -40,22 +40,27 @@
 
   <!-- Table card -->
   <div class="table-card overflow-hidden rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white shadow-xs dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
+    @if (store.usingFallback()) {
+      <p class="mx-4 mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" data-holds-fallback>
+        <span class="material-icons text-base">info</span>Showing the holds of containers currently on hold. Released holds of containers that are no longer held will show once the hold list service is live.
+      </p>
+    }
     <!-- Toolbar: search left, status tabs right -->
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
       <div class="relative flex min-w-[260px] max-w-lg flex-1 items-center">
         <span class="material-icons pointer-events-none absolute left-3 text-base text-slate-400">search</span>
         <input type="search" data-hold-search
           class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          placeholder="Search container, reason, material or hold ref" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+          placeholder="Search container, reason, material or hold ref" [ngModel]="search()" (ngModelChange)="setSearch($event)" />
       </div>
       <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Hold status">
         @for (t of tabs; track t) {
-          <button type="button" role="tab" [attr.aria-selected]="tab() === t" (click)="tab.set(t)"
+          <button type="button" role="tab" [attr.aria-selected]="tab() === t" (click)="setTab(t)"
             class="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
             [class.bg-brand]="tab() === t" [class.text-white]="tab() === t"
             [class.bg-slate-100]="tab() !== t" [class.text-slate-600]="tab() !== t" [class.hover:bg-slate-200]="tab() !== t"
             [class.dark:bg-slate-800]="tab() !== t" [class.dark:text-slate-300]="tab() !== t">
-            {{ t === 'Active' ? 'On Hold' : t }} ({{ count(t) }})
+            {{ t === 'Active' ? 'On Hold' : t }}@if (count(t) !== null) { ({{ count(t) }})}
           </button>
         }
       </div>
@@ -77,18 +82,28 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-          @for (h of rows(); track h.ref) {
+          @if (store.error()) {
+            <tr>
+              <td colspan="9" class="p-8 text-center" data-holds-error>
+                <p class="text-sm font-bold text-rose-600 dark:text-rose-400">{{ store.error() }}</p>
+                <button type="button" class="mt-2 cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300" (click)="refresh()">Try again</button>
+              </td>
+            </tr>
+          } @else if (store.loading() && !rows().length) {
+            <tr><td colspan="9" class="p-10 text-center text-xs text-slate-400" data-holds-loading>Loading holds…</td></tr>
+          } @else {
+          @for (h of rows(); track (h.id || h.ref || h.containerNo + '|' + h.type)) {
             <tr class="h-14 transition-colors duration-150 hover:bg-[#F4F9FF] dark:hover:bg-blue-950/20" data-hold-row>
               <td class="whitespace-nowrap px-4 py-3">
                 <a class="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400" [routerLink]="['/inventory/container', h.containerNo]">{{ h.containerNo }}</a>
                 <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ meta(h) }}</p>
               </td>
               <td class="whitespace-nowrap px-4 py-3">
-                <span class="font-mono font-bold text-[#0f2851] dark:text-white">{{ h.ref }}</span>
+                <span class="font-mono font-bold text-[#0f2851] dark:text-white">{{ h.ref || '—' }}</span>
                 <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{{ h.type }}</p>
               </td>
               <td class="max-w-[240px] px-4 py-3 text-left">
-                <span class="font-semibold text-slate-800 dark:text-slate-100">{{ h.reason }}</span>
+                <span class="font-semibold text-slate-800 dark:text-slate-100">{{ h.reason || (h.partial ? 'Details not available' : '—') }}</span>
                 @if (h.notes) {<p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Note: {{ h.notes }}</p>}
               </td>
               <td class="max-w-[200px] px-4 py-3">{{ h.material || '—' }}</td>
@@ -111,7 +126,7 @@
                     class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-brand dark:border-slate-700 dark:hover:bg-slate-800">
                     <span class="material-icons-outlined text-base">visibility</span>
                   </a>
-                  @if (h.status === 'Active' && store.canManage()) {
+                  @if (h.status === 'Active' && store.canManage() && !h.partial) {
                     <button type="button" data-release (click)="openRelease(h)"
                       class="flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
                       <span class="material-icons text-sm">lock_open</span>Release
@@ -129,9 +144,22 @@
               </td>
             </tr>
           }
+          }
         </tbody>
       </table>
     </div>
+    @if (pages() > 1) {
+      <div class="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400" data-holds-pager>
+        <span>{{ range() }}</span>
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-page-prev [disabled]="page() <= 1" (click)="goPage(page() - 1)"
+            class="flex h-8 cursor-pointer items-center rounded-lg border border-slate-200 px-3 font-bold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800">‹ Previous</button>
+          <span class="px-2 font-semibold">Page {{ page() }} of {{ pages() }}</span>
+          <button type="button" data-page-next [disabled]="page() >= pages()" (click)="goPage(page() + 1)"
+            class="flex h-8 cursor-pointer items-center rounded-lg border border-slate-200 px-3 font-bold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800">Next ›</button>
+        </div>
+      </div>
+    }
   </div>
 </div>
 
@@ -162,6 +190,9 @@
         @if (tried() && (!validNo() || !reason().trim())) {
           <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" role="alert">Please fill the required fields.</div>
         }
+        @if (formError()) {
+          <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" role="alert" data-form-error>{{ formError() }}</div>
+        }
 
         <!-- 1. Container -->
         <section class="sec">
@@ -186,7 +217,7 @@
           }
           @if (alreadyHeld()) {
             <div class="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-              <span class="material-icons text-base">warning</span>This container is already on hold. This adds another hold.
+              <span class="material-icons text-base">warning</span>This container already has an active {{ type() }}. Release it first, or choose another hold type.
             </div>
           }
         </section>
@@ -222,9 +253,9 @@
       <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
         <button type="button" (click)="formOpen.set(false)"
           class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Cancel</button>
-        <button type="submit" data-f-submit
-          class="flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-red-700 active:scale-95">
-          <span class="material-icons text-sm">lock</span>Create Hold
+        <button type="submit" data-f-submit [disabled]="saving() || alreadyHeld()"
+          class="flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-red-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50">
+          <span class="material-icons text-sm">lock</span>{{ saving() ? 'Creating…' : 'Create Hold' }}
         </button>
       </div>
     </form>
@@ -267,14 +298,17 @@
           <label class="lbl" for="ch-release-note">Release Note</label>
           <textarea id="ch-release-note" name="releaseNote" data-f-release-note rows="3" maxlength="500" class="fld resize-none" placeholder="Optional, e.g. Examination done, Out of Charge given" [ngModel]="releaseNote()" (ngModelChange)="releaseNote.set($event)"></textarea>
         </div>
+        @if (releaseError()) {
+          <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" role="alert" data-release-error>{{ releaseError() }}</div>
+        }
       </div>
 
       <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
         <button type="button" (click)="releasing.set(null)"
           class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Cancel</button>
-        <button type="button" data-f-release (click)="release()"
-          class="flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-95">
-          <span class="material-icons text-sm">lock_open</span>Release Hold
+        <button type="button" data-f-release (click)="release()" [disabled]="releaseBusy()"
+          class="flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50">
+          <span class="material-icons text-sm">lock_open</span>{{ releaseBusy() ? 'Releasing…' : 'Release Hold' }}
         </button>
       </div>
     </div>

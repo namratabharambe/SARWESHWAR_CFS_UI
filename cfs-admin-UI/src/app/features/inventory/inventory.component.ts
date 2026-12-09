@@ -9,8 +9,7 @@ import { AddInventoryModalComponent } from './components/add-inventory-modal/add
 import { BulkUploadModalComponent } from './components/bulk-upload-modal/bulk-upload-modal.component';
 import { InventoryDwellService } from './inventory-dwell.service';
 import { InventoryStoreService } from './inventory-store.service';
-import { conditionOf, fmtDateTime, hasHold, KIND_COLORS, kindOf, lifecycleOf, locationCode, sizeLabel, statusOf, typeCounts, typeLabel, Lifecycle, RowStatus } from 'shared/types/inventory/inventory-view';
-import { CustomsHoldService } from '../customs/customs-hold.service';
+import { conditionOf, fmtDateTime, hasHold, isGateOut, KIND_COLORS, kindOf, lifecycleOf, locationCode, sizeLabel, statusOf, typeCounts, typeLabel, Lifecycle, RowStatus } from 'shared/types/inventory/inventory-view';
 import { MoveContainerModalComponent } from './components/move-container-modal/move-container-modal.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
@@ -50,9 +49,10 @@ export class InventoryComponent {
 
   // Row helpers for the Screen 01 columns
   public readonly statusOf = statusOf;
-  private readonly holdRegister = inject(CustomsHoldService);
-  /** On hold per the API row, or per a hold made in the portal (Customs Holds). */
-  public readonly hasHold = (c: ContainerInventoryItem): boolean => hasHold(c) || this.holdRegister.isHeld(c.containerNo);
+  /** On hold per the API row (activeHoldCount / activeHoldTypes / holds; kept up to date after create and release). */
+  public readonly hasHold = (c: ContainerInventoryItem): boolean => hasHold(c);
+  /** "+" before the container number (customs officers): opens Create Hold for that row. Not for gated-out rows, which the API cannot hold. */
+  public readonly canHoldFromList = (c: ContainerInventoryItem): boolean => this.store.canManageHolds() && !isGateOut(c) && c.yardStatus !== 'Gate Out';
   public readonly conditionOf = conditionOf;
   public readonly locationCode = locationCode;
   /** Customer and CHA from the inventory API; '—' when neither is recorded (never the truck driver). */

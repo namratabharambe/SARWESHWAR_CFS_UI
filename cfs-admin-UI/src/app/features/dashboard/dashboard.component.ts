@@ -13,7 +13,7 @@ import { GatePerformanceComponent } from './components/gate-performance/gate-per
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
 import { RouterLink } from '@angular/router';
-import { CustomsHoldService } from '../customs/customs-hold.service';
+import { CustomsHold, CustomsHoldService } from '../customs/customs-hold.service';
 import { fmtWhen, heldFor } from '../customs/customs-holds.component';
 
 @Component({
@@ -47,28 +47,47 @@ export class DashboardComponent {
     { to: '/inventory/dwell', query: null, label: 'Dwell', icon: 'hourglass_bottom', primary: false },
     { to: '/gate-events', query: null, label: 'Gate Events', icon: 'sensor_occupied', primary: false },
   ];
+  /** Hold counts from GET /inventory/holds/summary. */
   public readonly holdSummary = computed(() => {
-    const now = Date.now();
-    const today = new Date().toDateString();
-    const active = this.customsHolds.active();
+    const k = this.customsHolds.summary();
     return {
-      onHold: active.length,
+      onHold: k?.onHold ?? 0,
       rows: [
-        { key: 'over', label: 'Held over 48h', icon: 'schedule', count: active.filter((h) => now - Date.parse(h.createdAt) > 48 * 3_600_000).length },
-        { key: 'today', label: 'Held today', icon: 'lock', count: this.customsHolds.holds().filter((h) => new Date(h.createdAt).toDateString() === today).length },
-        { key: 'released', label: 'Released today', icon: 'lock_open', count: this.customsHolds.released().filter((h) => h.releasedAt && new Date(h.releasedAt).toDateString() === today).length },
+        { key: 'over', label: 'Held over 48h', icon: 'schedule', count: k?.heldOver48h ?? 0 },
+        { key: 'today', label: 'Held today', icon: 'lock', count: k?.heldToday ?? 0 },
+        { key: 'released', label: 'Released today', icon: 'lock_open', count: k?.releasedToday ?? 0 },
       ],
     };
   });
-  /** The 5 containers on hold longest. */
-  public readonly holdList = computed(() => [...this.customsHolds.active()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, 5));
-  public readonly holdMore = computed(() => Math.max(0, this.customsHolds.active().length - 5));
+  /** The 4 containers put on hold most recently (GET /inventory/holds?status=Active&sort=createdDesc&pageSize=4). */
+  private readonly recent = signal<CustomsHold[]>([]);
+  private readonly recentTotal = signal(0);
+  public readonly holdList = computed(() => [...this.recent()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4));
+  public readonly holdMore = computed(() => Math.max(0, this.recentTotal() - this.holdList().length));
   public readonly holdWhen = fmtWhen;
   public readonly heldFor = (iso: string) => heldFor(iso);
   public readonly repository = inject(AdminRepository);
   public readonly inventoryService = inject(InventoryService);
 
   constructor() {
+    // Customs officers: hold counts and the most recent holds, again when the site changes.
+    effect(() => {
+      if (!this.auth.isCustomsOfficer()) return;
+      this.auth.selectedSiteId();
+      untracked(() => {
+        this.customsHolds.loadSummary();
+        this.customsHolds.list({ status: 'Active', sort: 'createdDesc', page: 1, pageSize: 4 }).subscribe({
+          next: (r) => {
+            this.recent.set(r.items);
+            this.recentTotal.set(r.total);
+          },
+          error: () => {
+            this.recent.set([]);
+            this.recentTotal.set(0);
+          },
+        });
+      });
+    });
     // No every-page inventory load here: the KPI cards use GET /gate/counts, the Shipping Line widget one page of containers.
     // Gate activity loads here, on the Dashboard only, and stops when the user leaves (e.g. to Gate Events).
     effect(() => {

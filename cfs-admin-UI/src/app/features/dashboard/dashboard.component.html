@@ -99,7 +99,7 @@
     <app-block-inventory class="dashboard-panel min-w-0" />
 
     @if (auth.isCustomsOfficer()) {
-    <!-- Customs officers: containers on hold (longest first) in place of Yard Map (Live) -->
+    <!-- Customs officers: the 4 most recent containers put on hold, in place of Yard Map (Live) -->
     <div class="dashboard-panel min-w-0" data-customs-list>
       <div class="dashboard-card flex h-full flex-col p-4">
         <div class="mb-2 flex items-center justify-between gap-2">
@@ -107,13 +107,12 @@
           <a routerLink="/customs-holds" class="card-link">View all</a>
         </div>
         <ul class="flex flex-1 flex-col divide-y divide-[var(--db-line)]">
-          @for (h of holdList(); track h.ref) {
+          @for (h of holdList(); track (h.id || h.ref || h.containerNo + '|' + h.type)) {
             <li class="py-2" data-customs-row>
               <div class="flex items-center justify-between gap-2">
                 <a class="font-mono text-xs font-bold hover:underline" style="color: var(--db-accent)" [routerLink]="['/inventory/container', h.containerNo]">{{ h.containerNo }}</a>
                 <span class="whitespace-nowrap rounded-md bg-rose-50 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">{{ heldFor(h.createdAt) }}</span>
               </div>
-              <p class="mt-0.5 truncate text-[11px]" style="color: var(--db-text-2)">{{ h.reason }}@if (h.material) { · {{ h.material }}}</p>
               <p class="text-[10.5px]" style="color: var(--db-muted)">since {{ holdWhen(h.createdAt) }}</p>
             </li>
           } @empty {

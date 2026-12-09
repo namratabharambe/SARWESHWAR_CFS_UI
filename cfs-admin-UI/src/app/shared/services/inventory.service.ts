@@ -1203,9 +1203,24 @@ export class InventoryService {
     this.loadOverview();
   }
 
+  /**
+   * POST /inventory/containers/{no}/moves, and the screen follows once the API accepts it. A refused move (e.g. 409
+   * "MSCU1234567 is on Customs Hold (HOLD…)") leaves the container where it was and shows the API's message.
+   */
   public moveContainer(id: string, newLocation: { block: string; row: string; bay: string; tier: string }): void {
     const moved = this.containers().find((c) => c.id === id);
-    if (moved) this.api.move(moved.containerNo, { toBlock: newLocation.block, toRow: newLocation.row, toBay: newLocation.bay, toTier: newLocation.tier }).subscribe({ error: () => {} });
+    if (!moved || moved.id.startsWith(DEMO_PREFIX)) return this.applyMove(id, newLocation);
+    this.api.move(moved.containerNo, { toBlock: newLocation.block, toRow: newLocation.row, toBay: newLocation.bay, toTier: newLocation.tier }).subscribe({
+      next: () => this.applyMove(id, newLocation),
+      error: (e) => {
+        const msg = e?.error?.message ?? (typeof e?.error === 'string' ? e.error : '');
+        this.showToast(msg || `${moved.containerNo} could not be moved. Please try again.`);
+        this.closeMoveModal();
+      },
+    });
+  }
+
+  private applyMove(id: string, newLocation: { block: string; row: string; bay: string; tier: string }): void {
     const locString = 'In Yard';
     const now = new Date();
     const formatted = `${now.getDate()} May 2025 ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;

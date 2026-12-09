@@ -1,11 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
 import { demoContainers } from 'shared/types/inventory/inventory-demo';
 import { AuthService } from 'core/auth/auth.service';
-import { CUSTOMS_HOLDS_KEY } from '../../customs/customs-hold.service';
 
 /** Signs in with the given role (holds can be created / released by a CustomOfficer only). */
 const signInAs = (role: string) => {
@@ -16,11 +15,25 @@ const signInAs = (role: string) => {
 
 const NO = 'GESU1234567';
 
-describe('Container Detail: a held container is easy to catch', () => {
-  afterEach(() => localStorage.removeItem(CUSTOMS_HOLDS_KEY));
+/** A hold as the hold API returns it (GET /inventory/containers/{no}/holds, POST create, POST release). */
+const apiHold = (containerNo: string, over: Record<string, unknown> = {}) => ({
+  id: 'hold-1', ref: 'HOLD20261208-001', type: 'Customs Hold', reason: 'Examination required', material: 'Garments, 80 cartons', notes: 'BOE 1122',
+  createdBy: 'Officer A', createdAt: '2026-12-08T05:00:00.000Z', status: 'Active', releasedAt: null, releasedBy: null, containerNo, ...over,
+});
 
+/** Answers the detail screen's loads: the container's holds with `holds`, everything else empty. */
+const answerDetail = (containerNo: string, holds: unknown[]) => {
+  const http = TestBed.inject(HttpTestingController);
+  for (const r of http.match(() => true)) {
+    if (r.request.method !== 'GET') continue;
+    if (r.request.url.endsWith(`/containers/${containerNo}/holds`)) r.flush({ items: holds });
+    else r.flush(r.request.url.endsWith('/customs') ? {} : []);
+  }
+  return http;
+};
+
+describe('Container Detail: a held container is easy to catch', () => {
   const open = async (role: string) => {
-    localStorage.setItem(CUSTOMS_HOLDS_KEY, JSON.stringify([{ ref: 'HOLD20261208-001', containerNo: NO, type: 'Customs Hold', reason: 'Examination required', material: 'Garments, 80 cartons', notes: 'BOE 1122', createdBy: 'Officer A', createdAt: '2026-12-08T05:00:00.000Z', status: 'Active' }]));
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ no: NO }), queryParamMap: convertToParamMap({}) } } }],
     });
@@ -30,11 +43,13 @@ describe('Container Detail: a held container is easy to catch', () => {
     signInAs(role);
     const f = TestBed.createComponent(ContainerDetailComponent);
     f.detectChanges();
-    return { f, el: f.nativeElement as HTMLElement };
+    const http = answerDetail(NO, [apiHold(NO)]);
+    f.detectChanges();
+    return { f, el: f.nativeElement as HTMLElement, http };
   };
 
   it('shows a red CUSTOMS HOLD label and banner with reason and material; Release clears it', async () => {
-    const { f, el } = await open('CustomOfficer');
+    const { f, el, http } = await open('CustomOfficer');
 
     expect(el.querySelector('[data-hold-pill]')!.textContent).toContain('Customs Hold');
     const banner = el.querySelector('[data-hold-banner]')!;
@@ -47,6 +62,9 @@ describe('Container Detail: a held container is easy to catch', () => {
     f.detectChanges();
     const btn = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === 'Release Hold')!;
     btn.click();
+    // POST /inventory/holds/{id}/release, and the banner goes once the API confirms
+    const rel = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/inventory/holds/hold-1/release'));
+    rel.flush(apiHold(NO, { status: 'Released', releasedBy: 'Officer A', releasedAt: '2026-12-08T09:00:00Z' }));
     f.detectChanges();
     expect(el.querySelector('[data-hold-banner]')).toBeNull();
     expect(el.querySelector('[data-hold-pill]')).toBeNull();
@@ -65,7 +83,6 @@ describe('Container Detail: a held container is easy to catch', () => {
 });
 
 describe('Container Detail: red Create Hold on top (customs officer)', () => {
-  afterEach(() => localStorage.removeItem(CUSTOMS_HOLDS_KEY));
   const open = async (role: string) => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ no: 'TCLU9876543' }), queryParamMap: convertToParamMap({}) } } }],
@@ -76,11 +93,13 @@ describe('Container Detail: red Create Hold on top (customs officer)', () => {
     signInAs(role);
     const f = TestBed.createComponent(ContainerDetailComponent);
     f.detectChanges();
-    return { f, el: f.nativeElement as HTMLElement };
+    const http = answerDetail('TCLU9876543', []);
+    f.detectChanges();
+    return { f, el: f.nativeElement as HTMLElement, http };
   };
 
   it('opens the Create Hold form with the container facts; a quick reason fills Reason; Create Hold holds it', async () => {
-    const { f, el } = await open('CustomOfficer');
+    const { f, el, http } = await open('CustomOfficer');
     el.querySelector<HTMLButtonElement>('[data-top-create-hold]')!.click();
     f.detectChanges();
     const form = el.querySelector('[data-create-hold]')!;
@@ -92,6 +111,11 @@ describe('Container Detail: red Create Hold on top (customs officer)', () => {
     [...form.querySelectorAll<HTMLButtonElement>('.chip')].find((b) => b.textContent!.includes('Examination required'))!.click();
     f.detectChanges();
     form.querySelector<HTMLButtonElement>('[data-create-hold-submit]')!.click();
+    // POST /inventory/containers/{no}/holds (after the summary gives today's count for the ref)
+    http.expectOne((r) => r.url.endsWith('/inventory/holds/summary')).flush({ onHold: 0, heldOver48h: 0, heldToday: 0, releasedToday: 0, byType: [] });
+    const post = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/inventory/containers/TCLU9876543/holds'));
+    expect(post.request.body).toMatchObject({ type: 'Customs Hold', reason: 'Examination required' });
+    post.flush(apiHold('TCLU9876543', { id: 'hold-2', ref: post.request.body.ref, notes: '', material: '' }), { status: 201, statusText: 'Created' });
     f.detectChanges();
     expect(el.querySelector('[data-create-hold]')).toBeNull();
     expect(el.querySelector('[data-hold-banner]')!.textContent).toContain('Examination required');

@@ -52,6 +52,11 @@ describe('inventory screens (sample data)', () => {
     expect(store.dialog()?.kind).toBe('moveRestriction');
     store.close();
     store.holdsFor(c).forEach((h) => store.releaseHold(c, h.ref));
+    // each release is POST /inventory/holds/{ref}/release (sample holds have no server id); the API answers released
+    const http = TestBed.inject(HttpTestingController);
+    const rels = http.match((r) => r.method === 'POST' && r.url.includes('/inventory/holds/') && r.url.endsWith('/release'));
+    expect(rels.length).toBe(2);
+    rels.forEach((r) => r.flush({ ref: decodeURIComponent(r.request.url.split('/').slice(-2)[0]), status: 'Released', releasedAt: '2026-12-09T10:00:00Z', releasedBy: 'Officer' }));
     expect(store.canMove(c)).toBe(true);
   });
 
@@ -75,6 +80,11 @@ describe('inventory screens (sample data)', () => {
     const c = store.find('TCLU9876543')!;
     expect(hasHold(c)).toBe(false);
     store.createHold(c, 'Finance Hold', 'Unpaid dues', '');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.url.endsWith('/inventory/holds/summary')).flush({ onHold: 0, heldOver48h: 0, heldToday: 0, releasedToday: 0, byType: [] });
+    const post = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/inventory/containers/TCLU9876543/holds'));
+    expect(post.request.body).toMatchObject({ type: 'Finance Hold', reason: 'Unpaid dues' });
+    post.flush({ id: 'h-1', ref: post.request.body.ref, type: 'Finance Hold', reason: 'Unpaid dues', status: 'Active', createdAt: '2026-12-09T10:00:00Z', createdBy: 'Officer', containerNo: 'TCLU9876543' }, { status: 201, statusText: 'Created' });
     expect(hasHold(store.find('TCLU9876543')!)).toBe(true);
     expect(store.activeHolds(c).length).toBe(1);
   });

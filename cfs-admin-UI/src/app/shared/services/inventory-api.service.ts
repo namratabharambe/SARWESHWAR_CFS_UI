@@ -91,8 +91,10 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
   // "GATE OUT" location does not gate it out: yardStatus stays In Yard and the location is shown as its yard location.
   const out = /gate.?out/i.test(status) || !!gateOut;
   const days = Number(pick(r, 'dwellDays', 'daysInYard', 'dwell') ?? 0) || 0;
-  const activeHolds = Number(pick(r, 'activeHolds') ?? 0);
-  const h = pick(r, 'holds', 'holdType', 'hold') ?? (activeHolds > 0 ? `${activeHolds} active` : undefined);
+  const activeHolds = Number(pick(r, 'activeHoldCount', 'activeHolds') ?? 0);
+  const types = pick(r, 'activeHoldTypes');
+  // activeHoldTypes (["Customs Hold"]) is the most exact; then holds ("Customs Hold" / "None"); then the count.
+  const h = (Array.isArray(types) && types.length ? types : undefined) ?? pick(r, 'holds', 'holdType', 'hold') ?? (activeHolds > 0 ? `${activeHolds} active` : undefined);
   const holds = Array.isArray(h) ? h.map((x) => x?.type ?? x).join(', ') || '-' : typeof h === 'boolean' ? (h ? 'Hold' : '-') : h ? String(h) : '-';
   const held = /special hold/i.test(status) || (holds !== '-' && !/^(none|no|n\/a)$/i.test(holds));
   const rawCargo = str(r, 'cargoType') ?? str(r, 'status') ?? status;
@@ -292,12 +294,22 @@ export class InventoryApiService {
   }
 
   // 4. Holds
+  /** All holds at the site, filtered and paged: { items, total, page, pageSize }. */
+  public listHolds(q: { status?: string; search?: string; type?: string; from?: string; to?: string; page?: number; pageSize?: number; sort?: string } = {}): Observable<any> {
+    return this.http.get(`${this.base}/holds`, { params: this.params({ ...q }) });
+  }
+  /** On hold / held over 48h / held today / released today, and on-hold counts by type. */
+  public holdsSummary(tz?: string): Observable<any> {
+    return this.http.get(`${this.base}/holds/summary`, { params: this.params({ tz }) });
+  }
+  /** One container's holds, active and released. */
   public holds(no: string): Observable<any> {
     return this.http.get(`${this.container(no)}/holds`);
   }
   public createHold(no: string, body: { ref: string; type: string; reason: string; remarks?: string; material?: string; notes?: string }): Observable<any> {
     return this.http.post(`${this.container(no)}/holds`, body);
   }
+  /** Releases a hold by its id or its reference (HOLD20261208-001). */
   public releaseHold(holdId: string, note?: string): Observable<any> {
     return this.http.post(`${this.base}/holds/${encodeURIComponent(holdId)}/release`, note ? { note, remarks: note } : {});
   }
