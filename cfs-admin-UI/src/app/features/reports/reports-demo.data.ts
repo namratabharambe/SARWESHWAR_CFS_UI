@@ -78,10 +78,6 @@ export const CATALOG_DOMAINS: CatalogDomain[] = [
     reports: [{ key: 'customs-cha', tab: 'Customs / CHA Status', built: true }, soon('Customs Release Log')],
   },
   {
-    id: 'billing', title: 'Customer & Billing', blurb: 'SLA, storage, demurrage, invoice reports', icon: 'receipt_long', tone: 'green', tab: 'Commercial',
-    reports: [soon('Customer SLA Report'), soon('Storage & Demurrage')],
-  },
-  {
     id: 'exceptions', title: 'Exceptions & Alerts', blurb: 'Security, operational & critical exceptions', icon: 'warning_amber', tone: 'orange', tab: 'Containers',
     reports: [{ key: 'holds', tab: 'Hold & Clearance Aging', built: true }, soon('Critical Exceptions Log')],
   },

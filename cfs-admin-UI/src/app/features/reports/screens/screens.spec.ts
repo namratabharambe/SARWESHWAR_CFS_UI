@@ -16,7 +16,7 @@ const setup = () => {
 describe('report screens', () => {
   it('counts only built reports (Yard Operations has 4)', () => {
     expect(builtCount(CATALOG_DOMAINS.find((d) => d.id === 'yard')!)).toBe(4);
-    expect(builtCount(CATALOG_DOMAINS.find((d) => d.id === 'billing')!)).toBe(0);
+    expect(CATALOG_DOMAINS.some((d) => d.id === 'billing')).toBe(false); // Customer & Billing removed
   });
 
   const leaves = REPORTS_ROUTES.flatMap((r) => (r.children ? r.children.filter((c) => c.loadComponent).map((c) => ({ name: `${r.path}/${c.path}`, load: c.loadComponent! })) : r.loadComponent && r.path !== undefined ? [{ name: r.path || 'catalog', load: r.loadComponent }] : []));

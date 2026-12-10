@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { builtCount, CATALOG_DOMAINS } from '../reports-demo.data';
 import { RpPageComponent } from 'shared/components/rp/rp-page.component';
 
-const TABS = ['All Reports', 'Operations', 'Containers', 'Equipment', 'Commercial', 'Compliance', 'Custom'] as const;
+const TABS = ['All Reports', 'Operations', 'Containers', 'Equipment', 'Compliance', 'Custom'] as const;
 
 /** Screen 2: Report Catalog, the navigation hub. Each card opens its domain page with one tab per report. */
 @Component({
