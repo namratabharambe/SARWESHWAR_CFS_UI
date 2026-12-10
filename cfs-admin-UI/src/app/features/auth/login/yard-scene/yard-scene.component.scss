@@ -257,14 +257,17 @@ $navy: #0f2851;
 }
 
 @media (max-width: 960px) {
-  // Stacked layout scrolls as a page; the picture keeps its own height.
-  .stage {
-    flex: none;
-    aspect-ratio: 1200 / 440;
-    min-height: 0;
+  // Tablets held upright and phones: only a slim logo bar above the sign-in form (no picture or progress strip),
+  // so the form shows without scrolling.
+  :host {
+    height: auto;
+  }
+  .stage,
+  .progress {
+    display: none;
   }
   .top {
-    padding: 20px 20px 0;
+    padding: 14px 20px;
   }
   .progress {
     padding: 12px 16px 14px;

@@ -698,24 +698,19 @@ $loop: 16s; // one gate-to-stack cycle
   color: #b4232a;
 }
 
-// ---------- Small screens: the scene becomes a band above the form ----------
+// ---------- Small screens (8-inch tablet upright, phones): a slim logo bar, then the form, on one screen ----------
 @media (max-width: 960px) {
   .login {
     grid-template-columns: minmax(0, 1fr);
-    height: auto;
-    min-height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0;
   }
   .panel {
     min-width: 0;
   }
   .pitch {
-    margin-top: 20px;
-    h1 {
-      font-size: 30px !important;
-    }
-    p {
-      font-size: 14px;
-    }
+    display: none;
   }
   .panel {
     padding: 32px 16px 28px;
