@@ -6,6 +6,7 @@ import { AuthService } from 'core/auth/auth.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { OperatorPrefs } from 'app/operator/operator-prefs';
 import { TaskPrefs } from 'app/features/tasks/task-prefs';
+import { YardPrefs } from 'app/features/yard-map/yard-prefs';
 import { prefsUserKey } from './user-prefs.util';
 
 /** A token without a user-id claim: the old key was the display name, which changes when the profile loads. */
@@ -55,53 +56,102 @@ describe('Saved display settings stay with the user', () => {
     expect(localStorage.getItem('operator-display-prefs:ravi.k@example.com')).toBeTruthy();
   });
 
-  describe('Task module (browser + server copy)', () => {
-    const setup = () => {
+  describe('Server copy (GET / PUT /display-settings/{module})', () => {
+    const URL = '/api/display-settings/tasks';
+    const empty = { visuals: [], columns: [], fields: [], detail: [] };
+    const setup = <T>(store: new (...a: any[]) => T) => {
       TestBed.configureTestingModule({
         providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthService, useValue: auth }, { provide: ApiUrlService, useValue: { yardOpsApiUrl: '/api' } }],
       });
-      const p = TestBed.inject(TaskPrefs);
+      const p = TestBed.inject(store);
       TestBed.flushEffects();
       return { p, http: TestBed.inject(HttpTestingController) };
     };
+    afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-    it('a server answer that left before the user changed something does not undo it', () => {
-      const { p, http } = setup();
-      const get = http.expectOne('/api/tasks/display-settings');
+    it('Task: a change is sent as { settings: { hidden }, savedAt }', () => {
+      const { p, http } = setup(TaskPrefs);
+      http.expectOne(URL).flush({ module: 'tasks', settings: null });
+      p.set('columns', 'sla', false);
+      const put = http.expectOne((r) => r.method === 'PUT' && r.url === URL);
+      expect(put.request.body.settings.hidden.columns).toEqual(['created', 'updated', 'sla']);
+      expect(Date.parse(put.request.body.savedAt)).toBeGreaterThan(0);
+      put.flush({});
+    });
+
+    it('Task: a server answer that left before the user changed something does not undo it', () => {
+      const { p, http } = setup(TaskPrefs);
+      const get = http.expectOne(URL);
       p.set('columns', 'sla', false);
       http.expectOne((r) => r.method === 'PUT').flush({});
-      get.flush({ hidden: { visuals: [], columns: [], fields: [], detail: [] } }); // the old (default) copy arrives late
+      get.flush({ settings: { hidden: empty }, savedAt: '2026-12-01T00:00:00Z' }); // the old copy arrives late
       expect(p.shows('columns', 'sla')).toBe(false);
       const again = http.expectOne((r) => r.method === 'PUT'); // and the server gets the user's choice
-      expect(again.request.body.hidden.columns).toContain('sla');
+      expect(again.request.body.settings.hidden.columns).toContain('sla');
+      again.flush({});
     });
 
-    it("this browser's later choice wins over an older or undated server copy, which is then updated", () => {
-      localStorage.setItem('task-display-prefs:ravi.k@example.com', JSON.stringify({ visuals: ['bySla'], columns: [], fields: [], detail: [], savedAt: '2026-12-08T10:00:00Z' }));
-      const { p, http } = setup();
-      http.expectOne('/api/tasks/display-settings').flush({ hidden: { visuals: [], columns: [], fields: [], detail: [] } });
+    it("Task: this browser's later choice (also one saved by the older version) wins and is sent to the server", () => {
+      localStorage.setItem('task-display-prefs:ravi.k@example.com', JSON.stringify({ ...empty, visuals: ['bySla'], savedAt: '2026-12-08T10:00:00Z' }));
+      const { p, http } = setup(TaskPrefs);
+      http.expectOne(URL).flush({ settings: { hidden: empty }, savedAt: '2026-12-07T10:00:00Z' });
       expect(p.shows('visuals', 'bySla')).toBe(false);
-      expect(http.expectOne((r) => r.method === 'PUT').request.body.hidden.visuals).toEqual(['bySla']);
+      const put = http.expectOne((r) => r.method === 'PUT');
+      expect(put.request.body).toEqual({ settings: { hidden: { ...empty, visuals: ['bySla'] } }, savedAt: '2026-12-08T10:00:00.000Z' });
+      put.flush({});
     });
 
-    it('a newer server copy (saved on another device) wins', () => {
-      localStorage.setItem('task-display-prefs:ravi.k@example.com', JSON.stringify({ visuals: ['bySla'], columns: [], fields: [], detail: [], savedAt: '2026-12-08T10:00:00Z' }));
-      const { p, http } = setup();
-      http.expectOne('/api/tasks/display-settings').flush({ hidden: { visuals: ['byType'], columns: [], fields: [], detail: [] }, savedAt: '2026-12-09T09:00:00Z' });
+    it('Task: a newer server copy (saved on another device) wins, also wrapped in data', () => {
+      localStorage.setItem('task-display-prefs:ravi.k@example.com', JSON.stringify({ ...empty, visuals: ['bySla'], savedAt: '2026-12-08T10:00:00Z' }));
+      const { p, http } = setup(TaskPrefs);
+      http.expectOne(URL).flush({ data: { module: 'tasks', settings: { hidden: { ...empty, visuals: ['byType'] } }, savedAt: '2026-12-09T09:00:00Z' } });
       expect(p.shows('visuals', 'bySla')).toBe(true);
       expect(p.shows('visuals', 'byType')).toBe(false);
       http.expectNone((r) => r.method === 'PUT');
     });
 
-    it('the choice survives the profile name loading (no reload, no reset)', () => {
-      const { p, http } = setup();
-      http.expectOne('/api/tasks/display-settings').flush(null);
+    it('Task: the choice survives the profile name loading (no reload, no reset)', () => {
+      const { p, http } = setup(TaskPrefs);
+      http.expectOne(URL).flush({ settings: null });
       p.set('columns', 'operator', false);
       http.expectOne((r) => r.method === 'PUT').flush({});
       profileName.set('Ravi Kumar');
       TestBed.flushEffects();
-      http.expectNone('/api/tasks/display-settings');
+      http.expectNone(URL);
       expect(p.shows('columns', 'operator')).toBe(false);
+    });
+
+    it('Yard Map: the saved cards come from the server on a new device, and a change is sent back', () => {
+      const { p, http } = setup(YardPrefs);
+      http.expectOne('/api/display-settings/yard-map').flush({ module: 'yard-map', settings: ['occupied'], savedAt: '2026-12-09T09:00:00Z' });
+      expect(p.shows('occupied')).toBe(false);
+      expect(JSON.parse(localStorage.getItem('yard-map-display-prefs:ravi.k@example.com')!)).toEqual(['occupied']);
+      p.set('slots', false);
+      const put = http.expectOne((r) => r.method === 'PUT');
+      expect(put.request.url).toBe('/api/display-settings/yard-map');
+      expect(put.request.body.settings).toEqual({ hidden: ['occupied', 'slots'] });
+      put.flush({});
+    });
+
+    it("Stacker Operator: settings stored as a JSON string are read too; nothing on the server sends this tablet's copy", () => {
+      const first = setup(OperatorPrefs);
+      first.http.expectOne('/api/display-settings/operator').flush({ settings: JSON.stringify({ kpis: ['alerts'], tiles: [], columns: [], task: [] }), savedAt: '2026-12-09T09:00:00Z' });
+      expect(first.p.shows('kpis', 'alerts')).toBe(false);
+      TestBed.resetTestingModule();
+      localStorage.clear();
+      localStorage.setItem('operator-display-prefs:ravi.k@example.com', JSON.stringify({ kpis: [], tiles: ['yard'], columns: [], task: [] }));
+      const second = setup(OperatorPrefs);
+      second.http.expectOne('/api/display-settings/operator').flush({ settings: null });
+      const put = second.http.expectOne((r) => r.method === 'PUT');
+      expect(put.request.body.settings.tiles).toEqual(['yard']);
+      put.flush({});
+    });
+
+    it('the server cannot be reached: the browser copy stays', () => {
+      localStorage.setItem('yard-map-display-prefs:ravi.k@example.com', JSON.stringify(['blocks']));
+      const { p, http } = setup(YardPrefs);
+      http.expectOne('/api/display-settings/yard-map').flush(null, { status: 500, statusText: 'Error' });
+      expect(p.shows('blocks')).toBe(false);
     });
   });
 });

@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, linkedSignal, untracked } from '@angular/core';
 import { AuthService } from 'core/auth/auth.service';
 import { legacyPrefsKeys, prefsUserKey, readPrefs, writePrefs } from 'shared/utils/user-prefs.util';
+import { DisplaySettingsSync } from 'shared/utils/display-settings-sync';
 import { PrefItem } from 'app/features/tasks/task-prefs';
 
 /** Stacker Operator display switches (same idea as the Task module's settings). `locked` items always show. */
@@ -43,7 +44,7 @@ const HIDDEN_DEFAULT: Record<OpGroup, string[]> = { kpis: [], tiles: [], columns
 /**
  * Each user's own display choices, stored as the HIDDEN keys (new items default to shown), per login on this tablet:
  * one operator switching something off does not change it for the next operator who signs in here.
- * ponytail: per user in the browser; save on the server when YardOps has an endpoint for operator settings.
+ * Also saved on the server (GET / PUT /display-settings/operator), so they follow the operator to another tablet.
  */
 @Injectable({ providedIn: 'root' })
 export class OperatorPrefs {
@@ -58,15 +59,24 @@ export class OperatorPrefs {
     computation: (key, prev) => (key ? this.load(key) : (prev?.value ?? { ...HIDDEN_DEFAULT })),
   });
 
+  private readonly sync = new DisplaySettingsSync<Record<OpGroup, string[]>>({
+    module: 'operator',
+    key: this.key,
+    value: this.hidden,
+    parse: (v) => (v && typeof v === 'object' && !Array.isArray(v) ? this.parse(v) : undefined),
+    write: (key, v) => writePrefs(key, v),
+  });
+
   private load(key: string): Record<OpGroup, string[]> {
-    const v = readPrefs(key, untracked(() => legacyPrefsKeys(KEY, this.auth))) as any;
-    const list = (x: unknown, d: string[]) => (Array.isArray(x) ? x.map(String) : d);
-    return v && typeof v === 'object'
-      ? { kpis: list(v.kpis, []), tiles: list(v.tiles, []), columns: list(v.columns, []), task: list(v.task, []) }
-      : { ...HIDDEN_DEFAULT };
+    const v = readPrefs(key, untracked(() => legacyPrefsKeys(KEY, this.auth)));
+    return v && typeof v === 'object' ? this.parse(v) : { ...HIDDEN_DEFAULT };
+  }
+  private parse(v: any): Record<OpGroup, string[]> {
+    const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : []);
+    return { kpis: list(v.kpis), tiles: list(v.tiles), columns: list(v.columns), task: list(v.task) };
   }
   private keep(): void {
-    writePrefs(this.key(), this.hidden());
+    this.sync.changed();
   }
   shows(g: OpGroup, k: string): boolean {
     return !this.hidden()[g].includes(k);
