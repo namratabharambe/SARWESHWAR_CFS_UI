@@ -698,8 +698,42 @@ $loop: 16s; // one gate-to-stack cycle
   color: #b4232a;
 }
 
-// ---------- Small screens (8-inch tablet upright, phones): a slim logo bar, then the form, on one screen ----------
-@media (max-width: 960px) {
+// ---------- Tablets (an 8-inch held sideways is about 960 x 600): animation and card side by side, on one screen ----------
+@media (max-width: 1100px) {
+  .login {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
+    min-height: 0; // a 600px-high screen: nothing below the fold; the form scrolls inside its panel if it must
+  }
+  .panel {
+    padding: 16px 20px;
+  }
+  .pitch {
+    margin-top: 16px;
+    h1 {
+      font-size: 28px !important;
+    }
+    p {
+      margin-top: 10px;
+      font-size: 14px;
+    }
+  }
+  .card-body {
+    padding: 22px 22px 20px;
+  }
+}
+// Short screens (tablet sideways): the animation keeps its room, the pitch keeps only its headline.
+@media (max-height: 680px) and (min-width: 701px) {
+  .pitch p {
+    display: none;
+  }
+  .help,
+  .foot {
+    display: none;
+  }
+}
+
+// ---------- Narrow screens (8-inch tablet upright, phones): a slim logo bar, then the form, on one screen ----------
+@media (max-width: 700px) {
   .login {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

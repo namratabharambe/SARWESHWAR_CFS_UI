@@ -256,7 +256,17 @@ $navy: #0f2851;
   &[data-tone='ok'] { background: #15452e; color: #7ef0b3; }
 }
 
-@media (max-width: 960px) {
+// Tablets side by side with the card: less padding so the yard keeps its height.
+@media (max-width: 1100px) {
+  .top {
+    padding: 20px 24px 0;
+  }
+  .stage {
+    min-height: 150px;
+  }
+}
+
+@media (max-width: 700px) {
   // Tablets held upright and phones: only a slim logo bar above the sign-in form (no picture or progress strip),
   // so the form shows without scrolling.
   :host {
