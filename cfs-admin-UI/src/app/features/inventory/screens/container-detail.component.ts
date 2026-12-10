@@ -25,6 +25,11 @@ const TONE: Record<string, string> = { green: '#16aa69', blue: '#1d78d8', red: '
 interface ContainerPhoto { url: string; label: string; at: string; group: string }
 
 const norm = (s: unknown): string => String(s ?? '').replace(/\s+/g, '').toUpperCase();
+/** The gate events of a listed visit (GATE_IN / GATE_OUT), from the item's eventType or its events[]. */
+const eventTypesOf = (v: any): string[] =>
+  [v?.eventType ?? v?.EventType, ...((v?.events ?? v?.Events ?? []) as any[]).map((e) => e?.eventType ?? e?.EventType)]
+    .filter((x): x is string => !!x)
+    .map((x) => String(x).toUpperCase());
 
 /** The images a gate visit holds for one container: per event (Gate In / Gate Out), per container and visit-wide. */
 export function photosOfVisit(v: any, containerNo: string): ContainerPhoto[] {
@@ -734,8 +739,13 @@ export class ContainerDetailComponent {
     this.visits$
       .pipe(
         switchMap((listed) => {
-          const ids = [...new Set(listed.map(idOf).filter(Boolean))];
-          return ids.length ? forkJoin(ids.map((id) => this.gateApi.getVisitById(id).pipe(map((v) => [v, listed.find((l) => idOf(l) === id)])))) : of([]);
+          // One call per visit and event (EventType Gate_In / Gate_Out): the backend sends each event's own images.
+          const calls = [...new Set(listed.map(idOf).filter(Boolean))].flatMap((id) => {
+            const rows = listed.filter((l) => idOf(l) === id);
+            const types = [...new Set(rows.flatMap((l) => eventTypesOf(l)))];
+            return (types.length ? types : ['GATE_IN', 'GATE_OUT']).map((t) => this.gateApi.getVisitById(id, undefined, t).pipe(map((v) => [v, rows[0]])));
+          });
+          return calls.length ? forkJoin(calls) : of([]);
         }),
       )
       .subscribe({

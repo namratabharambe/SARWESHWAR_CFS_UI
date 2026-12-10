@@ -18,6 +18,14 @@ import {
 const DEFAULT_FALLBACK_SITE_ID = '01a07fd0-d69a-7998-bd0c-48b96d3b8a88';
 const DEFAULT_FALLBACK_CLIENT_ID = '01a07fcf-041d-74be-8d8f-14e12d9e471b';
 
+/** The EventType of GET /gate/visits/{id}: Gate_In or Gate_Out (from GATE_IN / IN / Inbound, GATE_OUT / OUT / Outbound). */
+export function visitEventType(v?: string | null): 'Gate_In' | 'Gate_Out' | undefined {
+  const t = String(v ?? '').toUpperCase().replace(/[\s-]/g, '_');
+  if (/OUT/.test(t)) return 'Gate_Out';
+  if (/(^|_)IN($|_|BOUND)/.test(t)) return 'Gate_In';
+  return undefined;
+}
+
 @Injectable({ providedIn: 'root' })
 export class GateEventService extends BaseApiService<GateEventsResponse, GateEventDetailDto, GateEventCaptureRequest> {
   private readonly gateBaseUrl: string;
@@ -196,7 +204,12 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     );
   }
 
-  public getVisitById(visitId: string, siteId?: string): Observable<VisitListItemDto | null> {
+  /**
+   * GET /gate/visits/{visitId}?EventType=Gate_In|Gate_Out: the visit with that event's images (the backend returns
+   * the camera images of the event asked for). `eventType` takes GATE_IN / GATE_OUT, IN / OUT, Inbound / Outbound;
+   * none = no EventType (the backend's default).
+   */
+  public getVisitById(visitId: string, siteId?: string, eventType?: string | null): Observable<VisitListItemDto | null> {
     const effectiveSiteId =
       siteId ||
       (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_site_id') : '') ||
@@ -207,7 +220,9 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     const headers = new HttpHeaders().set('X-Site-Id', effectiveSiteId).set('X-Client-Id', clientId);
 
     const url = `${this.gateBaseUrl}/gate/visits/${encodeURIComponent(visitId)}`;
-    return this.http.get<VisitListItemDto>(url, { headers }).pipe(catchError(() => of(null as any)));
+    const type = visitEventType(eventType);
+    const params = type ? new HttpParams().set('EventType', type) : undefined;
+    return this.http.get<VisitListItemDto>(url, { headers, params }).pipe(catchError(() => of(null as any)));
   }
 
   public getGateEvents(options?: {

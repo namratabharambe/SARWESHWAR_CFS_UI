@@ -18,6 +18,7 @@ import { TimeRangePickerComponent, timeOf, timedRange, withTime } from 'shared/c
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { TranslatePipe } from 'shared/pipes';
+import { SortHeaderComponent } from 'shared/components/atoms/sort-header/sort-header.component';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 
 @Component({
@@ -27,6 +28,7 @@ import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
     CommonModule,
     FormsModule,
     RouterLink,
+    SortHeaderComponent,
     AddInventoryModalComponent,
     BulkUploadModalComponent,
     MoveContainerModalComponent,
@@ -376,9 +378,16 @@ export class InventoryComponent {
     // Paged table: reload the KPI cards and this page only; with other filters the full list is in use, so reload that.
     if (inv.serverPaged()) {
       inv.loadOverview();
-      inv.loadPage();
+      inv.loadPage(true);
     } else inv.loadLiveGateData(inv.activeGateMode());
     this.inventoryService.showToast('Live container inventory refreshed.');
+  }
+
+  /** A column header was clicked: every matching container is sorted by it (see InventoryService.sortsAll), from page 1. */
+  public setSort(sort: string): void {
+    this.inventoryService.sortBy.set(sort);
+    this.draftSort.set(sort);
+    this.inventoryService.setPage(1);
   }
 
   public setPage(page: number): void {

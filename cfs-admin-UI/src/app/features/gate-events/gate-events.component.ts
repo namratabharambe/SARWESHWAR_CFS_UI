@@ -32,6 +32,8 @@ import { AuthService } from 'core/auth/auth.service';
 import { DashboardService } from 'app/features/dashboard/services/dashboard.service';
 import { apiError } from 'app/features/tasks/task-store';
 import { environment } from 'environment/environment';
+import { SortHeaderComponent } from 'shared/components/atoms/sort-header/sort-header.component';
+import { SortValue, sortRows } from 'shared/utils/table-sort.util';
 import {
   GateEventDetailDto,
   GateEventCaptureRequest,
@@ -159,6 +161,7 @@ export interface GateEventItem {
     DropdownComponent,
     StatusBadgeComponent,
     PaginationComponent,
+    SortHeaderComponent,
   ],
   templateUrl: './gate-events.component.html',
   styleUrls: ['./gate-events.component.scss'],
@@ -519,7 +522,10 @@ export class GateEventsComponent implements OnInit {
     const needOrder = !this.sharedOrder().length && !this.events().length;
     const pickFromList = !visitId && (mode === 'out' || this.view === 'review');
     const item$: Observable<GateEventItem | undefined> = visitId
-      ? this.gateEventService.getVisitById(visitId).pipe(map((v) => (v ? this.mapVisitToGateEventItems(v, mode)[0] : undefined)))
+      ? // Arrival Details = the Gate In event, Departure Validation = the Gate Out event (EventType picks its images).
+        this.gateEventService
+          .getVisitById(visitId, undefined, mode === 'in' ? 'GATE_IN' : mode === 'out' ? 'GATE_OUT' : undefined)
+          .pipe(map((v) => (v ? this.mapVisitToGateEventItems(v, mode)[0] : undefined)))
       : pickFromList
         ? // Latest departure = first outbound row; Review opens the first event with an issue. The same load gives ‹ › their order.
           this.fetchAllVisits(this.visitQuery()).pipe(
@@ -1703,27 +1709,50 @@ export class GateEventsComponent implements OnInit {
       return true;
     });
 
-    const sort = this.sortBy();
-    const byDate = (a: GateEventItem, b: GateEventItem) => this.eventTime(b) - this.eventTime(a);
-    const text = (x: string, y: string) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
-    return filtered.sort((a, b) => {
-      switch (sort) {
-        case 'date-asc':
-          return -byDate(a, b);
-        case 'container-asc':
-          return text(a.containerNo, b.containerNo) || byDate(a, b);
-        case 'container-desc':
-          return text(b.containerNo, a.containerNo) || byDate(a, b);
-        case 'direction':
-          return text(a.direction, b.direction) || byDate(a, b);
-        case 'size':
-          return text(a.size ?? '', b.size ?? '') || byDate(a, b);
-        case 'status':
-          return text(a.status, b.status) || byDate(a, b);
-        default:
-          return byDate(a, b);
-      }
-    });
+    // Sorted by the clicked column header (or Sort by in the filter panel); ties newest first.
+    return sortRows(filtered, this.sortBy() || 'date-desc', (e, col) => this.sortValue(e, col), (a, b) => this.eventTime(b) - this.eventTime(a));
+  }
+
+  /** What a column is sorted by: the value the cell shows. */
+  private sortValue(e: GateEventItem, col: string): SortValue {
+    switch (col) {
+      case 'date':
+        return this.eventTime(e);
+      case 'cycle':
+      case 'direction':
+        return e.direction;
+      case 'truck':
+        return e.truckNo;
+      case 'container':
+        return e.containerNo;
+      case 'size':
+        return e.size || (e.isDualContainer ? '2x 20 FT' : e.containers?.[0]?.size || "40' HC");
+      case 'ocr':
+        return e.ocrResult;
+      case 'confidence':
+        return e.confidence;
+      case 'status':
+        return e.status;
+      case 'queueStatus':
+        return queueStatus(e);
+      case 'damage':
+        return e.damageFlag;
+      default:
+        return this.eventTime(e);
+    }
+  }
+
+  /**
+   * A column header was clicked: sort every matching event by it (not just the page shown). Any sort other than the
+   * API's own (newest first) loads every matching visit, as the other browser-side filters do; once they are loaded,
+   * another column only re-sorts them.
+   */
+  public setSort(sort: string): void {
+    const loadedAll = this.needsAllRows();
+    this.sortBy.set(sort);
+    this.draftSort.set(sort);
+    this.currentPage.set(1);
+    if (loadedAll !== this.needsAllRows()) this.loadGateEvents();
   }
 
   private eventTime(e: GateEventItem): number {
@@ -2232,8 +2261,9 @@ export class GateEventsComponent implements OnInit {
     if (this.photosLoadingId()) return;
     const visitId = this.visitIdOf(e);
     this.photosLoadingId.set(visitId);
+    // The row's own event: Gate In (inbound) or Gate Out (outbound), so the backend sends that event's images.
     this.gateEventService
-      .getVisitById(visitId)
+      .getVisitById(visitId, undefined, e.direction === 'OUT' ? 'GATE_OUT' : e.direction === 'IN' ? 'GATE_IN' : undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((visit) => {
         this.photosLoadingId.set(null);

@@ -46,7 +46,7 @@ function setup(visitId: string | null, queueOrder: string[] = [], mode: 'in' | '
 describe('GateEventsComponent Arrival Details route', () => {
   it('opens the visit from the URL; ‹ › follow the Truck Queue order without loading the list', () => {
     const { c, byId, list } = setup('V-7', ['V-1', 'V-7', 'V-9']);
-    expect(byId).toHaveBeenCalledWith('V-7');
+    expect(byId).toHaveBeenCalledWith('V-7', undefined, 'GATE_IN'); // Arrival Details: the Gate In event's images
     expect(list).not.toHaveBeenCalled();
     expect(c.detailState()).toBe('ready');
     expect(c.selectedEventForDetails()?.id).toBe('V-7');

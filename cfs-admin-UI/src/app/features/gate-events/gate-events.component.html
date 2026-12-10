@@ -438,8 +438,8 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="px-3 py-3.5 whitespace-nowrap">Date / Time</th>
-            <th class="px-3 py-3.5">Container No.</th>
+            <th class="px-3 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">Date / Time</app-sort-header></th>
+            <th class="px-3 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">Container No.</app-sort-header></th>
             <th class="px-3 py-3.5">Truck No.</th>
             <th class="px-3 py-3.5 whitespace-nowrap">Size</th>
             <th class="px-3 py-3.5 whitespace-nowrap">Booking No. <span class="demo-col" title="Sample values: live data is not available yet">Demo</span></th>
@@ -570,9 +570,9 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="px-3 py-3.5 whitespace-nowrap">Date / Time</th>
+            <th class="px-3 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">Date / Time</app-sort-header></th>
             <th class="px-3 py-3.5 whitespace-nowrap">Task ID <span class="demo-col" title="Sample values: live data is not available yet">Demo</span></th>
-            <th class="px-3 py-3.5">Container No.</th>
+            <th class="px-3 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">Container No.</app-sort-header></th>
             <th class="px-3 py-3.5">Truck No.</th>
             <th class="px-3 py-3.5 whitespace-nowrap">Gate Pass <span class="demo-col" title="Sample values: live data is not available yet">Demo</span></th>
             <th class="px-3 py-3.5">Confidence</th>
@@ -685,13 +685,11 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="col-time px-4 py-3.5">
-              <span>Created Date / Time</span>
-            </th>
+            <th class="col-time px-4 py-3.5"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">Created Date / Time</app-sort-header></th>
             <th class="col-cycle px-4 py-3.5">Cycle</th>
             <th class="col-direction px-4 py-3.5">Direction</th>
             <th class="col-truck px-4 py-3.5">{{ 'GATE_EVENTS.COL_TRUCK' | translate }}</th>
-            <th class="col-container px-4 py-3.5">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }}</th>
+            <th class="col-container px-4 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }}</app-sort-header></th>
             <th class="col-size px-4 py-3.5 whitespace-nowrap">Size</th>
             <th class="col-ocr px-4 py-3.5">{{ 'GATE_EVENTS.COL_OCR_RESULT' | translate }}</th>
             <th class="col-confidence px-4 py-3.5">{{ 'GATE_EVENTS.COL_CONFIDENCE' | translate }}</th>

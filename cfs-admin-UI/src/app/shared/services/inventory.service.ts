@@ -15,7 +15,8 @@ import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, pagedTotal, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { AuthService } from 'core/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
-import { AdvancedQuery, EMPTY_ADVANCED, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, rangeBound, recordsParams, statusMatches } from 'shared/types/inventory/inventory-view';
+import { AdvancedQuery, EMPTY_ADVANCED, conditionOf, hasHold, lifecycleOf, locationCode, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, rangeBound, recordsParams, sizeLabel, statusMatches, typeLabel } from 'shared/types/inventory/inventory-view';
+import { SortValue, sortRows } from 'shared/utils/table-sort.util';
 import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
@@ -154,11 +155,18 @@ export class InventoryService {
    * that came in and went out in the range is two rows (Gate In, Gate Out), so the counts match.
    */
   public readonly eventMode = computed(() => !!(this.dateFilter() || this.rangeFrom() || this.rangeTo()));
-  /** Every event row for the current filters (all pages of both calls), reused while only the page changes. */
-  private eventCache: { key: string; rows: ContainerInventoryItem[] } | null = null;
+  /**
+   * Sorted by a column header (anything but the server's own newest-first order): every matching row is loaded and
+   * sorted here, so the sort covers all pages, not just the one shown.
+   */
+  public readonly sortsAll = computed(() => (this.sortBy() || 'date-desc') !== 'date-desc');
+  /** Every row for the current filters (all pages), reused while only the page or the sort changes. */
+  private allCache: { key: string; rows: ContainerInventoryItem[] } | null = null;
 
-  public loadPage(): void {
-    if (this.eventMode()) return this.loadEventPage();
+  /** One table page. `force` (Refresh) asks the server again instead of reusing the loaded rows. */
+  public loadPage(force = false): void {
+    if (force) this.allCache = null;
+    if (this.eventMode() || this.sortsAll()) return this.loadAllPage();
     this.pageSub?.unsubscribe();
     this.pageLoading.set(true);
     this.pageSub = this.api.records(this.tableQuery()).subscribe({
@@ -173,29 +181,62 @@ export class InventoryService {
       },
     });
   }
+
+  /** What a column header sorts by: the value its cell shows. */
+  private sortValue(c: ContainerInventoryItem, col: string): SortValue {
+    switch (col) {
+      case 'container':
+        return c.containerNo;
+      case 'size':
+        return sizeLabel(c);
+      case 'type':
+        return typeLabel(c);
+      case 'status':
+        return lifecycleOf(c);
+      case 'cargo':
+        return c.cargoType;
+      case 'line':
+        return c.line;
+      case 'customer':
+        return [c.customerName, c.cha].filter((v) => !!v).join(' / ');
+      case 'location':
+        return locationCode(c);
+      case 'dwell':
+        return c.daysInYard;
+      case 'hold':
+        return hasHold(c);
+      case 'condition':
+        return conditionOf(c);
+      default: // date: the event time on the event list, else gate in
+        return this.rowTime(c);
+    }
+  }
+  private rowTime(c: ContainerInventoryItem): number {
+    return parseAnyDate(c.eventAt || c.arrivalDate || c.lastUpdated)?.getTime() ?? 0;
+  }
+
   /**
-   * Event list: GET /containers/records twice with the same filters, once by gate-in time (gateInFrom / To) and once
-   * by gate-out time (gateOutFrom / To), every page of each. A record whose gate-in time equals its gate-out time is a
-   * gate-out with no gate-in (the gate saw only the departure), so it is not a Gate In row. Rows sorted by event time,
-   * paged here.
-   * ponytail: loads every event in the range (pages of 100); move to a server event list if ranges get large.
+   * Every matching row, sorted and paged here: with a date / range, the event list (GET /containers/records twice with
+   * the same filters, once by gate-in time and once by gate-out time, every page of each; a record whose gate-in time
+   * equals its gate-out time is a gate-out with no gate-in, so it is not a Gate In row); else every container record.
+   * ponytail: loads every row (pages of 100, at most 100 pages); ask the API for sort on every column if lists get large.
    */
-  private loadEventPage(): void {
+  private loadAllPage(): void {
     const q = { ...this.tableQuery() };
     delete q['page'];
     delete q['pageSize'];
-    const key = JSON.stringify(q);
+    delete q['sort'];
+    const events = this.eventMode();
+    const key = JSON.stringify({ q, events });
     const show = (rows: ContainerInventoryItem[]) => {
+      const sorted = sortRows(rows, this.sortBy() || 'date-desc', (c, col) => this.sortValue(c, col), (a, b) => this.rowTime(b) - this.rowTime(a));
       const start = (this.currentPage() - 1) * this.pageSize();
-      this.serverPage.set({ items: rows.slice(start, start + this.pageSize()), total: rows.length });
+      this.serverPage.set({ items: sorted.slice(start, start + this.pageSize()), total: sorted.length });
       this.pageLoading.set(false);
     };
-    if (this.eventCache?.key === key) return show(this.eventCache.rows);
+    if (this.allCache?.key === key) return show(this.allCache.rows);
     this.pageSub?.unsubscribe();
     this.pageLoading.set(true);
-    const outQ: Record<string, string | number | boolean | undefined> = { ...q, gateOutFrom: q['gateInFrom'], gateOutTo: q['gateInTo'] };
-    delete outQ['gateInFrom'];
-    delete outQ['gateInTo'];
     const every = (query: Record<string, any>): Observable<ContainerInventoryItem[]> =>
       this.api.records({ ...query, page: 1, pageSize: 100 }).pipe(
         mergeMap((first) => {
@@ -209,17 +250,22 @@ export class InventoryService {
           );
         }),
       );
-    const desc = !this.sortBy().endsWith('asc');
-    this.pageSub = every(q).pipe(
-      mergeMap((ins) => every(outQ).pipe(map((outs) => ({ ins, outs })))),
-    ).subscribe({
-      next: ({ ins, outs }) => {
-        const time = (s?: string) => parseAnyDate(s)?.getTime() ?? 0;
-        const rows: ContainerInventoryItem[] = [
+    let rows$: Observable<ContainerInventoryItem[]>;
+    if (events) {
+      const outQ: Record<string, string | number | boolean | undefined> = { ...q, gateOutFrom: q['gateInFrom'], gateOutTo: q['gateInTo'] };
+      delete outQ['gateInFrom'];
+      delete outQ['gateInTo'];
+      rows$ = every(q).pipe(
+        mergeMap((ins) => every(outQ).pipe(map((outs) => ({ ins, outs })))),
+        map(({ ins, outs }) => [
           ...ins.filter((c) => !(c.gateOutDate && c.arrivalDate === c.gateOutDate)).map((c) => ({ ...c, id: `${c.id}|in`, event: 'Gate In' as const, eventAt: c.arrivalDate })),
           ...outs.filter((c) => c.gateOutDate).map((c) => ({ ...c, id: `${c.id}|out`, event: 'Gate Out' as const, eventAt: c.gateOutDate })),
-        ].sort((a, b) => (desc ? time(b.eventAt) - time(a.eventAt) : time(a.eventAt) - time(b.eventAt)));
-        this.eventCache = { key, rows };
+        ]),
+      );
+    } else rows$ = every(q);
+    this.pageSub = rows$.subscribe({
+      next: (rows) => {
+        this.allCache = { key, rows };
         show(rows);
       },
       error: () => {

@@ -159,11 +159,16 @@ describe('Photos tab loads the gate visit images', () => {
     const list = http.expectOne((r) => r.url.endsWith('/gate/visits') && r.params.get('containerNumber') === 'GESU1234567');
     expect([list.request.params.get('page'), list.request.params.get('pageSize')]).toEqual(['1', '10']); // one small call, not every page
     list.flush({ items: [{ visitId: 'VISIT-1', containerNumber: 'GESU1234567' }] });
-    const byId = http.expectOne((r) => r.url.endsWith('/gate/visits/VISIT-1'));
+    // The listed visit names no event, so both are asked for: EventType=Gate_In and EventType=Gate_Out.
+    const byId = http.expectOne((r) => r.url.endsWith('/gate/visits/VISIT-1') && r.params.get('EventType') === 'Gate_In');
     expect(byId.request.headers.has('X-Client-Id')).toBe(true);
     byId.flush({ visitId: 'VISIT-1', events: [{ eventType: 'GATE_IN', images: [{ id: 'a', imageType: 'FRONT', imageUrl: 'https://blob/a.jpg' }, { id: 'b', imageType: 'REAR', imageUrl: 'https://blob/b.jpg' }] }] });
+    http.expectOne((r) => r.url.endsWith('/gate/visits/VISIT-1') && r.params.get('EventType') === 'Gate_Out')
+      .flush({ visitId: 'VISIT-1', events: [{ eventType: 'GATE_OUT', images: [{ id: 'c', imageType: 'FRONT', imageUrl: 'https://blob/c.jpg' }] }] });
     fixture.detectChanges();
-    expect(Array.from(el.querySelectorAll('img')).map((i) => i.getAttribute('src'))).toContain('https://blob/a.jpg');
+    const srcs = Array.from(el.querySelectorAll('img')).map((i) => i.getAttribute('src'));
+    expect(srcs).toContain('https://blob/a.jpg');
+    expect(srcs).toContain('https://blob/c.jpg'); // the gate-out images too
   });
 });
 
@@ -356,16 +361,16 @@ describe('Inventory filter: Status options', () => {
       expect(s.paginatedContainers().map((c) => c.containerNo)).toEqual(['A1', 'B2', 'C3']); // as the server sent them
       expect(s.listTotal()).toBe(3);
     }
-    // Quick filters, KPI card, location, dwell and sort go in the same request; nothing loads every container.
+    // Quick filters, KPI card, location and dwell go in the same request (with the default newest-first sort); nothing
+    // loads every container. (A column-header sort loads every matching row instead: table-sort.util.spec.)
     s.setQuick('status', 'All');
     s.setQuick('type', 'Reefer');
     s.selectKpiCard('Import');
     s.locationFilter.set('Gate Out');
     s.dwellFilter.set('4-7');
-    s.sortBy.set('container-asc');
     s.loadPage();
     const p = http.expectOne((r) => r.url.endsWith('/inventory/containers/records')).request.params;
-    expect(['type', 'byCargo', 'location', 'dwell', 'sort'].map((k) => p.get(k))).toEqual(['Reefer', 'Import', 'Gate Out', '4-7', 'container_asc']);
+    expect(['type', 'byCargo', 'location', 'dwell', 'sort'].map((k) => p.get(k))).toEqual(['Reefer', 'Import', 'Gate Out', '4-7', 'date_desc']);
     http.expectNone((r) => r.url.endsWith('/inventory/containers'));
   });
 });
