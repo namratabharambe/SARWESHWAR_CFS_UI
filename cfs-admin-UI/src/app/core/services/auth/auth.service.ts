@@ -195,6 +195,8 @@ export class AuthService {
     if (!this.authenticated()) return false;
     // Customs Holds: customs officers only (System Admin too, to check it).
     if (moduleKey === 'customs-holds') return this.isCustomsOfficer() || this.isSystemAdmin();
+    // Equipment (Equipment Master, Gate Master): the screens came from the Yard Map, so whoever may open the Yard Map.
+    if (moduleKey === 'equipment') return this.hasModuleAccess('yard-map');
     if (this.isSystemAdmin() || this.isClientAdmin()) return true;
     // Customs officers see everything operational, except the Stacker Operator screens and Admin.
     if (this.isCustomsOfficer()) return moduleKey !== 'stacker-operator' && moduleKey !== 'admin';

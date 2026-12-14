@@ -114,10 +114,30 @@ describe('Yard Events: images', () => {
     TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/yard-events')).flush([DROP]);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
-    expect(el.querySelector('a[target="_blank"]')).toBeNull();
+    expect(el.querySelector('a[target="_blank"] img')).toBeNull(); // the image is not a new-tab link (only the map link is)
     el.querySelector<HTMLButtonElement>('tbody button')!.click();
     f.detectChanges();
     expect(document.body.querySelector('app-image-viewer')).not.toBeNull(); // the viewer opens over the page (moved to <body>)
     expect(f.componentInstance.viewer()!.photos[0].url).toBe('https://blob/drop.jpg');
+  });
+});
+
+describe('Yard Events: Google Map column', () => {
+  it("opens the event's coordinates on Google Maps; Device, Sensor and Distance are gone", () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const f = TestBed.createComponent(YardEventsComponent);
+    f.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/yard-events')).flush([DROP, { ...PICK, latitude: null, longitude: null }]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const heads = [...el.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+    expect(heads.slice(0, 2)).toEqual(['Google Map', 'Time']);
+    expect(heads).not.toContain('Device');
+    expect(heads).not.toContain('Sensor');
+    expect(heads).not.toContain('Distance');
+    const links = el.querySelectorAll<HTMLAnchorElement>('tbody a[target="_blank"]');
+    expect(links.length).toBe(1); // the row without coordinates shows a dash
+    expect(links[0].href).toBe('https://www.google.com/maps/search/?api=1&query=18.90282917,73.04683133');
+    expect(links[0].textContent).toContain('View on map');
   });
 });

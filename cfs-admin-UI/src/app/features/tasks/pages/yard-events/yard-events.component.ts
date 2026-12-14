@@ -83,7 +83,7 @@ const fmt = (iso: string) => {
     <div class="task-page flex flex-col gap-3">
       <section class="t-card overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111a2e]">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-          <!-- Search: any text in the list (container, spot, device, sensor, event, time) -->
+          <!-- Search: any text in the list (container, spot, event, time) -->
           <div class="relative flex min-w-[240px] max-w-md flex-1 items-center">
             <span class="material-icons-outlined pointer-events-none absolute left-3 text-base text-slate-400">search</span>
             <input type="text" [value]="q()" (input)="setQuery($any($event.target).value)" [placeholder]="'TASKS.SEARCH_YARD_EVENTS' | translate" [attr.aria-label]="'TASKS.SEARCH_YARD_EVENTS_ARIA' | translate"
@@ -111,23 +111,27 @@ const fmt = (iso: string) => {
           <table class="w-full text-left text-[13px] text-slate-800 dark:text-slate-200">
             <thead class="bg-slate-100 text-[13px] font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
               <tr>
-                <th class="whitespace-nowrap px-3 py-3">{{ 'TABLE.TIME' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.EVENT' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TABLE.CONTAINER_NO' | translate }}</th>
-                <th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.SIZE' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.PARKING_SPOT' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.DEVICE' | translate }}</th>
-                <th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.SENSOR' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.DISTANCE' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.DETECTED' | translate }}</th>
+                <th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.GOOGLE_MAP' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TABLE.TIME' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.EVENT' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TABLE.CONTAINER_NO' | translate }}</th>
+                <th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.SIZE' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.PARKING_SPOT' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.DETECTED' | translate }}</th>
                 <th class="whitespace-nowrap px-3 py-3">{{ 'YARD.GPS' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'YARD.TIER' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.IMAGE' | translate }}</th>
               </tr>
             </thead>
             <tbody>
               @for (e of rows(); track e.id; let i = $index) {
                 <tr [class]="i % 2 ? 'bg-slate-50 dark:bg-slate-800/30' : ''">
+                  <td class="whitespace-nowrap px-3 py-2.5">
+                    <!-- The event's GPS point on Google Maps, in a new tab -->
+                    @if (mapUrl(e); as url) {
+                      <a [href]="url" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-brand hover:underline" [title]="'Open ' + e.lat + ', ' + e.lng + ' on Google Maps'">
+                        <span class="material-icons-outlined text-base">location_on</span>{{ 'TASKS.VIEW_ON_MAP' | translate }}
+                      </a>
+                    } @else {<span class="text-slate-400">—</span>}
+                  </td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ fmt(e.at) }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-semibold" [class]="e.status === 'DROP' ? 'text-amber-600' : 'text-sky-600'">{{ e.status || e.type }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-mono font-bold">{{ e.container && e.container !== 'UNKNOWN' ? e.container : ('COMMON.UNKNOWN' | translate) }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.size || '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-mono">{{ e.spot || '—' }}</td>
-                  <td class="whitespace-nowrap px-3 py-2.5">{{ e.device || '—' }}</td>
-                  <td class="whitespace-nowrap px-3 py-2.5">{{ e.sensor || '—' }}</td>
-                  <td class="whitespace-nowrap px-3 py-2.5">{{ e.distanceMm != null ? e.distanceMm + ' mm' : '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ (e.pickup ? 'TASKS.TYPE_PICKUP' : e.drop ? 'TASKS.TYPE_DROP' : '') ? ((e.pickup ? 'TASKS.TYPE_PICKUP' : 'TASKS.TYPE_DROP') | translate) : '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs">{{ e.lat != null && e.lng != null ? e.lat.toFixed(6) + ', ' + e.lng.toFixed(6) : '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.tier || '—' }}</td>
@@ -142,7 +146,7 @@ const fmt = (iso: string) => {
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="12" class="py-12 text-center text-slate-500">{{ (loading() ? 'TASKS.LOADING_YARD_EVENTS' : q() || detected() ? 'TASKS.NO_YARD_EVENTS_MATCH' : 'TASKS.NO_YARD_EVENTS') | translate }}</td></tr>
+                <tr><td colspan="10" class="py-12 text-center text-slate-500">{{ (loading() ? 'TASKS.LOADING_YARD_EVENTS' : q() || detected() ? 'TASKS.NO_YARD_EVENTS_MATCH' : 'TASKS.NO_YARD_EVENTS') | translate }}</td></tr>
               }
             </tbody>
           </table>
@@ -163,6 +167,10 @@ export class YardEventsComponent {
   private readonly api = inject(TaskApi);
   private readonly i18n = inject(LocalizationService);
   readonly fmt = fmt;
+  /** Google Maps at the event's GPS point (null without coordinates). */
+  mapUrl(e: YardEvent): string | null {
+    return e.lat != null && e.lng != null ? `https://www.google.com/maps/search/?api=1&query=${e.lat},${e.lng}` : null;
+  }
   /** Rows per page (30 by default): page 1 = events 1-30, page 2 = 31-60, ... */
   readonly pageSize = signal(30);
   readonly page = signal(1);
@@ -192,7 +200,7 @@ export class YardEventsComponent {
     return (this.all() ?? this.pageRows()).filter(
       (e) =>
         (!d || (d === 'PICK' ? e.pickup || e.status === 'PICK' : e.drop || e.status === 'DROP')) &&
-        (!q || [e.container, e.spot, e.device, e.sensor, e.status, e.type, e.size, fmt(e.at)].some((v) => v.toLowerCase().includes(q))),
+        (!q || [e.container, e.spot, e.status, e.type, e.size, fmt(e.at)].some((v) => v.toLowerCase().includes(q))),
     );
   });
   /** The rows on screen: exactly one page of the matching events. */

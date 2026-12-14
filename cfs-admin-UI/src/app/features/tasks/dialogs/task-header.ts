@@ -57,7 +57,7 @@ export class BackLinkComponent {
   }
 }
 
-/** Settings gear + "Create Task" split menu (Create Task / Manual Move / Cascading Planner). */
+/** Settings gear + "Create Task" split menu (Create Task / Cascading Planner). */
 @Component({
   selector: 'app-task-actions',
   standalone: true,
@@ -86,7 +86,6 @@ export class BackLinkComponent {
         @if (open()) {
           <div role="menu" class="absolute right-0 z-40 mt-1.5 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" (click)="open.set(false)">
             <a role="menuitem" routerLink="/tasks/create" class="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800"><span class="material-icons text-base text-slate-500">add_task</span>{{ 'TASKS.CREATE_TASK' | translate }}</a>
-            <a role="menuitem" routerLink="/tasks/manual" class="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800"><span class="material-icons text-base text-slate-500">pan_tool_alt</span>{{ 'TASKS.MANUAL_MOVE' | translate }}</a>
             <a role="menuitem" routerLink="/tasks/cascading" class="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800"><span class="material-icons text-base text-slate-500">account_tree</span>{{ 'TASKS.CASCADING_PLANNER' | translate }}</a>
           </div>
         }

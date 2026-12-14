@@ -63,6 +63,14 @@
         </a>
       }
 
+      <!-- Equipment (Equipment Master, Gate Master) -->
+      @if (auth.hasModuleAccess('equipment')) {
+        <a routerLink="/equipment" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">
+          <span class="material-icons-outlined text-lg">precision_manufacturing</span>
+          <span class="nav-label-text">{{ 'NAV.EQUIPMENT' | translate }}</span>
+        </a>
+      }
+
       <!-- Reports -->
       @if (auth.hasModuleAccess('reports')) {
         <a routerLink="/reports" routerLinkActive="active" class="nav-item" (click)="mobileOpen.set(false)">

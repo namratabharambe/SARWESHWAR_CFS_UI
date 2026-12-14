@@ -27,10 +27,16 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
       { label: 'SHELL.TAB_OVERVIEW', link: '/yard-map', match: /^\/yard-map$/, q: '' },
       { label: 'SHELL.TAB_LOCATION_MASTER', link: '/yard-map', match: /^\/yard-map$/, q: 'locations' },
       { label: 'SHELL.TAB_ZONE_CATEGORY', link: '/yard-map', match: /^\/yard-map$/, q: 'zones' },
-      { label: 'SHELL.TAB_GATE_MASTER', link: '/yard-map', match: /^\/yard-map$/, q: 'gates' },
-      { label: 'SHELL.TAB_EQUIPMENT_MASTER', link: '/yard-map', match: /^\/yard-map$/, q: 'equipment' },
       { label: 'SHELL.TAB_HEATMAP', link: '/yard-map', match: /^\/yard-map$/, q: 'heatmap' },
       { label: 'SHELL.TAB_SETTINGS', link: '/yard-map', match: /^\/yard-map$/, q: 'settings' },
+    ],
+  },
+  {
+    label: 'SHELL.TAB_GROUP_EQUIPMENT', show: /^\/equipment(\/(master|sensors(\/stackers)?|gates))?$/,
+    tabs: [
+      { label: 'SHELL.TAB_EQUIPMENT_MASTER', link: '/equipment/master', match: /^\/equipment(\/master)?$/ },
+      { label: 'SHELL.TAB_SENSOR_MASTER', link: '/equipment/sensors', match: /^\/equipment\/sensors/ },
+      { label: 'SHELL.TAB_GATE_MASTER', link: '/equipment/gates', match: /^\/equipment\/gates/ },
     ],
   },
   {

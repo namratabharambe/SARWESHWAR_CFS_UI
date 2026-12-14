@@ -97,6 +97,12 @@ export const routes: Routes = [
         loadChildren: () => import('app/features/yard-map/yard-map.routes').then((m) => m.YARD_MAP_ROUTES),
       },
       {
+        // Equipment module: Equipment Master and Gate Master
+        path: AppRoutes.EQUIPMENT,
+        canActivate: [moduleGuard('equipment')],
+        loadChildren: () => import('app/features/equipment/equipment.routes').then((m) => m.EQUIPMENT_ROUTES),
+      },
+      {
         // Customs Holds (customs officers)
         path: AppRoutes.CUSTOMS_HOLDS,
         canActivate: [moduleGuard('customs-holds')],
