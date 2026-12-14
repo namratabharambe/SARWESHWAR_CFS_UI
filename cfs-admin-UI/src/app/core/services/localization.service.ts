@@ -19,6 +19,7 @@ const DEFAULT_TRANSLATIONS: Record<string, any> = {
     REPORTS: 'Reports',
     ALERTS: 'Alerts',
     YARD_MAP: 'Yard Map',
+    EQUIPMENT: 'Equipment',
     ALL_CLIENTS: 'All Clients',
     ALL_SITES: 'All Sites',
     LOGOUT: 'Sign Out',

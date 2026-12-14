@@ -1,5 +1,5 @@
 <div class="flex flex-col w-full gap-2 p-2.5 pb-3 bg-[#f8fafc] dark:bg-[#070c18] text-slate-800 dark:text-slate-100 font-sans antialiased box-border">
-  <!-- TOP HEADER (COMPACT): only on the Overview; the other screens show their own title (Location Master, Gate Master, ...) -->
+  <!-- TOP HEADER (COMPACT): only on the Overview; the other screens show their own title (Location Master, Zone & Category, ...) -->
   @if (!isMapMaximized() && activeTab() === 'Yard Map Overview') {
     <div class="yard-head flex items-center justify-between gap-3 shrink-0">
       <div class="flex items-center gap-2.5">
@@ -990,15 +990,7 @@
     <app-zone-category-master (viewOnMap)="openZoneOnMap($event)"></app-zone-category-master>
   }
 
-  <!-- GATE MASTER VIEW COMPONENT -->
-  @if (activeTab() === 'Gate Master') {
-    <app-gate-master (viewOnMap)="openGateOnMap($event)"></app-gate-master>
-  }
-
-  <!-- EQUIPMENT MASTER VIEW COMPONENT -->
-  @if (activeTab() === 'Equipment Master') {
-    <app-equipment-master (viewOnMap)="openEquipmentOnMap($event)"></app-equipment-master>
-  }
+  <!-- Gate Master and Equipment Master moved to the Equipment module (/equipment); their View on map comes back here. -->
 
   <!-- SETTING VIEW COMPONENT -->
   @if (activeTab() === 'Setting' || activeTab() === 'Settings') {
@@ -1011,7 +1003,7 @@
   }
 
   <!-- FALLBACK FOR OTHER PLACEHOLDER TABS -->
-  @if (activeTab() !== 'Yard Map Overview' && activeTab() !== 'Location Master' && activeTab() !== 'Zone & Category' && activeTab() !== 'Gate Master' && activeTab() !== 'Equipment Master' && activeTab() !== 'Setting' && activeTab() !== 'Settings' && activeTab() !== 'Utilization & Heatmap') {
+  @if (activeTab() !== 'Yard Map Overview' && activeTab() !== 'Location Master' && activeTab() !== 'Zone & Category' && activeTab() !== 'Setting' && activeTab() !== 'Settings' && activeTab() !== 'Utilization & Heatmap') {
     <div class="relative flex-1 flex flex-col items-center justify-center w-full rounded-2xl border border-slate-200/90 bg-white p-12 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
       <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 mb-4 shadow-2xs">
         <span class="material-icons text-3xl">construction</span>

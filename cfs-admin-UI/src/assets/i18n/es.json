@@ -24,7 +24,8 @@
     "ALERTS": "Alerts",
     "CUSTOMS_HOLDS": "Retenciones Aduaneras",
     "STACKER_OPERATOR": "Operador de Apilador",
-    "YARD_MAP": "Mapa de Patio"
+    "YARD_MAP": "Mapa de Patio",
+    "EQUIPMENT": "Equipos"
   },
   "COMMON": {
     "SEARCH": "Buscar...",

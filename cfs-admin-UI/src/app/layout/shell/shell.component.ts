@@ -26,10 +26,16 @@ const MODULE_TABS: { label: string; show: RegExp; tabs: { label: string; link: s
       { label: 'Overview', link: '/yard-map', match: /^\/yard-map$/, q: '' },
       { label: 'Location Master', link: '/yard-map', match: /^\/yard-map$/, q: 'locations' },
       { label: 'Zone & Category', link: '/yard-map', match: /^\/yard-map$/, q: 'zones' },
-      { label: 'Gate Master', link: '/yard-map', match: /^\/yard-map$/, q: 'gates' },
-      { label: 'Equipment Master', link: '/yard-map', match: /^\/yard-map$/, q: 'equipment' },
       { label: 'Heatmap', link: '/yard-map', match: /^\/yard-map$/, q: 'heatmap' },
       { label: 'Settings', link: '/yard-map', match: /^\/yard-map$/, q: 'settings' },
+    ],
+  },
+  {
+    label: 'Equipment pages', show: /^\/equipment(\/(master|sensors(\/stackers)?|gates))?$/,
+    tabs: [
+      { label: 'Equipment Master', link: '/equipment/master', match: /^\/equipment(\/master)?$/ },
+      { label: 'Sensor Master', link: '/equipment/sensors', match: /^\/equipment\/sensors/ },
+      { label: 'Gate Master', link: '/equipment/gates', match: /^\/equipment\/gates/ },
     ],
   },
   {

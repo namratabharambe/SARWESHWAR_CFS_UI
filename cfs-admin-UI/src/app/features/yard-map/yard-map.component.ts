@@ -42,15 +42,14 @@ import { ZoneStore } from './Components/zone-category-master/zone-store.service'
 
 /** Text from a user-typed field, safe inside map tooltip / label HTML. */
 const escHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-import { EquipmentMasterComponent } from './Components/equipment-master/equipment-master.component';
 import { EquipmentRecord } from './Components/equipment-master/equipment-master.models';
 import {
   YardSettingsComponent,
   SettingsSection,
 } from './Components/yard-settings/yard-settings.component';
 import { UtilizationHeatmapComponent } from './Components/utilization-heatmap/utilization-heatmap.component';
-import { GateMasterComponent } from './Components/gate-master/gate-master.component';
 import { GateMasterRecord } from './Components/gate-master/gate-master.models';
+import { YardMapFocus } from './yard-map-focus';
 
 type RotatableMap = L.Map & { setBearing(degrees: number): void; getBearing(): number };
 
@@ -67,9 +66,10 @@ interface BlockCluster {
 
 /** Tab id -> its ?tab= value in the address ('' = the overview, no parameter). The top bar links use the same values. */
 const YARD_TAB_SLUGS: Record<string, string> = {
-  'Yard Map Overview': '', 'Location Master': 'locations', 'Zone & Category': 'zones', 'Gate Master': 'gates',
-  'Equipment Master': 'equipment', 'Utilization & Heatmap': 'heatmap', Setting: 'settings',
+  'Yard Map Overview': '', 'Location Master': 'locations', 'Zone & Category': 'zones', 'Utilization & Heatmap': 'heatmap', Setting: 'settings',
 };
+/** Old ?tab= values of screens that moved to the Equipment module (Gate Master, Equipment Master): opened there. */
+const MOVED_TABS: Record<string, string> = { gates: '/equipment/gates', equipment: '/equipment/master' };
 
 
 /** A quick-search suggestion on the Yard Map. */
@@ -83,10 +83,8 @@ export interface SearchHit { kind: 'container' | 'slot' | 'block' | 'drop'; no: 
     FormsModule,
     LocationMasterComponent,
     ZoneCategoryMasterComponent,
-    EquipmentMasterComponent,
     YardSettingsComponent,
     UtilizationHeatmapComponent,
-    GateMasterComponent,
   ],
   templateUrl: './yard-map.component.html',
   styleUrls: ['./yard-map.component.scss'],
@@ -98,6 +96,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   public readonly yardService = inject(YardMapService);
+  /** "View on map" from the Equipment module, waiting for this map. */
+  private readonly focus = inject(YardMapFocus);
   private readonly prefs = inject(YardPrefs);
   /** KPI card switched on in Yard Map > Settings > Display. */
   public kpi = (k: string): boolean => this.prefs.shows(k);
@@ -128,8 +128,6 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     { id: 'Yard Map Overview', label: 'Yard Map Overview', icon: 'menu_book' },
     { id: 'Location Master', label: 'Location Master', icon: 'crop_free' },
     { id: 'Zone & Category', label: 'Zone & Category', icon: 'category' },
-    { id: 'Gate Master', label: 'Gate Master', icon: 'account_balance' },
-    { id: 'Equipment Master', label: 'Equipment Master', icon: 'local_shipping' },
     { id: 'Utilization & Heatmap', label: 'Utilization & Heatmap', icon: 'whatshot' },
     { id: 'Setting', label: 'Setting', icon: 'settings' },
   ];
@@ -723,10 +721,16 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   constructor() {
+    // "View on map" from the Equipment module: shown once the map is up (equipment also needs the slots).
+    effect(() => {
+      if (this.focus.pending()) this.allSlots();
+      untracked(() => this.showRequestedFocus());
+    });
     // The tab named in the address (?tab=...) is the one shown; no tab means the overview.
     // Subscribed here, not as a field: the route emits at once, before later fields such as activeTab exist.
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
       const slug = q.get('tab') ?? '';
+      if (MOVED_TABS[slug]) return void this.router.navigateByUrl(MOVED_TABS[slug], { replaceUrl: true });
       this.showTab(Object.keys(YARD_TAB_SLUGS).find((id) => YARD_TAB_SLUGS[id] === slug) ?? 'Yard Map Overview');
     });
     // Reactively refresh Leaflet layers when slots data updates from API
@@ -885,6 +889,17 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     setTimeout(() => {
       this.map?.invalidateSize();
     }, 500);
+
+    this.showRequestedFocus();
+  }
+
+  /** A gate / equipment sent here by "View on map" in the Equipment module, shown as from this page's own tabs. */
+  private showRequestedFocus(): void {
+    const r = this.focus.pending();
+    if (!r || !this.map || (r.kind === 'equipment' && !this.allSlots().length)) return;
+    this.focus.take();
+    if (r.kind === 'gate') this.openGateOnMap(r.gate);
+    else this.openEquipmentOnMap(r.equipment);
   }
 
   @HostListener('window:resize')
