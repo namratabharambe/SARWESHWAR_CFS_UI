@@ -26,10 +26,10 @@
           <div class="min-w-0">
             <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight truncate">{{ 'YARD.TOTAL_BLOCKS' | translate }}</div>
             <div class="text-xs xl:text-sm font-black text-slate-900 dark:text-white tracking-tight truncate">
-              @if (yardSummaryLoading()) {
+              @if (yardSummaryLoading() && !allSlots().length) {
                 <span class="inline-block animate-pulse w-7 h-3.5 bg-slate-200 dark:bg-slate-700 rounded"></span>
               } @else {
-                {{ yardSummary() ? totalBlocks() : '-' }}
+                {{ yardSummary() || allSlots().length ? totalBlocks() : '-' }}
               }
             </div>
           </div>
@@ -50,10 +50,10 @@
           <div class="min-w-0">
             <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight truncate">{{ 'YARD.TOTAL_SLOTS' | translate }}</div>
             <div class="text-xs xl:text-sm font-black text-slate-900 dark:text-white tracking-tight truncate">
-              @if (yardSummaryLoading()) {
+              @if (yardSummaryLoading() && !allSlots().length) {
                 <span class="inline-block animate-pulse w-10 h-3.5 bg-slate-200 dark:bg-slate-700 rounded"></span>
               } @else {
-                {{ yardSummary() ? (totalSlotsCount() | number) : '-' }}
+                {{ yardSummary() || allSlots().length ? (totalSlotsCount() | number) : '-' }}
               }
             </div>
           </div>
@@ -74,11 +74,11 @@
           <div class="min-w-0">
             <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight truncate">{{ 'YARD.OCCUPIED' | translate }}</div>
             <div class="flex items-baseline gap-1 text-xs xl:text-sm font-black text-slate-900 dark:text-white tracking-tight truncate">
-              @if (yardSummaryLoading()) {
+              @if (yardSummaryLoading() && !allSlots().length) {
                 <span class="inline-block animate-pulse w-12 h-3.5 bg-slate-200 dark:bg-slate-700 rounded"></span>
               } @else {
-                <span>{{ yardSummary() ? (occupiedCount() | number) : '-' }}</span>
-                @if (yardSummary()) {
+                <span>{{ yardSummary() || allSlots().length ? (occupiedCount() | number) : '-' }}</span>
+                @if (yardSummary() || allSlots().length) {
                   <span class="text-[10px] font-semibold text-slate-400">({{ occupiedPercentage() }}%)</span>
                 }
               }
@@ -101,11 +101,11 @@
           <div class="min-w-0">
             <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 leading-tight truncate">{{ 'YARD.AVAILABLE' | translate }}</div>
             <div class="flex items-baseline gap-1 text-xs xl:text-sm font-black text-slate-900 dark:text-white tracking-tight truncate">
-              @if (yardSummaryLoading()) {
+              @if (yardSummaryLoading() && !allSlots().length) {
                 <span class="inline-block animate-pulse w-12 h-3.5 bg-slate-200 dark:bg-slate-700 rounded"></span>
               } @else {
-                <span>{{ yardSummary() ? (availableCount() | number) : '-' }}</span>
-                @if (yardSummary()) {
+                <span>{{ yardSummary() || allSlots().length ? (availableCount() | number) : '-' }}</span>
+                @if (yardSummary() || allSlots().length) {
                   <span class="text-[10px] font-semibold text-slate-400">({{ availablePercentage() }}%)</span>
                 }
               }
@@ -311,7 +311,7 @@
                             [class.font-bold]="!draftLocation()"
                             [class.dark:bg-blue-950/50]="!draftLocation()"
                             [class.dark:text-sky-300]="!draftLocation()">
-                            <span>{{ locationSearch().trim() ? ('YARD.MATCHING_LOCATIONS_COUNT' | translate:{ count: filteredLocationOptions().length }) : ('YARD.ALL_LOCATIONS_COUNT' | translate:{ count: allSlots().length }) }}</span>
+                            <span>{{ locationSearch().trim() ? ('YARD.MATCHING_LOCATIONS_COUNT' | translate:{ count: filteredLocationOptions().length }) : ('YARD.ALL_LOCATIONS_COUNT' | translate:{ count: locationOptions().length }) }}</span>
                             @if (!draftLocation()) {
                               <span class="material-icons text-sm text-brand dark:text-sky-300">check</span>
                             }

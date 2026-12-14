@@ -294,7 +294,11 @@ export class LocationMasterComponent {
   });
 
   constructor() {
-    this.yardService.loadDrops(); // which slots hold containers
+    if (this.yardService.loadEventDrops) {
+      this.yardService.loadEventDrops();
+    } else {
+      this.yardService.loadDrops();
+    }
     this.populateDataFromSlots(this.yardService.placedSlots());
 
     // Reactively update whenever yardService.placedSlots() emits
@@ -302,10 +306,10 @@ export class LocationMasterComponent {
       this.populateDataFromSlots(this.yardService.placedSlots());
     });
 
-    // Ensure API endpoint api/parking-spots is called
+    // Ensure API endpoint api/parking-spots is called without wiping live yard-event placements
     this.yardService.loadParkingSpots().subscribe({
-      next: (slots) => {
-        this.populateDataFromSlots(slots ?? []);
+      next: () => {
+        this.populateDataFromSlots(this.yardService.placedSlots());
       },
     });
   }

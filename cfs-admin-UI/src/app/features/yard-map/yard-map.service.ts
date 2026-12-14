@@ -310,15 +310,11 @@ function normalizeZoneType(rawZone: unknown, fallbackZone: YardZoneType): YardZo
   return fallbackZone;
 }
 
-function normalizeSlotStatus(dto: any, activeContainers: number): ParkingSlotStatus {
+function normalizeSlotStatus(dto: any): ParkingSlotStatus {
   const raw = String(dto?.status ?? dto?.Status ?? '').trim().toLowerCase();
-  if (raw === 'available' || raw === 'occupied' || raw === 'reserved' || raw === 'maintenance' || raw === 'incoming') {
-    return raw;
+  if (dto?.isMaintenance || raw === 'maintenance' || raw === 'blocked' || raw === 'disabled') {
+    return 'maintenance';
   }
-  if (dto?.isMaintenance || raw === 'blocked' || raw === 'disabled') return 'maintenance';
-  if (dto?.isReserved) return 'reserved';
-  if (dto?.isIncoming) return 'incoming';
-  if (dto?.isOccupied === true || activeContainers > 0) return 'occupied';
   return 'available';
 }
 
@@ -372,8 +368,8 @@ function mapApiParkingSpotToParkingSlot(dto: any): ParkingSlot {
           ? String(dto.stack)
           : parts[3] || '';
   const stackNumber = finiteNumber(dto.stackNumber, dto.StackNumber, dto.stack);
-  const activeContainers = finiteNumber(dto.activeContainers, dto.ActiveContainers, dto.containerCount) ?? 0;
-  const status = normalizeSlotStatus(dto, activeContainers);
+  // Base slots from api/parking-spots carry geometry/metadata only; yard occupancy comes strictly from /yard-events/recent.
+  const status = normalizeSlotStatus(dto);
 
   const defaults = DYNAMIC_BLOCK_META[block];
   const zone = normalizeZoneType(dto.zoneType ?? dto.ZoneType ?? dto.zone ?? dto.Zone, defaults?.zone ?? 'truck-parking');
@@ -474,7 +470,7 @@ function mapApiParkingSpotToParkingSlot(dto: any): ParkingSlot {
     svgPoints,
     orientationAngle,
     cycle,
-    tierLevel: activeContainers,
+    tierLevel: 0,
     maxTiers: finiteNumber(dto.maxTier, dto.MaxTier, dto.maxTiers, dto.MaxTiers) ?? 3,
     cargoType,
     isoCode: isoStr || undefined,
@@ -483,8 +479,7 @@ function mapApiParkingSpotToParkingSlot(dto: any): ParkingSlot {
     fillColor,
     lengthMeters,
     widthMeters,
-    // The API sends only a COUNT of containers per slot (activeContainers); a number appears only when it sends one.
-    containerNumber: String(dto.containerNumber ?? dto.ContainerNumber ?? dto.containerNo ?? dto.ContainerNo ?? '').trim() || undefined,
+    containerNumber: undefined,
   };
 }
 
@@ -557,11 +552,15 @@ export class YardMapService {
    */
   public readonly eventDrops = signal<DropLocation[]>([]);
 
-  /** One place per container: the newer of its completed task and its latest stacker drop. */
+  /**
+   * Containers currently in the yard for map placement: strictly from GET /yard-events/recent?Count=2500.
+   * Each container sits once at its latest DROP event.
+   */
   private readonly inYard = computed<DropLocation[]>(() => {
     const byNo = new Map<string, DropLocation>();
-    for (const d of [...this.completedDrops(), ...this.eventDrops()]) {
+    for (const d of this.eventDrops()) {
       const key = d.containerNo.trim().toUpperCase();
+      if (!key || key === 'UNKNOWN') continue;
       const seen = byNo.get(key);
       if (!seen || (d.createdAt || 0) > (seen.createdAt || 0)) byNo.set(key, d);
     }
@@ -590,9 +589,8 @@ export class YardMapService {
   });
 
   /**
-   * Map view: only containers whose task is COMPLETED, at its destination. An open drop task (Unassigned, Assigned,
-   * In Progress) shows nothing on the map until it is completed. Used by the Yard Map, the dashboard yard overview and
-   * the Location Master.
+   * Map view: only containers reported by GET /yard-events/recent?Count=2500.
+   * Used by the Yard Map, the dashboard yard overview and the Location Master.
    */
   public readonly placedSlots = computed<ParkingSlot[]>(() => this.place(this.inYard()));
 
@@ -783,28 +781,10 @@ export class YardMapService {
     // tier view) load them, so the Dashboard skips GET /tasks/drop-locations and GET /tasks?status=COMPLETED.
   }
 
-  /** Reloads the containers placed in the yard. */
+  /** Reloads open task reservations (for task planning) and live yard-event container drops. */
   public loadDrops(): void {
+    this.completedDrops.set([]);
     this.taskApi.dropLocations().subscribe({ next: (r) => { this.drops.set(r); this.loadSizes(r.map((d) => d.containerNo)); }, error: (e) => console.error('Failed to load drop locations:', e) });
-    this.taskApi.listTasks({ status: 'COMPLETED' }).subscribe({
-      next: (tasks) => {
-        const latest = new Map<string, (typeof tasks)[number]>();
-        const at = (t: (typeof tasks)[number]) => t.completedAt ?? t.updated ?? t.created ?? 0;
-        for (const t of tasks) {
-          if (!t.container || !t.dest) continue;
-          const seen = latest.get(t.container);
-          if (!seen || at(t) > at(seen)) latest.set(t.container, t);
-        }
-        this.completedDrops.set(
-          [...latest.values()].map((t) => ({
-            taskId: t.id, containerNo: t.container, cycle: '', location: t.dest, taskType: t.type, status: 'Completed', priority: t.priority,
-            source: t.source, equipmentId: t.equipmentId ?? '', operatorName: t.operator, due: t.due, createdAt: t.completedAt ?? t.updated ?? t.created,
-          })),
-        );
-        this.loadSizes(this.completedDrops().map((d) => d.containerNo));
-      },
-      error: (e) => console.error('Failed to load completed tasks:', e),
-    });
     this.loadEventDrops();
   }
 
@@ -817,6 +797,7 @@ export class YardMapService {
         // No event / container / location filter: the backend does that. One place per container (its newest drop).
         for (const e of items.map(mapYardEvent)) {
           const no = e.container.replace(/\s+/g, '').toUpperCase();
+          if (!no || no === 'UNKNOWN') continue;
           const seen = latest.get(no);
           if (!seen || time(e.at) > time(seen.at)) latest.set(no, e);
         }

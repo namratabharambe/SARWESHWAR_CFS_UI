@@ -29,5 +29,16 @@ describe('Yard Map: container drops from Yard Events go on slots and tiers', () 
       ['CAIU2222222', 'C-29-G-G'],
     ]);
     http.match(() => true); // size lookups
+
+    // Even if parking-spots flags occupied or completedDrops has items, placedSlots shows ONLY eventDrops
+    svc.completedDrops.set([{ taskId: 'T1', containerNo: 'STALE999999', cycle: '', location: 'C-25-G-G', taskType: 'Drop', status: 'Completed', priority: 'Medium', source: 'GATE', equipmentId: '', operatorName: '', due: 0, createdAt: 9e15 }]);
+    svc.loadParkingSpots().subscribe();
+    http.expectOne((r) => r.url.includes('parking-spots')).flush([
+      { id: '1', name: 'C-23-G', bay: 'C', stackNumber: 23, row: 'G', activeContainers: 0 },
+      { id: '2', name: 'C-25-G', bay: 'C', stackNumber: 25, row: 'G', activeContainers: 3, isOccupied: true, containerNumber: 'OLDFLAG0001' },
+    ]);
+    const placed = svc.placedSlots();
+    expect(placed.find((s) => s.name === 'C-23-G')?.containerNumber).toBe('TCKU6170290');
+    expect(placed.find((s) => s.name === 'C-25-G')).toMatchObject({ status: 'available', containerNumber: undefined });
   });
 });

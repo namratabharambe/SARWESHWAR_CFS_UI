@@ -239,15 +239,41 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly yardSummaryLoading = this.yardService.yardSummaryLoading;
 
   public readonly totalArea = '286,500 m²';
-  public readonly totalBlocks = computed(() => this.yardSummary()?.totalBlocks ?? 0);
-  public readonly totalSlotsCount = computed(() => this.yardSummary()?.totalSlots ?? 0);
-  public readonly occupiedCount = computed(() => this.yardSummary()?.occupied ?? 0);
+  public readonly totalBlocks = computed(() => {
+    const clusters = this.blockClusters().length;
+    return clusters || (this.yardSummary()?.totalBlocks ?? 0);
+  });
+  public readonly totalSlotsCount = computed(() => {
+    const slots = this.allSlots();
+    return slots.length || (this.yardSummary()?.totalSlots ?? 0);
+  });
+  public readonly occupiedCount = computed(() => {
+    const slots = this.allSlots();
+    if (slots.length) {
+      return slots.filter((s) => s.status === 'occupied' || (s.tiers?.length ?? 0) > 0).length;
+    }
+    return this.yardSummary()?.occupied ?? 0;
+  });
   public readonly occupiedPercentage = computed(() => {
+    const total = this.totalSlotsCount();
+    if (this.allSlots().length && total > 0) {
+      return ((this.occupiedCount() / total) * 100).toFixed(1);
+    }
     const pct = this.yardSummary()?.occupiedPercentage;
     return pct !== undefined && pct !== null ? Number(pct).toFixed(1) : '0.0';
   });
-  public readonly availableCount = computed(() => this.yardSummary()?.available ?? 0);
+  public readonly availableCount = computed(() => {
+    const slots = this.allSlots();
+    if (slots.length) {
+      return Math.max(0, slots.length - this.occupiedCount());
+    }
+    return this.yardSummary()?.available ?? 0;
+  });
   public readonly availablePercentage = computed(() => {
+    const total = this.totalSlotsCount();
+    if (this.allSlots().length && total > 0) {
+      return ((this.availableCount() / total) * 100).toFixed(1);
+    }
     const pct = this.yardSummary()?.availablePercentage;
     return pct !== undefined && pct !== null ? Number(pct).toFixed(1) : '0.0';
   });
@@ -319,69 +345,38 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       };
     }
 
-    // Real container for this tier, from drop-locations (a 40 ft container shows on both odd slots it spans).
-    const real = slot.tiers?.find((t) => t.tier === tier);
-    if (real) {
+    // Real containers for this tier strictly from /yard-events/recent?Count=2500.
+    const onTier = (slot.tiers ?? []).filter((t) => t.tier === tier);
+    const tierLabel = tier === 0 ? this.i18n.translate('YARD.GROUND_G') : `${this.i18n.translate('FILTER.TIER')} ${tier}`;
+    if (onTier.length) {
+      const real = onTier[0];
       const span = real.size === 40 ? ` • 40 ft across ${this.spanNames(slot.tiers, real, slot)}` : ' • 20 ft';
       return {
         tier,
-        tierLabel: tier === 0 ? this.i18n.translate('YARD.GROUND_G') : `${this.i18n.translate('FILTER.TIER')} ${tier}`,
-        containerNumber: real.containerNo,
+        tierLabel,
+        containerNumber: onTier.map((t) => t.containerNo).join(', '),
         cycle: `${real.cycle || this.i18n.translate('YARD.YARD_CYCLE')} • ${real.location}${span}`,
         isOccupied: true,
         isoCode: real.size === 40 ? '40FT' : '20FT',
       };
     }
-    if (slot.tiers?.length) {
-      return { tier, tierLabel: tier === 0 ? this.i18n.translate('YARD.GROUND_G') : `${this.i18n.translate('FILTER.TIER')} ${tier}`, containerNumber: this.i18n.translate('YARD.AVAILABLE_VACANT_LEVEL'), cycle: this.i18n.translate('YARD.NO_CONTAINER_TIER'), isOccupied: false };
-    }
-
-    const maxOccupiedTier = slot.status === 'occupied' ? (slot.tierLevel || 1) : 0;
-    const isOccupied = tier >= 1 && tier <= maxOccupiedTier; // no per-tier data here: G is shown empty
-    const tierLabel = tier === 0 ? this.i18n.translate('YARD.GROUND_G') : `${this.i18n.translate('FILTER.TIER')} ${tier}`;
-
-    if (isOccupied) {
-      const containerNo =
-        tier === slot.tierLevel
-          ? (slot.containerNumber || 'MSCU7091240')
-          : `${(slot.shippingLine || 'MSCU').substring(0, 4).toUpperCase()}U${7000000 + (tier * 3317) % 899999}`;
-
-      const cycle =
-        tier === 1
-          ? `${slot.cycle || 'Import Clearance Cycle'} • Ground Base Stacking`
-          : `${slot.cycle || 'General Yard Storage'} • Elevated Stacking Tier ${tier}`;
-
-      return {
-        tier,
-        tierLabel,
-        containerNumber: containerNo,
-        cycle,
-        isOccupied: true,
-        shippingLine: slot.shippingLine || 'MSCU',
-        isoCode: slot.isoCode || '40HC',
-        grossWeightKg: (slot.grossWeightKg || 22400) - (tier - 1) * 1200,
-      };
-    } else {
-      return {
-        tier,
-        tierLabel,
-        containerNumber: 'Available / Vacant Level',
-        cycle: `Available for Inbound Allocation (Max Capacity: 4 Tiers)`,
-        isOccupied: false,
-        shippingLine: undefined,
-        isoCode: undefined,
-      };
-    }
+    return {
+      tier,
+      tierLabel,
+      containerNumber: this.i18n.translate('YARD.AVAILABLE_VACANT_LEVEL'),
+      cycle: this.i18n.translate('YARD.NO_CONTAINER_TIER'),
+      isOccupied: false,
+    };
   });
 
-  // Distinct dropdown options
+  // Distinct dropdown options reflecting the live map slots & /yard-events/recent?Count=2500 placements
   public readonly locationOptions = computed<string[]>(() => {
-    const names = this.allSlots().map((s) => s.name);
+    const names = this.mappedSlots().map((s) => s.name);
     return Array.from(new Set(names)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   });
 
   public readonly containerOptions = computed<string[]>(() => {
-    let slots = this.allSlots();
+    let slots = this.mappedSlots();
     const loc = this.draftLocation();
     if (loc) {
       slots = slots.filter((s) => s.name === loc || s.name.replace(/\s+/g, ' ') === loc.replace(/\s+/g, ' '));
@@ -478,7 +473,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public readonly selectedLocationLabel = computed<string>(() => {
     const loc = this.draftLocation();
-    return loc ? `${this.i18n.translate('TABLE.LOCATION')}: ${loc}` : this.i18n.translate('YARD.ALL_LOCATIONS_COUNT', { count: this.allSlots().length });
+    return loc ? `${this.i18n.translate('TABLE.LOCATION')}: ${loc}` : this.i18n.translate('YARD.ALL_LOCATIONS_COUNT', { count: this.locationOptions().length });
   });
 
   public readonly selectedContainerLabel = computed<string>(() => {
@@ -764,7 +759,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.legendExpanded.set(false);
       this.gpsExpanded.set(false);
     }
-    this.yardService.loadDrops(); // fresh placements, including tasks completed since the map was last opened
+    this.yardService.loadEventDrops(); // strictly live placements from GET /yard-events/recent?Count=2500
     this.yardService.loadYardSummary().subscribe({
       next: () => {
         if (this.map) {
@@ -988,6 +983,16 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private reloadYard(): void {
+    this.yardService.loadEventDrops();
+    this.yardService.loadParkingSpots().subscribe({
+      next: () => {
+        if (this.map) {
+          this.renderGpsPolygons();
+          this.initBlockBadges();
+          this.debouncedUpdateZoomLevelOfDetail();
+        }
+      },
+    });
     this.yardService.loadYardSummary().subscribe({
       next: () => {
         if (this.map) {
@@ -1772,6 +1777,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public selectFilterLocation(loc: string): void {
     this.draftLocation.set(loc);
+    const cont = this.draftContainerNo();
+    if (loc && cont) {
+      const slot = this.findSlot((s) => s.name === loc || s.name.replace(/\s+/g, ' ') === loc.replace(/\s+/g, ' '));
+      if (!slot || !this.holdsContainer(slot, cont)) {
+        this.draftContainerNo.set('');
+      }
+    }
     this.filterLocationOpen.set(false);
     this.locationSearch.set('');
   }
@@ -1823,6 +1835,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       );
       if (found) {
         this.selectAndHighlightSlot(found);
+        const contTier = cont ? found.tiers?.find((t) => t.containerNo === cont)?.tier : undefined;
+        if (contTier != null) this.selectedTier.set(contTier);
         this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
         this.triggerToast(`Locked onto ${found.name}`);
         return;
@@ -1866,12 +1880,19 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.containerSearch.set('');
 
     this.searchQuery.set('');
+    this.quickSearch.set('');
+    this.searchOpen.set(false);
+    this.searchedBlock.set('');
+    this.searchedDrop.set(null);
+    this.selectedBlockCluster.set(null);
     this.filterLocation.set('');
     this.filterContainerNo.set('');
     this.filterCycle.set('all');
+    this.selectedTier.set(0);
 
     this.yardService.selectSlot(null);
     this.renderGpsPolygons();
+    this.initBlockBadges();
 
     const all = this.allSlots();
     if (all.length > 0 && this.map) {
@@ -1910,7 +1931,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.selectedDrop?.set(null); // a slot's details replace a drop's
     this.searchedDrop.set(null); // and its search highlight
     this.filterDropdownOpen.set(false);
-    this.selectedTier.set(slot.tierLevel ?? 1);
+    this.selectedTier.set(slot.tierLevel ?? 0);
     this.yardService.selectSlot(slot);
     this.renderGpsPolygons();
     this.map?.panTo([slot.lat, slot.lng], { animate: true, duration: 0.5 });

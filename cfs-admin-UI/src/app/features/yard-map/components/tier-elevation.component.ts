@@ -21,7 +21,7 @@ import { mergeFortyFootSlots, tierName, tierRowsOf, YardMapService } from '../ya
         }
       </div>
       @if (!found()) {
-        <p class="mt-2 text-xs text-slate-500">{{ (yard.drops().length || yard.completedDrops().length ? 'YARD.NOT_PLACED_ON_SLOT' : 'YARD.LOADING_YARD') | translate }}</p>
+        <p class="mt-2 text-xs text-slate-500">{{ (yard.eventDrops().length || yard.drops().length || yard.completedDrops().length ? 'YARD.NOT_PLACED_ON_SLOT' : 'YARD.LOADING_YARD') | translate }}</p>
       } @else {
         <div class="mt-2 flex flex-col gap-1.5 font-mono text-xs">
           @for (r of rows(); track r.level) {
@@ -56,7 +56,11 @@ export class TierElevationComponent {
   readonly slot = input('');
 
   constructor() {
-    this.yard.loadDrops(); // the placed containers, as the Yard Map shows them
+    if (this.yard.loadEventDrops) {
+      this.yard.loadEventDrops();
+    } else {
+      this.yard.loadDrops();
+    }
   }
 
   private readonly slots = computed(() => mergeFortyFootSlots(this.yard.placedSlots()));

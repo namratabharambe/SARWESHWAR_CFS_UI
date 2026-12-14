@@ -67,7 +67,8 @@ describe('Yard Map dynamic API slots and design', () => {
       block: 'NORTH',
       zoneLabel: 'North Export Zone',
       cycle: 'Custom Express Cycle',
-      containerNumber: 'CONT1234567',
+      status: 'available',
+      containerNumber: undefined,
       strokeColor: '#123456',
       fillColor: '#abcdef',
       polygonPoints: customPolygon,
@@ -105,8 +106,14 @@ describe('Yard Map dynamic API slots and design', () => {
       centerLat: 18.90239,
       centerLng: 73.04640,
       totalSlots: 2,
-      occupiedSlots: 1,
+      occupiedSlots: 0,
     });
+
+    // Only real yard-event drops mark slots as occupied on the map
+    service.eventDrops.set([
+      { taskId: '', containerNo: 'CONT1234567', cycle: '', location: 'DX-1-A-G', taskType: 'YARD_EVENT', status: 'Completed', priority: '', source: 'Yard event', equipmentId: '', operatorName: '', due: 0, createdAt: 1, containerSize: '20FT' },
+    ]);
+    expect(cmp.blockClusters()[1].occupiedSlots).toBe(1);
 
     // Backend replaces block A spot with a new block Z spot
     service.loadParkingSpots().subscribe();
@@ -122,7 +129,7 @@ describe('Yard Map dynamic API slots and design', () => {
       centerLat: 18.91,
       centerLng: 73.05,
       totalSlots: 1,
-      occupiedSlots: 1,
+      occupiedSlots: 0,
     });
 
     // Backend removes all spots -> UI shows zero old spots

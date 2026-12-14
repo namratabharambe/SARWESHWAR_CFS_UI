@@ -62,20 +62,25 @@ describe('yard map tiers', () => {
     ]);
   });
 
-  it('the map (placedSlots) shows only containers of COMPLETED tasks; open drops only reserve the slot for planning', () => {
+  it('the map (placedSlots) shows ONLY containers from /yard-events/recent; completed tasks and open drops stay off the map', () => {
     const onMap = mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length);
     expect(onMap).toEqual([]); // every drop above is still open (Unassigned)
-    expect(svc.slots().some((s) => s.tiers?.length)).toBe(true); // ...but Create Task / Rules still see them as taken
+    expect(svc.slots().some((s) => s.tiers?.length)).toBe(true); // ...but Create Task / Rules still see open drops as taken
 
-    svc.completedDrops.set([{ ...svc.drops()[2], status: 'Completed' }]); // BETU5738290's drop task completed
+    svc.completedDrops.set([{ ...svc.drops()[2], status: 'Completed' }]);
+    expect(mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length)).toEqual([]); // completed tasks no longer show on the map
+
+    svc.eventDrops.set([{ ...svc.drops()[2], taskId: '', taskType: 'YARD_EVENT', status: 'Completed', source: 'Yard event' }]);
     expect(mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length).map((s) => [s.name, s.containerNumber])).toEqual([['F-2-A', 'BETU5738290']]);
   });
 
-  it('never invents container numbers for slots the API only counts (no "N Tier Active")', () => {
+  it('never invents container numbers and clears activeContainers/isOccupied flags from parking-spots', () => {
     const http = TestBed.inject(HttpTestingController);
     svc.loadParkingSpots().subscribe();
-    for (const r of http.match((r) => r.url.includes('parking-spots'))) r.flush([{ ...spot('C-7-A', 18.9), activeContainers: 3 }]);
-    expect(svc.slots().find((s) => s.name === 'C-7-A')!.containerNumber).toBeUndefined();
+    for (const r of http.match((r) => r.url.includes('parking-spots'))) r.flush([{ ...spot('C-7-A', 18.9), activeContainers: 3, isOccupied: true, containerNumber: 'OLD123' }]);
+    const c7 = svc.placedSlots().find((s) => s.name === 'C-7-A')!;
+    expect(c7.containerNumber).toBeUndefined();
+    expect(c7.status).toBe('available');
   });
 });
 

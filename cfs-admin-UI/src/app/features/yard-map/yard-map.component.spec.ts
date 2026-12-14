@@ -185,7 +185,8 @@ describe('YardMapComponent', () => {
     expect(component.allSlots().map((s) => s.name)).toEqual(['Z-10-A']);
     expect(component.allSlots()[0]).toMatchObject({
       block: 'Z',
-      containerNumber: 'ZIMU9988776',
+      status: 'available',
+      containerNumber: undefined,
       zoneLabel: 'Zone Z Dynamic Yard',
       orientationAngle: 45,
       strokeColor: '#ff00aa',
@@ -248,8 +249,10 @@ describe('YardMapComponent', () => {
   });
 
   it('quick search finds a container on a LOWER tier, with its block and tier, and Enter locates it', () => {
-    const d = (containerNo: string, at: number) => ({ taskId: 'T' + at, containerNo, cycle: '', location: 'F-1-A', taskType: 'Drop', tierNo: 1, status: 'Completed', priority: 'Medium', source: 'GATE', equipmentId: '', operatorName: '', due: 0, createdAt: at, containerSize: '40FT' });
-    TestBed.inject(YardMapService).completedDrops.set([d('BETU5738290', 1), d('FINU1858126', 2), d('IAAU2756959', 3)]);
+    const d = (containerNo: string, at: number) => ({ taskId: '', containerNo, cycle: '', location: 'F-1-A', taskType: 'YARD_EVENT', tierNo: 1, status: 'Completed', priority: '', source: 'Yard event', equipmentId: '', operatorName: '', due: 0, createdAt: at, containerSize: '40FT' });
+    const svc = TestBed.inject(YardMapService);
+    svc.completedDrops.set([{ ...d('OLDTASK0001', 1), taskId: 'T99', taskType: 'Drop', source: 'GATE' }]);
+    svc.eventDrops.set([d('BETU5738290', 1), d('FINU1858126', 2), d('IAAU2756959', 3)]);
 
     component.quickSearch.set('finu 1858');
     expect(component.searchSuggestions()[0]).toMatchObject({ kind: 'container', no: 'FINU1858126', tier: 1, size: 40 }); // G, 1, 2: the middle one is tier 1
@@ -258,7 +261,21 @@ describe('YardMapComponent', () => {
     component.searchEnter();
     expect(component.selectedSlot()?.name).toBe('F-2-A');
     expect(component.selectedTier()).toBe(1);
-    expect(component.containerOptions()).toEqual(['BETU5738290', 'FINU1858126', 'IAAU2756959']); // every tier, not just the top
+    expect(component.locationOptions()).toContain('F-2-A');
+    expect(component.containerOptions()).toEqual(['BETU5738290', 'FINU1858126', 'IAAU2756959']); // every tier from eventDrops only, not completedDrops
+    component.draftLocation.set('F-2-A');
+    expect(component.containerOptions()).toEqual(['BETU5738290', 'FINU1858126', 'IAAU2756959']);
+  });
+
+  it('never fabricates container numbers when a slot has no real yard-event placements', () => {
+    const svc = TestBed.inject(YardMapService);
+    svc.eventDrops.set([]);
+    const b25 = component.allSlots().find((s) => s.name === 'B-25-F-1')!;
+    expect(b25.status).toBe('available');
+    component.selectAndHighlightSlot(b25);
+    expect(component.activeTierInfo().isOccupied).toBe(false);
+    expect(component.activeTierInfo().containerNumber).not.toContain('MSCU');
+    expect(component.containerOptions()).toEqual([]);
   });
 
   it('a stacker drop from Yard Events sits on its slot and tier (no yellow dot) and the search finds it there', () => {
