@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { TranslatePipe } from 'shared/pipes';
 
 const BLOCKS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
 /** Sample values per block: [20 ft, 40 ft, 45 ft containers, empty slots]. */
@@ -9,6 +10,7 @@ const LINE = '#f59e0b';
 @Component({
   selector: 'app-block-inventory',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -22,24 +24,24 @@ const LINE = '#f59e0b';
     <div class="dashboard-card flex h-full flex-col p-4">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 items-center gap-2">
-          <h3 class="card-title truncate">Block wise Inventory with Empty Slots</h3>
-          <span class="demo-tag" title="Sample values: block-wise inventory is not available yet">Demo</span>
+          <h3 class="card-title truncate">{{ 'DASHBOARD.BLOCK_INVENTORY' | translate }}</h3>
+          <span class="demo-tag" [title]="'DASHBOARD.DEMO_BLOCK_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span>
         </div>
         <div class="flex items-center gap-3">
           <label class="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#5a758d]">
-            <button type="button" class="sw" [class.on]="showEmpty()" role="switch" [attr.aria-checked]="showEmpty()" aria-label="Show empty slots line" (click)="showEmpty.set(!showEmpty())"></button>
-            Empty slots
+            <button type="button" class="sw" [class.on]="showEmpty()" role="switch" [attr.aria-checked]="showEmpty()" [attr.aria-label]="'DASHBOARD.SHOW_EMPTY_SLOTS_ARIA' | translate" (click)="showEmpty.set(!showEmpty())"></button>
+            {{ 'DASHBOARD.EMPTY_SLOTS' | translate }}
           </label>
         </div>
       </div>
       <div class="mb-1 flex items-center justify-center gap-4 text-[11px] font-semibold text-[#5a758d]">
-        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#0d477e]"></i>20 ft</span>
-        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#43bfc3]"></i>40 ft</span>
-        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#7c6fd6]"></i>45 ft</span>
-        @if (showEmpty()) {<span class="inline-flex items-center gap-1.5"><i class="h-0.5 w-4 rounded-sm" [style.background]="line"></i>Empty slots</span>}
+        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#0d477e]"></i>{{ 'DASHBOARD.SIZE_20_FT' | translate }}</span>
+        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#43bfc3]"></i>{{ 'DASHBOARD.SIZE_40_FT' | translate }}</span>
+        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#7c6fd6]"></i>{{ 'DASHBOARD.SIZE_45_FT' | translate }}</span>
+        @if (showEmpty()) {<span class="inline-flex items-center gap-1.5"><i class="h-0.5 w-4 rounded-sm" [style.background]="line"></i>{{ 'DASHBOARD.EMPTY_SLOTS' | translate }}</span>}
       </div>
       <div class="relative my-auto w-full">
-        <svg class="h-auto max-h-[260px] w-full" viewBox="0 0 560 195" role="img" aria-label="20, 40 and 45 ft containers and empty slots per block">
+        <svg class="h-auto max-h-[260px] w-full" viewBox="0 0 560 195" role="img" [attr.aria-label]="'DASHBOARD.BLOCK_CHART_ARIA' | translate">
           @for (t of ticks(); track t) {
             <line x1="40" x2="550" [attr.y1]="y(t)" [attr.y2]="y(t)" stroke="#e0eaf2" />
             <text x="34" [attr.y]="y(t) + 3" text-anchor="end" font-size="9" fill="#5a758d">{{ t }}</text>
@@ -62,11 +64,11 @@ const LINE = '#f59e0b';
         </svg>
         @if (hovered(); as h) {
           <div class="chart-tip" [style.left.%]="(x(h.i) + 23) / 5.6" style="top: 0; transform: translate(-50%, -20%)">
-            <b>Block {{ h.block }}</b>
-            <span><i style="background: #0d477e"></i>20 ft <b>{{ h.s20 }}</b></span>
-            <span><i style="background: #43bfc3"></i>40 ft <b>{{ h.s40 }}</b></span>
-            <span><i style="background: #7c6fd6"></i>45 ft <b>{{ h.s45 }}</b></span>
-            @if (showEmpty()) {<span><i [style.background]="line"></i>Empty slots <b>{{ h.empty }}</b></span>}
+            <b>{{ 'DASHBOARD.BLOCK_PREFIX' | translate }} {{ h.block }}</b>
+            <span><i style="background: #0d477e"></i>{{ 'DASHBOARD.SIZE_20_FT' | translate }} <b>{{ h.s20 }}</b></span>
+            <span><i style="background: #43bfc3"></i>{{ 'DASHBOARD.SIZE_40_FT' | translate }} <b>{{ h.s40 }}</b></span>
+            <span><i style="background: #7c6fd6"></i>{{ 'DASHBOARD.SIZE_45_FT' | translate }} <b>{{ h.s45 }}</b></span>
+            @if (showEmpty()) {<span><i [style.background]="line"></i>{{ 'DASHBOARD.EMPTY_SLOTS' | translate }} <b>{{ h.empty }}</b></span>}
           </div>
         }
       </div>

@@ -1,14 +1,12 @@
 import { Routes } from '@angular/router';
-import { InventoryShellComponent } from './inventory-shell.component';
-import { InventoryComponent } from './inventory.component';
 
 /** Containers and Dwell Monitoring share the tabbed shell; search and container details are full pages. */
 export const INVENTORY_ROUTES: Routes = [
   {
     path: '',
-    component: InventoryShellComponent,
+    loadComponent: () => import('./inventory-shell.component').then((m) => m.InventoryShellComponent),
     children: [
-      { path: '', component: InventoryComponent },
+      { path: '', loadComponent: () => import('./inventory.component').then((m) => m.InventoryComponent) },
       { path: 'dwell', loadComponent: () => import('./screens/dwell-monitoring.component').then((m) => m.DwellMonitoringComponent) },
     ],
   },

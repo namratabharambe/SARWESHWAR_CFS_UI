@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sortRows } from 'shared/utils/table-sort.util';
+import { sortRows } from 'shared/utility/table-sort.util';
 
 // The Gate Events component sorts with sortRows over its rows (sortValue per column); this checks the rule it relies on.
 describe('Gate Events column sort', () => {

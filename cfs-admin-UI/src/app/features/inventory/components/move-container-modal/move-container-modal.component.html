@@ -31,7 +31,7 @@
 
         <div>
           <label class="mb-2 block text-[11px] font-bold uppercase tracking-wider text-gray-400">
-            Yard Grid Coordinates (Block / Row / Bay / Tier)
+            {{ 'INVENTORY.YARD_GRID_COORDS' | translate }}
           </label>
           <div class="grid grid-cols-4 gap-2">
             <div>
@@ -39,7 +39,7 @@
               <app-dropdown
                 [value]="targetBlock()"
                 (valueChange)="targetBlock.set($event)"
-                [options]="blockOptions"
+                [options]="blockOptions()"
                 size="sm"
                 [fullWidth]="true" />
             </div>

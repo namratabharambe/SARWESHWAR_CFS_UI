@@ -2,14 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { BackButtonComponent } from 'shared/components/atoms/back-button/back-button.component';
 import { CommonModule } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AdminRepository } from 'core/data/admin.repository';
-import { Role } from 'core/models/admin.models';
+import { AdminRepository } from 'core/services/admin.repository';
+import { Role } from 'shared/types/admin/admin.interface';
 import { RouterLink } from '@angular/router';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
 import { FormFieldComponent, SelectOption } from 'shared/components/molecules/form-field/form-field.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { FocusInvalidFieldDirective } from 'shared/directives';
 import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'core/services/localization.service';
 
 @Component({
   selector: 'app-roles',
@@ -31,6 +32,7 @@ import { TranslatePipe } from 'shared/pipes';
 })
 export class RolesComponent {
   public readonly repo = inject(AdminRepository);
+  private readonly i18n = inject(LocalizationService);
   public readonly editing = signal<Role | null | undefined>(undefined);
 
   public readonly currentPage = signal<number>(1);
@@ -48,10 +50,10 @@ export class RolesComponent {
     { label: 'Roles' },
   ];
 
-  public readonly levelOptions: SelectOption[] = [
-    { label: 'Client', value: 'Client' },
-    { label: 'Site', value: 'Site' },
-  ];
+  public readonly levelOptions = computed<SelectOption[]>(() => [
+    { label: this.i18n.translate('NAV.CLIENT'), value: 'Client' },
+    { label: this.i18n.translate('NAV.SITE'), value: 'Site' },
+  ]);
 
   public readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: Validators.required }),

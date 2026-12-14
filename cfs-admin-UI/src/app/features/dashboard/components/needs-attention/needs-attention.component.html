@@ -1,12 +1,12 @@
 <div class="dashboard-card flex h-full flex-col p-4">
   <div class="mb-2 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2 min-w-0">
-      <h3 class="card-title truncate">Recent Alerts</h3>
+      <h3 class="card-title truncate">{{ 'DASHBOARD.RECENT_ALERTS' | translate }}</h3>
       @if (isDemo()) {
-        <span class="demo-tag" title="Sample alerts: live alerts are not available yet">Demo</span>
+        <span class="demo-tag" [title]="'DASHBOARD.DEMO_ALERTS_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span>
       }
     </div>
-    <a routerLink="/alerts" class="card-link">View All</a>
+    <a routerLink="/alerts" class="card-link">{{ 'COMMON.VIEW_ALL' | translate }}</a>
   </div>
 
   <ul class="flex flex-1 flex-col">

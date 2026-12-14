@@ -4,8 +4,8 @@
   <!-- Header -->
   <div class="mb-6 flex items-center justify-between gap-3">
     <div>
-      <h2 class="text-2xl font-black tracking-tight text-[#071330] dark:text-white">Gate Master</h2>
-      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">The yard's gates as drawn on the Yard Map: one Gate In, one Gate Out.</p>
+      <h2 class="text-2xl font-black tracking-tight text-[#071330] dark:text-white">{{ 'YARD.TAB_GATE_MASTER' | translate }}</h2>
+      <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ 'YARD.GATE_MASTER_DESC' | translate }}</p>
     </div>
   </div>
 
@@ -15,21 +15,21 @@
       <table class="w-full border-collapse text-left">
         <thead>
           <tr class="border-b border-slate-200 bg-[#f4f7fb] text-xs font-bold text-slate-800 dark:border-slate-800 dark:bg-[#17233d] dark:text-slate-200">
-            <th scope="col" class="px-6 py-4">Gate ID</th>
-            <th scope="col" class="px-6 py-4">Gate Name</th>
-            <th scope="col" class="px-6 py-4">Direction</th>
-            <th scope="col" class="px-6 py-4">Location (Lat, Lng)</th>
-            <th scope="col" class="px-6 py-4 text-right">Today</th>
-            <th scope="col" class="px-6 py-4 text-right">Total</th>
-            <th scope="col" class="px-6 py-4 text-center">Status</th>
-            <th scope="col" class="px-6 py-4 text-center">Actions</th>
+            <th scope="col" class="px-6 py-4">{{ 'YARD.GATE_ID' | translate }}</th>
+            <th scope="col" class="px-6 py-4">{{ 'YARD.GATE_NAME' | translate }}</th>
+            <th scope="col" class="px-6 py-4">{{ 'GATE_EVENTS.FILTER_DIRECTION' | translate }}</th>
+            <th scope="col" class="px-6 py-4">{{ 'YARD.LOCATION_LAT_LNG' | translate }}</th>
+            <th scope="col" class="px-6 py-4 text-right">{{ 'COMMON.TODAY' | translate }}</th>
+            <th scope="col" class="px-6 py-4 text-right">{{ 'COMMON.TOTAL' | translate }}</th>
+            <th scope="col" class="px-6 py-4 text-center">{{ 'COMMON.STATUS' | translate }}</th>
+            <th scope="col" class="px-6 py-4 text-center">{{ 'COMMON.ACTIONS' | translate }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 text-xs dark:divide-slate-800">
           @for (gate of gates(); track gate.id) {
           <tr class="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
             <td class="px-6 py-4">
-              <button type="button" (click)="onGateClick(gate)" title="View this gate on the Yard Map"
+              <button type="button" (click)="onGateClick(gate)" [title]="'YARD.VIEW_GATE_ON_MAP' | translate"
                 class="cursor-pointer font-bold text-blue-600 hover:underline dark:text-blue-400">{{ gate.gateId }}</button>
             </td>
             <td class="px-6 py-4 font-semibold text-slate-800 dark:text-slate-200">{{ gate.name }}</td>
@@ -37,7 +37,7 @@
               <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                 [class]="gate.direction === 'IN' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'">
                 <span class="material-icons text-sm">{{ gate.direction === 'IN' ? 'login' : 'logout' }}</span>
-                {{ gate.direction === 'IN' ? 'Gate In' : 'Gate Out' }}
+                {{ (gate.direction === 'IN' ? 'NAV.GATE_IN' : 'NAV.GATE_OUT') | translate }}
               </span>
             </td>
             <td class="px-6 py-4 font-mono text-[11px] text-slate-600 dark:text-slate-300">{{ gate.lat | number: '1.6-6' }}, {{ gate.lng | number: '1.6-6' }}</td>
@@ -45,21 +45,21 @@
             <td class="px-6 py-4 text-right font-semibold text-slate-700 dark:text-slate-300">{{ gate.total === null ? '—' : (gate.total | number) }}</td>
             <td class="px-6 py-4 text-center">
               <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Active
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> {{ 'STATUS.ACTIVE' | translate }}
               </span>
             </td>
             <td class="px-6 py-4 text-center">
               <button type="button" (click)="onGateClick(gate)"
                 class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-blue-600 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
                 <span class="material-icons text-sm text-blue-500">my_location</span>
-                View on Yard Map
+                {{ 'INVENTORY.LOCATE_ON_MAP' | translate }}
               </button>
             </td>
           </tr>
           } @empty {
           <tr>
             <td colspan="8" class="px-4 py-12 text-center text-sm font-semibold text-slate-500 dark:text-slate-400">
-              {{ loading() ? 'Loading gates…' : 'No gates found' }}
+              {{ (loading() ? 'YARD.LOADING_GATES' : 'YARD.NO_GATES_FOUND') | translate }}
             </td>
           </tr>
           }

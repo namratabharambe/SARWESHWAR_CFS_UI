@@ -2,18 +2,21 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { DeviceHealthItem, DeviceHealthKpi } from './device-health-alerts.models';
 
 @Component({
   selector: 'app-device-health-alerts',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   templateUrl: './device-health-alerts.component.html',
   styleUrls: ['./device-health-alerts.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DeviceHealthAlertsComponent {
   private readonly router = inject(Router);
+  private readonly i18n = inject(LocalizationService);
 
   // Top header filters
   public readonly selectedSite = signal<string>('All Sites');
@@ -216,12 +219,39 @@ export class DeviceHealthAlertsComponent {
     this.selectedSeverity.set('All Severities');
     this.selectedSite.set('All Sites');
     this.currentPage.set(1);
-    this.showToast('Filters reset.');
+    this.showToast(this.i18n.translate('ALERTS.FILTERS_RESET'));
   }
 
   public investigate(item: DeviceHealthItem): void {
-    this.showToast(`Opening diagnostics for ${item.deviceId} (${item.issue})...`);
+    this.showToast(`${this.i18n.translate('ALERTS.OPENING_DIAGNOSTICS')} ${item.deviceId} (${item.issue})...`);
     this.router.navigate(['/alerts/incident', item.id]);
+  }
+
+  public optionKey(value: string): string {
+    const m: Record<string, string> = {
+      'All Sites': 'COMMON.ALL_SITES',
+      'Last 1 Hour': 'ALERTS.RANGE_1H',
+      'Last 6 Hours': 'ALERTS.RANGE_6H',
+      'Last 24 Hours': 'ALERTS.RANGE_24H',
+      'Last 7 Days': 'ALERTS.RANGE_7D',
+      'Last 30 Days': 'ALERTS.RANGE_30D',
+      'All Device Types': 'ALERTS.OPT_ALL_DEVICE_TYPES',
+      Camera: 'ALERTS.DEVICE_CAMERA',
+      'Edge Box': 'ALERTS.DEVICE_EDGE_BOX',
+      GPS: 'ALERTS.DEVICE_GPS',
+      Tablet: 'ALERTS.DEVICE_TABLET',
+      'All Statuses': 'ALERTS.OPT_ALL_STATUSES',
+      Offline: 'ALERTS.STATUS_OFFLINE',
+      Disconnected: 'ALERTS.STATUS_DISCONNECTED',
+      Degraded: 'ALERTS.STATUS_DEGRADED',
+      Online: 'ALERTS.STATUS_ONLINE',
+      'All Severities': 'ALERTS.OPT_ALL_SEVERITIES',
+      Critical: 'ALERTS.SEVERITY_CRITICAL',
+      High: 'ALERTS.SEVERITY_HIGH',
+      Medium: 'ALERTS.SEVERITY_MEDIUM',
+      Low: 'ALERTS.SEVERITY_LOW',
+    };
+    return m[value] ?? '';
   }
 
   public backToDashboard(): void {

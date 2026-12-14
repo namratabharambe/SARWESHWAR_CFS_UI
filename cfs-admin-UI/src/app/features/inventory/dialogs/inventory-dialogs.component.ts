@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LocalizationService } from 'core/services/localization.service';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
+import { TranslatePipe } from 'shared/pipes';
 import { fmtDateTime, locationCode } from 'shared/types/inventory/inventory-view';
 import { ContainerCardComponent, printElement } from '../components/container-card/container-card.component';
 import { DOC_TYPES, HOLD_TYPES } from '../inventory-detail.data';
@@ -17,7 +19,7 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
 @Component({
   selector: 'app-inventory-dialogs',
   standalone: true,
-  imports: [FormsModule, ModalComponent, ContainerCardComponent],
+  imports: [FormsModule, ModalComponent, ContainerCardComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -59,11 +61,11 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
               <div class="flex items-center gap-3">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-red-600 text-white shadow-sm"><span class="material-icons text-2xl">lock</span></div>
                 <div>
-                  <h2 id="ch-title" class="text-lg font-black tracking-tight text-red-700 dark:text-red-300">Create Hold</h2>
-                  <p class="text-xs font-medium text-red-700/80 dark:text-red-300/80">Stops all movement and gate-out of this container until released. Fields with <span class="req">*</span> are required.</p>
+                  <h2 id="ch-title" class="text-lg font-black tracking-tight text-red-700 dark:text-red-300">{{ 'CUSTOMS.CREATE_HOLD' | translate }}</h2>
+                  <p class="text-xs font-medium text-red-700/80 dark:text-red-300/80">{{ 'INVENTORY.CREATE_HOLD_DESC_PREFIX' | translate }} <span class="req">*</span> {{ 'INVENTORY.CREATE_HOLD_DESC_SUFFIX' | translate }}</p>
                 </div>
               </div>
-              <button type="button" (click)="store.close()" aria-label="Close"
+              <button type="button" (click)="store.close()" [attr.aria-label]="'COMMON.CLOSE' | translate"
                 class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-red-200 bg-white text-red-600 hover:bg-red-100 dark:border-red-900 dark:bg-slate-900">
                 <span class="material-icons-outlined text-lg">close</span>
               </button>
@@ -71,17 +73,17 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
 
             <div class="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5 text-xs">
               @if (tried() && !reason().trim()) {
-                <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" role="alert">Please give the reason for the hold.</div>
+                <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300" role="alert">{{ 'INVENTORY.HOLD_REASON_REQUIRED' | translate }}</div>
               }
 
               <!-- 1. Container being held -->
               @if (container(); as c) {
                 <section class="sec">
-                  <p class="sec-title"><span class="material-icons-outlined text-sm">inventory_2</span>Container</p>
+                  <p class="sec-title"><span class="material-icons-outlined text-sm">inventory_2</span>{{ 'INVENTORY.CONTAINER' | translate }}</p>
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="font-mono text-lg font-black tracking-wide text-[#0f2851] dark:text-white" data-hold-container>{{ c.containerNo }}</span>
-                    @if (activeCount()) {<span class="rounded-full bg-red-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase text-red-700 dark:bg-red-950/60 dark:text-red-300">Already {{ activeCount() }} active hold{{ activeCount() > 1 ? 's' : '' }}</span>}
-                    @if (c.hazardous) {<span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase text-amber-800">Hazardous</span>}
+                    @if (activeCount()) {<span class="rounded-full bg-red-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase text-red-700 dark:bg-red-950/60 dark:text-red-300">{{ 'INVENTORY.ALREADY_ACTIVE_HOLDS' | translate:{ count: activeCount() } }}</span>}
+                    @if (c.hazardous) {<span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-extrabold uppercase text-amber-800">{{ 'INVENTORY.HAZARDOUS' | translate }}</span>}
                   </div>
                   <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
                     @for (i of info(); track i[0]) {
@@ -93,11 +95,11 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
 
               <!-- 2. Hold type -->
               <section class="sec">
-                <p class="sec-title"><span class="material-icons-outlined text-sm">category</span>Hold Type <span class="req">*</span></p>
-                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Hold type">
+                <p class="sec-title"><span class="material-icons-outlined text-sm">category</span>{{ 'CUSTOMS.HOLD_TYPE' | translate }} <span class="req">*</span></p>
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" [attr.aria-label]="'CUSTOMS.HOLD_TYPE' | translate">
                   @for (t of holdTypes; track t) {
                     <button type="button" role="radio" [attr.aria-checked]="holdType() === t" (click)="holdType.set(t)" class="type-tile" [class.on]="holdType() === t">
-                      <span class="material-icons text-[18px]">{{ holdIcon(t) }}</span>{{ t }}
+                      <span class="material-icons text-[18px]">{{ holdIcon(t) }}</span>{{ holdTypeLabel(t) | translate }}
                     </button>
                   }
                 </div>
@@ -105,27 +107,27 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
 
               <!-- 3. Hold details -->
               <section class="sec">
-                <p class="sec-title"><span class="material-icons-outlined text-sm">gpp_maybe</span>Hold details</p>
+                <p class="sec-title"><span class="material-icons-outlined text-sm">gpp_maybe</span>{{ 'INVENTORY.HOLD_DETAILS' | translate }}</p>
                 <div class="grid grid-cols-1 gap-3">
                   <div>
-                    <label class="lbl flex justify-between" for="dh-reason"><span>Reason for Hold <span class="req">*</span></span><span class="font-medium text-slate-400">{{ reason().length }}/250</span></label>
+                    <label class="lbl flex justify-between" for="dh-reason"><span>{{ 'CUSTOMS.REASON_FOR_HOLD' | translate }} <span class="req">*</span></span><span class="font-medium text-slate-400">{{ reason().length }}/250</span></label>
                     <textarea id="dh-reason" name="reason" rows="3" maxlength="250" class="fld resize-none" [class.bad]="tried() && !reason().trim()"
-                      placeholder="Why is this container held? e.g. Mis-declaration suspected, examination required" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
+                      [placeholder]="'INVENTORY.HOLD_REASON_PLACEHOLDER' | translate" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
                     <div class="mt-1.5 flex flex-wrap gap-1.5">
-                      @for (r of quickReasons; track r) {
+                      @for (r of quickReasons(); track r) {
                         <button type="button" class="chip" (click)="reason.set(r)">{{ r }}</button>
                       }
                     </div>
                   </div>
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label class="lbl" for="dh-material">Material / Cargo</label>
-                      <input id="dh-material" name="material" data-hold-material class="fld" maxlength="200" placeholder="e.g. Electronic goods, 120 cartons" [ngModel]="material()" (ngModelChange)="material.set($event)" />
-                      <p class="hint">What is inside. Filled from the container's cargo when known.</p>
+                      <label class="lbl" for="dh-material">{{ 'INVENTORY.MATERIAL_CARGO' | translate }}</label>
+                      <input id="dh-material" name="material" data-hold-material class="fld" maxlength="200" [placeholder]="'INVENTORY.MATERIAL_PLACEHOLDER' | translate" [ngModel]="material()" (ngModelChange)="material.set($event)" />
+                      <p class="hint">{{ 'INVENTORY.MATERIAL_HINT' | translate }}</p>
                     </div>
                     <div>
-                      <label class="lbl" for="dh-notes">Notes</label>
-                      <textarea id="dh-notes" name="remarks" rows="2" maxlength="500" class="fld resize-none" placeholder="BOE no., officer instructions, reference" [ngModel]="remarks()" (ngModelChange)="remarks.set($event)"></textarea>
+                      <label class="lbl" for="dh-notes">{{ 'INVENTORY.NOTES' | translate }}</label>
+                      <textarea id="dh-notes" name="remarks" rows="2" maxlength="500" class="fld resize-none" [placeholder]="'INVENTORY.NOTES_PLACEHOLDER' | translate" [ngModel]="remarks()" (ngModelChange)="remarks.set($event)"></textarea>
                     </div>
                   </div>
                 </div>
@@ -133,79 +135,79 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
 
               <!-- What happens -->
               <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[11.5px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-500/10 dark:text-amber-200">
-                <p class="mb-1 flex items-center gap-1.5 font-extrabold"><span class="material-icons text-base">info</span>After you create the hold</p>
+                <p class="mb-1 flex items-center gap-1.5 font-extrabold"><span class="material-icons text-base">info</span>{{ 'INVENTORY.AFTER_CREATE_HOLD' | translate }}</p>
                 <ul class="ml-6 list-disc space-y-0.5 font-medium">
-                  <li>The container shows <b>On Hold</b> in Inventory and a red <b>{{ holdType() }}</b> banner on its page.</li>
-                  <li>Moving and gating it out are blocked.</li>
-                  <li>Only a customs officer can release it (Customs Holds or the container page).</li>
+                  <li>{{ 'INVENTORY.HOLD_EFFECT_1' | translate:{ type: (holdTypeLabel(holdType()) | translate) } }}</li>
+                  <li>{{ 'INVENTORY.HOLD_EFFECT_2' | translate }}</li>
+                  <li>{{ 'INVENTORY.HOLD_EFFECT_3' | translate }}</li>
                 </ul>
               </div>
             </div>
 
             <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
               <button type="button" (click)="store.close()"
-                class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Cancel</button>
+                class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ 'COMMON.CANCEL' | translate }}</button>
               <button type="submit" data-create-hold-submit
                 class="flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-6 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-red-700 active:scale-95">
-                <span class="material-icons text-sm">lock</span>Create Hold
+                <span class="material-icons text-sm">lock</span>{{ 'CUSTOMS.CREATE_HOLD' | translate }}
               </button>
             </div>
           </form>
         </div>
       }
       @case ('releaseHold') {
-        <app-modal title="Release Hold" size="sm" (closed)="store.close()">
+        <app-modal [title]="'CUSTOMS.RELEASE_HOLD' | translate" size="sm" (closed)="store.close()">
           <div class="flex flex-col items-center gap-3 text-center text-xs">
             <span class="material-icons text-4xl text-amber-500">warning</span>
-            <p class="font-bold text-slate-800 dark:text-slate-100">Are you sure you want to release this hold?</p>
-            <p>Hold Ref: <b>{{ holdRef() }}</b><br />Type: <b>{{ holdKind() }}</b></p>
+            <p class="font-bold text-slate-800 dark:text-slate-100">{{ 'INVENTORY.RELEASE_CONFIRM' | translate }}</p>
+            <p>{{ 'INVENTORY.HOLD_REF' | translate }}: <b>{{ holdRef() }}</b><br />{{ 'FILTER.TYPE' | translate }}: <b>{{ holdKind() }}</b></p>
             <label class="flex w-full flex-col gap-1.5 text-left">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Release Note <span class="font-medium normal-case tracking-normal text-slate-400">(optional)</span></span>
-              <textarea name="releaseNote" data-release-note rows="2" maxlength="500" [class]="field + ' !h-auto py-2 resize-none'" placeholder="e.g. Examination done, Out of Charge given" [ngModel]="releaseNote()" (ngModelChange)="releaseNote.set($event)"></textarea>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'CUSTOMS.RELEASE_NOTE' | translate }} <span class="font-medium normal-case tracking-normal text-slate-400">({{ 'COMMON.OPTIONAL' | translate }})</span></span>
+              <textarea name="releaseNote" data-release-note rows="2" maxlength="500" [class]="field + ' !h-auto py-2 resize-none'" [placeholder]="'INVENTORY.RELEASE_NOTE_PLACEHOLDER' | translate" [ngModel]="releaseNote()" (ngModelChange)="releaseNote.set($event)"></textarea>
             </label>
-            <div class="flex gap-2"><button type="button" [class]="ghost" (click)="store.close()">Cancel</button><button type="button" [class]="yellow" (click)="releaseHold()">Release Hold</button></div>
+            <div class="flex gap-2"><button type="button" [class]="ghost" (click)="store.close()">{{ 'COMMON.CANCEL' | translate }}</button><button type="button" [class]="yellow" (click)="releaseHold()">{{ 'CUSTOMS.RELEASE_HOLD' | translate }}</button></div>
           </div>
         </app-modal>
       }
       @case ('moveRestriction') {
-        <app-modal title="Move Restriction Warning" size="sm" (closed)="store.close()">
+        <app-modal [title]="'INVENTORY.MOVE_RESTRICTION_TITLE' | translate" size="sm" (closed)="store.close()">
           <div class="flex flex-col items-center gap-3 text-center text-xs">
             <span class="material-icons text-4xl text-red-600">error</span>
-            <p class="font-bold text-slate-800 dark:text-slate-100">This container has an active hold.<br />Movement is restricted until the hold is released.</p>
-            <button type="button" [class]="red + ' w-full'" (click)="store.close()">OK</button>
+            <p class="font-bold text-slate-800 dark:text-slate-100">{{ 'INVENTORY.MOVE_RESTRICTION_BODY' | translate }}</p>
+            <button type="button" [class]="red + ' w-full'" (click)="store.close()">{{ 'COMMON.OK' | translate }}</button>
           </div>
         </app-modal>
       }
       @case ('missingDoc') {
-        <app-modal title="Missing Document Alert" size="sm" (closed)="store.close()">
+        <app-modal [title]="'INVENTORY.MISSING_DOC_TITLE' | translate" size="sm" (closed)="store.close()">
           <div class="flex flex-col items-center gap-3 text-center text-xs">
             <span class="material-icons text-4xl text-amber-500">warning</span>
-            <p class="font-bold text-slate-800 dark:text-slate-100">Missing Document Alert</p>
-            <p>Required document is missing. BOE document is not available for this container.</p>
+            <p class="font-bold text-slate-800 dark:text-slate-100">{{ 'INVENTORY.MISSING_DOC_TITLE' | translate }}</p>
+            <p>{{ 'INVENTORY.MISSING_DOC_BODY' | translate }}</p>
             <div class="flex gap-2">
-              <label [class]="blue + ' inline-flex items-center'">Upload Document<input type="file" class="sr-only" accept=".pdf,image/*" (change)="uploadBoe($event)" /></label>
-              <button type="button" class="cursor-pointer px-2 text-xs font-bold text-brand" (click)="store.close()">Remind Later</button>
+              <label [class]="blue + ' inline-flex items-center'">{{ 'INVENTORY.UPLOAD_DOCUMENT' | translate }}<input type="file" class="sr-only" accept=".pdf,image/*" (change)="uploadBoe($event)" /></label>
+              <button type="button" class="cursor-pointer px-2 text-xs font-bold text-brand" (click)="store.close()">{{ 'INVENTORY.REMIND_LATER' | translate }}</button>
             </div>
           </div>
         </app-modal>
       }
       @case ('printCard') {
-        <app-modal title="Print Container Card" size="xl" (closed)="store.close()">
+        <app-modal [title]="'INVENTORY.PRINT_CONTAINER_CARD' | translate" size="xl" (closed)="store.close()">
           @if (container(); as c) {
             <div #cardHost><app-container-card [c]="c" /></div>
-            <div class="mt-3 flex justify-end gap-2"><button type="button" [class]="ghost" (click)="store.close()">Cancel</button><button type="button" [class]="yellow" (click)="print()">Print</button></div>
+            <div class="mt-3 flex justify-end gap-2"><button type="button" [class]="ghost" (click)="store.close()">{{ 'COMMON.CANCEL' | translate }}</button><button type="button" [class]="yellow" (click)="print()">{{ 'COMMON.PRINT' | translate }}</button></div>
           }
         </app-modal>
       }
       @case ('saveFilter') {
-        <app-modal title="Save Filter" size="sm" (closed)="store.close()">
+        <app-modal [title]="'INVENTORY.SAVE_FILTER' | translate" size="sm" (closed)="store.close()">
           <form class="flex flex-col gap-3 text-xs font-bold" (ngSubmit)="saveFilter()">
-            <label class="flex flex-col gap-1">Filter Name
+            <label class="flex flex-col gap-1">{{ 'INVENTORY.FILTER_NAME' | translate }}
               <input name="name" [class]="field" placeholder="Import Containers - April" [ngModel]="filterName()" (ngModelChange)="filterName.set($event)" />
-              @if (tried() && !filterName().trim()) {<span class="font-semibold text-red-600">Enter a name.</span>}
+              @if (tried() && !filterName().trim()) {<span class="font-semibold text-red-600">{{ 'INVENTORY.ENTER_NAME' | translate }}</span>}
             </label>
-            <label class="flex items-center gap-2 font-medium"><input type="checkbox" name="def" [ngModel]="isDefault()" (ngModelChange)="isDefault.set($event)" />Set as default view</label>
-            <div class="flex justify-end gap-2"><button type="button" [class]="ghost" (click)="store.close()">Cancel</button><button type="submit" [class]="yellow">Save View</button></div>
+            <label class="flex items-center gap-2 font-medium"><input type="checkbox" name="def" [ngModel]="isDefault()" (ngModelChange)="isDefault.set($event)" />{{ 'INVENTORY.SET_DEFAULT_VIEW' | translate }}</label>
+            <div class="flex justify-end gap-2"><button type="button" [class]="ghost" (click)="store.close()">{{ 'COMMON.CANCEL' | translate }}</button><button type="submit" [class]="yellow">{{ 'INVENTORY.SAVE_VIEW' | translate }}</button></div>
           </form>
         </app-modal>
       }
@@ -214,8 +216,20 @@ const FIELD = 'h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-
 })
 export class InventoryDialogsComponent {
   public readonly store = inject(InventoryStoreService);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly holdTypes = HOLD_TYPES;
+  public holdTypeLabel(t: string): string {
+    return (
+      {
+        'Customs Hold': 'CUSTOMS.TYPE_CUSTOMS',
+        'Damage Hold': 'CUSTOMS.TYPE_DAMAGE',
+        'Finance Hold': 'CUSTOMS.TYPE_FINANCE',
+        'Operational Hold': 'CUSTOMS.TYPE_OPERATIONAL',
+        'Inspection Hold': 'CUSTOMS.TYPE_INSPECTION',
+      }[t] ?? t
+    );
+  }
   /** Icon per hold type (Create Hold tiles). */
   public holdIcon(t: string): string {
     return ({ 'Customs Hold': 'policy', 'Damage Hold': 'report_problem', 'Finance Hold': 'payments', 'Operational Hold': 'engineering', 'Inspection Hold': 'search' } as Record<string, string>)[t] ?? 'lock';
@@ -236,20 +250,26 @@ export class InventoryDialogsComponent {
   public readonly tried = signal(false);
 
   /** Common customs reasons, one click to fill Reason. */
-  public readonly quickReasons = ['Examination required', 'Mis-declaration suspected', 'Documents pending (BOE)', 'Duty unpaid', 'Restricted / prohibited goods check'];
+  public readonly quickReasons = computed(() => [
+    this.i18n.translate('INVENTORY.REASON_EXAMINATION'),
+    this.i18n.translate('INVENTORY.REASON_MISDECLARATION'),
+    this.i18n.translate('INVENTORY.REASON_DOCS_PENDING'),
+    this.i18n.translate('INVENTORY.REASON_DUTY_UNPAID'),
+    this.i18n.translate('INVENTORY.REASON_RESTRICTED_GOODS'),
+  ]);
   /** Container facts shown in Create Hold, so the officer is sure it is the right box. */
   public readonly info = computed<[string, string][]>(() => {
     const c = this.container();
     if (!c) return [];
     return [
-      ['Size / Type', c.sizeType || '—'],
-      ['Shipping Line', c.line || '—'],
-      ['Location', this.slot() || '—'],
-      ['Days in Yard', c.daysInYard != null ? String(c.daysInYard) : '—'],
-      ['Gate In', this.gateIn() || '—'],
-      ['Customer', c.customerName || '—'],
+      [this.i18n.translate('GATE_EVENTS.COL_SIZE_TYPE'), c.sizeType || '—'],
+      [this.i18n.translate('FILTER.LINE'), c.line || '—'],
+      [this.i18n.translate('TABLE.LOCATION'), this.slot() || '—'],
+      [this.i18n.translate('INVENTORY.DAYS_IN_YARD'), c.daysInYard != null ? String(c.daysInYard) : '—'],
+      [this.i18n.translate('TABLE.GATE_IN'), this.gateIn() || '—'],
+      [this.i18n.translate('FILTER.CUSTOMER'), c.customerName || '—'],
       ['CHA', c.cha || '—'],
-      ['Cargo', c.cargoType || c.fullEmpty || '—'],
+      [this.i18n.translate('INVENTORY.CARGO'), c.cargoType || c.fullEmpty || '—'],
     ];
   });
   public readonly activeCount = computed(() => {

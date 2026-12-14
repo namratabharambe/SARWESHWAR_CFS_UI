@@ -1,0 +1,59 @@
+<app-sa-page-header
+  [crumbs]="['NAV.HOME' | translate, 'SUPER_ADMIN.ADMINISTRATION' | translate, 'SUPER_ADMIN.NAV_PLANS' | translate]"
+  [title]="'SUPER_ADMIN.NAV_PLANS' | translate"
+  [subtitle]="'SUPER_ADMIN.PLANS_SUBTITLE' | translate">
+  <button type="button" class="btn btn--primary" (click)="form.set({ plan: null })"><span class="material-icons">add</span>{{ 'SUPER_ADMIN.CREATE_PLAN' | translate }}</button>
+</app-sa-page-header>
+
+@if (plans().length) {
+  <section class="cards" [attr.aria-label]="'SUPER_ADMIN.NAV_PLANS' | translate">
+    @for (p of plans(); track p.id; let i = $index) {
+      <article class="plan" [class.is-off]="p.status === 'Inactive'" [style.--i]="i">
+        <header>
+          <span class="ic"><span class="material-icons-outlined">workspace_premium</span></span>
+          <h3>{{ p.name }}</h3>
+          <app-sa-status-badge [label]="(p.status === 'Active' ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate" [tone]="p.status === 'Active' ? 'success' : 'neutral'" />
+        </header>
+
+        <p class="desc">{{ p.description || ('SUPER_ADMIN.NO_DESC_ADDED' | translate) }}</p>
+
+        <div class="price"><strong>{{ '$' + p.price.toLocaleString('en-US') }}</strong><span>/ {{ per(p.billing) | translate }}</span></div>
+
+        <ul class="limits">
+          <li><span class="material-icons-outlined">location_on</span>{{ limit(p.maxSites, 'sites') }}</li>
+          <li><span class="material-icons-outlined">group</span>{{ limit(p.maxUsers, 'users') }}</li>
+        </ul>
+
+        @if (p.features.length) {
+          <ul class="feat">
+            @for (f of p.features; track $index) {
+              <li><span class="material-icons">check_circle</span>{{ f }}</li>
+            }
+          </ul>
+        } @else {
+          <p class="nofeat">{{ 'SUPER_ADMIN.NO_FEATURES_LISTED' | translate }}</p>
+        }
+
+        <footer>
+          <button type="button" class="btn" (click)="form.set({ plan: p })"><span class="material-icons">edit</span>{{ 'COMMON.EDIT' | translate }}</button>
+          <button type="button" class="btn btn--danger" (click)="deleting.set(p)"><span class="material-icons">delete</span>{{ 'COMMON.DELETE' | translate }}</button>
+        </footer>
+      </article>
+    }
+  </section>
+} @else {
+  <section class="empty" aria-live="polite">
+    <span class="material-icons-outlined">workspace_premium</span>
+    <h2>{{ 'SUPER_ADMIN.NO_PLANS_TITLE' | translate }}</h2>
+    <p [innerHTML]="'SUPER_ADMIN.NO_PLANS_DESC' | translate"></p>
+  </section>
+}
+
+@if (form(); as f) {
+  <app-sa-plan-form [plan]="f.plan" (saved)="save($event)" (closed)="form.set(null)" />
+}
+
+@if (deleting(); as d) {
+  <app-sa-confirm [title]="'SUPER_ADMIN.DELETE_PLAN' | translate" [message]="'SUPER_ADMIN.DELETE_PLAN_CONFIRM' | translate:{ name: d.name }" [confirmLabel]="'COMMON.DELETE' | translate" [danger]="true"
+    (confirmed)="confirmDelete()" (cancelled)="deleting.set(null)" />
+}

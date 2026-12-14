@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { YardMapComponent } from './yard-map.component';
 import { YardMapService, slotUsage } from './yard-map.service';
-import { ZoneStore } from './Components/zone-category-master/zone-store.service';
+import { ZoneStore } from './components/zone-category-master/zone-store.service';
 
 const SAMPLE_API_SPOTS = [
   {

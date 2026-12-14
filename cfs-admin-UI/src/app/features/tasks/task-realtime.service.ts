@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { environment } from 'environment/environment';
 import { TaskNotifier } from './task-notifier';

@@ -1,12 +1,12 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { catchError, map, Observable, of, shareReplay, Subscription, tap } from 'rxjs';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { DashboardService } from '../dashboard/services/dashboard.service';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { InventoryService } from 'shared/services/inventory.service';
-import { parseAnyDate, uniqueVisits } from 'shared/utils/date-filter.util';
-import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
+import { parseAnyDate, uniqueVisits } from 'shared/utility/date-filter.util';
+import { DWELL_BUCKETS } from 'shared/utility/dwell-tiers';
 import { fmtDateTime } from 'shared/types/inventory/inventory-view';
 import { MoveStep } from './inventory-detail.data';
 

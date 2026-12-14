@@ -42,20 +42,19 @@
         <!-- 1. Task Type Selector Strip: Pickup & Drop -->
         <div>
           <label class="mb-2.5 block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            1. Select Task Type
+            {{ 'TASKS.STEP_SELECT_TYPE' | translate }}
           </label>
           <div class="grid grid-cols-2 gap-3">
-            @for (t of taskTypes; track t.type) {
+            @for (t of taskTypes(); track t.type) {
               <button
                 type="button"
                 (click)="selectTaskType(t.type)"
                 class="flex items-center justify-center gap-2.5 rounded-2xl border p-3.5 text-xs font-bold transition-all duration-150 cursor-pointer"
-                [ngClass]="{
-                  'border-brand bg-brand/10 text-brand shadow-sm ring-2 ring-brand/25 dark:border-brand dark:bg-brand/20 dark:text-[#a5affd]':
-                    selectedTaskType() === t.type,
-                  'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-800/40 dark:text-gray-300 dark:hover:bg-gray-800':
-                    selectedTaskType() !== t.type,
-                }">
+                [class]="
+                  selectedTaskType() === t.type
+                    ? 'border-brand bg-brand/10 text-brand shadow-sm ring-2 ring-brand/25 dark:border-brand dark:bg-brand/20 dark:text-[#a5affd]'
+                    : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-800/40 dark:text-gray-300 dark:hover:bg-gray-800'
+                ">
                 <span
                   class="material-icons-outlined text-xl"
                   [class.text-brand]="selectedTaskType() === t.type"
@@ -72,14 +71,14 @@
         <div
           class="space-y-4 rounded-2xl border border-gray-100 bg-gray-50/40 p-4 dark:border-gray-800 dark:bg-gray-800/20">
           <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            2. Container & Booking Details
+            {{ 'TASKS.STEP_CONTAINER_BOOKING' | translate }}
           </label>
 
           <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3">
             <!-- Container Number -->
             <div>
               <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Container No. <span class="text-rose-500">*</span>
+                {{ 'TABLE.CONTAINER_NO' | translate }} <span class="text-rose-500">*</span>
               </label>
               <input
                 type="text"
@@ -92,22 +91,22 @@
             <!-- Size / Type -->
             <div>
               <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Container Size / Type
+                {{ 'TASKS.CONTAINER_SIZE_TYPE' | translate }}
               </label>
               <app-dropdown
                 [value]="sizeType()"
                 (valueChange)="sizeType.set($event)"
-                [options]="sizeOptions"
+                [options]="sizeOptions()"
                 size="sm"
                 [fullWidth]="true"
                 [searchable]="true"
-                placeholder="Select container size / type" />
+                [placeholder]="'TASKS.SELECT_SIZE_TYPE' | translate" />
             </div>
 
             <!-- Booking No. -->
             <div>
               <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Booking / BL Reference
+                {{ 'TASKS.BOOKING_BL_REF' | translate }}
               </label>
               <input
                 type="text"
@@ -120,19 +119,19 @@
             <!-- Cargo Type -->
             <div>
               <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Cargo Description
+                {{ 'TASKS.CARGO_DESCRIPTION' | translate }}
               </label>
               <input
                 type="text"
                 [ngModel]="cargoType()"
                 (ngModelChange)="cargoType.set($event)"
-                placeholder="e.g. Industrial Machinery"
+                [placeholder]="'TASKS.CARGO_DESC_PLACEHOLDER' | translate"
                 class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
             </div>
 
             <!-- Gross Weight -->
             <div>
-              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300"> Gross Weight </label>
+              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ 'TASKS.GROSS_WEIGHT' | translate }}</label>
               <input
                 type="text"
                 [ngModel]="grossWeight()"
@@ -144,7 +143,7 @@
             <!-- Seal Number -->
             <div>
               <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Customs / Line Seal
+                {{ 'TASKS.CUSTOMS_LINE_SEAL' | translate }}
               </label>
               <input
                 type="text"
@@ -160,7 +159,7 @@
         <div
           class="space-y-4 rounded-2xl border border-gray-100 bg-gray-50/40 p-4 dark:border-gray-800 dark:bg-gray-800/20">
           <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            3. Routing & Location Assignment
+            {{ 'TASKS.STEP_ROUTING' | translate }}
           </label>
 
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -168,32 +167,32 @@
             <div>
               <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-gray-700 dark:text-gray-300">
                 <span class="h-2 w-2 rounded-full bg-blue-500"></span>
-                <span>From Location (Origin) <span class="text-rose-500">*</span></span>
+                <span>{{ 'TASKS.FROM_LOCATION_ORIGIN' | translate }} <span class="text-rose-500">*</span></span>
               </label>
               <app-dropdown
                 [value]="fromLocation()"
                 (valueChange)="fromLocation.set($event)"
-                [options]="locationOptions"
+                [options]="locationOptions()"
                 size="sm"
                 [fullWidth]="true"
                 [searchable]="true"
-                placeholder="Select origin location" />
+                [placeholder]="'TASKS.SELECT_ORIGIN' | translate" />
             </div>
 
             <!-- To Location -->
             <div>
               <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-gray-700 dark:text-gray-300">
                 <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                <span>To Location (Destination) <span class="text-rose-500">*</span></span>
+                <span>{{ 'TASKS.TO_LOCATION_DEST' | translate }} <span class="text-rose-500">*</span></span>
               </label>
               <app-dropdown
                 [value]="toLocation()"
                 (valueChange)="toLocation.set($event)"
-                [options]="locationOptions"
+                [options]="locationOptions()"
                 size="sm"
                 [fullWidth]="true"
                 [searchable]="true"
-                placeholder="Select destination location" />
+                [placeholder]="'TASKS.SELECT_DEST' | translate" />
             </div>
           </div>
         </div>
@@ -202,58 +201,58 @@
         <div
           class="space-y-4 rounded-2xl border border-gray-100 bg-gray-50/40 p-4 dark:border-gray-800 dark:bg-gray-800/20">
           <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            4. Equipment, Operator & SLA Priority
+            {{ 'TASKS.STEP_DISPATCH' | translate }}
           </label>
 
           <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-4">
             <!-- Equipment -->
             <div>
-              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300"> Equipment </label>
+              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ 'TABLE.EQUIPMENT' | translate }}</label>
               <app-dropdown
                 [value]="equipment()"
                 (valueChange)="equipment.set($event)"
-                [options]="equipmentOptions"
+                [options]="equipmentOptions()"
                 size="sm"
                 [fullWidth]="true"
                 [searchable]="true"
-                placeholder="Select equipment" />
+                [placeholder]="'TASKS.SELECT_EQUIPMENT' | translate" />
             </div>
 
             <!-- Operator -->
             <div>
-              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300"> Assign Operator </label>
+              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ 'TASKS.ASSIGN_OPERATOR' | translate }}</label>
               <app-dropdown
                 [value]="operator()"
                 (valueChange)="operator.set($event)"
-                [options]="operatorOptions"
+                [options]="operatorOptions()"
                 size="sm"
                 [fullWidth]="true"
                 [searchable]="true"
-                placeholder="Select operator" />
+                [placeholder]="'TASKS.SELECT_OPERATOR' | translate" />
             </div>
 
             <!-- Priority -->
             <div>
-              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300"> Priority </label>
+              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ 'COMMON.PRIORITY' | translate }}</label>
               <app-dropdown
                 [value]="priority()"
                 (valueChange)="priority.set($event)"
-                [options]="priorityOptions"
+                [options]="priorityOptions()"
                 size="sm"
                 [fullWidth]="true"
-                placeholder="Select priority" />
+                [placeholder]="'TASKS.SELECT_PRIORITY' | translate" />
             </div>
 
             <!-- Target SLA -->
             <div>
-              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300"> Target SLA Time </label>
+              <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ 'TASKS.TARGET_SLA_TIME' | translate }}</label>
               <app-dropdown
                 [value]="slaMinutes()"
                 (valueChange)="slaMinutes.set($event)"
-                [options]="slaOptions"
+                [options]="slaOptions()"
                 size="sm"
                 [fullWidth]="true"
-                placeholder="Select target SLA" />
+                [placeholder]="'TASKS.SELECT_TARGET_SLA' | translate" />
             </div>
           </div>
 
@@ -268,20 +267,20 @@
                   [ngModel]="isHazardous()"
                   (ngModelChange)="isHazardous.set($event)"
                   class="h-4 w-4 rounded border-gray-300 text-rose-600 focus:ring-rose-500 dark:border-gray-600 dark:bg-gray-800" />
-                <span>⚠️ Hazardous / Dangerous Goods (DG)</span>
+                <span>⚠️ {{ 'TASKS.HAZARDOUS_DG_LABEL' | translate }}</span>
               </label>
             </div>
 
             <!-- Operational Notes -->
             <div class="sm:col-span-2">
               <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Dispatcher Notes & Instructions
+                {{ 'TASKS.DISPATCHER_NOTES_LABEL' | translate }}
               </label>
               <input
                 type="text"
                 [ngModel]="notes()"
                 (ngModelChange)="notes.set($event)"
-                placeholder="e.g. Priority offload at Block C for customs verification."
+                [placeholder]="'TASKS.NOTES_PLACEHOLDER' | translate"
                 class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white" />
             </div>
           </div>

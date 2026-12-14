@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { effect, signal } from '@angular/core';
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { UserService } from 'shared/services/user.service';
 import { MyProfileService } from './my-profile.service';
 

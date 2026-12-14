@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { AlertDialogs } from '../../dialogs/alert-dialogs';
 import { AlertGridItem, AlertSeverity, AlertStatus } from './alerts-grid.models';
 
@@ -11,7 +13,7 @@ const SITE = 'Sarveshwar CFS';
 @Component({
   selector: 'app-alerts-grid',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   templateUrl: './alerts-grid.component.html',
   styleUrls: ['./alerts-grid.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,13 +21,14 @@ const SITE = 'Sarveshwar CFS';
 export class AlertsGridComponent {
   private readonly router = inject(Router);
   private readonly dialogs = inject(AlertDialogs);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly rowActions = [
-    { kind: 'ack' as const, label: 'Acknowledge' },
-    { kind: 'snooze' as const, label: 'Snooze' },
-    { kind: 'assign' as const, label: 'Assign' },
-    { kind: 'resolve' as const, label: 'Resolve' },
-    { kind: 'resend' as const, label: 'Resend Notification' },
+    { kind: 'ack' as const, label: 'ALERTS.ACKNOWLEDGE' },
+    { kind: 'snooze' as const, label: 'ALERTS.SNOOZE' },
+    { kind: 'assign' as const, label: 'TASKS.ASSIGN' },
+    { kind: 'resolve' as const, label: 'ALERTS.RESOLVE' },
+    { kind: 'resend' as const, label: 'ALERTS.DIALOG_RESEND_TITLE' },
   ];
 
   /** Row menu (fixed position so the table's scroll area never clips it). */
@@ -64,7 +67,7 @@ export class AlertsGridComponent {
 
   public showPreview(a: AlertGridItem, e: MouseEvent): void {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    this.dialogs.preview.set({ title: `${a.alertType} Alert`, text: a.description, location: `${a.site} · ${a.sourceDevice}`, x: r.left, y: r.bottom + 6 });
+    this.dialogs.preview.set({ title: `${a.alertType} ${this.i18n.translate('ALERTS.ALERT_WORD')}`, text: a.description, location: `${a.site} · ${a.sourceDevice}`, x: r.left, y: r.bottom + 6 });
   }
   public hidePreview(): void {
     this.dialogs.preview.set(null);
@@ -125,16 +128,43 @@ export class AlertsGridComponent {
   /** Filter panel: hidden until the Filters button is pressed. */
   public readonly filtersOpen = signal(false);
   public readonly filterDefs = [
-    { label: 'Severity', sig: this.selectedSeverity, opts: this.severityOptions, all: 'All Severities' },
-    { label: 'Alert Type', sig: this.selectedAlertType, opts: this.alertTypeOptions, all: 'All Types' },
-    { label: 'Module', sig: this.selectedModule, opts: this.moduleOptions, all: 'All Modules' },
-    { label: 'Source Device', sig: this.selectedSourceDevice, opts: this.sourceDeviceOptions, all: 'All Devices' },
-    { label: 'Site', sig: this.selectedSite, opts: this.siteOptions, all: 'All Sites' },
-    { label: 'Time Range', sig: this.selectedTimeRange, opts: this.timeRangeOptions, all: 'Last 24 Hours' },
-    { label: 'Status', sig: this.selectedStatus, opts: this.statusOptions, all: 'All Statuses' },
-    { label: 'Acknowledged By', sig: this.selectedAckBy, opts: this.ackByOptions, all: 'All Users' },
+    { label: 'ALERTS.COL_SEVERITY', sig: this.selectedSeverity, opts: this.severityOptions, all: 'All Severities' },
+    { label: 'ALERTS.COL_ALERT_TYPE', sig: this.selectedAlertType, opts: this.alertTypeOptions, all: 'All Types' },
+    { label: 'ALERTS.COL_MODULE', sig: this.selectedModule, opts: this.moduleOptions, all: 'All Modules' },
+    { label: 'ALERTS.COL_SOURCE_DEVICE', sig: this.selectedSourceDevice, opts: this.sourceDeviceOptions, all: 'All Devices' },
+    { label: 'COMMON.SITE', sig: this.selectedSite, opts: this.siteOptions, all: 'All Sites' },
+    { label: 'ALERTS.TIME_RANGE', sig: this.selectedTimeRange, opts: this.timeRangeOptions, all: 'Last 24 Hours' },
+    { label: 'COMMON.STATUS', sig: this.selectedStatus, opts: this.statusOptions, all: 'All Statuses' },
+    { label: 'ALERTS.ACKNOWLEDGED_BY', sig: this.selectedAckBy, opts: this.ackByOptions, all: 'All Users' },
   ];
   public readonly activeFilterCount = computed(() => this.filterDefs.filter((f) => f.sig() !== f.all).length);
+
+  public optionKey(value: string): string {
+    const m: Record<string, string> = {
+      'All Severities': 'ALERTS.OPT_ALL_SEVERITIES',
+      Critical: 'ALERTS.SEVERITY_CRITICAL',
+      High: 'ALERTS.SEVERITY_HIGH',
+      Medium: 'ALERTS.SEVERITY_MEDIUM',
+      Low: 'ALERTS.SEVERITY_LOW',
+      'All Types': 'ALERTS.OPT_ALL_TYPES',
+      'All Modules': 'ALERTS.OPT_ALL_MODULES',
+      'All Devices': 'ALERTS.OPT_ALL_DEVICES',
+      'All Sites': 'COMMON.ALL_SITES',
+      'All Statuses': 'ALERTS.OPT_ALL_STATUSES',
+      Open: 'ALERTS.STATUS_OPEN',
+      'In Progress': 'ALERTS.STATUS_IN_PROGRESS',
+      Acknowledged: 'ALERTS.STATUS_ACKNOWLEDGED',
+      Resolved: 'ALERTS.STATUS_RESOLVED',
+      'All Users': 'ALERTS.OPT_ALL_USERS',
+      Unassigned: 'COMMON.UNASSIGNED',
+      'Last 1 Hour': 'ALERTS.RANGE_1H',
+      'Last 6 Hours': 'ALERTS.RANGE_6H',
+      'Last 24 Hours': 'ALERTS.RANGE_24H',
+      'Last 7 Days': 'ALERTS.RANGE_7D',
+      'Last 30 Days': 'ALERTS.RANGE_30D',
+    };
+    return m[value] ?? '';
+  }
 
   // Master Dataset exactly matching the user mockup
   public readonly masterAlerts = signal<AlertGridItem[]>([
@@ -377,7 +407,18 @@ export class AlertsGridComponent {
 
   public exportAlerts(): void {
     const alerts = this.filteredAlerts();
-    const headers = ['Alert ID', 'Time', 'Severity', 'Alert Type', 'Module', 'Description', 'Source Device', 'Site', 'Status', 'Ack By'];
+    const headers = [
+      this.i18n.translate('ALERTS.COL_ALERT_ID'),
+      this.i18n.translate('ALERTS.COL_TIME'),
+      this.i18n.translate('ALERTS.COL_SEVERITY'),
+      this.i18n.translate('ALERTS.COL_ALERT_TYPE'),
+      this.i18n.translate('ALERTS.COL_MODULE'),
+      this.i18n.translate('COMMON.DESCRIPTION'),
+      this.i18n.translate('ALERTS.COL_SOURCE_DEVICE'),
+      this.i18n.translate('COMMON.SITE'),
+      this.i18n.translate('COMMON.STATUS'),
+      this.i18n.translate('ALERTS.COL_ACK_BY'),
+    ];
     const rows = alerts.map((a) => [a.id, a.time, a.severity, a.alertType, a.module, `"${a.description}"`, a.sourceDevice, a.site, a.status, a.ackBy]);
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);

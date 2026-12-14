@@ -6,8 +6,8 @@ import { Subject, Subscription, debounceTime, distinctUntilChanged, switchMap } 
 import { ContainerSearch, Found } from '../../container-search';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { slotLabel } from '../../../yard-map/yard-map.service';
-import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
+import { slotLabel } from 'app/features/yard-map/yard-map.service';
+import { EquipmentStore } from 'app/features/yard-map/components/equipment-master/equipment.store';
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { TaskBoardComponent } from '../board/board.component';
@@ -15,6 +15,8 @@ import { PageHeaderComponent, TaskActionsComponent } from '../../dialogs/task-he
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { AssignDialogComponent, CancelDialogComponent } from '../../dialogs/task-dialogs';
 import { TaskHistoryComponent } from '../../dialogs/task-history';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 import { PRIORITIES, STATUSES, Task, TaskRef, TaskStore, TYPES, apiError, taskLines } from '../../task-store';
 import { TaskApi, TaskQuery, statusOut } from '../../task-api';
 import { TaskPrefs } from '../../task-prefs';
@@ -54,7 +56,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
 @Component({
   selector: 'app-task-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, TaskHistoryComponent, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, TaskBoardComponent, PaginationComponent],
+  imports: [FormsModule, RouterLink, TaskHistoryComponent, AssignDialogComponent, CancelDialogComponent, DropdownComponent, DateRangePickerComponent, PageHeaderComponent, TaskActionsComponent, TaskBoardComponent, PaginationComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -168,11 +170,11 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
       @if (embedded()) {
         @if (showTitle()) {
         <header class="flex min-h-11 items-center justify-between gap-2">
-          <h2 class="text-xl font-extrabold tracking-tight text-[#0f2851] dark:text-white">Task List</h2>
+          <h2 class="text-xl font-extrabold tracking-tight text-[#0f2851] dark:text-white">{{ 'TASKS.TASK_LIST' | translate }}</h2>
         </header>
         }
       } @else {
-        <app-page-header title="Task List Grid with Filters">
+        <app-page-header [title]="'TASKS.TASK_LIST_GRID_TITLE' | translate">
           <app-task-actions />
         </app-page-header>
       }
@@ -182,9 +184,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <div class="relative flex min-w-[260px] max-w-lg flex-1 items-center">
             <span class="material-icons-outlined pointer-events-none absolute left-3 text-base text-slate-400">search</span>
-            <input type="text" [ngModel]="applied().q" (ngModelChange)="onSearch($event)" placeholder="Search by task, container, operator..."
+            <input type="text" [ngModel]="applied().q" (ngModelChange)="onSearch($event)" [placeholder]="'TASKS.SEARCH_LIST_PLACEHOLDER' | translate"
               class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
-            @if (applied().q) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="onSearch('')" aria-label="Clear search">✕</button>}
+            @if (applied().q) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="onSearch('')" [attr.aria-label]="'TASKS.CLEAR_SEARCH' | translate">✕</button>}
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5" (click)="$event.stopPropagation()">
@@ -192,26 +194,26 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
               class="flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all"
               [class]="showFilters() || activeFilterCount() > 0 ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'">
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
-              <span>Filters</span>
+              <span>{{ 'COMMON.FILTERS' | translate }}</span>
               @if (activeFilterCount() > 0) {<span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>}
               <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showFilters()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
             </button>
             @if (activeFilterCount() > 0 || applied().q) {
-              <button type="button" (click)="reset()" title="Clear all filters" aria-label="Clear all filters"
+              <button type="button" (click)="reset()" [title]="'FILTER.CLEAR_ALL' | translate" [attr.aria-label]="'FILTER.CLEAR_ALL' | translate"
                 class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">
                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                <span>Clear</span>
+                <span>{{ 'COMMON.CLEAR' | translate }}</span>
               </button>
             }
             <div class="relative">
               <button type="button" (click)="toggleMenu('export')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'export'"
                 class="flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95">
-                <span class="material-icons-outlined text-base">file_download</span><span>Export</span>
+                <span class="material-icons-outlined text-base">file_download</span><span>{{ 'COMMON.EXPORT' | translate }}</span>
                 <svg class="h-3 w-3 transition-transform" [class.rotate-180]="menu() === 'export'" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
               </button>
               @if (menu() === 'export') {
                 <div role="menu" class="absolute right-0 z-50 mt-1.5 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
-                  <button type="button" role="menuitem" (click)="exportTasks('CSV')" class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">Export CSV</button>
+                  <button type="button" role="menuitem" (click)="exportTasks('CSV')" class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">{{ 'COMMON.EXPORT_CSV' | translate }}</button>
                 </div>
               }
             </div>
@@ -229,9 +231,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                 </div>
               }
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Container No.</label>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'TABLE.CONTAINER_NO' | translate }}</label>
                 <div class="relative">
-                  <input type="text" placeholder="Search container..." autocomplete="off" [ngModel]="draft.container"
+                  <input type="text" [placeholder]="'TASKS.SEARCH_CONTAINER' | translate" autocomplete="off" [ngModel]="draft.container"
                     (ngModelChange)="onContainerType($event)" (focus)="cOpen.set(true)" (blur)="closeSuggestions()" (keydown.enter)="cOpen.set(false); search()"
                     class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
                   @if (cOpen() && draft.container.trim() && cHits().length) {
@@ -239,7 +241,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                       @for (h of cHits(); track h.no) {
                         <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="pickContainer(h.no)">
                           <span><b>{{ h.no }}</b><span class="ml-1.5 text-slate-500">{{ h.sizeType }}</span></span>
-                          <span class="rounded-full px-1.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate?.status || 'Yard' }}</span>
+                          <span class="rounded-full px-1.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate?.status || ('TASKS.YARD' | translate) }}</span>
                         </li>
                       }
                     </ul>
@@ -247,13 +249,13 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                 </div>
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Due Time</label>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'TASKS.DUE_TIME' | translate }}</label>
                 <app-date-range-picker [from]="draft.from" [to]="draft.to" (fromChange)="setDraft('from', $event)" (toChange)="setDraft('to', $event)" />
               </div>
             </div>
             <div class="mt-4 flex justify-end gap-2">
-              <button type="button" (click)="reset()" class="h-9 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50">Reset</button>
-              <button type="button" (click)="search()" class="h-9 cursor-pointer rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark">Apply</button>
+              <button type="button" (click)="reset()" class="h-9 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50">{{ 'COMMON.RESET' | translate }}</button>
+              <button type="button" (click)="search()" class="h-9 cursor-pointer rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark">{{ 'COMMON.APPLY' | translate }}</button>
             </div>
           </div>
         }
@@ -263,9 +265,9 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
           <table class="w-full text-left text-[13px] text-slate-800 dark:text-slate-200">
             <thead class="bg-slate-100 text-[13px] font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
               <tr>
-                <th class="px-3 py-3">Task ID</th><th class="px-2 py-3">Cascading</th>@if (shows('type')) {<th class="px-2 py-3">Type</th>}@if (shows('priority')) {<th class="px-2 py-3">Priority</th>}@if (shows('status')) {<th class="px-2 py-3">Status</th>}
-                @if (shows('container')) {<th class="px-2 py-3">Container No.</th>}@if (shows('source')) {<th class="px-2 py-3">Source</th>}@if (shows('dest')) {<th class="px-2 py-3">Destination</th>}@if (shows('equipment')) {<th class="px-2 py-3">Equipment</th>}
-                @if (shows('operator')) {<th class="px-2 py-3">Operator</th>}@if (shows('due')) {<th class="px-2 py-3">Due Time</th>}@if (shows('sla')) {<th class="px-2 py-3">SLA</th>}@if (shows('created')) {<th class="px-2 py-3">Created</th>}@if (shows('updated')) {<th class="px-2 py-3">Updated</th>}@if (shows('actions')) {<th class="px-2 py-3 text-center">Actions</th>}
+                <th class="px-3 py-3">{{ 'TASKS.TASK_ID' | translate }}</th><th class="px-2 py-3">{{ 'TASKS.CASCADING' | translate }}</th>@if (shows('type')) {<th class="px-2 py-3">{{ 'TABLE.TYPE' | translate }}</th>}@if (shows('priority')) {<th class="px-2 py-3">{{ 'TABLE.PRIORITY' | translate }}</th>}@if (shows('status')) {<th class="px-2 py-3">{{ 'TABLE.STATUS' | translate }}</th>}
+                @if (shows('container')) {<th class="px-2 py-3">{{ 'TABLE.CONTAINER_NO' | translate }}</th>}@if (shows('source')) {<th class="px-2 py-3">{{ 'TASKS.SOURCE' | translate }}</th>}@if (shows('dest')) {<th class="px-2 py-3">{{ 'TASKS.DESTINATION' | translate }}</th>}@if (shows('equipment')) {<th class="px-2 py-3">{{ 'TABLE.EQUIPMENT' | translate }}</th>}
+                @if (shows('operator')) {<th class="px-2 py-3">{{ 'TABLE.OPERATOR' | translate }}</th>}@if (shows('due')) {<th class="px-2 py-3">{{ 'TASKS.DUE_TIME' | translate }}</th>}@if (shows('sla')) {<th class="px-2 py-3">{{ 'TABLE.SLA' | translate }}</th>}@if (shows('created')) {<th class="px-2 py-3">{{ 'COMMON.CREATED' | translate }}</th>}@if (shows('updated')) {<th class="px-2 py-3">{{ 'COMMON.UPDATED' | translate }}</th>}@if (shows('actions')) {<th class="px-2 py-3 text-center">{{ 'COMMON.ACTIONS' | translate }}</th>}
               </tr>
             </thead>
             <tbody>
@@ -278,33 +280,33 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
                   @if (l.span) {<td class="px-3 py-2.5" [attr.rowspan]="l.span"><a [routerLink]="['/tasks', t.id]" (click)="$event.stopPropagation()" class="font-medium text-blue-700 hover:underline dark:text-sky-400">{{ t.id }}</a></td>}
                   <td class="px-2 py-2.5 font-semibold" [title]="sub ? t.id : ''" [class]="sub ? 'text-amber-600' : l.role ? 'text-violet-600' : 'text-slate-400'">{{ l.role || '—' }}</td>
                   @if (shows('type') && l.span) {<td class="px-2 py-2.5" [attr.rowspan]="l.span">{{ typeName(t.type) }}</td>}
-                  @if (shows('priority') && l.span) {<td class="px-2 py-2.5 font-semibold" [attr.rowspan]="l.span" [class]="pTxt[t.priority]">{{ t.priority }}</td>}
-                  @if (shows('status')) {<td class="px-2 py-2.5 font-semibold" [class]="stTxt[t.status]">{{ t.status }}</td>}
+                  @if (shows('priority') && l.span) {<td class="px-2 py-2.5 font-semibold" [attr.rowspan]="l.span" [class]="pTxt[t.priority]">{{ priorityKey(t.priority) | translate }}</td>}
+                  @if (shows('status')) {<td class="px-2 py-2.5 font-semibold" [class]="stTxt[t.status]">{{ statusKey(t.status) | translate }}</td>}
                   @if (shows('container')) {<td class="px-2 py-2.5">{{ t.container }}</td>}
                   @if (shows('source')) {<td class="px-2 py-2.5">{{ slot(t.source, t.containerSize) }}</td>}
                   @if (shows('dest')) {<td class="px-2 py-2.5">{{ slot(t.dest, t.containerSize) }}</td>}
                   @if (shows('equipment')) {<td class="px-2 py-2.5">{{ t.equipment }}</td>}
                   @if (shows('operator') && l.span) {<td class="px-2 py-2.5" [attr.rowspan]="l.span">{{ l.op }}</td>}
                   @if (shows('due')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.due) }}</td>}
-                  @if (shows('sla')) {<td class="px-2 py-2.5"><span class="chip" [class]="slaCls[t.sla]">{{ t.sla }}</span></td>}
+                  @if (shows('sla')) {<td class="px-2 py-2.5"><span class="chip" [class]="slaCls[t.sla]">{{ slaKey(t.sla) | translate }}</span></td>}
                   @if (shows('created')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.created) }}</td>}
                   @if (shows('updated')) {<td class="px-2 py-2.5 whitespace-nowrap">{{ fmt(t.updated ?? t.created) }}</td>}
                   @if (shows('actions')) {
                   <td class="relative px-2 py-2.5 text-center" (click)="$event.stopPropagation()">
-                    <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleRowMenu('row-' + t.id, $event)" aria-label="Row actions"><span class="material-icons text-lg">more_vert</span></button>
+                    <button class="rounded p-1 hover:bg-slate-200 dark:hover:bg-slate-700" (click)="toggleRowMenu('row-' + t.id, $event)" [attr.aria-label]="'COMMON.ROW_ACTIONS' | translate"><span class="material-icons text-lg">more_vert</span></button>
                     @if (menu() === 'row-' + t.id) {
                       <div class="menu row-menu" [style.top.px]="rowPos().top" [style.left.px]="rowPos().left">
-                        <button (click)="viewTask(t)">View Details</button>
-                        <button (click)="openHistory(t)">View History</button>
-                        <button (click)="openAssign(l.ids)">{{ l.op === 'Unassigned' ? 'Assign' : 'Reassign' }}{{ l.ids.length > 1 ? ' (whole cascading task)' : '' }}</button>
-                        <button [disabled]="t.status === 'Completed'" (click)="cancelTasks([t.id])">Cancel task</button>
+                        <button (click)="viewTask(t)">{{ 'COMMON.VIEW_DETAILS' | translate }}</button>
+                        <button (click)="openHistory(t)">{{ 'TASKS.VIEW_HISTORY' | translate }}</button>
+                        <button (click)="openAssign(l.ids)">{{ (l.op === 'Unassigned' ? (l.ids.length > 1 ? 'TASKS.ASSIGN_WHOLE_CASCADE' : 'TASKS.ASSIGN') : (l.ids.length > 1 ? 'TASKS.REASSIGN_WHOLE_CASCADE' : 'TASKS.REASSIGN')) | translate }}</button>
+                        <button [disabled]="t.status === 'Completed'" (click)="cancelTasks([t.id])">{{ 'TASKS.CANCEL_TASK' | translate }}</button>
                       </div>
                     }
                   </td>
                   }
                 </tr>
               } @empty {
-                <tr><td colspan="20" class="py-12 text-center text-slate-500">No tasks match the current filters.</td></tr>
+                <tr><td colspan="20" class="py-12 text-center text-slate-500">{{ 'TASKS.NO_TASKS_MATCH' | translate }}</td></tr>
               }
             </tbody>
           </table>
@@ -312,7 +314,7 @@ const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit
 
         <!-- Same pager as Gate Events: GET /tasks?page=N&pageSize=10 first; a new Rows per page asks again from page 1 -->
         <app-pagination [totalItems]="total()" [currentPage]="page()" [pageSize]="pageSize()" [pageSizeOptions]="sizes"
-          itemLabel="tasks" (pageChange)="go($event)" (pageSizeChange)="setSize($event)" />
+          [itemLabel]="'TASKS.ITEMS_LABEL' | translate" (pageChange)="go($event)" (pageSizeChange)="setSize($event)" />
         } @else {
           <div class="p-4"><app-task-board [tasks]="filtered()" /></div>
         }
@@ -345,6 +347,7 @@ export class TaskListComponent {
   readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
+  private readonly i18n = inject(LocalizationService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly containers = inject(ContainerSearch);
@@ -362,14 +365,14 @@ export class TaskListComponent {
   private readonly registered = inject(EquipmentStore);
   private readonly equipmentIds = computed(() => [...new Set([...this.registered.registered().map((m) => m.id), ...this.rows().map((t) => t.equipment)].filter(Boolean))].sort());
   readonly selects = computed<{ key: keyof Filters; label: string; options: { value: string; label: string }[] }[]>(() => [
-    { key: 'type', label: 'Task Type', options: this.opts(TYPES) },
-    { key: 'priority', label: 'Priority', options: this.opts(PRIORITIES) },
-    { key: 'status', label: 'Status', options: this.opts(STATUSES.filter((s) => s !== 'Waiting' && s !== 'On Hold')) },
-    { key: 'operator', label: 'Assigned Operator', options: this.opts(['Unassigned', ...this.ref.operators()]) },
-    { key: 'source', label: 'Source', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
-    { key: 'equipment', label: 'Equipment', options: this.opts(this.equipmentIds()) },
-    { key: 'location', label: 'Location', options: [{ value: 'All', label: 'All' }, ...BLOCKS.map((b) => ({ value: b, label: `Block ${b}` }))] },
-    { key: 'sla', label: 'SLA', options: this.opts(['On Time', 'At Risk', 'Overdue']) },
+    { key: 'type', label: this.i18n.translate('TASKS.TASK_TYPE'), options: this.opts(TYPES) },
+    { key: 'priority', label: this.i18n.translate('COMMON.PRIORITY'), options: this.opts(PRIORITIES, (v) => this.i18n.translate(this.priorityKey(v))) },
+    { key: 'status', label: this.i18n.translate('COMMON.STATUS'), options: this.opts(STATUSES.filter((s) => s !== 'Waiting' && s !== 'On Hold'), (v) => this.i18n.translate(this.statusKey(v))) },
+    { key: 'operator', label: this.i18n.translate('TASKS.ASSIGNED_OPERATOR'), options: this.opts(['Unassigned', ...this.ref.operators()], (v) => v === 'Unassigned' ? this.i18n.translate('TASKS.UNASSIGNED') : v) },
+    { key: 'source', label: this.i18n.translate('TASKS.SOURCE'), options: [{ value: 'All', label: this.i18n.translate('COMMON.ALL') }, ...BLOCKS.map((b) => ({ value: b, label: `${this.i18n.translate('YARD.BLOCK')} ${b}` }))] },
+    { key: 'equipment', label: this.i18n.translate('TABLE.EQUIPMENT'), options: this.opts(this.equipmentIds()) },
+    { key: 'location', label: this.i18n.translate('TABLE.LOCATION'), options: [{ value: 'All', label: this.i18n.translate('COMMON.ALL') }, ...BLOCKS.map((b) => ({ value: b, label: `${this.i18n.translate('YARD.BLOCK')} ${b}` }))] },
+    { key: 'sla', label: this.i18n.translate('TABLE.SLA'), options: this.opts(['On Time', 'At Risk', 'Overdue'], (v) => this.i18n.translate(this.slaKey(v))) },
   ]);
   readonly pCls = PRIORITY_CLS;
   readonly stCls = STATUS_CLS;
@@ -439,7 +442,7 @@ export class TaskListComponent {
       this.pageSub?.unsubscribe();
       this.pageSub = this.api.listPage(q).subscribe({
         next: (r) => (this.serverRows.set(r.items), this.serverTotal.set(r.total || r.items.length)),
-        error: (e) => this.say(apiError(e, 'Unable to load tasks.'), 'error'),
+        error: (e) => this.say(apiError(e, this.i18n.translate('TASKS.UNABLE_TO_LOAD_TASKS')), 'error'),
       });
     });
   });
@@ -492,8 +495,44 @@ export class TaskListComponent {
     this.assignIds.set([]);
   }
 
-  private opts(list: string[]): { value: string; label: string }[] {
-    return [{ value: 'All', label: 'All' }, ...list.map((v) => ({ value: v, label: typeName(v) }))];
+  private opts(list: string[], labelFn?: (v: string) => string): { value: string; label: string }[] {
+    return [{ value: 'All', label: this.i18n.translate('COMMON.ALL') }, ...list.map((v) => ({ value: v, label: labelFn ? labelFn(v) : typeName(v) }))];
+  }
+
+  priorityKey(priority: string): string {
+    switch (priority) {
+      case 'High': return 'COMMON.HIGH';
+      case 'Medium': return 'COMMON.MEDIUM';
+      case 'Low': return 'COMMON.LOW';
+      default: return priority;
+    }
+  }
+
+  statusKey(status: string): string {
+    switch (status) {
+      case 'Unassigned': return 'TASKS.STATUS_UNASSIGNED';
+      case 'Assigned': return 'TASKS.STATUS_ASSIGNED';
+      case 'In Progress': return 'TASKS.STATUS_IN_PROGRESS';
+      case 'Arrived at Pickup': return 'TASKS.STATUS_ARRIVED_PICKUP';
+      case 'Pickup Done': return 'TASKS.STATUS_PICKUP_DONE';
+      case 'Waiting': return 'TASKS.STATUS_WAITING';
+      case 'On Hold': return 'TASKS.STATUS_ON_HOLD';
+      case 'Completed': return 'TASKS.STATUS_COMPLETED';
+      case 'Failed': return 'TASKS.STATUS_FAILED';
+      case 'Cancelled': return 'TASKS.STATUS_CANCELLED';
+      default: return status;
+    }
+  }
+
+  slaKey(sla: string): string {
+    switch (sla) {
+      case 'On Time': return 'TASKS.SLA_ON_TIME';
+      case 'On Track': return 'TASKS.ON_TRACK';
+      case 'In Time': return 'TASKS.SLA_IN_TIME';
+      case 'At Risk': return 'TASKS.SLA_AT_RISK';
+      case 'Overdue': return 'TASKS.OVERDUE';
+      default: return sla;
+    }
   }
   readonly cOpen = signal(false);
   readonly cHits = signal<Found[]>([]);
@@ -585,8 +624,8 @@ export class TaskListComponent {
   confirmAssign(operator: string): void {
     const ids = this.assignIds();
     this.store.assign(ids, operator).subscribe({
-      next: () => this.say(`${ids.length > 1 ? ids.length + ' tasks have' : 'Task has'} been assigned to ${operator}`),
-      error: (err) => this.say(apiError(err, 'The tasks could not be assigned.'), 'error'),
+      next: () => this.say(this.i18n.translate(ids.length > 1 ? 'TASKS.TASKS_ASSIGNED_TO' : 'TASKS.TASK_ASSIGNED_TO', { count: ids.length, operator })),
+      error: (err) => this.say(apiError(err, this.i18n.translate('TASKS.ASSIGN_FAILED')), 'error'),
     });
     this.assignIds.set([]);
     this.selected.set(new Set());
@@ -594,8 +633,8 @@ export class TaskListComponent {
   bulkPriority(p: Task['priority']): void {
     const n = this.selected().size;
     this.store.update(this.selectedIds(), { priority: p }).subscribe({
-      next: () => this.say(`${n} task(s) set to ${p} priority`),
-      error: (err) => this.say(apiError(err, 'The priority could not be changed.'), 'error'),
+      next: () => this.say(this.i18n.translate('TASKS.TASKS_PRIORITY_SET', { count: n, priority: this.i18n.translate(this.priorityKey(p)) })),
+      error: (err) => this.say(apiError(err, this.i18n.translate('TASKS.PRIORITY_FAILED')), 'error'),
     });
     this.selected.set(new Set());
   }
@@ -606,8 +645,8 @@ export class TaskListComponent {
   confirmCancel(): void {
     const ids = this.cancelIds();
     this.store.remove(ids).subscribe({
-      next: () => this.say(`${ids.length} task(s) cancelled and removed from the list`, 'warning'),
-      error: (err) => this.say(apiError(err, 'The tasks could not be cancelled.'), 'error'),
+      next: () => this.say(this.i18n.translate('TASKS.TASKS_CANCELLED', { count: ids.length }), 'warning'),
+      error: (err) => this.say(apiError(err, this.i18n.translate('TASKS.CANCEL_FAILED')), 'error'),
     });
     this.cancelIds.set([]);
     this.selected.set(new Set());
@@ -639,9 +678,9 @@ export class TaskListComponent {
         a.download = format === 'PDF' ? 'tasks.pdf' : 'tasks.csv';
         a.click();
         URL.revokeObjectURL(a.href);
-        this.say(`Task export downloaded (${format})`, 'info');
+        this.say(this.i18n.translate('TASKS.EXPORT_DOWNLOADED', { format }), 'info');
       },
-      error: (err) => this.say(apiError(err, 'The export could not be created.'), 'error'),
+      error: (err) => this.say(apiError(err, this.i18n.translate('TASKS.EXPORT_FAILED')), 'error'),
     });
   }
   private say(msg: string, kind: ToastKind = 'success'): void {

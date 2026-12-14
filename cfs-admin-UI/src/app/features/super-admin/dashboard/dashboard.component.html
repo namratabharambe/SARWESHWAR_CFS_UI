@@ -1,0 +1,51 @@
+<nav class="crumbs" [attr.aria-label]="'SUPER_ADMIN.BREADCRUMB' | translate">{{ 'NAV.HOME' | translate }} / {{ 'SUPER_ADMIN.ADMINISTRATION' | translate }} / <strong>{{ 'NAV.DASHBOARD' | translate }}</strong></nav>
+
+<div class="head">
+  <div>
+    <h1>{{ 'SUPER_ADMIN.DASHBOARD_TITLE' | translate }}</h1>
+    <p>{{ 'SUPER_ADMIN.DASHBOARD_SUBTITLE' | translate }}</p>
+  </div>
+</div>
+
+@if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+
+<section class="kpis" [attr.aria-label]="'SUPER_ADMIN.KEY_METRICS' | translate">
+  @for (k of kpis(); track k.id) {
+    <app-sa-stat-card
+      [label]="k.label" [value]="k.value" [unit]="k.unit ?? ''" [sub]="k.sub"
+      [subTone]="k.subTone" [icon]="k.icon" [tone]="k.tone" />
+  }
+</section>
+
+<section class="charts">
+  <app-sa-chart-card [title]="'SUPER_ADMIN.TENANT_GROWTH' | translate" [options]="years" [(range)]="tenantYear">
+    <app-sa-bar-chart [data]="tenantData()" [label]="'SUPER_ADMIN.TENANT_GROWTH_ARIA' | translate" />
+  </app-sa-chart-card>
+
+  <app-sa-chart-card [title]="'SUPER_ADMIN.ACTIVE_USERS' | translate" [options]="years" [(range)]="userYear">
+    <p class="big">{{ userTotal() }} <small>{{ userChange() }}</small></p>
+    <app-sa-line-chart [data]="userData()" [label]="'SUPER_ADMIN.ACTIVE_USERS_ARIA' | translate" />
+  </app-sa-chart-card>
+
+  <app-sa-chart-card [title]="'SUPER_ADMIN.SITES_BY_STATUS' | translate">
+    <app-sa-donut-chart [slices]="sites()" />
+  </app-sa-chart-card>
+</section>
+
+<section class="bottom">
+  <div class="panel">
+    <header>
+      <h2>{{ 'SUPER_ADMIN.RECENT_ACTIVITY' | translate }}</h2>
+      <a routerLink="/super-admin/activity">{{ 'DASHBOARD.VIEW_ALL' | translate }}</a>
+    </header>
+    <ul class="activity">
+      @for (a of activity(); track $index) {
+        <li>
+          <span class="ic"><span class="material-icons-outlined">{{ a.icon }}</span></span>
+          <div><strong>{{ a.title }}</strong><span>{{ a.detail }}</span></div>
+          <time>{{ a.time }}</time>
+        </li>
+      }
+    </ul>
+  </div>
+</section>

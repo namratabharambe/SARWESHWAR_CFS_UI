@@ -15,7 +15,7 @@
   <!-- Header Title & Add Button (Matches Screenshot) -->
   <div class="flex items-center justify-between gap-3 mb-4 shrink-0">
     <h2 class="text-xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight">
-      Equipment Master
+      {{ 'YARD.EQUIPMENT_MASTER' | translate }}
     </h2>
 
     <button
@@ -23,7 +23,7 @@
       (click)="openAddModal()"
       class="flex items-center gap-1.5 rounded-xl bg-brand hover:bg-brand-dark px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:shadow-sm cursor-pointer">
       <span class="material-icons text-base">add</span>
-      <span>Add Equipment</span>
+      <span>{{ 'YARD.ADD_EQUIPMENT' | translate }}</span>
     </button>
   </div>
 
@@ -38,7 +38,7 @@
               scope="col"
               (click)="setSort('equipmentId')"
               class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition rounded-tl-2xl">
-              <span>Equipment ID</span>
+              <span>{{ 'YARD.EQUIPMENT_ID' | translate }}</span>
             </th>
 
             <!-- Type -->
@@ -46,7 +46,7 @@
               scope="col"
               (click)="setSort('type')"
               class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition">
-              <span>Type</span>
+              <span>{{ 'COMMON.TYPE' | translate }}</span>
             </th>
 
             <!-- Make/Model -->
@@ -54,7 +54,7 @@
               scope="col"
               (click)="setSort('makeModel')"
               class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition">
-              <span>Make/Model</span>
+              <span>{{ 'YARD.MAKE_MODEL' | translate }}</span>
             </th>
 
             <!-- Status -->
@@ -62,7 +62,7 @@
               scope="col"
               (click)="setSort('status')"
               class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition">
-              <span>Status</span>
+              <span>{{ 'COMMON.STATUS' | translate }}</span>
             </th>
 
             <!-- Device Health -->
@@ -70,7 +70,7 @@
               scope="col"
               (click)="setSort('health')"
               class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition">
-              <span>Device Health</span>
+              <span>{{ 'YARD.DEVICE_HEALTH' | translate }}</span>
             </th>
 
             @if (!adminMode()) {
@@ -79,7 +79,7 @@
               scope="col"
               (click)="setSort('currentLocation')"
               class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition">
-              <span>Current Location</span>
+              <span>{{ 'YARD.CURRENT_LOCATION' | translate }}</span>
             </th>
 
             <!-- Last Update -->
@@ -88,7 +88,7 @@
               (click)="setSort('lastUpdate')"
               class="py-3 px-4 font-bold tracking-tight cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-800 transition">
               <div class="flex items-center gap-1.5">
-                <span>Last Update</span>
+                <span>{{ 'YARD.LAST_UPDATE' | translate }}</span>
                 <span class="material-icons text-xs text-blue-600">arrow_drop_down</span>
               </div>
             </th>
@@ -96,7 +96,7 @@
 
             <!-- Actions -->
             <th scope="col" class="py-3 px-4 font-bold tracking-tight text-center w-16 rounded-tr-2xl">
-              Actions
+              {{ 'COMMON.ACTIONS' | translate }}
             </th>
           </tr>
         </thead>
@@ -112,7 +112,7 @@
                     type="button"
                     (click)="onViewOnMap(equip)"
                     class="font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
-                    title="View {{ equip.equipmentId }} on Map">
+                    [title]="'YARD.VIEW_EQUIP_ON_MAP' | translate:{ id: equip.equipmentId }">
                     {{ equip.equipmentId }}
                   </button>
                 }
@@ -133,22 +133,22 @@
                 @if (equip.status === 'Active') {
                   <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                    <span>Active</span>
+                    <span>{{ 'STATUS.ACTIVE' | translate }}</span>
                   </span>
                 } @else if (equip.status === 'In Service') {
                   <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/70 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300">
                     <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                    <span>In Service</span>
+                    <span>{{ 'YARD.STATUS_IN_SERVICE' | translate }}</span>
                   </span>
                 } @else if (equip.status === 'Maintenance') {
                   <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200/70 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300">
                     <span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>
-                    <span>Maintenance</span>
+                    <span>{{ 'YARD.STATUS_MAINTENANCE' | translate }}</span>
                   </span>
                 } @else {
                   <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
-                    <span>Offline</span>
+                    <span>{{ 'STATUS.OFFLINE' | translate }}</span>
                   </span>
                 }
               </td>
@@ -160,7 +160,7 @@
                   [class]="healthClass(equip.health)"
                   [title]="equip.healthNote || ''">
                   <span class="material-icons text-[13px]">{{ healthIcon(equip.health) }}</span>
-                  <span>{{ equip.health || 'Unknown' }}</span>
+                  <span>{{ healthKey(equip.health) | translate }}</span>
                 </span>
                 @if (equip.healthNote) {
                   <div class="mt-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">{{ equip.healthNote }}</div>
@@ -204,7 +204,7 @@
                         (click)="onViewOnMap(equip)"
                         class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-600 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
                         <span class="material-icons text-sm text-blue-500">map</span>
-                        <span>View on Map</span>
+                        <span>{{ 'YARD.VIEW_ON_MAP' | translate }}</span>
                       </button>
                       }
                       <button
@@ -212,14 +212,14 @@
                         (click)="editEquipment(equip)"
                         class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-600 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
                         <span class="material-icons text-sm text-slate-500">edit</span>
-                        <span>Edit Unit</span>
+                        <span>{{ 'YARD.EDIT_UNIT' | translate }}</span>
                       </button>
                       <button
                         type="button"
                         (click)="deleteEquipment(equip.id)"
                         class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer">
                         <span class="material-icons text-sm text-rose-500">delete_outline</span>
-                        <span>Delete</span>
+                        <span>{{ 'COMMON.DELETE' | translate }}</span>
                       </button>
                     </div>
                   }
@@ -237,7 +237,7 @@
       [currentPage]="currentPage()"
       [pageSize]="pageSize()"
       [pageSizeOptions]="pageSizeOptions"
-      itemLabel="equipment units"
+      [itemLabel]="'YARD.EQUIPMENT_UNITS' | translate"
       (pageChange)="setPage($event)"
       (pageSizeChange)="onPageSizeChange($event)" />
   </div>
@@ -253,7 +253,7 @@
         <!-- Header -->
         <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-4">
           <h3 class="text-base font-black text-slate-900 dark:text-white">
-            {{ editingId() ? 'Edit Equipment Unit' : 'Add New Equipment' }}
+            {{ (editingId() ? 'YARD.EDIT_EQUIPMENT_UNIT' : 'YARD.ADD_NEW_EQUIPMENT') | translate }}
           </h3>
           <button
             type="button"
@@ -269,7 +269,7 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Equipment ID <span class="text-rose-500 font-bold">*</span>
+                {{ 'YARD.EQUIPMENT_ID' | translate }} <span class="text-rose-500 font-bold">*</span>
               </label>
               <input
                 type="text"
@@ -279,7 +279,7 @@
             </div>
             <div>
               <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Type <span class="text-rose-500 font-bold">*</span>
+                {{ 'COMMON.TYPE' | translate }} <span class="text-rose-500 font-bold">*</span>
               </label>
               <select
                 [ngModel]="modalType()"
@@ -295,7 +295,7 @@
           <!-- Make / Model -->
           <div>
             <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-              Make / Model <span class="text-rose-500 font-bold">*</span>
+              {{ 'YARD.MAKE_SLASH_MODEL' | translate }} <span class="text-rose-500 font-bold">*</span>
             </label>
             <input
               type="text"
@@ -308,24 +308,24 @@
           <!-- Status & Current Location -->
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Status</label>
+              <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">{{ 'COMMON.STATUS' | translate }}</label>
               <select
                 [ngModel]="modalStatus()"
                 (ngModelChange)="modalStatus.set($event)"
                 class="w-full rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 cursor-pointer">
                 @for (s of statusOptions; track s) {
-                  <option [value]="s">{{ s }}</option>
+                  <option [value]="s">{{ equipStatusKey(s) | translate }}</option>
                 }
               </select>
             </div>
             @if (!adminMode()) {
             <div>
-              <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Current Location</label>
+              <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">{{ 'YARD.CURRENT_LOCATION' | translate }}</label>
               <input
                 type="text"
                 [ngModel]="modalCurrentLocation()"
                 (ngModelChange)="modalCurrentLocation.set($event)"
-                placeholder="e.g. A-01, Gate G01"
+                [placeholder]="'YARD.LOCATION_PLACEHOLDER' | translate"
                 class="w-full rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
             </div>
             }
@@ -333,7 +333,7 @@
 
           <!-- Operator (Optional) -->
           <div>
-            <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">Assigned Operator</label>
+            <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">{{ 'YARD.ASSIGNED_OPERATOR' | translate }}</label>
             <input
               type="text"
               [ngModel]="modalOperator()"
@@ -349,13 +349,13 @@
             type="button"
             (click)="isModalOpen.set(false)"
             class="btn-cancel rounded-xl border border-slate-200 bg-white px-5 py-2 text-xs font-bold text-slate-700 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
-            Cancel
+            {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
             type="button"
             (click)="saveModal()"
             class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer">
-            Save Equipment
+            {{ 'YARD.SAVE_EQUIPMENT' | translate }}
           </button>
         </div>
       </div>
@@ -365,9 +365,9 @@
   <!-- Delete Equipment Confirmation Modal -->
   @if (equipmentToDelete()) {
     <app-delete-confirmation-modal
-      headerTitle="Delete Confirmation"
-      title="Delete Equipment?"
-      itemType="equipment"
+      [headerTitle]="'YARD.DELETE_CONFIRMATION' | translate"
+      [title]="'YARD.DELETE_EQUIPMENT_Q' | translate"
+      [itemType]="'YARD.EQUIPMENT_LOWER' | translate"
       [itemName]="equipmentToDelete()!.equipmentId"
       (confirmed)="confirmDeleteEquipment()"
       (cancelled)="cancelDeleteEquipment()" />
@@ -376,7 +376,7 @@
   <!-- Success Notification Modal upon Delete -->
   @if (deleteSuccessItem()) {
     <app-success-notification-modal
-      title="Deleted Successfully"
+      [title]="'YARD.DELETED_SUCCESSFULLY' | translate"
       [itemName]="deleteSuccessItem()!.name"
       [itemType]="deleteSuccessItem()!.type"
       (closed)="deleteSuccessItem.set(null)" />

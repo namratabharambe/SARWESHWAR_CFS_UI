@@ -4,7 +4,8 @@ import 'leaflet-rotate'; // map rotation, so this map opens turned like the Yard
 import { ParkingSlot } from 'app/features/yard-map/yard-map.models';
 import { YARD_VIEW, YardMapService } from 'app/features/yard-map/yard-map.service';
 import { buildGateLayer } from 'app/features/yard-map/gate-layer';
-import { MapFullscreenComponent } from 'app/shared/components/map-fullscreen/map-fullscreen.component';
+import { MapFullscreenComponent } from 'app/shared/components/atoms/map-fullscreen/map-fullscreen.component';
+import { TranslatePipe } from 'shared/pipes';
 
 export interface GridCell {
   /** The slot's name, e.g. A-12-C-1: exactly one square on the map. */
@@ -81,7 +82,7 @@ const LABEL_ZOOM = 19;
   selector: 'app-block-map',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MapFullscreenComponent],
+  imports: [MapFullscreenComponent, TranslatePipe],
   styles: [
     `
       :host { display: block; }
@@ -95,7 +96,7 @@ const LABEL_ZOOM = 19;
       :host ::ng-deep .blk-badge.on { background: #ffcc00; color: #041d3c; border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 204, 0, 0.35); }
     `,
   ],
-  template: `<div class="wrap" #wrap><div #map class="map" role="application" aria-label="Yard map with the ground slots of each block"></div><app-map-fullscreen [target]="wrap" /></div>`,
+  template: `<div class="wrap" #wrap><div #map class="map" role="application" [attr.aria-label]="'TASKS.BLOCK_MAP_ARIA' | translate"></div><app-map-fullscreen [target]="wrap" /></div>`,
 })
 export class BlockMapComponent implements AfterViewInit, OnDestroy {
   readonly slots = input<ParkingSlot[]>([]);

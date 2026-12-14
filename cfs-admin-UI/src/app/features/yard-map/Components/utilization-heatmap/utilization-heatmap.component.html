@@ -18,11 +18,11 @@
         type="button"
         (click)="onBack()"
         class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition shadow-2xs cursor-pointer"
-        title="Back to Yard Map Overview">
+        [title]="'YARD.BACK_TO_YARD_MAP_OVERVIEW' | translate">
         <span class="material-icons text-base">arrow_back</span>
       </button>
       <h2 class="text-xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight">
-        Yard Utilization Heatmap & Capacity Setup
+        {{ 'YARD.HEATMAP_AND_CAPACITY_TITLE' | translate }}
       </h2>
     </div>
   </div>
@@ -46,7 +46,7 @@
         [class.dark:text-slate-200]="activeSubTab() !== 'heatmap'"
         [class.dark:border-slate-800]="activeSubTab() !== 'heatmap'">
         <span class="material-icons text-base">whatshot</span>
-        <span>Utilization Heatmap</span>
+        <span>{{ 'YARD.UTILIZATION_HEATMAP' | translate }}</span>
       </button>
 
       <button
@@ -64,20 +64,20 @@
         [class.dark:text-slate-200]="activeSubTab() !== 'capacity'"
         [class.dark:border-slate-800]="activeSubTab() !== 'capacity'">
         <span class="material-icons text-base">table_chart</span>
-        <span>Capacity Setup</span>
+        <span>{{ 'YARD.CAPACITY_SETUP' | translate }}</span>
       </button>
     </div>
 
     <!-- View By Dropdown -->
     <div class="flex items-center gap-2">
-      <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">View By</span>
+      <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ 'YARD.VIEW_BY' | translate }}</span>
       <div class="relative">
         <select
           [ngModel]="viewBy()"
           (ngModelChange)="onViewByChange($event)"
           class="appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-bold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 cursor-pointer">
           @for (opt of viewByOptions; track opt) {
-            <option [value]="opt">{{ opt }}</option>
+            <option [value]="opt">{{ viewByKey(opt) | translate }}</option>
           }
         </select>
         <span class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
@@ -98,21 +98,21 @@
           type="button"
           (click)="zoomIn()"
           class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 dark:text-slate-200 cursor-pointer"
-          title="Zoom In">
+          [title]="'YARD.ZOOM_IN' | translate">
           <span class="material-icons text-base font-bold">add</span>
         </button>
         <button
           type="button"
           (click)="zoomOut()"
           class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 dark:text-slate-200 cursor-pointer"
-          title="Zoom Out">
+          [title]="'YARD.ZOOM_OUT' | translate">
           <span class="material-icons text-base font-bold">remove</span>
         </button>
         <button
           type="button"
           (click)="recenter()"
           class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 dark:text-slate-200 cursor-pointer border-t border-slate-200/60 dark:border-slate-700/60 pt-0.5"
-          title="Recenter Map">
+          [title]="'YARD.RECENTER_MAP' | translate">
           <span class="material-icons text-base">my_location</span>
         </button>
       </div>
@@ -123,7 +123,7 @@
       <!-- CARD 1: Utilization Legend (Compact) -->
       <div class="heatmap-legend-card rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-3.5 shadow-2xs flex flex-col gap-2.5 transition-all">
         <h3 class="text-xs font-black text-[#071330] dark:text-white uppercase tracking-wider">
-          Utilization Legend
+          {{ 'YARD.UTILIZATION_LEGEND' | translate }}
         </h3>
 
         <div class="flex flex-col gap-1.5">
@@ -133,7 +133,7 @@
               <span class="h-3.5 w-6 rounded-xs bg-[#0066ff] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">0 - 20</span>
             </div>
-            <span class="text-slate-400 italic font-medium text-[11px]">(Low)</span>
+            <span class="text-slate-400 italic font-medium text-[11px]">({{ 'COMMON.LOW' | translate }})</span>
           </div>
 
           <!-- 21 - 40 (Moderate) -->
@@ -142,7 +142,7 @@
               <span class="h-3.5 w-6 rounded-xs bg-[#10b981] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">21 - 40</span>
             </div>
-            <span class="text-slate-400 italic font-medium text-[11px]">(Moderate)</span>
+            <span class="text-slate-400 italic font-medium text-[11px]">({{ 'YARD.MODERATE' | translate }})</span>
           </div>
 
           <!-- 41 - 60 (Medium) -->
@@ -151,7 +151,7 @@
               <span class="h-3.5 w-6 rounded-xs bg-[#facc15] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">41 - 60</span>
             </div>
-            <span class="text-slate-400 italic font-medium text-[11px]">(Medium)</span>
+            <span class="text-slate-400 italic font-medium text-[11px]">({{ 'COMMON.MEDIUM' | translate }})</span>
           </div>
 
           <!-- 61 - 80 (High) -->
@@ -160,7 +160,7 @@
               <span class="h-3.5 w-6 rounded-xs bg-[#f97316] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">61 - 80</span>
             </div>
-            <span class="text-slate-400 italic font-medium text-[11px]">(High)</span>
+            <span class="text-slate-400 italic font-medium text-[11px]">({{ 'COMMON.HIGH' | translate }})</span>
           </div>
 
           <!-- 81 - 100 (Critical) -->
@@ -169,7 +169,7 @@
               <span class="h-3.5 w-6 rounded-xs bg-[#ef4444] shadow-2xs shrink-0 transition-transform"></span>
               <span class="font-bold text-slate-800 dark:text-slate-200">81 - 100</span>
             </div>
-            <span class="text-slate-400 italic font-medium text-[11px]">(Critical)</span>
+            <span class="text-slate-400 italic font-medium text-[11px]">({{ 'COMMON.CRITICAL' | translate }})</span>
           </div>
         </div>
       </div>
@@ -177,12 +177,12 @@
       <!-- CARD 2: Yard Capacity Summary (Compact & Balanced) -->
       <div class="heatmap-summary-card rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111a2e] p-3.5 shadow-2xs flex flex-col gap-2.5 transition-all">
         <h3 class="text-xs font-black text-[#071330] dark:text-white uppercase tracking-wider mb-0.5">
-          Yard Capacity Summary
+          {{ 'YARD.YARD_CAPACITY_SUMMARY' | translate }}
         </h3>
 
         <!-- Total Capacity -->
         <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Capacity</span>
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ 'YARD.TOTAL_CAPACITY' | translate }}</span>
           <span class="text-base font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().totalCapacity | number }}
           </span>
@@ -192,7 +192,7 @@
 
         <!-- Occupied -->
         <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Occupied</span>
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ 'YARD.OCCUPIED' | translate }}</span>
           <span class="text-xs font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().occupied | number }} <span class="text-[11px] font-semibold text-slate-400">({{ capacitySummary().occupiedPercent }}%)</span>
           </span>
@@ -202,7 +202,7 @@
 
         <!-- Available -->
         <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Available</span>
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ 'YARD.AVAILABLE' | translate }}</span>
           <span class="text-xs font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().available | number }} <span class="text-[11px] font-semibold text-slate-400">({{ capacitySummary().availablePercent }}%)</span>
           </span>
@@ -212,7 +212,7 @@
 
         <!-- Blocked -->
         <div class="summary-item flex items-baseline justify-between px-2 py-1.5 rounded-lg transition-colors cursor-pointer hover:bg-[#f0f7ff] dark:hover:bg-slate-800/60">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Blocked</span>
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ 'YARD.BLOCKED' | translate }}</span>
           <span class="text-xs font-black text-[#071330] dark:text-white tracking-tight">
             {{ capacitySummary().blocked | number }} <span class="text-[11px] font-semibold text-slate-400">({{ capacitySummary().blockedPercent }}%)</span>
           </span>
@@ -227,16 +227,16 @@
       <table class="capacity-table w-full text-left border-collapse">
         <thead>
           <tr class="bg-[#f8fafc] dark:bg-slate-900/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-[#071330] dark:text-slate-200 select-none">
-            <th scope="col" class="py-3 px-4">Block</th>
-            <th scope="col" class="py-3 px-4 text-center">Stack No.</th>
-            <th scope="col" class="py-3 px-4 text-center">Slots</th>
-            <th scope="col" class="py-3 px-4">Category</th>
-            <th scope="col" class="py-3 px-4 text-center" title="Slots × 4 tiers (G, 1, 2, 3)">Total Capacity</th>
-            <th scope="col" class="py-3 px-4 text-center">Occupied</th>
-            <th scope="col" class="py-3 px-4 text-center">Available</th>
-            <th scope="col" class="py-3 px-4 text-center">Blocked Buffer</th>
-            <th scope="col" class="py-3 px-4 text-center">Occupancy Rate</th>
-            <th scope="col" class="py-3 px-4 text-center">Status</th>
+            <th scope="col" class="py-3 px-4">{{ 'YARD.BLOCK' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center">{{ 'YARD.STACK_NO' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center">{{ 'YARD.SLOTS' | translate }}</th>
+            <th scope="col" class="py-3 px-4">{{ 'YARD.CATEGORY' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center" [title]="'YARD.SLOTS_TIERS_TOOLTIP' | translate">{{ 'YARD.TOTAL_CAPACITY' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center">{{ 'YARD.OCCUPIED' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center">{{ 'YARD.AVAILABLE' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center">{{ 'YARD.BLOCKED_BUFFER' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center">{{ 'YARD.OCCUPANCY_RATE' | translate }}</th>
+            <th scope="col" class="py-3 px-4 text-center">{{ 'COMMON.STATUS' | translate }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-800 dark:text-slate-200">
@@ -265,12 +265,12 @@
               <td class="py-3 px-4 text-center">
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
                   <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                  <span>Active</span>
+                  <span>{{ 'STATUS.ACTIVE' | translate }}</span>
                 </span>
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="10" class="py-12 text-center text-xs text-slate-500">Loading the yard slots…</td></tr>
+            <tr><td colspan="10" class="py-12 text-center text-xs text-slate-500">{{ 'YARD.LOADING_YARD_SLOTS' | translate }}</td></tr>
           }
         </tbody>
       </table>
@@ -282,7 +282,7 @@
       [currentPage]="currentCapacityPage()"
       [pageSize]="capacityPageSize()"
       [pageSizeOptions]="pageSizeOptions"
-      itemLabel="stacks"
+      [itemLabel]="'YARD.STACKS_LOWER' | translate"
       (pageChange)="setCapacityPage($event)"
       (pageSizeChange)="onCapacityPageSizeChange($event)" />
   </div>

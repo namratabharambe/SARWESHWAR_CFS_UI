@@ -22,13 +22,15 @@ import { BlockHeatmapRecord, buildStackHeatmap, summarize } from './utilization-
 import { ZoneStore } from '../zone-category-master/zone-store.service';
 import { YARD_VIEW } from '../../yard-map.service';
 import 'leaflet-rotate'; // turned like the Yard Map
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 const esc = (t: string) => t.replace(/[&<>"']/g, '');
 
 @Component({
   selector: 'app-utilization-heatmap',
   standalone: true,
-  imports: [CommonModule, FormsModule, DecimalPipe, PaginationComponent],
+  imports: [CommonModule, FormsModule, DecimalPipe, PaginationComponent, TranslatePipe],
   templateUrl: './utilization-heatmap.component.html',
   styleUrls: ['./utilization-heatmap.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,6 +43,7 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
   private layerGroup: L.LayerGroup | null = null;
   private readonly yard = inject(YardMapService);
   private readonly zones = inject(ZoneStore);
+  private readonly i18n = inject(LocalizationService);
   private readonly gates$ = this.yard.loadGates();
 
   // Active Sub Tab: 'heatmap' | 'capacity'
@@ -203,17 +206,25 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
 
       polygon.on('click', () => {
         this.selectedBlock.set(b);
-        this.toastMessage.set(`Block ${b.block} · Stack ${b.stack}: ${b.occupancyPercent}% occupied (${b.occupied}/${b.totalCapacity} positions)`);
+        this.toastMessage.set(
+          this.i18n.translate('YARD.HEATMAP_STACK_TOAST', {
+            block: b.block,
+            stack: b.stack,
+            pct: b.occupancyPercent,
+            occupied: b.occupied,
+            total: b.totalCapacity,
+          })
+        );
         setTimeout(() => this.toastMessage.set(''), 3000);
       });
 
       polygon.bindTooltip(
         `<div style="font-family:sans-serif;font-size:12px;padding:4px 6px;">
-          <div style="font-weight:bold;color:#071330;font-size:13px;margin-bottom:3px;">Block ${esc(b.block)} · Stack ${b.stack}${b.category ? ` (${esc(b.category)})` : ''}</div>
-          <div>Occupancy: <b>${b.occupancyPercent}%</b></div>
-          <div>Capacity: <b>${b.totalCapacity}</b> positions (${b.slots} slots × 4 tiers)</div>
-          <div>Occupied: <b>${b.occupied}</b> | Available: <b>${b.available}</b></div>
-          <div>Blocked / Buffer: <b>${b.blocked}</b></div>
+          <div style="font-weight:bold;color:#071330;font-size:13px;margin-bottom:3px;">${esc(this.i18n.translate('YARD.BLOCK'))} ${esc(b.block)} · ${esc(this.i18n.translate('YARD.STACK'))} ${b.stack}${b.category ? ` (${esc(b.category)})` : ''}</div>
+          <div>${esc(this.i18n.translate('YARD.OCCUPANCY'))}: <b>${b.occupancyPercent}%</b></div>
+          <div>${esc(this.i18n.translate('YARD.CAPACITY'))}: <b>${b.totalCapacity}</b> ${esc(this.i18n.translate('YARD.POSITIONS'))} (${b.slots} ${esc(this.i18n.translate('YARD.SLOTS_X_TIERS'))})</div>
+          <div>${esc(this.i18n.translate('YARD.OCCUPIED'))}: <b>${b.occupied}</b> | ${esc(this.i18n.translate('YARD.AVAILABLE'))}: <b>${b.available}</b></div>
+          <div>${esc(this.i18n.translate('YARD.BLOCKED_BUFFER'))}: <b>${b.blocked}</b></div>
         </div>`,
         { direction: 'top', opacity: 0.96, sticky: true },
       );
@@ -232,7 +243,7 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
           icon: L.divIcon({
             className: '',
             iconSize: [0, 0],
-            html: `<div class="hm-block-lbl" style="position:absolute;transform:translate(-50%,-50%);padding:2px 9px;border-radius:999px;background:rgba(15,23,42,.8);border:1.5px solid rgba(255,255,255,.8);color:#fff;font:900 13px/1.2 Inter,sans-serif;white-space:nowrap;pointer-events:none;">Block ${esc(block)}</div>`,
+            html: `<div class="hm-block-lbl" style="position:absolute;transform:translate(-50%,-50%);padding:2px 9px;border-radius:999px;background:rgba(15,23,42,.8);border:1.5px solid rgba(255,255,255,.8);color:#fff;font:900 13px/1.2 Inter,sans-serif;white-space:nowrap;pointer-events:none;">${esc(this.i18n.translate('YARD.BLOCK'))} ${esc(block)}</div>`,
           }),
         }),
       );
@@ -272,9 +283,21 @@ export class UtilizationHeatmapComponent implements AfterViewInit, OnDestroy {
     this.map.fitBounds(L.latLngBounds(pts), { padding: [35, 35], maxZoom: 19 });
   }
 
+  public viewByKey(val: string): string {
+    switch (val) {
+      case 'Occupancy Rate': return 'YARD.OCCUPANCY_RATE';
+      case 'Dwell Time': return 'YARD.DWELL_TIME';
+      case 'Equipment Density': return 'YARD.EQUIPMENT_DENSITY';
+      case 'Turnover Rate': return 'YARD.TURNOVER_RATE';
+      default: return val;
+    }
+  }
+
   public onViewByChange(val: string): void {
     this.viewBy.set(val);
-    this.toastMessage.set(`Viewing heatmap by: ${val}`);
+    this.toastMessage.set(
+      this.i18n.translate('YARD.VIEWING_HEATMAP_BY', { view: this.i18n.translate(this.viewByKey(val)) })
+    );
     setTimeout(() => this.toastMessage.set(''), 2500);
   }
 

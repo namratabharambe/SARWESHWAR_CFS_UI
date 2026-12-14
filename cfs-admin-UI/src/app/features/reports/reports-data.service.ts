@@ -1,12 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { DashboardService } from 'app/features/dashboard/services/dashboard.service';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { DateRangeValue, presetRange } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { fmtAmPm } from 'shared/components/molecules/date-picker/time-range-picker.component';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { GateActivityItem } from 'shared/types/dashboard/dashboard.interface';
 import { GateCountsResponse, VisitListItemDto } from 'shared/types/gate-event/gate-event.interface';
-import { parseAnyDate, uniqueVisits } from 'shared/utils/date-filter.util';
+import { parseAnyDate, uniqueVisits } from 'shared/utility/date-filter.util';
 
 const DAY_MS = 86_400_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

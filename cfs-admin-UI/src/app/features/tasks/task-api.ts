@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, expand, map, reduce, EMPTY } from 'rxjs';
 import { ApiUrlService } from 'core/services/api.url.service';
+import { ServerStateClient, executeServerMutation } from 'shared/server-state';
 import { Alt, Container, Settings, StatusEvent, Task, TaskCheck, TaskStep, TPriority, TSla, TStatus, TType, typeName } from './task-models';
 
 /*
@@ -430,6 +431,7 @@ export class TaskApi {
   private readonly http = inject(HttpClient);
   private readonly base = inject(ApiUrlService).yardOpsApiUrl;
   private readonly parkingAi = inject(ApiUrlService).parkingAiApiUrl;
+  private readonly serverState = inject(ServerStateClient, { optional: true }) ?? new ServerStateClient();
   private readonly url = (p: string) => `${this.base}${p}`;
 
   private params(q: Record<string, unknown>): HttpParams {
@@ -466,21 +468,35 @@ export class TaskApi {
   }
   /** Creates a task (and its dig-out tasks when the container is buried); returns the created tasks. */
   createTask(t: Partial<Task> & { overrideReason?: string }): Observable<Task[]> {
-    return this.http.post<any>(this.url('/tasks'), { ...taskBody(t), ...(t.status ? { status: statusOut(t.status) } : {}), ...(t.overrideReason ? { overrideReason: t.overrideReason } : {}) }).pipe(
-      map((r) => { const u = unwrap(r); const list = asList(u); return (list.length ? list : [u]).map(mapTask); }),
+    return executeServerMutation(
+      this.serverState,
+      this.http.post<any>(this.url('/tasks'), { ...taskBody(t), ...(t.status ? { status: statusOut(t.status) } : {}), ...(t.overrideReason ? { overrideReason: t.overrideReason } : {}) }).pipe(
+        map((r) => { const u = unwrap(r); const list = asList(u); return (list.length ? list : [u]).map(mapTask); }),
+      ),
+      { invalidatePrefixes: ['tasks:ref:yardSlots:'] },
     );
   }
   editTask(id: string, patch: Partial<Task>): Observable<Task> {
-    return this.http.patch<any>(this.url(`/tasks/${id}`), taskBody(patch)).pipe(map((r) => mapTask(unwrap(r))));
+    return executeServerMutation(this.serverState, this.http.patch<any>(this.url(`/tasks/${id}`), taskBody(patch)).pipe(map((r) => mapTask(unwrap(r)))), {
+      invalidatePrefixes: ['tasks:ref:yardSlots:'],
+    });
   }
   setStatus(id: string, status: TStatus, operatorId?: string, operator?: string): Observable<unknown> {
-    return this.http.post(this.url(`/tasks/${id}/status`), { status: statusOut(status), ...(operatorId ? { operatorId } : operator ? { operator } : {}) });
+    return executeServerMutation(
+      this.serverState,
+      this.http.post(this.url(`/tasks/${id}/status`), { status: statusOut(status), ...(operatorId ? { operatorId } : operator ? { operator } : {}) }),
+      { invalidatePrefixes: ['tasks:ref:yardSlots:'] },
+    );
   }
   complete(id: string, stepNo?: number): Observable<unknown> {
-    return this.http.post(this.url(`/tasks/${id}/complete`), stepNo ? { stepNo } : {});
+    return executeServerMutation(this.serverState, this.http.post(this.url(`/tasks/${id}/complete`), stepNo ? { stepNo } : {}), {
+      invalidatePrefixes: ['tasks:ref:yardSlots:'],
+    });
   }
   cancel(id: string, reason?: string): Observable<unknown> {
-    return this.http.post(this.url(`/tasks/${id}/cancel`), reason ? { reason } : {});
+    return executeServerMutation(this.serverState, this.http.post(this.url(`/tasks/${id}/cancel`), reason ? { reason } : {}), {
+      invalidatePrefixes: ['tasks:ref:yardSlots:'],
+    });
   }
   /** Assigns tasks to an operator: by id when the name is a registered operator, else by the typed name. */
   bulkAssign(ids: string[], operatorId: string | undefined, operator: string): Observable<unknown> {
@@ -639,14 +655,18 @@ export class TaskApi {
 
   // ---- 32-35 Settings and audit
   getSettings(): Observable<Partial<Settings>> {
-    return this.http.get<any>(this.url('/tasks/settings')).pipe(map(mapSettings));
+    return this.serverState.query('tasks:settings', () => this.http.get<any>(this.url('/tasks/settings')).pipe(map(mapSettings)), { ttlMs: 60_000 });
   }
   saveSettings(s: Settings): Observable<unknown> {
-    return this.http.put(this.url('/tasks/settings'), {
-      mode: MODE_OUT[s.mode], tempArea: s.tempArea, maxTempHours: s.maxTempHours,
-      preferSameBlock: s.sameBlock, avoidCriticalBlocks: s.avoidCritical, considerVesselSequence: s.vesselSequence,
-      weights: Object.fromEntries(WEIGHT_KEYS.map((k, i) => [k, s.weights[i] ?? 0])),
-    });
+    return executeServerMutation(
+      this.serverState,
+      this.http.put(this.url('/tasks/settings'), {
+        mode: MODE_OUT[s.mode], tempArea: s.tempArea, maxTempHours: s.maxTempHours,
+        preferSameBlock: s.sameBlock, avoidCriticalBlocks: s.avoidCritical, considerVesselSequence: s.vesselSequence,
+        weights: Object.fromEntries(WEIGHT_KEYS.map((k, i) => [k, s.weights[i] ?? 0])),
+      }),
+      { invalidatePrefixes: ['tasks:settings'] },
+    );
   }
   taskAudit(id: string): Observable<AuditEntry[]> {
     return this.http.get<any>(this.url(`/tasks/${id}/audit`), { params: this.params({ Page: 1, PageSize: 100 }) }).pipe(map((r) => asList(r).map(mapAudit).filter((a) => a.at > 0)));
@@ -660,21 +680,41 @@ export class TaskApi {
 
   // ---- 36-39 Reference data
   operators(): Observable<RefItem[]> {
-    return this.http.get<any>(this.url('/operators')).pipe(map((r) => asList(r).map((o) => ({ id: String(pick(o, 'id', 'operatorId')), name: text(pick(o, 'name', 'fullName', 'operatorName')), extra: o }))));
+    return this.serverState.query(
+      'tasks:ref:operators',
+      () => this.http.get<any>(this.url('/operators')).pipe(map((r) => asList(r).map((o) => ({ id: String(pick(o, 'id', 'operatorId')), name: text(pick(o, 'name', 'fullName', 'operatorName')), extra: o })))),
+      { ttlMs: 30_000 },
+    );
   }
   yardSlots(q: { block?: string; available?: boolean } = {}): Observable<RefItem[]> {
-    return this.http.get<any>(this.url('/yard/slots'), { params: this.params({ Block: q.block, Available: q.available }) }).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id', 'slotId') ?? ''), name: text(pick(s, 'slot', 'slotCode', 'code', 'name')), extra: s }))));
+    return this.serverState.query(
+      `tasks:ref:yardSlots:${q.block ?? ''}|${q.available ?? ''}`,
+      () => this.http.get<any>(this.url('/yard/slots'), { params: this.params({ Block: q.block, Available: q.available }) }).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id', 'slotId') ?? ''), name: text(pick(s, 'slot', 'slotCode', 'code', 'name')), extra: s })))),
+      { ttlMs: 20_000 },
+    );
   }
   tempAreas(): Observable<RefItem[]> {
-    return this.http.get<any>(this.url('/yard/temp-areas')).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id') ?? ''), name: text(pick(s, 'id', 'code', 'slot', 'name')), extra: s }))));
+    return this.serverState.query(
+      'tasks:ref:tempAreas',
+      () => this.http.get<any>(this.url('/yard/temp-areas')).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id') ?? ''), name: text(pick(s, 'id', 'code', 'slot', 'name')), extra: s })))),
+      { ttlMs: 30_000 },
+    );
   }
   sites(): Observable<RefItem[]> {
-    return this.http.get<any>(this.url('/sites')).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id', 'siteId')), name: text(pick(s, 'name', 'siteName')), extra: s }))));
+    return this.serverState.query(
+      'tasks:ref:sites',
+      () => this.http.get<any>(this.url('/sites')).pipe(map((r) => asList(r).map((s) => ({ id: String(pick(s, 'id', 'siteId')), name: text(pick(s, 'name', 'siteName')), extra: s })))),
+      { ttlMs: 60_000 },
+    );
   }
 
   // ---- 40-43 Equipment
   equipment(): Observable<EquipmentDto[]> {
-    return this.http.get<any>(this.url('/equipment'), { params: this.params({ Page: 1, PageSize: 200 }) }).pipe(map((r) => asList(r).map(mapEquipment).filter((e) => e.code)));
+    return this.serverState.query(
+      'tasks:eq:all',
+      () => this.http.get<any>(this.url('/equipment'), { params: this.params({ Page: 1, PageSize: 200 }) }).pipe(map((r) => asList(r).map(mapEquipment).filter((e) => e.code))),
+      { ttlMs: 30_000 },
+    );
   }
   /** One page of GET /equipment (Equipment screen table), with the API's total. */
   equipmentPage(page = 1, pageSize = 10): Observable<{ items: EquipmentDto[]; total: number }> {
@@ -683,13 +723,19 @@ export class TaskApi {
     );
   }
   createEquipment(e: Partial<EquipmentDto>): Observable<unknown> {
-    return this.http.post(this.url('/equipment'), equipmentBody(e));
+    return executeServerMutation(this.serverState, this.http.post(this.url('/equipment'), equipmentBody(e)), {
+      invalidatePrefixes: ['tasks:eq:'],
+    });
   }
   updateEquipment(id: string, e: Partial<EquipmentDto>): Observable<unknown> {
-    return this.http.put(this.url(`/equipment/${id}`), equipmentBody(e));
+    return executeServerMutation(this.serverState, this.http.put(this.url(`/equipment/${id}`), equipmentBody(e)), {
+      invalidatePrefixes: ['tasks:eq:'],
+    });
   }
   deleteEquipment(id: string): Observable<unknown> {
-    return this.http.delete(this.url(`/equipment/${id}`));
+    return executeServerMutation(this.serverState, this.http.delete(this.url(`/equipment/${id}`)), {
+      invalidatePrefixes: ['tasks:eq:'],
+    });
   }
 
 }

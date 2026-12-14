@@ -7,8 +7,8 @@
     </header>
 
     <div class="pitch">
-      <h1>Gate to stack,<br />on one screen.</h1>
-      <p>Gate OCR, yard inventory, holds and reach-stacker tasks for your container freight station.</p>
+      <h1>{{ 'AUTH.HERO_LINE_1' | translate }}<br />{{ 'AUTH.HERO_LINE_2' | translate }}</h1>
+      <p>{{ 'AUTH.HERO_SUBTITLE' | translate }}</p>
     </div>
   </app-yard-scene>
 
@@ -18,17 +18,17 @@
       <div class="card-band" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
 
       <div class="card-body">
-        <h2>Welcome back</h2>
-        <p class="lede">Sign in to the CFS control tower.</p>
+        <h2>{{ 'AUTH.WELCOME_BACK' | translate }}</h2>
+        <p class="lede">{{ 'AUTH.WELCOME_SUBTITLE' | translate }}</p>
 
         @if (error()) {
           <div class="alert" role="alert">
             <span class="material-icons-outlined alert-icon" aria-hidden="true">error</span>
             <div class="alert-text">
-              <strong>Sign-in failed</strong>
+              <strong>{{ 'AUTH.SIGNIN_FAILED' | translate }}</strong>
               <span>{{ error() }}</span>
             </div>
-            <button type="button" class="alert-close" (click)="error.set('')" aria-label="Dismiss">
+            <button type="button" class="alert-close" (click)="error.set('')" [attr.aria-label]="'AUTH.DISMISS' | translate">
               <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.3 4.3a1 1 0 011.4 0L10 7.6l3.3-3.3a1 1 0 111.4 1.4L11.4 9l3.3 3.3a1 1 0 01-1.4 1.4L10 10.4l-3.3 3.3a1 1 0 01-1.4-1.4L8.6 9 5.3 5.7a1 1 0 010-1.4z" /></svg>
             </button>
           </div>
@@ -36,7 +36,7 @@
 
         <form [formGroup]="form" (ngSubmit)="submit()" class="form">
           <label class="field">
-            <span class="field-label">Email address</span>
+            <span class="field-label">{{ 'AUTH.EMAIL' | translate }}</span>
             <span class="control">
               <span class="material-icons-outlined control-icon" aria-hidden="true">mail</span>
               <input id="login-username" type="text" [formControl]="form.controls.userName" data-control-name="userName"
@@ -45,13 +45,13 @@
           </label>
 
           <label class="field">
-            <span class="field-label">Password</span>
+            <span class="field-label">{{ 'AUTH.PASSWORD' | translate }}</span>
             <span class="control">
               <span class="material-icons-outlined control-icon" aria-hidden="true">lock</span>
               <input id="login-password" [type]="showPassword() ? 'text' : 'password'" [formControl]="form.controls.password"
-                data-control-name="password" autocomplete="current-password" placeholder="Your password" />
+                data-control-name="password" autocomplete="current-password" [placeholder]="'AUTH.PASSWORD_PLACEHOLDER' | translate" />
               <button type="button" class="pw-toggle" (click)="togglePasswordVisibility()"
-                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'">
+                [attr.aria-label]="(showPassword() ? 'AUTH.HIDE_PASSWORD' : 'AUTH.SHOW_PASSWORD') | translate">
                 <span class="material-icons-outlined" aria-hidden="true">{{ showPassword() ? 'visibility_off' : 'visibility' }}</span>
               </button>
             </span>
@@ -60,23 +60,23 @@
           <div class="row">
             <label class="check">
               <input type="checkbox" [formControl]="form.controls.rememberMe" />
-              <span>Remember this device</span>
+              <span>{{ 'AUTH.REMEMBER_DEVICE' | translate }}</span>
             </label>
-            <button type="button" class="link" (click)="openForgotPassword()">Forgot password?</button>
+            <button type="button" class="link" (click)="openForgotPassword()">{{ 'AUTH.FORGOT_PASSWORD' | translate }}</button>
           </div>
 
           <button type="submit" class="submit" [appFocusInvalidField]="form" [disabled]="form.invalid || auth.loading()">
             @if (auth.loading()) {
-              <span class="spin" aria-hidden="true"></span>Signing in
+              <span class="spin" aria-hidden="true"></span>{{ 'AUTH.SIGNING_IN' | translate }}
             } @else {
-              Sign in
+              {{ 'AUTH.SIGN_IN' | translate }}
             }
           </button>
         </form>
       </div>
     </div>
 
-    <p class="help">No account yet? Ask your CFS administrator to add you.</p>
+    <p class="help">{{ 'AUTH.NO_ACCOUNT_HELP' | translate }}</p>
     <p class="foot">© 2026 Prosper Infotech</p>
   </main>
 
@@ -141,12 +141,12 @@
       <div
         class="hud-chip-top-right absolute -top-3 -right-20 sm:-right-24 flex items-center gap-1.5 rounded-full border border-[#90CAF9] bg-white/95 px-3 py-1 text-[10.5px] font-bold tracking-wide text-[#0D47A1] shadow-md backdrop-blur-md">
         <span class="h-2 w-2 animate-ping rounded-full bg-[#2196F3]"></span>
-        <span>SSL 256-BIT ENCRYPTED</span>
+        <span>{{ 'AUTH.SSL_ENCRYPTED' | translate }}</span>
       </div>
       <div
         class="hud-chip-bottom-left absolute -bottom-3 -left-20 sm:-left-24 flex items-center gap-1.5 rounded-full border border-[#2196F3]/40 bg-white/95 px-3 py-1 text-[10.5px] font-bold tracking-wide text-[#0D47A1] shadow-md backdrop-blur-md">
         <span class="h-2 w-2 rounded-full bg-[#2196F3] shadow-[0_0_6px_#2196F3]"></span>
-        <span>GATE OCR VERIFIED</span>
+        <span>{{ 'AUTH.GATE_OCR_VERIFIED' | translate }}</span>
       </div>
     </div>
 
@@ -177,7 +177,7 @@
         class="splash-step-pill mb-4 inline-flex items-center gap-2 rounded-full border border-[#2196F3]/50 bg-white/70 px-5 py-1.5 shadow-sm backdrop-blur-md">
         <span class="h-2 w-2 rounded-full bg-[#2196F3] animate-pulse shadow-[0_0_8px_#2196F3]"></span>
         <span class="splash-step text-xs sm:text-[12.5px] font-bold tracking-wider uppercase text-[#0D47A1] font-mono">
-          {{ splashStep() }}
+          {{ splashStep() | translate }}
         </span>
       </div>
 
@@ -190,7 +190,7 @@
           </div>
         </div>
         <span class="text-[10px] font-bold tracking-widest uppercase text-[#0D47A1]/70">
-          INITIALIZING TERMINAL CONTROL TOWER...
+          {{ 'AUTH.SPLASH_INIT' | translate }}
         </span>
       </div>
     </div>
@@ -201,33 +201,33 @@
   @if (showForgotPassword()) {
     <div class="modal-back" (click)="closeForgotPassword()">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title" (click)="$event.stopPropagation()">
-        <button type="button" class="modal-close" (click)="closeForgotPassword()" aria-label="Close">
+        <button type="button" class="modal-close" (click)="closeForgotPassword()" [attr.aria-label]="'COMMON.CLOSE' | translate">
           <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.3 4.3a1 1 0 011.4 0L10 7.6l3.3-3.3a1 1 0 111.4 1.4L11.4 9l3.3 3.3a1 1 0 01-1.4 1.4L10 10.4l-3.3 3.3a1 1 0 01-1.4-1.4L8.6 9 5.3 5.7a1 1 0 010-1.4z" /></svg>
         </button>
-        <h3 id="reset-title">Reset your password</h3>
+        <h3 id="reset-title">{{ 'AUTH.RESET_TITLE' | translate }}</h3>
 
         @if (forgotStatus() === 'success') {
           <p class="modal-ok">{{ forgotMessage() }}</p>
-          <button type="button" class="submit" (click)="closeForgotPassword()">Back to sign in</button>
+          <button type="button" class="submit" (click)="closeForgotPassword()">{{ 'AUTH.BACK_TO_SIGN_IN' | translate }}</button>
         } @else {
-          <p class="lede">Enter your username or email. We'll send a reset link to the email on your account.</p>
+          <p class="lede">{{ 'AUTH.RESET_LEDE' | translate }}</p>
           @if (forgotStatus() === 'error') {
             <div class="alert" role="alert"><div class="alert-text"><span>{{ forgotMessage() }}</span></div></div>
           }
           <label class="field">
-            <span>Username or email</span>
+            <span>{{ 'AUTH.USERNAME_OR_EMAIL' | translate }}</span>
             <input type="text" [formControl]="forgotEmailOrUser" (keydown.enter)="submitForgotPassword()" placeholder="name@company.com" />
           </label>
           @if (forgotEmailOrUser.invalid && forgotEmailOrUser.touched) {
-            <p class="field-error">Enter your username or email (at least 3 characters).</p>
+            <p class="field-error">{{ 'AUTH.USERNAME_OR_EMAIL_REQUIRED' | translate }}</p>
           }
           <div class="modal-actions">
-            <button type="button" class="ghost" (click)="closeForgotPassword()">Cancel</button>
+            <button type="button" class="ghost" (click)="closeForgotPassword()">{{ 'COMMON.CANCEL' | translate }}</button>
             <button type="button" class="submit" (click)="submitForgotPassword()" [disabled]="forgotEmailOrUser.invalid || forgotStatus() === 'loading'">
               @if (forgotStatus() === 'loading') {
-                <span class="spin" aria-hidden="true"></span>Sending
+                <span class="spin" aria-hidden="true"></span>{{ 'PROFILE.SENDING' | translate }}
               } @else {
-                Send reset link
+                {{ 'PROFILE.SEND_RESET_LINK' | translate }}
               }
             </button>
           </div>

@@ -55,7 +55,7 @@
       }
 
       @if (current()?.url; as url) {
-        <img [src]="url" [alt]="current()?.label || 'Gate inspection photo'" class="iv-img" />
+        <img [src]="url" [alt]="current()?.label || 'Gate inspection photo'" class="iv-img" decoding="async" />
       } @else {
         <div class="flex flex-col items-center gap-2 py-16 text-slate-400">
           <span class="text-4xl">📷</span>
@@ -74,11 +74,11 @@
     @if (hasMany()) {
       <footer class="iv-foot">
         <div class="flex items-center gap-2 overflow-x-auto py-0.5">
-          @for (p of photos(); track $index) {
+          @for (p of photos(); track (p.url || p.tag || $index)) {
             <button type="button" class="iv-thumb" [class.is-active]="$index === index()"
               [style.background-color]="p.color" (click)="select($index, $event)" [title]="p.label">
               @if (p.url) {
-                <img [src]="p.url" [alt]="p.label" />
+                <img [src]="p.url" [alt]="p.label" loading="lazy" decoding="async" />
               } @else {
                 <span>{{ p.tag }}</span>
               }

@@ -1,18 +1,18 @@
 <div class="dashboard-card flex h-full flex-col p-4">
   <div class="mb-3 flex items-center justify-between gap-2">
-    <h3 class="card-title truncate">Yard Inventory &amp; Dwell Monitoring</h3>
-    <a routerLink="/inventory" class="card-link shrink-0">View More</a>
+    <h3 class="card-title truncate">{{ 'DASHBOARD.YARD_INVENTORY_DWELL' | translate }}</h3>
+    <a routerLink="/inventory" class="card-link shrink-0">{{ 'DASHBOARD.VIEW_MORE' | translate }}</a>
   </div>
 
   <!-- Two donuts side by side: Yard Inventory | Dwell Monitoring -->
   <div class="grid flex-1 grid-cols-1 items-center gap-x-3 gap-y-4 min-[420px]:grid-cols-2">
     <div class="flex min-w-0 flex-col">
       <div class="mb-2 w-full">
-        <h4 class="truncate text-xs font-extrabold text-[#0f2851]" [title]="'In yard at end of ' + rangeLabel()">Yard Inventory</h4>
+        <h4 class="truncate text-xs font-extrabold text-[#0f2851]" [title]="('DASHBOARD.IN_YARD_AT_END' | translate) + ' ' + rangeLabel()">{{ 'DASHBOARD.YARD_INVENTORY' | translate }}</h4>
       </div>
       <div class="flex items-center justify-center gap-2.5">
       <div class="donut-wrap">
-        <svg viewBox="0 0 42 42" class="donut" role="img" [attr.aria-label]="total() + ' containers'">
+        <svg viewBox="0 0 42 42" class="donut" role="img" [attr.aria-label]="total() + ' ' + ('SHELL.TAB_CONTAINERS' | translate)">
           <circle cx="21" cy="21" r="15.9" class="donut-track" />
           @for (s of slices(); track s.label) {
             @if (s.dash > 0) {
@@ -23,13 +23,13 @@
         </svg>
         <div class="donut-center">
           <span class="donut-value">{{ total() | number }}</span>
-          <span class="donut-label">Containers</span>
+          <span class="donut-label">{{ 'SHELL.TAB_CONTAINERS' | translate }}</span>
         </div>
         @if (hovered(); as h) {
           <div class="chart-tip" style="left: 50%; top: 0; transform: translate(-50%, -105%)">
-            <b>{{ h.label }}</b>
-            <span><i [style.background]="h.color"></i>Containers <b>{{ h.count | number }}</b></span>
-            <span>Share <b>{{ h.pct }}%</b></span>
+            <b>{{ h.label | translate }}</b>
+            <span><i [style.background]="h.color"></i>{{ 'SHELL.TAB_CONTAINERS' | translate }} <b>{{ h.count | number }}</b></span>
+            <span>{{ 'DASHBOARD.SHARE' | translate }} <b>{{ h.pct }}%</b></span>
           </div>
         }
       </div>
@@ -38,7 +38,7 @@
         @for (s of slices(); track s.label) {
           <li class="legend-row cursor-default" (mouseenter)="hover.set(s.label)" (mouseleave)="hover.set('')">
             <span class="legend-dot" [style.background]="s.color"></span>
-            <span class="legend-name">{{ s.label }}</span>
+            <span class="legend-name">{{ s.label | translate }}</span>
             <span class="legend-val">{{ s.count | number }}</span>
           </li>
         }

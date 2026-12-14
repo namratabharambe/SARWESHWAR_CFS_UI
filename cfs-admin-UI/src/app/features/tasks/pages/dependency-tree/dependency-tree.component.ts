@@ -1,8 +1,10 @@
-import { slotLabel } from '../../../yard-map/yard-map.service';
+import { slotLabel } from 'app/features/yard-map/yard-map.service';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { Task, TaskStore, apiError } from '../../task-store';
 import { TaskApi } from '../../task-api';
 
@@ -15,7 +17,7 @@ const CHIP: Record<string, string> = {
 @Component({
   selector: 'app-dependency-tree',
   standalone: true,
-  imports: [BackLinkComponent, RouterLink],
+  imports: [BackLinkComponent, RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: block; }'],
   template: `
@@ -23,18 +25,18 @@ const CHIP: Record<string, string> = {
       <div><app-back-link /></div>
 
       <div class="flex items-center justify-between">
-        <h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Dependency Tree (Linked Tasks)</h1>
-        <a routerLink="/tasks/list" class="material-icons text-slate-500 hover:text-slate-900" aria-label="Close">close</a>
+        <h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ 'TASKS.DEPENDENCY_TREE_HEADER' | translate }}</h1>
+        <a routerLink="/tasks/list" class="material-icons text-slate-500 hover:text-slate-900" [attr.aria-label]="'COMMON.CLOSE' | translate">close</a>
       </div>
 
       <section class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0b1324]">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div>
-            <h2 class="text-xl font-extrabold text-[#0f2851] dark:text-white">Dependency Tree</h2>
-            <p class="text-slate-600 dark:text-slate-400">Review and track the cascading sequence of linked tasks</p>
+            <h2 class="text-xl font-extrabold text-[#0f2851] dark:text-white">{{ 'TASKS.DEPENDENCY_TREE' | translate }}</h2>
+            <p class="text-slate-600 dark:text-slate-400">{{ 'TASKS.DEPENDENCY_TREE_SUB' | translate }}</p>
           </div>
           @if (groups().length > 1) {
-            <select class="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-[#111a2e] dark:text-white" [value]="group()" (change)="group.set($any($event.target).value)" aria-label="Linked task group">
+            <select class="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-[#111a2e] dark:text-white" [value]="group()" (change)="group.set($any($event.target).value)" [attr.aria-label]="'TASKS.LINKED_TASK_GROUP' | translate">
               @for (g of groups(); track g.key) {<option [value]="g.key" [selected]="g.key === group()">{{ g.label }}</option>}
             </select>
           }
@@ -47,7 +49,7 @@ const CHIP: Record<string, string> = {
               <span class="material-icons-outlined flex h-12 w-12 items-center justify-center rounded-lg bg-sky-100 text-2xl text-blue-700">content_copy</span>
               <div>
                 <div class="text-lg font-bold text-slate-900 dark:text-white">{{ title() }}</div>
-                <span class="mt-1 inline-block rounded-full border px-3 py-0.5 text-sm font-medium" [class]="chip[overall()]">{{ overall() }}</span>
+                <span class="mt-1 inline-block rounded-full border px-3 py-0.5 text-sm font-medium" [class]="chip[overall()]">{{ statusKey(overall()) | translate }}</span>
               </div>
             </div>
             <div class="ml-8 h-5 w-0.5 bg-slate-500"></div>
@@ -63,18 +65,18 @@ const CHIP: Record<string, string> = {
                   <div class="mb-4 flex flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-[#111a2e]">
                     <div>
                       <a [routerLink]="['/tasks', s.t.id]" class="text-lg font-bold text-slate-900 hover:underline dark:text-white">{{ s.t.id }}</a>
-                      <div class="text-slate-800 dark:text-slate-300">Move {{ s.t.container }} → {{ slot(s.t.dest, s.t.containerSize) }}</div>
+                      <div class="text-slate-800 dark:text-slate-300">{{ 'TASKS.MOVE_VERB' | translate }} {{ s.t.container }} → {{ slot(s.t.dest, s.t.containerSize) }}</div>
                       @if (!s.unlocked && s.t.status !== 'Completed') {
-                        <div class="mt-1 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>Unlocks after step {{ s.blockedBy }} completes</div>
+                        <div class="mt-1 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>{{ 'TASKS.UNLOCKS_AFTER_STEP' | translate }} {{ s.blockedBy }} {{ 'TASKS.COMPLETES_WORD' | translate }}</div>
                       }
                     </div>
                     <div class="flex items-center gap-2">
                       @if (s.t.status === 'Completed') {
-                        <span class="flex items-center gap-1 rounded-full border border-emerald-500 px-3 py-0.5 font-medium text-emerald-700"><span class="material-icons text-base">check_circle</span>Completed</span>
+                        <span class="flex items-center gap-1 rounded-full border border-emerald-500 px-3 py-0.5 font-medium text-emerald-700"><span class="material-icons text-base">check_circle</span>{{ 'TASKS.STATUS_COMPLETED' | translate }}</span>
                       } @else {
-                        <span class="rounded-full border px-3 py-0.5 font-medium" [class]="chip[label(s.t)]">{{ label(s.t) }}</span>
+                        <span class="rounded-full border px-3 py-0.5 font-medium" [class]="chip[label(s.t)]">{{ statusKey(label(s.t)) | translate }}</span>
                         @if (s.unlocked) {
-                          <button class="rounded-md bg-emerald-600 px-3 py-1 text-sm font-semibold text-white hover:bg-emerald-700" (click)="complete(s.t)">Mark Complete</button>
+                          <button class="rounded-md bg-emerald-600 px-3 py-1 text-sm font-semibold text-white hover:bg-emerald-700" (click)="complete(s.t)">{{ 'TASKS.MARK_COMPLETE' | translate }}</button>
                         }
                       }
                     </div>
@@ -84,7 +86,7 @@ const CHIP: Record<string, string> = {
             </ol>
           </div>
         } @else {
-          <p class="py-16 text-center text-slate-500">No linked task groups yet. Create one from the <a routerLink="/tasks/cascading" class="font-semibold text-blue-700 hover:underline">Cascading Planner</a>.</p>
+          <p class="py-16 text-center text-slate-500">{{ 'TASKS.NO_LINKED_GROUPS' | translate }} <a routerLink="/tasks/cascading" class="font-semibold text-blue-700 hover:underline">{{ 'TASKS.CASCADING_PLANNER' | translate }}</a>.</p>
         }
       </section>
     </div>
@@ -96,13 +98,18 @@ export class DependencyTreeComponent {
   private readonly store = inject(TaskStore);
   private readonly api = inject(TaskApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly i18n = inject(LocalizationService);
   readonly chip = CHIP;
 
   /** Linked-task groups: tasks sharing a `parent`, ordered by dependency chain. */
   readonly groups = computed(() => {
     const m = new Map<string, Task[]>();
     this.store.tasks().forEach((t) => t.parent && m.set(t.parent, [...(m.get(t.parent) ?? []), t]));
-    return [...m.entries()].map(([key, tasks]) => ({ key, tasks: this.order(tasks), label: `${this.order(tasks).at(-1)!.id} Cascading (${tasks.length} tasks)` }));
+    return [...m.entries()].map(([key, tasks]) => ({
+      key,
+      tasks: this.order(tasks),
+      label: `${this.order(tasks).at(-1)!.id} ${this.i18n.translate('TASKS.CASCADING_WORD')} (${tasks.length} ${this.i18n.translate('TASKS.TASKS_LOWER')})`,
+    }));
   });
   readonly group = signal(this.initialGroup());
 
@@ -159,13 +166,23 @@ export class DependencyTreeComponent {
     return t.status === 'Waiting' ? 'Pending' : t.status;
   }
 
+  statusKey(s: string): string {
+    const m: Record<string, string> = {
+      Completed: 'TASKS.STATUS_COMPLETED', Assigned: 'TASKS.STATUS_ASSIGNED', 'In Progress': 'TASKS.STATUS_IN_PROGRESS',
+      'Arrived at Pickup': 'TASKS.STATUS_ARRIVED_PICKUP', 'Pickup Done': 'TASKS.STATUS_PICKUP_DONE', Unassigned: 'TASKS.STATUS_UNASSIGNED',
+      Pending: 'TASKS.STATUS_PENDING', Waiting: 'TASKS.STATUS_WAITING', 'On Hold': 'TASKS.STATUS_ON_HOLD',
+      Failed: 'TASKS.STATUS_FAILED', Cancelled: 'TASKS.STATUS_CANCELLED',
+    };
+    return m[s] ?? s;
+  }
+
   complete(t: Task): void {
     this.store.completeThrough(t).subscribe({
       next: () => {
-        this.notifier.show(`${t.id} completed`);
+        this.notifier.show(`${t.id} ${this.i18n.translate('TASKS.COMPLETED_SUFFIX')}`);
         this.loadGroup();
       },
-      error: (err) => this.notifier.show(apiError(err, `${t.id} could not be completed.`), 'error'),
+      error: (err) => this.notifier.show(apiError(err, `${t.id} ${this.i18n.translate('TASKS.COULD_NOT_COMPLETE_SUFFIX')}`), 'error'),
     });
   }
 }

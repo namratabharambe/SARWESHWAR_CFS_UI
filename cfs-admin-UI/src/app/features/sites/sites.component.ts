@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { BackButtonComponent } from 'shared/components/atoms/back-button/back-button.component';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AuthService } from 'core/auth/auth.service';
-import { AdminRepository } from 'core/data/admin.repository';
-import { Site } from 'core/models/admin.models';
+import { AuthService } from 'core/services/auth/auth.service';
+import { AdminRepository } from 'core/services/admin.repository';
+import { Site } from 'shared/types/admin/admin.interface';
 import { RouterLink } from '@angular/router';
 import { StatusBadgeComponent } from 'shared/components/atoms/status-badge/status-badge.component';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
@@ -12,6 +12,7 @@ import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { FocusInvalidFieldDirective, HighlightTextDirective } from 'shared/directives';
 import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'core/services/localization.service';
 
 @Component({
   selector: 'app-sites',
@@ -36,14 +37,15 @@ import { TranslatePipe } from 'shared/pipes';
 export class SitesComponent {
   public readonly repo = inject(AdminRepository);
   public readonly auth = inject(AuthService);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly searchQuery = signal<string>('');
   public readonly statusFilter = signal<'ALL' | 'Active' | 'Inactive'>('ALL');
-  public readonly statusFilterOptions = [
-    { value: 'ALL', label: 'All Statuses' },
-    { value: 'Active', label: 'Active' },
-    { value: 'Inactive', label: 'Inactive' },
-  ];
+  public readonly statusFilterOptions = computed(() => [
+    { value: 'ALL', label: this.i18n.translate('COMMON.ALL_STATUSES') },
+    { value: 'Active', label: this.i18n.translate('COMMON.ACTIVE') },
+    { value: 'Inactive', label: this.i18n.translate('COMMON.INACTIVE') },
+  ]);
   public readonly editingSite = signal<Site | null | undefined>(undefined);
   public readonly isSaving = signal<boolean>(false);
   public readonly saveError = signal<string>('');
@@ -169,7 +171,7 @@ export class SitesComponent {
     const targetClientId = (clientId || this.auth.selectedClientId() || this.auth.getActiveClientId()).trim();
 
     if (!targetClientId) {
-      this.saveError.set('Please select a Client before saving the site.');
+      this.saveError.set(this.i18n.translate('SITES.SELECT_CLIENT_ERROR'));
       return;
     }
 
@@ -194,7 +196,7 @@ export class SitesComponent {
           this.isSaving.set(false);
           const msg = this.repo.extractErrorMessage(
             err,
-            'Failed to save site. Please verify the client and site code.',
+            this.i18n.translate('SITES.SAVE_FAILED'),
           );
           this.saveError.set(msg);
         },
@@ -202,8 +204,8 @@ export class SitesComponent {
   }
 
   public deleteSite(site: Site): void {
-    const siteName = site.name ?? 'this site';
-    if (confirm(`Are you sure you want to deactivate or remove site "${siteName}"?`)) {
+    const siteName = site.name ?? this.i18n.translate('SITES.THIS_SITE');
+    if (confirm(this.i18n.translate('SITES.CONFIRM_DEACTIVATE', { name: siteName }))) {
       this.repo.patchSiteActive(site.id, false).subscribe({
         next: () => this.repo.loadSites(),
       });

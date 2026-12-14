@@ -1,5 +1,5 @@
 <app-page-header
-  [breadcrumbs]="breadcrumbs"
+  [breadcrumbs]="breadcrumbs()"
   [title]="'CLIENTS.TITLE' | translate"
   [subtitle]="'CLIENTS.SUBTITLE' | translate"
   [actionLabel]="'CLIENTS.NEW_CLIENT' | translate"
@@ -52,10 +52,10 @@
           'COMMON.STATUS' | translate
         }}</label>
         <app-dropdown
-          [options]="statusFilterOptions"
+          [options]="statusFilterOptions()"
           [value]="statusFilter()"
           (valueChange)="statusFilter.set($event)"
-          placeholder="All Statuses" />
+          [placeholder]="'COMMON.ALL_STATUSES' | translate" />
       </div>
     </div>
 
@@ -179,7 +179,7 @@
     [totalItems]="filteredClients().length"
     [currentPage]="currentPage()"
     [pageSize]="pageSize()"
-    itemLabel="clients"
+    [itemLabel]="'CLIENTS.ITEM_LABEL' | translate"
     (pageChange)="setPage($event)"
     (pageSizeChange)="setPageSize($event)" />
 </div>
@@ -319,11 +319,9 @@
           <span class="info-box-icon text-sm">{{ targetStatus() ? '💡' : '⚠️' }}</span>
           <p class="info-box-text m-0">
             @if (targetStatus()) {
-              Calling <code>PATCH /api/clients/&#123;ClientId&#125;/active/true</code> will activate this client and
-              restore full operational access across sites.
+              {{ 'CLIENTS.ACTIVATE_INFO' | translate }}
             } @else {
-              Calling <code>PATCH /api/clients/&#123;ClientId&#125;/active/false</code> will mark this client inactive
-              and disable terminal site processing.
+              {{ 'CLIENTS.DEACTIVATE_INFO' | translate }}
             }
           </p>
         </div>

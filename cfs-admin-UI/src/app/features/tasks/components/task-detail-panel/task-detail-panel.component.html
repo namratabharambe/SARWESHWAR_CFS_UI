@@ -9,7 +9,7 @@
           type="button"
           (click)="toggleCollapse()"
           class="inline-flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
-          [title]="isCollapsed() ? 'Expand details' : 'Collapse details'">
+          [title]="(isCollapsed() ? 'TASKS.EXPAND_DETAILS' : 'TASKS.COLLAPSE_DETAILS') | translate">
           <span
             class="material-icons-outlined text-base transition-transform duration-200"
             [class.rotate-180]="isCollapsed()">
@@ -22,21 +22,22 @@
         <!-- Status Pill -->
         <span
           class="inline-flex items-center rounded-lg px-3 py-1 text-xs font-bold shadow-xs"
-          [ngClass]="{
-            'border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300':
-              currentTask.status === 'In Progress',
-            'border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300':
-              currentTask.status === 'Assigned',
-            'border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300':
-              currentTask.status === 'Awaiting Confirmation',
-            'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-300':
-              currentTask.status === 'New',
-            'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300':
-              currentTask.status === 'Completed',
-            'border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300':
-              currentTask.status === 'Exception',
-          }">
-          {{ currentTask.status }}
+          [class]="
+            currentTask.status === 'In Progress'
+              ? 'border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+              : currentTask.status === 'Assigned'
+                ? 'border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                : currentTask.status === 'Awaiting Confirmation'
+                  ? 'border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                  : currentTask.status === 'New'
+                    ? 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
+                    : currentTask.status === 'Completed'
+                      ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : currentTask.status === 'Exception'
+                        ? 'border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                        : ''
+          ">
+          {{ statusKey(currentTask.status) | translate }}
         </span>
 
         <button
@@ -72,20 +73,20 @@
                             : 'logout'
               }}
             </span>
-            <span class="text-[13px] font-bold">{{ currentTask.taskType }}</span>
+            <span class="text-[13px] font-bold">{{ typeKey(currentTask.taskType) | translate }}</span>
           </div>
         </div>
 
         <!-- Event Type / Task No Row -->
         <div class="flex items-center justify-between py-0.5">
-          <span class="text-[13px] font-bold text-slate-500 dark:text-slate-400">Event Type</span>
+          <span class="text-[13px] font-bold text-slate-500 dark:text-slate-400">{{ 'TASKS.EVENT_TYPE' | translate }}</span>
           <div class="flex items-center gap-1.5 font-mono text-[13px] font-bold text-blue-600 dark:text-blue-400">
             <span>{{ currentTask.taskNo }}</span>
             <button
               type="button"
               (click)="copyToClipboard(currentTask.taskNo, 'taskNo')"
               class="text-slate-400 hover:text-blue-600 dark:hover:text-slate-200 cursor-pointer"
-              title="Copy Event Type / Task No">
+              [title]="'TASKS.COPY_TASK_NO' | translate">
               <span class="material-icons-outlined text-sm">
                 {{ copiedField() === 'taskNo' ? 'check' : 'content_copy' }}
               </span>
@@ -102,7 +103,7 @@
               type="button"
               (click)="copyToClipboard(currentTask.containerNo, 'containerNo')"
               class="text-slate-400 hover:text-blue-600 dark:hover:text-slate-200 cursor-pointer"
-              title="Copy Container No">
+              [title]="'TASKS.COPY_CONTAINER_NO' | translate">
               <span class="material-icons-outlined text-sm">
                 {{ copiedField() === 'containerNo' ? 'check' : 'content_copy' }}
               </span>
@@ -156,14 +157,13 @@
           <span class="text-[13px] font-bold text-slate-500 dark:text-slate-400">{{ 'TABLE.SLA' | translate }}</span>
           <span
             class="inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-mono text-xs font-bold"
-            [ngClass]="{
-              'border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-400':
-                currentTask.isOverdue,
-              'border border-amber-200 bg-amber-50 text-amber-600 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-400':
-                !currentTask.isOverdue && currentTask.slaMinutes <= 30,
-              'border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-400':
-                !currentTask.isOverdue && currentTask.slaMinutes > 30,
-            }">
+            [class]="
+              currentTask.isOverdue
+                ? 'border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-400'
+                : currentTask.slaMinutes <= 30
+                  ? 'border border-amber-200 bg-amber-50 text-amber-600 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-400'
+                  : 'border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-400'
+            ">
             <span>{{ currentTask.slaDisplay }}</span>
             @if (currentTask.isOverdue) {
               <span>({{ 'TASKS.OVERDUE' | translate }})</span>
@@ -177,21 +177,23 @@
           <div class="flex items-center gap-1.5 font-bold">
             <span
               class="h-2.5 w-2.5 rounded-full"
-              [ngClass]="{
-                'bg-rose-500 ring-2 ring-rose-200 dark:ring-rose-900':
-                  currentTask.priority === 'High' || currentTask.priority === 'Critical',
-                'bg-amber-500 ring-2 ring-amber-200 dark:ring-amber-900': currentTask.priority === 'Medium',
-                'bg-emerald-500 ring-2 ring-emerald-200 dark:ring-emerald-900': currentTask.priority === 'Low',
-              }"></span>
+              [class]="
+                currentTask.priority === 'High' || currentTask.priority === 'Critical'
+                  ? 'bg-rose-500 ring-2 ring-rose-200 dark:ring-rose-900'
+                  : currentTask.priority === 'Medium'
+                    ? 'bg-amber-500 ring-2 ring-amber-200 dark:ring-amber-900'
+                    : 'bg-emerald-500 ring-2 ring-emerald-200 dark:ring-emerald-900'
+              "></span>
             <span
               class="text-[13px] font-bold"
-              [ngClass]="{
-                'text-rose-600 dark:text-rose-400':
-                  currentTask.priority === 'High' || currentTask.priority === 'Critical',
-                'text-amber-600 dark:text-amber-400': currentTask.priority === 'Medium',
-                'text-emerald-600 dark:text-emerald-400': currentTask.priority === 'Low',
-              }">
-              {{ currentTask.priority }}
+              [class]="
+                currentTask.priority === 'High' || currentTask.priority === 'Critical'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : currentTask.priority === 'Medium'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+              ">
+              {{ priorityKey(currentTask.priority) | translate }}
             </span>
           </div>
         </div>
@@ -216,7 +218,7 @@
               }}</span>
               <span class="text-sm font-black text-[#0f2851] dark:text-white">{{ currentTask.fromLocation }}</span>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{
-                currentTask.fromLocationDetail || 'Origin Point'
+                currentTask.fromLocationDetail || ('TASKS.ORIGIN_POINT' | translate)
               }}</span>
             </div>
 
@@ -229,7 +231,7 @@
               }}</span>
               <span class="text-sm font-black text-[#0f2851] dark:text-white">{{ currentTask.toLocation }}</span>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{
-                currentTask.toLocationDetail || 'Destination Point'
+                currentTask.toLocationDetail || ('TASKS.DESTINATION_POINT' | translate)
               }}</span>
             </div>
           </div>
@@ -303,10 +305,10 @@
               <h2 class="text-lg font-bold text-gray-900 dark:text-white">{{ currentTask.taskNo }}</h2>
               <span
                 class="rounded-md bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                {{ currentTask.taskType }}
+                {{ typeKey(currentTask.taskType) | translate }}
               </span>
             </div>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">CFS Container Move & Telemetry Dossier</p>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ 'TASKS.DOSSIER_SUBTITLE' | translate }}</p>
           </div>
 
           <button
@@ -322,28 +324,28 @@
           <!-- Overview Cards -->
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div class="rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-800/50">
-              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">Container</span>
+              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ 'COMMON.CONTAINER' | translate }}</span>
               <div class="mt-1 font-mono font-bold text-gray-900 dark:text-white">{{ currentTask.containerNo }}</div>
               <span class="text-[11px] text-gray-400">{{ currentTask.sizeType }}</span>
             </div>
             <div class="rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-800/50">
-              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">Operator</span>
+              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ 'TABLE.OPERATOR' | translate }}</span>
               <div class="mt-1 font-bold text-gray-900 dark:text-white">{{ currentTask.operator }}</div>
-              <span class="text-[11px] text-blue-600 dark:text-blue-400">Assigned</span>
+              <span class="text-[11px] text-blue-600 dark:text-blue-400">{{ 'TASKS.STATUS_ASSIGNED' | translate }}</span>
             </div>
             <div class="rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-800/50">
-              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">Equipment</span>
+              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ 'TABLE.EQUIPMENT' | translate }}</span>
               <div class="mt-1 font-bold text-gray-900 dark:text-white">{{ currentTask.equipment }}</div>
               <span class="text-[11px] text-gray-400">{{ currentTask.equipmentName }}</span>
             </div>
             <div class="rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-800/50">
-              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">Target SLA</span>
+              <span class="text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ 'TASKS.TARGET_SLA' | translate }}</span>
               <div class="mt-1 font-mono font-bold text-gray-900 dark:text-white">{{ currentTask.slaDisplay }}</div>
               <span
                 class="text-[11px]"
                 [class.text-rose-500]="currentTask.isOverdue"
                 [class.text-emerald-500]="!currentTask.isOverdue">
-                {{ currentTask.isOverdue ? 'Overdue' : 'On Track' }}
+                {{ (currentTask.isOverdue ? 'TASKS.OVERDUE' : 'TASKS.ON_TRACK') | translate }}
               </span>
             </div>
           </div>
@@ -355,36 +357,36 @@
             </h4>
             <div class="grid grid-cols-2 gap-4 text-xs sm:grid-cols-3">
               <div>
-                <span class="text-gray-400">Booking / BL No:</span>
+                <span class="text-gray-400">{{ 'TASKS.BOOKING_BL_COLON' | translate }}</span>
                 <p class="font-mono font-medium text-gray-800 dark:text-gray-200">{{ currentTask.bookingNo }}</p>
               </div>
               <div>
-                <span class="text-gray-400">Cargo Type:</span>
+                <span class="text-gray-400">{{ 'TASKS.CARGO_TYPE_COLON' | translate }}</span>
                 <p class="font-medium text-gray-800 dark:text-gray-200">
-                  {{ currentTask.cargoType || 'General Freight' }}
+                  {{ currentTask.cargoType || ('TASKS.GENERAL_FREIGHT' | translate) }}
                 </p>
               </div>
               <div>
-                <span class="text-gray-400">Gross Weight:</span>
+                <span class="text-gray-400">{{ 'TASKS.GROSS_WEIGHT_COLON' | translate }}</span>
                 <p class="font-medium text-gray-800 dark:text-gray-200">{{ currentTask.grossWeight || '24,000 KG' }}</p>
               </div>
               <div>
-                <span class="text-gray-400">Customs Seal No:</span>
+                <span class="text-gray-400">{{ 'TASKS.CUSTOMS_SEAL_COLON' | translate }}</span>
                 <p class="font-mono font-medium text-gray-800 dark:text-gray-200">
                   {{ currentTask.sealNo || 'SEAL-OK-8812' }}
                 </p>
               </div>
               <div>
-                <span class="text-gray-400">Hazardous (DG):</span>
+                <span class="text-gray-400">{{ 'TASKS.HAZARDOUS_COLON' | translate }}</span>
                 <p
                   class="font-semibold"
                   [class.text-rose-500]="currentTask.isHazardous"
                   [class.text-emerald-600]="!currentTask.isHazardous">
-                  {{ currentTask.isHazardous ? '⚠️ Class 3 Flammable' : 'Non-Hazardous' }}
+                  {{ (currentTask.isHazardous ? 'TASKS.CLASS_3_FLAMMABLE' : 'TASKS.NON_HAZARDOUS') | translate }}
                 </p>
               </div>
               <div>
-                <span class="text-gray-400">Created Timestamp:</span>
+                <span class="text-gray-400">{{ 'TASKS.CREATED_TIMESTAMP_COLON' | translate }}</span>
                 <p class="text-gray-700 dark:text-gray-300">{{ currentTask.createdAt | date: 'short' }}</p>
               </div>
             </div>
@@ -394,7 +396,7 @@
             <div
               class="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
               <span class="mb-1 flex items-center gap-1 font-bold">
-                <span class="material-icons-outlined text-sm">sticky_note_2</span> Dispatcher Operational Note:
+                <span class="material-icons-outlined text-sm">sticky_note_2</span> {{ 'TASKS.DISPATCHER_OP_NOTE' | translate }}
               </span>
               <p>{{ currentTask.notes }}</p>
             </div>

@@ -27,7 +27,7 @@
       <span class="kpi-unit">{{ metric().unit }}</span>
     }
     @if (metric().demo) {
-      <span class="demo-tag" title="Sample value: live data is not available yet">Demo</span>
+      <span class="demo-tag" [title]="'DASHBOARD.DEMO_METRIC_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span>
     }
   </div>
 

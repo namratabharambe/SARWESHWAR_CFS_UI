@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, model, signal } from '@angular/core';
-import { parseAnyDate, rangeEndMs, rangeStartMs } from 'shared/utils/date-filter.util';
+import { parseAnyDate, rangeEndMs, rangeStartMs } from 'shared/utility/date-filter.util';
 
 type Side = 'from' | 'to';
 const pad = (n: number) => String(n).padStart(2, '0');

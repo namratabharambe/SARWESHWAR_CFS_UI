@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, switchMap, tap, throwError } from 'rxjs';
-import { EquipmentStore } from '../../../yard-map/Components/equipment-master/equipment.store';
+import { EquipmentStore } from 'app/features/yard-map/components/equipment-master/equipment.store';
 import { ContainerSearch, Found, isGatedOut } from '../../container-search';
 import { BASE, slotDetail } from '../optimize/optimize.component';
 import { PageHeaderComponent } from '../../dialogs/task-header';
@@ -14,12 +14,14 @@ import {
 import { TaskApi } from '../../task-api';
 import { ComboComponent } from '../../dialogs/task-combo';
 import { dropSlots, footOf, tierName, TOP_TIER, YardMapService } from 'app/features/yard-map/yard-map.service';
-import { slotLabel, usable } from 'app/operator/yard-routing';
+import { slotLabel, usable } from 'app/features/operator/yard-routing';
 import { StackViewComponent } from '../../dialogs/task-stack';
 import { NewEquipmentComponent } from '../../dialogs/task-new-equipment';
 import { NewOperatorComponent } from '../../dialogs/task-new-operator';
 import { Alt } from '../../task-models';
 import { TaskPrefs } from '../../task-prefs';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 const DOT: Record<string, string> = { High: 'bg-red-500', Medium: 'bg-orange-400', Low: 'bg-sky-400' };
 
@@ -41,7 +43,7 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
 @Component({
   selector: 'app-create-task',
   standalone: true,
-  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent, StackViewComponent, NewEquipmentComponent, NewOperatorComponent],
+  imports: [PageHeaderComponent, FormsModule, RouterLink, ComboComponent, StackViewComponent, NewEquipmentComponent, NewOperatorComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -67,70 +69,70 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
   ],
   template: `
     <div class="task-page flex flex-col gap-3">
-      <app-page-header title="Create Task Screen" />
+      <app-page-header [title]="'TASKS.CREATE_TASK_SCREEN' | translate" />
 
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <!-- Left -->
         <section class="panel !p-0">
           <div class="flex border-b border-slate-200 text-center text-sm font-bold dark:border-slate-800">
-            @for (t of tabs; track t) {
-              <button class="flex-1 py-3" [class]="tab() === t ? 'border-b-2 border-blue-700 text-slate-900 dark:text-white' : 'text-slate-500'" (click)="tab.set(t)">{{ t }}</button>
+            @for (t of tabs; track t[0]) {
+              <button class="flex-1 py-3" [class]="tab() === t[0] ? 'border-b-2 border-blue-700 text-slate-900 dark:text-white' : 'text-slate-500'" (click)="tab.set(t[0])">{{ t[1] | translate }}</button>
             }
           </div>
 
           @if (tab() === 'Create Task') {
             <div class="space-y-3 p-4">
               <div class="grid grid-cols-2 gap-3">
-                <div><label class="lbl">Task ID <span class="font-normal text-slate-500">(auto)</span></label>
-                  <input class="ctl font-semibold" [value]="nextId()" readonly aria-label="Task ID" /></div>
-                <div><label class="lbl">Created <span class="font-normal text-slate-500">(auto)</span></label>
-                  <input class="ctl" value="Captured when the task is created" readonly aria-label="Created" /></div>
+                <div><label class="lbl">{{ 'TASKS.TASK_ID' | translate }} <span class="font-normal text-slate-500">({{ 'COMMON.AUTO' | translate }})</span></label>
+                  <input class="ctl font-semibold" [value]="nextId()" readonly [attr.aria-label]="'TASKS.TASK_ID' | translate" /></div>
+                <div><label class="lbl">{{ 'COMMON.CREATED' | translate }} <span class="font-normal text-slate-500">({{ 'COMMON.AUTO' | translate }})</span></label>
+                  <input class="ctl" [value]="'TASKS.CAPTURED_ON_CREATE' | translate" readonly [attr.aria-label]="'COMMON.CREATED' | translate" /></div>
               </div>
 
               <!-- Task Type and Priority first: the task type decides the AI suggestion, so it is picked before the container -->
               <div class="grid grid-cols-2 gap-3">
-                <div><label class="lbl" for="ct-type">Task Type *</label>
+                <div><label class="lbl" for="ct-type">{{ 'TASKS.TASK_TYPE' | translate }} *</label>
                   <select id="ct-type" class="ctl" [ngModel]="type" [class.!border-red-400]="typeMissing()" (ngModelChange)="onTaskTypeChange($event)">
-                    <option value="" disabled>Select task type</option>
-                    @for (o of types; track o) {<option [value]="o">{{ typeName(o) }}</option>}
+                    <option value="" disabled>{{ 'TASKS.SELECT_TASK_TYPE' | translate }}</option>
+                    @for (o of types; track o) {<option [value]="o">{{ typeKey(o) | translate }}</option>}
                   </select>
-                  @if (typeMissing()) {<p class="mt-1 text-xs font-semibold text-red-600">Select a task type first.</p>}</div>
+                  @if (typeMissing()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ 'TASKS.SELECT_TASK_TYPE_FIRST' | translate }}</p>}</div>
                 @if (prefs.shows('fields', 'priority')) {
-                <div><label class="lbl" for="ct-priority">Priority</label>
+                <div><label class="lbl" for="ct-priority">{{ 'COMMON.PRIORITY' | translate }}</label>
                   <div class="relative">
                     <span class="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full" [class]="dot[priority]"></span>
-                    <select id="ct-priority" class="ctl !pl-8" [(ngModel)]="priority">@for (o of priorities; track o) {<option>{{ o }}</option>}</select>
+                    <select id="ct-priority" class="ctl !pl-8" [(ngModel)]="priority">@for (o of priorities; track o) {<option [value]="o">{{ priorityKey(o) | translate }}</option>}</select>
                   </div></div>
                 }
               </div>
 
               <!-- Source Container: enabled once a task type is picked; AI Suggestion runs Parking AI for it -->
               <div>
-                <label class="lbl" for="ct-container">Source Container</label>
+                <label class="lbl" for="ct-container">{{ 'TASKS.SOURCE_CONTAINER' | translate }}</label>
                 <div class="flex">
                   <div class="relative flex-1">
                     <span class="material-icons-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
                     <input id="ct-container" class="ctl !rounded-r-none !pl-10 !pr-9 uppercase disabled:cursor-not-allowed disabled:opacity-60" [ngModel]="query" (ngModelChange)="onType($event)" (focus)="open.set(true)" (blur)="closeSuggestions()"
-                      [disabled]="!type" (keyup.enter)="aiSuggest()" (keydown.escape)="open.set(false)" [placeholder]="type ? 'Type container no. e.g. GESU1234567' : 'Select a task type first'" autocomplete="off" role="combobox" [attr.aria-expanded]="open()" />
+                      [disabled]="!type" (keyup.enter)="aiSuggest()" (keydown.escape)="open.set(false)" [placeholder]="(type ? 'TASKS.TYPE_CONTAINER_EXAMPLE' : 'TASKS.SELECT_TASK_TYPE_FIRST_SHORT') | translate" autocomplete="off" role="combobox" [attr.aria-expanded]="open()" />
                     <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
 
                     @if (open() && query.trim()) {
                       <ul class="absolute left-0 right-0 top-11 z-30 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" role="listbox">
-                        @if (searching()) {<li class="px-3 py-2 text-xs text-slate-500">Searching inventory…</li>}
+                        @if (searching()) {<li class="px-3 py-2 text-xs text-slate-500">{{ 'TASKS.SEARCHING_INVENTORY' | translate }}</li>}
                         @for (h of hits(); track h.no) {
                           <li role="option" tabindex="0" class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800" (mousedown)="select(h)" (keydown.enter)="select(h)">
                             <span><b>{{ h.no }}</b><span class="ml-2 text-xs text-slate-500">{{ h.sizeType }}{{ h.hint ? ' · ' + h.hint : '' }}</span></span>
-                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate?.status || 'Yard' }}</span>
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="h.gate ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'">{{ h.gate?.status || ('TASKS.YARD' | translate) }}</span>
                           </li>
                         } @empty {
-                          @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">No container matching "{{ query.trim() }}" was found at the gate or in the yard.</li>}
+                          @if (!searching()) {<li class="px-3 py-2 text-xs text-slate-500">{{ 'TASKS.NO_CONTAINER_FOUND_GATE_YARD' | translate:{ q: query.trim() } }}</li>}
                         }
                       </ul>
                     }
                   </div>
                   <button type="button" class="flex h-10 shrink-0 items-center gap-1.5 rounded-r-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                    [disabled]="busy()" (click)="aiSuggest()" title="Ask Parking AI for the best slot for this container and task type" data-ai-suggest>
-                    <span class="material-icons text-lg" [class.animate-spin]="busy()">{{ busy() ? 'autorenew' : 'auto_awesome' }}</span>{{ busy() ? 'Working…' : 'AI Suggestion' }}
+                    [disabled]="busy()" (click)="aiSuggest()" [title]="'TASKS.ASK_PARKING_AI_TITLE' | translate" data-ai-suggest>
+                    <span class="material-icons text-lg" [class.animate-spin]="busy()">{{ busy() ? 'autorenew' : 'auto_awesome' }}</span>{{ (busy() ? 'TASKS.WORKING' : 'TASKS.AI_SUGGESTION') | translate }}
                   </button>
                 </div>
                 @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
@@ -138,24 +140,24 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
 
               <div class="grid grid-cols-2 gap-3">
                 <!-- Status is always shown (defaults to Assigned) so the creator can see and change it. -->
-                <div><label class="lbl">Status</label>
+                <div><label class="lbl">{{ 'COMMON.STATUS' | translate }}</label>
                   @if (blockers().length) {
-                    <input class="ctl" value="Waiting (after dig-out moves)" readonly aria-label="Status" />
+                    <input class="ctl" [value]="'TASKS.WAITING_AFTER_DIGOUT' | translate" readonly [attr.aria-label]="'COMMON.STATUS' | translate" />
                   } @else {
-                    <select class="ctl" [(ngModel)]="status">@for (o of statuses(); track o) {<option>{{ o }}</option>}</select>
-                    @if (!prefs.shows('fields', 'operator')) {<p class="mt-1 text-xs text-slate-500">Assigned and In Progress need an operator. Switch on the Operator field in Task Settings to use them.</p>}
+                    <select class="ctl" [(ngModel)]="status">@for (o of statuses(); track o) {<option [value]="o">{{ statusKey(o) | translate }}</option>}</select>
+                    @if (!prefs.shows('fields', 'operator')) {<p class="mt-1 text-xs text-slate-500">{{ 'TASKS.OPERATOR_FIELD_DISABLED_HINT' | translate }}</p>}
                   }</div>
                 @if (prefs.shows('fields', 'due')) {
-                <div><label class="lbl">Due Date &amp; Time</label>
-                  <input class="ctl" type="datetime-local" [(ngModel)]="due" [min]="nowLocal()" aria-label="Due date and time" /></div>
+                <div><label class="lbl">{{ 'TASKS.DUE_DATE_TIME' | translate }}</label>
+                  <input class="ctl" type="datetime-local" [(ngModel)]="due" [min]="nowLocal()" [attr.aria-label]="'TASKS.DUE_DATE_TIME' | translate" /></div>
                 }
                 @if (prefs.shows('fields', 'equipment')) {
-                <div><label class="lbl">Equipment</label>
-                  <app-combo [value]="equipment" (valueChange)="onEquipment($event)" [options]="equipmentOptions()" placeholder="Type or select equipment" createLabel="Create new equipment…" (create)="newEquipment()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
+                <div><label class="lbl">{{ 'TABLE.EQUIPMENT' | translate }}</label>
+                  <app-combo [value]="equipment" (valueChange)="onEquipment($event)" [options]="equipmentOptions()" [placeholder]="'TASKS.TYPE_OR_SELECT_EQUIPMENT' | translate" [createLabel]="'TASKS.CREATE_NEW_EQUIPMENT_EL' | translate" (create)="newEquipment()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" /></div>
                 }
                 @if (prefs.shows('fields', 'operator')) {
-                <div><label class="lbl">Operator</label>
-                  <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
+                <div><label class="lbl">{{ 'TABLE.OPERATOR' | translate }}</label>
+                  <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" [placeholder]="'TASKS.TYPE_OR_SELECT_OPERATOR' | translate" [createLabel]="'TASKS.CREATE_NEW_OPERATOR_EL' | translate" (create)="newOperator()" inputClass="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
                   </div>
                 }
               </div>
@@ -168,48 +170,48 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                     <div class="text-base text-slate-700 dark:text-slate-300">{{ cn.location }}</div>
                     @if (cn.gate; as g) {
                       <div class="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        {{ g.status || 'Gate event' }}{{ g.truck ? ' · Truck ' + g.truck : '' }}{{ g.driver ? ' · ' + g.driver : '' }}{{ g.at ? ' · Gate in ' + g.at : '' }}
+                        {{ g.status || ('TASKS.GATE_EVENT' | translate) }}{{ g.truck ? ' · ' + ('TASKS.TRUCK' | translate) + ' ' + g.truck : '' }}{{ g.driver ? ' · ' + g.driver : '' }}{{ g.at ? ' · ' + ('TASKS.GATE_IN' | translate) + ' ' + g.at : '' }}
                       </div>
                     }
                     <!-- From the inventory record; — when it has none (sent with the task either way) -->
                     <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-                      <dt class="text-slate-500">Container Type</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.containerType || '—' }}</dd>
-                      <dt class="text-slate-500">Movement Category</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.movementCategory || '—' }}</dd>
-                      <dt class="text-slate-500">Special Handling</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.specialHandling || '—' }}</dd>
+                      <dt class="text-slate-500">{{ 'TASKS.CONTAINER_TYPE' | translate }}</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.containerType || '—' }}</dd>
+                      <dt class="text-slate-500">{{ 'TASKS.MOVEMENT_CATEGORY' | translate }}</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.movementCategory || '—' }}</dd>
+                      <dt class="text-slate-500">{{ 'TASKS.SPECIAL_HANDLING' | translate }}</dt><dd class="font-semibold text-slate-800 dark:text-slate-200">{{ cn.category?.specialHandling || '—' }}</dd>
                     </dl>
                   </div>
                 </div>
 
                 @if (cn.hold) {
                   <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">
-                    <b>Hold Detected</b> — Container is on HOLD ({{ cn.hold }}). Cannot be moved without approval.
-                    <a routerLink="/tasks/manual" [queryParams]="{ container: cn.no }" class="ml-1 font-bold underline">Request Approval</a>
+                    <b>{{ 'TASKS.HOLD_DETECTED' | translate }}</b> — {{ 'TASKS.HOLD_DETECTED_BODY' | translate:{ hold: cn.hold } }}
+                    <a routerLink="/tasks/manual" [queryParams]="{ container: cn.no }" class="ml-1 font-bold underline">{{ 'YARD.REQUEST_APPROVAL' | translate }}</a>
                   </div>
                 }
 
                 <div>
-                  <div class="lbl">Source (current location from Yard Map)</div>
+                  <div class="lbl">{{ 'TASKS.SOURCE_CURRENT_YARD_MAP' | translate }}</div>
                   <div class="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
                     <span class="flex items-center gap-2 text-sm"><span class="material-icons text-lg text-blue-600">place</span><b>{{ cn.location }}</b> ({{ cn.detail }})</span>
                   </div>
                 </div>
 
                 <div>
-                  <div class="lbl">Suggested Destination (AI)</div>
+                  <div class="lbl">{{ 'TASKS.SUGGESTED_DEST_AI' | translate }}</div>
                   <div class="flex items-center justify-between rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-2.5 dark:bg-emerald-950/30">
                     <span class="flex items-center gap-2 text-sm font-bold"><span class="material-icons text-lg text-emerald-600">auto_fix_high</span>{{ dest() }}</span>
                     <span class="flex items-center gap-3">
-                      <span class="rounded-full bg-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-900">AI Score: {{ score() }}%</span>
-                      <button class="text-sm font-medium text-blue-700 hover:underline" (click)="scoring.set(true)">View Scoring</button>
-                      <button class="text-sm font-medium text-blue-700 hover:underline" (click)="showAlts.set(!showAlts())">View Alternatives</button>
+                      <span class="rounded-full bg-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-900">{{ 'TASKS.AI_SCORE' | translate:{ score: score() } }}</span>
+                      <button class="text-sm font-medium text-blue-700 hover:underline" (click)="scoring.set(true)">{{ 'TASKS.VIEW_SCORING' | translate }}</button>
+                      <button class="text-sm font-medium text-blue-700 hover:underline" (click)="showAlts.set(!showAlts())">{{ 'TASKS.VIEW_ALTERNATIVES' | translate }}</button>
                     </span>
                   </div>
                   @if (showAlts()) {
                     <ul class="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-700 dark:border-slate-700">
                       @for (a of alts(); track a.slot) {
                         <li class="flex items-center justify-between px-3 py-2">
-                          <span><b>{{ a.slot }}</b> <span class="ml-2 text-slate-500">Score {{ a.score }}%</span></span>
-                          <button class="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" (click)="pick(a.slot, a.score, a.tags)">Use</button>
+                          <span><b>{{ a.slot }}</b> <span class="ml-2 text-slate-500">{{ 'TASKS.SCORE_PCT' | translate:{ score: a.score } }}</span></span>
+                          <button class="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" (click)="pick(a.slot, a.score, a.tags)">{{ 'COMMON.USE' | translate }}</button>
                         </li>
                       }
                     </ul>
@@ -217,37 +219,37 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                 </div>
 
                 <div>
-                  <div class="lbl">Rule-Based Recommendation</div>
+                  <div class="lbl">{{ 'TASKS.RULE_BASED_REC' | translate }}</div>
                   <div class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
                     <span class="material-icons text-xl text-blue-600">check_circle</span>
                     <b class="text-sm">{{ dest() }}</b>
                     @for (t of tags(); track t) {<span class="tag">{{ t }}</span>}
-                    <span class="material-icons-outlined ml-auto cursor-help text-lg text-blue-600" title="Tags show which yard rules this slot satisfies (Rehandle Strategy Settings).">info</span>
+                    <span class="material-icons-outlined ml-auto cursor-help text-lg text-blue-600" [title]="'TASKS.RULE_TAGS_TITLE' | translate">info</span>
                   </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
-                  <div><label class="lbl">Source <span class="font-normal text-slate-500">({{ srcText.trim() ? 'typed' : 'yard location' }})</span></label>
-                    <app-combo [value]="srcText" (valueChange)="srcText = $event" [options]="yardOptions()" [placeholder]="cn.location + ' (container location)'" inputClass="ctl font-semibold uppercase" /></div>
-                  <div><label class="lbl">Destination <span class="font-normal text-slate-500">({{ overriding ? 'override' : destText.trim() ? 'typed' : 'AI / rules' }})</span></label>
-                    <app-combo [value]="destText" (valueChange)="destText = $event" [options]="yardOptions()" [placeholder]="(overriding && overrideSlot ? overrideSlot : dest() || 'Pick a yard slot') + (destText.trim() || overriding ? '' : ' (AI pick)')" inputClass="ctl font-semibold uppercase" /></div>
+                  <div><label class="lbl">{{ 'TASKS.SOURCE' | translate }} <span class="font-normal text-slate-500">({{ (srcText.trim() ? 'TASKS.TYPED' : 'TASKS.YARD_LOCATION') | translate }})</span></label>
+                    <app-combo [value]="srcText" (valueChange)="srcText = $event" [options]="yardOptions()" [placeholder]="cn.location + ' (' + ('TASKS.CONTAINER_LOCATION' | translate) + ')'" inputClass="ctl font-semibold uppercase" /></div>
+                  <div><label class="lbl">{{ 'TASKS.DESTINATION' | translate }} <span class="font-normal text-slate-500">({{ (overriding ? 'TASKS.OVERRIDE' : destText.trim() ? 'TASKS.TYPED' : 'TASKS.AI_RULES') | translate }})</span></label>
+                    <app-combo [value]="destText" (valueChange)="destText = $event" [options]="yardOptions()" [placeholder]="(overriding && overrideSlot ? overrideSlot : dest() || ('TASKS.PICK_YARD_SLOT' | translate)) + (destText.trim() || overriding ? '' : ' (' + ('TASKS.AI_PICK' | translate) + ')')" inputClass="ctl font-semibold uppercase" /></div>
                 </div>
               }
             </div>
           } @else {
             <div class="space-y-2 p-4">
               @if (c(); as cn) {
-                <p class="text-sm text-slate-600 dark:text-slate-300">Candidate slots for <b>{{ cn.no }}</b>, ranked by rule score.</p>
+                <p class="text-sm text-slate-600 dark:text-slate-300">{{ 'TASKS.CANDIDATE_SLOTS_FOR' | translate }} <b>{{ cn.no }}</b>{{ 'TASKS.RANKED_BY_SCORE' | translate }}</p>
                 @for (a of ranked(); track a.slot) {
                   <div class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
                     <b class="w-20 text-sm">{{ a.slot }}</b>
                     @for (t of a.tags; track t) {<span class="tag">{{ t }}</span>}
                     <span class="ml-auto text-sm font-bold">{{ a.score }}%</span>
-                    <button class="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600" (click)="pick(a.slot, a.score, a.tags); tab.set('Create Task')">Use</button>
+                    <button class="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600" (click)="pick(a.slot, a.score, a.tags); tab.set('Create Task')">{{ 'COMMON.USE' | translate }}</button>
                   </div>
                 }
               } @else {
-                <p class="py-8 text-center text-sm text-slate-500">Look up a source container on the Create Task tab to see rule-based suggestions.</p>
+                <p class="py-8 text-center text-sm text-slate-500">{{ 'TASKS.LOOKUP_CONTAINER_FOR_RULES' | translate }}</p>
               }
             </div>
           }
@@ -259,20 +261,20 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
         <section class="panel">
           <div class="flex items-center justify-between gap-3">
             <label class="flex items-center gap-2 text-base font-medium text-slate-800 dark:text-slate-100">
-              <input type="checkbox" class="h-5 w-5" [(ngModel)]="overriding" (ngModelChange)="onOverride()" /> Override Destination
+              <input type="checkbox" class="h-5 w-5" [(ngModel)]="overriding" (ngModelChange)="onOverride()" /> {{ 'TASKS.OVERRIDE_DESTINATION' | translate }}
             </label>
             <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-slate-100 dark:text-sky-400 dark:hover:bg-slate-800" (click)="overrideOpen = !overrideOpen">
-              <span class="material-icons text-base">{{ overrideOpen ? 'visibility_off' : 'visibility' }}</span>{{ overrideOpen ? 'Hide' : 'Show' }}
+              <span class="material-icons text-base">{{ overrideOpen ? 'visibility_off' : 'visibility' }}</span>{{ (overrideOpen ? 'COMMON.HIDE' : 'COMMON.SHOW') | translate }}
             </button>
           </div>
           @if (overrideOpen) {
             <div class="relative mt-3">
-              <input class="ctl !pr-9" [disabled]="!overriding" [(ngModel)]="overrideSlot" placeholder="Search location..." list="slots" />
+              <input class="ctl !pr-9" [disabled]="!overriding" [(ngModel)]="overrideSlot" [placeholder]="'TASKS.SEARCH_LOCATION' | translate" list="slots" />
               <datalist id="slots">@for (s of slots(); track s) {<option [value]="s"></option>}</datalist>
               <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
             </div>
-            <label class="lbl mt-4">Reason for Override [Required]</label>
-            <textarea class="ctl" [disabled]="!overriding" [(ngModel)]="reason" maxlength="200" placeholder="Max 200 characters"></textarea>
+            <label class="lbl mt-4">{{ 'TASKS.REASON_FOR_OVERRIDE' | translate }}</label>
+            <textarea class="ctl" [disabled]="!overriding" [(ngModel)]="reason" maxlength="200" [placeholder]="'TASKS.MAX_200_CHARS' | translate"></textarea>
             @if (overriding) {<div class="text-right text-xs text-slate-500">{{ reason.length }}/200</div>}
           }
         </section>
@@ -280,16 +282,16 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
         <!-- Card 3: Dependency Tree -->
         <section class="panel">
           <div class="mb-2 flex items-center justify-between">
-            <h3 class="text-base font-extrabold text-[#0f2851] dark:text-white">Dependency Tree <span class="text-xs font-normal text-slate-500">(built automatically)</span></h3>
+            <h3 class="text-base font-extrabold text-[#0f2851] dark:text-white">{{ 'TASKS.DEPENDENCY_TREE' | translate }} <span class="text-xs font-normal text-slate-500">({{ 'TASKS.BUILT_AUTOMATICALLY' | translate }})</span></h3>
             <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-slate-100 dark:text-sky-400 dark:hover:bg-slate-800" (click)="showTree.set(!showTree())">
-              <span class="material-icons text-base">{{ showTree() ? 'visibility_off' : 'visibility' }}</span>{{ showTree() ? 'Hide' : 'Show' }}
+              <span class="material-icons text-base">{{ showTree() ? 'visibility_off' : 'visibility' }}</span>{{ (showTree() ? 'COMMON.HIDE' : 'COMMON.SHOW') | translate }}
             </button>
           </div>
           @if (!showTree()) {
           } @else if (!c()) {
-            <p class="text-sm text-slate-500">Select a container to see what has to happen before it can move.</p>
+            <p class="text-sm text-slate-500">{{ 'TASKS.SELECT_CONTAINER_TREE_HINT' | translate }}</p>
           } @else if (c()!.hold) {
-            <p class="text-sm font-semibold text-red-600">Blocked: container is on HOLD ({{ c()!.hold }}). Approval is required first.</p>
+            <p class="text-sm font-semibold text-red-600">{{ 'TASKS.BLOCKED_CONTAINER_HOLD' | translate:{ hold: c()!.hold } }}</p>
           } @else {
             <ol>
               @for (s of plan(); track s.id; let last = $last; let i = $index) {
@@ -302,15 +304,15 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                 </li>
               }
             </ol>
-            @if (!blockers().length) {<p class="text-xs text-slate-500">Nothing blocks this container: a single direct move.</p>}
+            @if (!blockers().length) {<p class="text-xs text-slate-500">{{ 'TASKS.NOTHING_BLOCKS_DIRECT_MOVE' | translate }}</p>}
             @if (pending().length) {
               <div class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                <div class="flex items-center gap-2 font-bold"><span class="material-icons text-lg">warning</span> Create the cascading tasks first</div>
-                <p class="mt-1">{{ pending().length }} container{{ pending().length > 1 ? 's' : '' }} above {{ c()!.no }} must be moved first ({{ pendingNames() }}). This task cannot be created until their cascading tasks exist.</p>
-                <button type="button" class="mt-2 flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-base">account_tree</span>Go to Cascading Planner</button>
+                <div class="flex items-center gap-2 font-bold"><span class="material-icons text-lg">warning</span> {{ 'TASKS.CREATE_CASCADING_FIRST' | translate }}</div>
+                <p class="mt-1">{{ (pending().length > 1 ? 'TASKS.CONTAINERS_ABOVE_MUST_MOVE_PLURAL' : 'TASKS.CONTAINERS_ABOVE_MUST_MOVE_SINGULAR') | translate:{ count: pending().length, container: c()!.no, names: pendingNames() } }}</p>
+                <button type="button" class="mt-2 flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-base">account_tree</span>{{ 'TASKS.GO_TO_CASCADING_PLANNER' | translate }}</button>
               </div>
             } @else if (blockers().length) {
-              <p class="mt-2 text-xs font-semibold text-emerald-700">Cascading tasks are ready for all containers above.</p>
+              <p class="mt-2 text-xs font-semibold text-emerald-700">{{ 'TASKS.CASCADING_READY_ABOVE' | translate }}</p>
             }
           }
         </section>
@@ -318,23 +320,23 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
         <!-- Card 2: Task Summary -->
         <section class="panel">
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-extrabold text-[#0f2851] dark:text-white">Task Summary</h3>
+            <h3 class="text-base font-extrabold text-[#0f2851] dark:text-white">{{ 'TASKS.TASK_SUMMARY' | translate }}</h3>
             <button type="button" class="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-slate-100 dark:text-sky-400 dark:hover:bg-slate-800" (click)="showSummary.set(!showSummary())">
-              <span class="material-icons text-base">{{ showSummary() ? 'visibility_off' : 'visibility' }}</span>{{ showSummary() ? 'Hide' : 'Show' }}
+              <span class="material-icons text-base">{{ showSummary() ? 'visibility_off' : 'visibility' }}</span>{{ (showSummary() ? 'COMMON.HIDE' : 'COMMON.SHOW') | translate }}
             </button>
           </div>
           @if (showSummary()) {<div class="mt-2">
-          <div class="kv"><span>Task ID</span><b>{{ nextId() }}</b></div>
-          @if (prefs.shows('fields', 'type')) {<div class="kv"><span>Type</span><b>{{ type }}</b></div>}
-          @if (prefs.shows('fields', 'priority')) {<div class="kv"><span>Priority</span><b>{{ priority }}</b></div>}
-          <div class="kv"><span>Status</span><b>{{ blockers().length ? 'Waiting' : status }}</b></div>
-          <div class="kv"><span>Container No.</span><b>{{ c()?.no ?? '—' }}</b></div>
-          <div class="kv"><span>Source</span><b>{{ finalSource() || '—' }}</b></div>
-          <div class="kv"><span>Destination</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (override)' : '' }}</b></div>
-          @if (prefs.shows('fields', 'equipment')) {<div class="kv"><span>Equipment</span><b>{{ equipment || '—' }}</b></div>}
-          @if (prefs.shows('fields', 'operator')) {<div class="kv"><span>Operator</span><b>{{ operator || 'Unassigned' }}</b></div>}
-          @if (prefs.shows('fields', 'due')) {<div class="kv"><span>Due Time</span><b>{{ dueLabel() }}</b></div>}
-          <div class="kv"><span>Created</span><b class="font-normal text-slate-500">auto on create</b></div>
+          <div class="kv"><span>{{ 'TASKS.TASK_ID' | translate }}</span><b>{{ nextId() }}</b></div>
+          @if (prefs.shows('fields', 'type')) {<div class="kv"><span>{{ 'TABLE.TYPE' | translate }}</span><b>{{ type ? (typeKey(type) | translate) : '' }}</b></div>}
+          @if (prefs.shows('fields', 'priority')) {<div class="kv"><span>{{ 'COMMON.PRIORITY' | translate }}</span><b>{{ priorityKey(priority) | translate }}</b></div>}
+          <div class="kv"><span>{{ 'COMMON.STATUS' | translate }}</span><b>{{ (blockers().length ? 'TASKS.STATUS_WAITING' : statusKey(status)) | translate }}</b></div>
+          <div class="kv"><span>{{ 'TABLE.CONTAINER_NO' | translate }}</span><b>{{ c()?.no ?? '—' }}</b></div>
+          <div class="kv"><span>{{ 'TASKS.SOURCE' | translate }}</span><b>{{ finalSource() || '—' }}</b></div>
+          <div class="kv"><span>{{ 'TASKS.DESTINATION' | translate }}</span><b>{{ finalDest() || '—' }}{{ overriding && overrideSlot ? ' (' + ('TASKS.OVERRIDE' | translate) + ')' : '' }}</b></div>
+          @if (prefs.shows('fields', 'equipment')) {<div class="kv"><span>{{ 'TABLE.EQUIPMENT' | translate }}</span><b>{{ equipment || '—' }}</b></div>}
+          @if (prefs.shows('fields', 'operator')) {<div class="kv"><span>{{ 'TABLE.OPERATOR' | translate }}</span><b>{{ operator || ('TASKS.UNASSIGNED' | translate) }}</b></div>}
+          @if (prefs.shows('fields', 'due')) {<div class="kv"><span>{{ 'TASKS.DUE_TIME' | translate }}</span><b>{{ dueLabel() }}</b></div>}
+          <div class="kv"><span>{{ 'COMMON.CREATED' | translate }}</span><b class="font-normal text-slate-500">{{ 'TASKS.AUTO_ON_CREATE' | translate }}</b></div>
 
           </div>}
         </section>
@@ -342,8 +344,8 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
         <!-- Actions -->
         @if (formError()) {<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{{ formError() }}</p>}
         <div class="grid grid-cols-2 gap-4">
-            <button class="h-11 rounded-lg border border-slate-300 text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="cancel()">Cancel</button>
-            <button class="h-11 rounded-lg bg-amber-400 text-base font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!c() || creating() || pending().length > 0" [title]="pending().length ? 'Create the cascading tasks first' : ''" (click)="create()">{{ creating() ? 'Creating…' : 'Validate + Create' }}</button>
+            <button class="h-11 rounded-lg border border-slate-300 text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="cancel()">{{ 'COMMON.CANCEL' | translate }}</button>
+            <button class="h-11 rounded-lg bg-amber-400 text-base font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!c() || creating() || pending().length > 0" [title]="pending().length ? ('TASKS.CREATE_CASCADING_FIRST' | translate) : ''" (click)="create()">{{ (creating() ? 'COMMON.CREATING' : 'TASKS.VALIDATE_AND_CREATE') | translate }}</button>
         </div>
         </div>
       </div>
@@ -354,16 +356,16 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
 
       @if (scoring()) {
         <div class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" (click)="scoring.set(false)">
-          <div class="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#0b1324]" (click)="$event.stopPropagation()" role="dialog" aria-label="Optimization Recommendation Panel">
+          <div class="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-[#0b1324]" (click)="$event.stopPropagation()" role="dialog" [attr.aria-label]="'TASKS.OPT_REC_PANEL' | translate">
             <div class="mb-3 flex items-center justify-between">
-              <h2 class="text-lg font-extrabold text-[#0f2851] dark:text-white">{{ popTab() === 'optimize' ? 'Optimization Recommendation Panel' : 'Stack Details – ' + (c()?.detail || c()?.location) }}</h2>
-              <button class="material-icons rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" (click)="scoring.set(false)" aria-label="Close">close</button>
+              <h2 class="text-lg font-extrabold text-[#0f2851] dark:text-white">{{ popTab() === 'optimize' ? ('TASKS.OPT_REC_PANEL' | translate) : ('TASKS.STACK_DETAILS_TITLE' | translate:{ loc: (c()?.detail || c()?.location) }) }}</h2>
+              <button class="material-icons rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" (click)="scoring.set(false)" [attr.aria-label]="'COMMON.CLOSE' | translate">close</button>
             </div>
             <div class="mb-4 flex gap-1 border-b border-slate-200 dark:border-slate-700" role="tablist">
               @for (t of popTabs; track t[0]) {
                 <button type="button" role="tab" [attr.aria-selected]="popTab() === t[0]" (click)="popTab.set(t[0])"
                   class="-mb-px cursor-pointer border-b-2 px-4 pb-2 text-sm font-semibold transition"
-                  [class]="popTab() === t[0] ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">{{ t[1] }}</button>
+                  [class]="popTab() === t[0] ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">{{ t[1] | translate }}</button>
               }
             </div>
             @if (popTab() === 'stack') {
@@ -372,8 +374,8 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
             @if (popTab() === 'optimize' && cascadeSteps().length) {
               <!-- Parking AI cascading pick: the container is under others; each one first goes to an AI buffer slot -->
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">Cascading Pick <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">AI Recommended</span></div>
-                <button type="button" class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-lg">account_tree</span>Open Cascading Planner</button>
+                <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">{{ 'TASKS.CASCADING_PICK' | translate }} <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">{{ 'TASKS.AI_RECOMMENDED' | translate }}</span></div>
+                <button type="button" class="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" (click)="openPlanner()"><span class="material-icons text-lg">account_tree</span>{{ 'TASKS.OPEN_CASCADING_PLANNER' | translate }}</button>
               </div>
               @if (c()?.cascade?.rationale; as why) {<p class="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{{ why }}</p>}
               @for (s of cascadeSteps(); track s.step) {
@@ -381,53 +383,53 @@ const GATES = ['GATE IN', 'GATE OUT'] as const;
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">{{ s.step }}</span>
                     <b class="text-slate-900 dark:text-white">{{ s.containerNo }}</b>
-                    <span class="text-sm text-slate-600 dark:text-slate-400">{{ s.size ? s.size + ' ft · ' : '' }}at {{ s.from }}</span>
+                    <span class="text-sm text-slate-600 dark:text-slate-400">{{ s.size ? s.size + ' ' + ('YARD.FT_LOWER' | translate) + ' · ' : '' }}{{ 'TASKS.AT_LOWER' | translate }} {{ s.from }}</span>
                     <span class="material-icons text-base text-slate-400">arrow_forward</span>
                     <b class="text-blue-700 dark:text-sky-400">{{ s.buffer }}</b>
-                    <span class="text-xs text-slate-500">AI buffer slot</span>
+                    <span class="text-xs text-slate-500">{{ 'TASKS.AI_BUFFER_SLOT' | translate }}</span>
                   </div>
                   @if (s.instruction) {<p class="mt-1.5 text-sm text-slate-700 dark:text-slate-300">{{ s.instruction }}</p>}
-                  <h3 class="mt-3 border-b border-slate-200 pb-1.5 text-sm font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Suggested Buffer Slots</h3>
+                  <h3 class="mt-3 border-b border-slate-200 pb-1.5 text-sm font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">{{ 'TASKS.SUGGESTED_BUFFER_SLOTS' | translate }}</h3>
                   @for (o of s.options; track o.slot) {
                     <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 py-2 last:border-0 dark:border-slate-800">
                       <b class="w-24 text-sm text-slate-900 dark:text-white">{{ o.slot }}</b>
                       <span class="text-sm font-bold" [class]="o.score >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ o.score }}%</span>
                       @for (t of o.tags; track t) {<span class="tag">{{ t }}</span>}
-                      @if (o.slot === s.buffer) {<span class="ml-auto rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">Recommended</span>}
+                      @if (o.slot === s.buffer) {<span class="ml-auto rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">{{ 'TASKS.RECOMMENDED' | translate }}</span>}
                     </div>
                   }
                 </section>
               }
-              <p class="text-sm text-slate-700 dark:text-slate-300">Then <b>{{ c()?.no }}</b> at {{ c()?.cascade?.target || c()?.location }} is free to pick. Create the cascading tasks in the Cascading Planner first.</p>
+              <p class="text-sm text-slate-700 dark:text-slate-300">{{ 'TASKS.THEN_FREE_TO_PICK_PREFIX' | translate }} <b>{{ c()?.no }}</b> {{ 'TASKS.AT_LOWER' | translate }} {{ c()?.cascade?.target || c()?.location }} {{ 'TASKS.THEN_FREE_TO_PICK_SUFFIX' | translate }}</p>
             } @else if (popTab() === 'optimize') {
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">Best Destination Slot <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">AI Recommended</span></div>
+              <div class="flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">{{ 'TASKS.BEST_DEST_SLOT' | translate }} <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-sm text-slate-900">{{ 'TASKS.AI_RECOMMENDED' | translate }}</span></div>
             </div>
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
               <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <div class="text-sm text-slate-600 dark:text-slate-400">Location</div>
+                <div class="text-sm text-slate-600 dark:text-slate-400">{{ 'TABLE.LOCATION' | translate }}</div>
                 <div class="text-3xl font-black text-slate-900 dark:text-white">{{ dest() }}</div>
                 <div class="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                   <span class="material-icons flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-2xl text-amber-500">emoji_events</span>
-                  <div><div class="text-sm text-slate-700 dark:text-slate-300">Suitability Score</div>
-                    <div class="text-3xl font-black" [class]="score() >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ score() }}% <span class="text-xl">{{ score() >= 90 ? 'Excellent' : score() >= 75 ? 'Good' : 'Fair' }}</span></div></div>
+                  <div><div class="text-sm text-slate-700 dark:text-slate-300">{{ 'TASKS.SUITABILITY_SCORE' | translate }}</div>
+                    <div class="text-3xl font-black" [class]="score() >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ score() }}% <span class="text-xl">{{ (score() >= 90 ? 'TASKS.EXCELLENT' : score() >= 75 ? 'TASKS.GOOD' : 'TASKS.FAIR') | translate }}</span></div></div>
                 </div>
                 <div class="mt-3 text-sm text-slate-800 dark:text-slate-200">{{ slotInfo() }}</div>
                 <div class="mt-2 flex flex-wrap gap-2">@for (t of tags(); track t) {<span class="tag">{{ t }}</span>}</div>
               </section>
               <section class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <h3 class="mb-1 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Other Recommendations</h3>
+                <h3 class="mb-1 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">{{ 'TASKS.OTHER_RECOMMENDATIONS' | translate }}</h3>
                 @for (a of others(); track a.slot) {
                   <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 py-2.5 last:border-0 dark:border-slate-800">
                     <b class="w-24 text-sm text-slate-900 dark:text-white">{{ a.slot }}</b>
                     <span class="text-sm font-bold" [class]="a.score >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ a.score }}%</span>
                     @for (t of a.tags; track t) {<span class="tag">{{ t }}</span>}
-                    <button class="ml-auto rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" (click)="pick(a.slot, a.score, a.tags)">Use</button>
+                    <button class="ml-auto rounded-md border border-slate-300 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" (click)="pick(a.slot, a.score, a.tags)">{{ 'COMMON.USE' | translate }}</button>
                   </div>
                 } @empty {
-                  <p class="py-2 text-sm text-slate-500">No other recommendations.</p>
+                  <p class="py-2 text-sm text-slate-500">{{ 'TASKS.NO_OTHER_RECOMMENDATIONS' | translate }}</p>
                 }
-                <h3 class="mb-1 mt-4 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">Scoring Breakdown</h3>
+                <h3 class="mb-1 mt-4 border-b border-slate-200 pb-2 text-base font-extrabold text-[#0f2851] dark:border-slate-700 dark:text-white">{{ 'TASKS.SCORING_BREAKDOWN' | translate }}</h3>
                 @for (f of factors(); track f.label) {
                   <div class="flex items-center gap-3 border-b border-slate-100 py-2.5 last:border-0 dark:border-slate-800">
                     <span class="material-icons-outlined flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-lg text-emerald-700">{{ f.icon }}</span>
@@ -452,6 +454,7 @@ export class CreateTaskComponent {
   private readonly settings = inject(SettingsStore);
   private readonly router = inject(Router);
   private readonly search = inject(ContainerSearch);
+  private readonly i18n = inject(LocalizationService);
 
   /** Task types offered here: Cascading tasks are made in the Cascading Planner, not on Create Task. */
   readonly types = TYPES.filter((t) => t !== 'Cascading');
@@ -523,7 +526,7 @@ export class CreateTaskComponent {
     if (!at) return '';
     const fromApi = this.apiTierProblem(at, cn.no);
     if (fromApi != null) return fromApi;
-    if (at.tier != null && at.tier > TOP_TIER) return `${dest}: the stack has tiers G, 1, 2 and ${TOP_TIER} only, nothing above.`;
+    if (at.tier != null && at.tier > TOP_TIER) return this.i18n.translate('TASKS.TIER_LIMIT_ERROR', { dest, top: TOP_TIER });
     const key = (n: string) => n.trim().toUpperCase().replace(/^([A-Z0-9]+-\d+-[A-Z])-\d+$/, '$1');
     const names = new Set(at.names.map(key));
     const taken = this.yard
@@ -532,11 +535,11 @@ export class CreateTaskComponent {
       .flatMap((s) => s.tiers ?? [])
       .filter((t) => t.containerNo !== cn.no && t.tier >= 0 && t.tier <= TOP_TIER);
     const used = new Set(taken.map((t) => t.tier));
-    if (used.size > TOP_TIER) return `${at.block} is full: tiers G, 1, 2 and ${TOP_TIER} are all occupied. No container can be dropped there; pick another slot.`;
+    if (used.size > TOP_TIER) return this.i18n.translate('TASKS.BLOCK_FULL_ERROR', { block: at.block, top: TOP_TIER });
     // without a tier the container goes on top of the highest one, so a taken tier 3 leaves no room
-    if (at.tier == null) return used.has(TOP_TIER) ? `${at.block}: tier ${TOP_TIER} (the top) is occupied, nothing can go above it. Type a free lower tier (e.g. ${at.block}-G) or pick another slot.` : '';
+    if (at.tier == null) return used.has(TOP_TIER) ? this.i18n.translate('TASKS.TOP_TIER_OCCUPIED', { block: at.block, top: TOP_TIER }) : '';
     const other = taken.find((t) => t.tier === at.tier);
-    return other ? `Tier ${tierName(at.tier)} of ${at.block} already holds ${other.containerNo}. Pick a free tier or leave the tier off to use the next free one.` : '';
+    return other ? this.i18n.translate('TASKS.TIER_HOLDS_CONTAINER', { tier: tierName(at.tier), block: at.block, other: other.containerNo }) : '';
   }
   /**
    * The same check on the tiers GET /yard/slots lists for the slot (one row per tier: tier, isAvailable, occupied,
@@ -552,19 +555,23 @@ export class CreateTaskComponent {
     const free = (t: number) =>
       per.every((l) => l.some((r) => tierOf(r) === t && r.extra?.isAvailable !== false && (!r.extra?.occupied || r.extra?.containerNo === containerNo)));
     const list = tiers.map(tierName).join(', ');
-    if (at.tier == null) return tiers.some(free) ? '' : `${at.block} is full: tiers ${list} are all occupied. No container can be dropped there; pick another slot.`;
-    if (!tiers.includes(at.tier)) return `${at.block} has tiers ${list} only.`;
+    if (at.tier == null) return tiers.some(free) ? '' : this.i18n.translate('TASKS.BLOCK_TIERS_FULL', { block: at.block, list });
+    if (!tiers.includes(at.tier)) return this.i18n.translate('TASKS.BLOCK_ONLY_TIERS', { block: at.block, list });
     if (free(at.tier)) return '';
     const left = tiers.filter(free).map(tierName).join(', ');
-    return `Tier ${tierName(at.tier)} of ${at.block} is occupied. ${left ? `Free tiers: ${left}.` : 'No free tier; pick another slot.'}`;
+    return this.i18n.translate(left ? 'TASKS.TIER_OCCUPIED_FREE_LIST' : 'TASKS.TIER_OCCUPIED_NO_FREE', {
+      tier: tierName(at.tier),
+      block: at.block,
+      left,
+    });
   }
   reason = '';
 
-  readonly tabs = ['Create Task', 'Rule-Based Suggestion'];
+  readonly tabs: [string, string][] = [['Create Task', 'TASKS.CREATE_TASK'], ['Rule-Based Suggestion', 'TASKS.RULE_BASED_SUGGESTION']];
   readonly tab = signal('Create Task');
   readonly showAlts = signal(false);
   /** The server assigns the task id when the task is created. */
-  readonly nextId = computed(() => 'Assigned on create');
+  readonly nextId = computed(() => this.i18n.translate('TASKS.ASSIGNED_ON_CREATE'));
   readonly creating = signal(false);
   readonly loadingContainer = signal(false);
   readonly open = signal(false);
@@ -577,7 +584,38 @@ export class CreateTaskComponent {
   /** The popup shows the stack first (as on the operator tablet); Optimization and the Cascading Planner link are its other tabs. */
   readonly popTab = signal<'stack' | 'optimize'>('optimize');
   // The Cascading Planner is reached from the AI Recommendation tab (its Open Cascading Planner button), not a tab of its own.
-  readonly popTabs: ['stack' | 'optimize', string][] = [['optimize', 'AI Recommendation'], ['stack', 'Stack Details']];
+  readonly popTabs: ['stack' | 'optimize', string][] = [['optimize', 'TASKS.AI_RECOMMENDATION'], ['stack', 'TASKS.STACK_DETAILS']];
+
+  typeKey(t: string): string {
+    switch (t) {
+      case 'Drop': return 'TASKS.TYPE_IMPORT';
+      case 'Pickup':
+      case 'Export': return 'TASKS.TYPE_EXPORT';
+      case 'Rehandle': return 'TASKS.TYPE_REHANDLE';
+      case 'Empty': return 'YARD.EMPTY';
+      default: return t;
+    }
+  }
+
+  priorityKey(p: string): string {
+    switch (p) {
+      case 'High': return 'COMMON.HIGH';
+      case 'Medium': return 'COMMON.MEDIUM';
+      case 'Low': return 'COMMON.LOW';
+      default: return p;
+    }
+  }
+
+  statusKey(s: string): string {
+    switch (s) {
+      case 'Unassigned': return 'TASKS.STATUS_UNASSIGNED';
+      case 'Assigned': return 'TASKS.STATUS_ASSIGNED';
+      case 'In Progress': return 'TASKS.STATUS_IN_PROGRESS';
+      case 'Waiting': return 'TASKS.STATUS_WAITING';
+      case 'On Hold': return 'TASKS.STATUS_ON_HOLD';
+      default: return s;
+    }
+  }
   openPlanner(): void {
     const no = this.c()?.no;
     this.scoring.set(false);
@@ -605,14 +643,14 @@ export class CreateTaskComponent {
     this.api.containerMove({ ...cn.moveRequest, ...(this.type ? { task_type: this.type } : {}) }).subscribe({
       next: (rec) => {
         this.rerunning.set(false);
-        if (!rec.suggested) return void this.notifier.show(`No suitable yard slot was found for ${cn.no}. Choose a destination manually.`, 'warning');
+        if (!rec.suggested) return void this.notifier.show(this.i18n.translate('TASKS.NO_SUITABLE_SLOT', { container: cn.no }), 'warning');
         this.chosen.set(undefined);
         this.c.set({ ...cn, suggested: rec.suggested, alternatives: rec.alternatives });
-        this.notifier.show(`Best yard slot for ${cn.no}: ${rec.suggested.slot} (score ${rec.suggested.score}%).`, 'success');
+        this.notifier.show(this.i18n.translate('TASKS.BEST_YARD_SLOT_TOAST', { container: cn.no, slot: rec.suggested.slot, score: rec.suggested.score }), 'success');
       },
       error: (err) => {
         this.rerunning.set(false);
-        this.notifier.show(apiError(err, `Yard slot suggestions for ${cn.no} could not be refreshed.`), 'error');
+        this.notifier.show(apiError(err, this.i18n.translate('TASKS.SUGGESTIONS_REFRESH_FAILED', { container: cn.no })), 'error');
       },
     });
   }
@@ -670,9 +708,21 @@ export class CreateTaskComponent {
     const bl = this.blockers();
     const temp = this.settings.settings().tempArea;
     const steps: PlanStep[] = bl.map((b, i) => ({
-      id: 'New', title: `Move ${b.no} → ${temp}`, note: `Dig-out ${i + 1} of ${bl.length} · from ${b.location}`, priority: i === 0 ? 'High' : 'Medium', main: false,
+      id: this.i18n.translate('TASKS.STATUS_NEW'),
+      title: this.i18n.translate('TASKS.MOVE_ARROW', { no: b.no, dest: temp }),
+      note: this.i18n.translate('TASKS.DIGOUT_STEP_NOTE', { index: i + 1, total: bl.length, loc: b.location }),
+      priority: i === 0 ? 'High' : 'Medium',
+      main: false,
     }));
-    steps.push({ id: 'New', title: `Move ${cn.no} → ${this.finalDest() || '…'}`, note: `From ${this.finalSource()}${bl.length ? ' · unlocks after the dig-out moves complete' : ''}`, priority: this.priority, main: true });
+    steps.push({
+      id: this.i18n.translate('TASKS.STATUS_NEW'),
+      title: this.i18n.translate('TASKS.MOVE_ARROW', { no: cn.no, dest: this.finalDest() || '…' }),
+      note: bl.length
+        ? this.i18n.translate('TASKS.FROM_UNLOCKS_AFTER_DIGOUT', { src: this.finalSource() })
+        : this.i18n.translate('TASKS.FROM_LOC', { src: this.finalSource() }),
+      priority: this.priority,
+      main: true,
+    });
     return steps;
   }
 
@@ -770,9 +820,9 @@ export class CreateTaskComponent {
     if (this.busy()) return;
     if (!this.type) {
       this.typeMissing.set(true);
-      return void this.error.set('Select a task type first, then click AI Suggestion.');
+      return void this.error.set(this.i18n.translate('TASKS.SELECT_TASK_TYPE_AI_HINT'));
     }
-    if (!this.query.trim()) return void this.error.set('Type a container number (e.g. GESU1234567), then click AI Suggestion.');
+    if (!this.query.trim()) return void this.error.set(this.i18n.translate('TASKS.TYPE_CONTAINER_AI_HINT'));
     this.typeMissing.set(false);
     this.error.set('');
     this.open.set(false);
@@ -788,7 +838,7 @@ export class CreateTaskComponent {
     if (this.gatedOut(h)) {
       this.query = h.no;
       this.c.set(undefined);
-      this.error.set(`Container ${h.no} has gated out and is not in the yard. A task can be created only for a container in the yard or with a gate entry.`);
+      this.error.set(this.i18n.translate('TASKS.CONTAINER_GATED_OUT', { container: h.no }));
       return;
     }
     this.query = h.no;
@@ -811,7 +861,7 @@ export class CreateTaskComponent {
         if (full.sizeType.includes('Reefer') || /^\w{2}R/i.test(full.isoCode ?? '')) this.equipment = this.registered.registered().find((m) => m.type === 'Reach Stacker')?.id ?? this.equipment; // reefers need a reach stacker
         this.c.set(full);
         // Parking AI did not answer (its error is caught so the container still loads): say so instead of nothing.
-        if (!full.suggested?.slot) this.error.set(`Parking AI gave no slot suggestion for ${h.no} (the AI service may be unavailable). Pick a destination yourself, or try again.`);
+        if (!full.suggested?.slot) this.error.set(this.i18n.translate('TASKS.PARKING_AI_NO_SUGGESTION', { container: h.no }));
         this.popTab.set('optimize');
         this.scoring.set(true);
       },
@@ -819,7 +869,7 @@ export class CreateTaskComponent {
         this.loadingNo = '';
         this.loadingContainer.set(false);
         this.c.set(undefined);
-        this.error.set(apiError(err, `Container ${h.no} could not be loaded.`));
+        this.error.set(apiError(err, this.i18n.translate('TASKS.CONTAINER_LOAD_FAILED', { container: h.no })));
       },
     });
   }
@@ -838,7 +888,7 @@ export class CreateTaskComponent {
       const found = list.find((x) => x.no === q);
       if (found) return this.run(found);
       this.c.set(undefined);
-      this.error.set(`Container ${q || ''} is not in the yard and has no gate entry. A task can be created only for a container in the yard or with a gate entry.`);
+      this.error.set(this.i18n.translate('TASKS.CONTAINER_NOT_IN_YARD', { container: q || '' }));
     });
   }
   pick(slot: string, score: number, tags: string[]): void {
@@ -872,20 +922,20 @@ export class CreateTaskComponent {
     const cn = this.c();
     if (!cn) return;
     const type = this.type;
-    if (!type) { this.typeMissing.set(true); return void this.fail('Select a task type first.'); }
-    if (cn.hold) return void this.fail(`Container ${cn.no} is on hold (${cn.hold}). Use Request Approval to move it.`);
+    if (!type) { this.typeMissing.set(true); return void this.fail(this.i18n.translate('TASKS.SELECT_TASK_TYPE_FIRST')); }
+    if (cn.hold) return void this.fail(this.i18n.translate('TASKS.CONTAINER_HOLD_APPROVAL', { container: cn.no, hold: cn.hold }));
     let destination = this.destText.trim().toUpperCase() || this.dest();
     let source = this.finalSource().toUpperCase();
     // A typed source / destination has to be a Yard Map slot (checked once the Yard Map slots are loaded).
     if (this.yardLabels().length) {
-      if (this.srcText.trim()) { source = this.yardSlot(this.srcText); if (!source) return void this.fail('Source must be a Yard Map slot, e.g. C-27-A, with an optional tier: C-27-A-G, C-27-A-1, C-27-A-2 ...'); }
+      if (this.srcText.trim()) { source = this.yardSlot(this.srcText); if (!source) return void this.fail(this.i18n.translate('TASKS.SOURCE_MUST_BE_YARD_SLOT')); }
       // A typed destination that matches a Yard Map slot (or its code) uses that slot's name; anything else is sent as typed.
       if (this.destText.trim()) destination = this.yardSlot(this.destText) || destination;
     }
     if (this.overriding) {
       const slot = this.overrideSlot.trim().toUpperCase();
-      if (!this.slots().includes(slot)) return void this.fail('Select a valid override location.');
-      if (!this.reason.trim()) return void this.fail('A reason for the override is required.');
+      if (!this.slots().includes(slot)) return void this.fail(this.i18n.translate('TASKS.SELECT_VALID_OVERRIDE'));
+      if (!this.reason.trim()) return void this.fail(this.i18n.translate('TASKS.OVERRIDE_REASON_REQUIRED'));
       destination = slot;
     }
     // checked on the final destination, override included
@@ -899,12 +949,12 @@ export class CreateTaskComponent {
     const fallback = oddSlot && oddSlot !== destination ? oddSlot : '';
     // Due is optional: hidden or left empty = no due time is sent.
     const dueMs = this.prefs.shows('fields', 'due') && this.due ? new Date(this.due).getTime() : NaN;
-    if (!Number.isNaN(dueMs) && dueMs < Date.now() - 60_000) return void this.fail('Due date and time must be in the future.');
+    if (!Number.isNaN(dueMs) && dueMs < Date.now() - 60_000) return void this.fail(this.i18n.translate('TASKS.DUE_MUST_BE_FUTURE'));
     const bl = this.blockers();
     const status: TStatus = this.status;
-    if (this.pending().length) return void this.fail(`Create the cascading tasks first for: ${this.pendingNames()}.`);
+    if (this.pending().length) return void this.fail(this.i18n.translate('TASKS.CREATE_CASCADING_FIRST_FOR', { names: this.pendingNames() }));
     if (!bl.length && (status === 'Assigned' || status === 'In Progress') && !this.operator) {
-      return void this.fail(`Select an operator for a task that is ${status}.`);
+      return void this.fail(this.i18n.translate('TASKS.SELECT_OPERATOR_FOR_STATUS', { status: this.i18n.translate(this.statusKey(status)) }));
     }
     this.formError.set('');
 
@@ -933,7 +983,12 @@ export class CreateTaskComponent {
             this.creating.set(false);
             const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
             const extra = Math.max(0, created.length - 1);
-            this.notifier.show(`Task created: ${main?.id ?? ''} · ${when}${extra ? ` (+${extra} dig-out task${extra > 1 ? 's' : ''})` : ''}`);
+            this.notifier.show(
+              this.i18n.translate(
+                extra === 0 ? 'TASKS.TASK_CREATED_TOAST' : extra === 1 ? 'TASKS.TASK_CREATED_WITH_DIGOUT_ONE' : 'TASKS.TASK_CREATED_WITH_DIGOUT_MANY',
+                { id: main?.id ?? '', when, extra }
+              )
+            );
             // replaceUrl: the empty create form leaves the history, so Back from the details lands on the task list.
             setTimeout(() => this.router.navigate(main ? ['/tasks', main.id] : ['/tasks'], { replaceUrl: true, state: { fromCreate: true } }), 900);
           };
@@ -941,13 +996,13 @@ export class CreateTaskComponent {
           if (main && (!same(main.source, source) || !same(main.dest, destination))) {
             this.store.update([main.id], { source, dest: destination }).subscribe({
               next: finish,
-              error: (err) => { this.notifier.show(apiError(err, 'The task was created, but the entered source or destination could not be saved. Please update it on the task.'), 'error'); finish(); },
+              error: (err) => { this.notifier.show(apiError(err, this.i18n.translate('TASKS.TASK_CREATED_LOC_SAVE_FAILED')), 'error'); finish(); },
             });
           } else finish();
         },
         error: (err) => {
           this.creating.set(false);
-          this.fail(apiError(err, 'The task could not be created.'));
+          this.fail(apiError(err, this.i18n.translate('TASKS.TASK_CREATE_FAILED')));
         },
       });
   }

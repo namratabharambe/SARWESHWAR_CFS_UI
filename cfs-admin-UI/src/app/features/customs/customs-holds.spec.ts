@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { CustomsHoldService, holdError, toCustomsHold } from './customs-hold.service';
 import { CustomsHoldsComponent, heldFor } from './customs-holds.component';
 

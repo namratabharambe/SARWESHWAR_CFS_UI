@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, effect, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { CATALOG_DOMAINS, ScheduledReport } from '../reports-demo.data';
 import { savedReports } from '../custom-report';
-import { downloadCsv } from 'shared/components/rp/rp-export';
-import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { downloadCsv } from 'shared/components/organisms/rp/rp-export';
+import { RpPageComponent } from 'shared/components/organisms/rp/rp-page.component';
 
 type Freq = ScheduledReport['frequency'];
 type Draft = Omit<ScheduledReport, 'id' | 'lastRun' | 'nextRun' | 'active'>;
@@ -51,7 +53,7 @@ export function nextRun(s: Pick<ScheduledReport, 'frequency' | 'time' | 'day'>, 
 @Component({
   selector: 'app-report-scheduled',
   standalone: true,
-  imports: [FormsModule, RouterLink, RpPageComponent, PaginationComponent],
+  imports: [FormsModule, RouterLink, RpPageComponent, PaginationComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .sd-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(15, 23, 42, 0.45); }
@@ -74,104 +76,104 @@ export function nextRun(s: Pick<ScheduledReport, 'frequency' | 'time' | 'day'>, 
     .sd-x { border: 0; background: none; cursor: pointer; color: var(--rp-muted, #64748b); }
   `,
   template: `
-    <rp-page title="Scheduled Reports" [heading]="true" backLink="/reports" [exportable]="true" (exported)="export()">
+    <rp-page [title]="'REPORTS.SCHEDULED_REPORTS' | translate" [heading]="true" backLink="/reports" [exportable]="true" (exported)="export()">
       <ng-container filters>
-        <input class="rp-input" style="width: 220px" type="search" placeholder="Search scheduled reports…" [ngModel]="query()" (ngModelChange)="query.set($event); page.set(1)" aria-label="Search scheduled reports" />
-        <select class="rp-select" aria-label="Status filter" [ngModel]="status()" (ngModelChange)="status.set($event); page.set(1)">
-          <option value="all">Filter: All</option><option value="active">Active</option><option value="paused">Paused</option>
+        <input class="rp-input" style="width: 220px" type="search" [placeholder]="'REPORTS.SEARCH_SCHEDULED_PLACEHOLDER' | translate" [ngModel]="query()" (ngModelChange)="query.set($event); page.set(1)" [attr.aria-label]="'REPORTS.SEARCH_SCHEDULED_ARIA' | translate" />
+        <select class="rp-select" [attr.aria-label]="'REPORTS.STATUS_FILTER_ARIA' | translate" [ngModel]="status()" (ngModelChange)="status.set($event); page.set(1)">
+          <option value="all">{{ 'REPORTS.FILTER_ALL' | translate }}</option><option value="active">{{ 'COMMON.ACTIVE' | translate }}</option><option value="paused">{{ 'REPORTS.PAUSED' | translate }}</option>
         </select>
-        <button type="button" class="rp-btn primary" (click)="open()"><span class="material-icons-outlined">add</span>Schedule Report</button>
+        <button type="button" class="rp-btn primary" (click)="open()"><span class="material-icons-outlined">add</span>{{ 'REPORTS.SCHEDULE_REPORT' | translate }}</button>
       </ng-container>
 
       <section class="rp-card">
-        <div class="rp-card-head"><h3 class="rp-card-title">{{ rows().length }} scheduled dispatches</h3></div>
+        <div class="rp-card-head"><h3 class="rp-card-title">{{ rows().length }} {{ 'REPORTS.SCHEDULED_DISPATCHES' | translate }}</h3></div>
         <div class="rp-table-wrap">
           <table class="rp-table">
-            <thead><tr><th>Report Name</th><th>Type</th><th>Frequency</th><th>Format</th><th>Recipients</th><th>Last Run</th><th>Next Run</th><th>Status</th><th class="ctr">Actions</th></tr></thead>
+            <thead><tr><th>{{ 'REPORTS.COL_REPORT_NAME' | translate }}</th><th>{{ 'COMMON.TYPE' | translate }}</th><th>{{ 'REPORTS.COL_FREQUENCY' | translate }}</th><th>{{ 'REPORTS.FORMAT' | translate }}</th><th>{{ 'ALERTS.TAB_RECIPIENTS' | translate }}</th><th>{{ 'REPORTS.COL_LAST_RUN' | translate }}</th><th>{{ 'REPORTS.COL_NEXT_RUN' | translate }}</th><th>{{ 'COMMON.STATUS' | translate }}</th><th class="ctr">{{ 'COMMON.ACTIONS' | translate }}</th></tr></thead>
             <tbody>
               @for (s of paged(); track s.id) {
                 <tr>
                   <td class="font-bold">{{ s.name }}</td><td>{{ s.kind }}</td><td>{{ when(s) }}</td><td>{{ s.format }}</td><td>{{ s.recipients }}</td><td>{{ s.lastRun }}</td><td>{{ s.active ? s.nextRun : '—' }}</td>
                   <td>
-                    <button type="button" [class]="'rp-pill cursor-pointer ' + (s.active ? 'green' : 'gray')" (click)="toggle(s)" [title]="s.active ? 'Pause schedule' : 'Resume schedule'">● {{ s.active ? 'Active' : 'Paused' }}</button>
+                    <button type="button" [class]="'rp-pill cursor-pointer ' + (s.active ? 'green' : 'gray')" (click)="toggle(s)" [title]="(s.active ? 'REPORTS.PAUSE_SCHEDULE' : 'REPORTS.RESUME_SCHEDULE') | translate">● {{ (s.active ? 'COMMON.ACTIVE' : 'REPORTS.PAUSED') | translate }}</button>
                   </td>
                   <td class="ctr">
-                    <button type="button" class="rp-icon-btn" title="Edit" (click)="open(s)"><span class="material-icons-outlined">edit</span></button>
-                    <button type="button" class="rp-icon-btn danger" title="Delete" (click)="remove(s)"><span class="material-icons-outlined">delete</span></button>
-                    <button type="button" class="rp-icon-btn" title="Run now" (click)="run(s)"><span class="material-icons-outlined">play_arrow</span></button>
+                    <button type="button" class="rp-icon-btn" [title]="'COMMON.EDIT' | translate" (click)="open(s)"><span class="material-icons-outlined">edit</span></button>
+                    <button type="button" class="rp-icon-btn danger" [title]="'COMMON.DELETE' | translate" (click)="remove(s)"><span class="material-icons-outlined">delete</span></button>
+                    <button type="button" class="rp-icon-btn" [title]="'REPORTS.RUN_NOW' | translate" (click)="run(s)"><span class="material-icons-outlined">play_arrow</span></button>
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="9" class="ctr">{{ all().length ? 'No scheduled reports match.' : 'No scheduled reports yet. Use Schedule Report to add one.' }}</td></tr>
+                <tr><td colspan="9" class="ctr">{{ (all().length ? 'REPORTS.NO_SCHEDULED_MATCH' : 'REPORTS.NO_SCHEDULED_YET') | translate }}</td></tr>
               }
             </tbody>
           </table>
         </div>
-        <app-pagination [totalItems]="rows().length" [currentPage]="page()" [pageSize]="size()" itemLabel="schedules" (pageChange)="page.set($event)" (pageSizeChange)="size.set($event); page.set(1)" />
+        <app-pagination [totalItems]="rows().length" [currentPage]="page()" [pageSize]="size()" [itemLabel]="'REPORTS.SCHEDULES_LOWER' | translate" (pageChange)="page.set($event)" (pageSizeChange)="size.set($event); page.set(1)" />
       </section>
 
       @if (draft(); as d) {
         <div class="sd-back" (click)="close()">
           <div class="sd" role="dialog" aria-modal="true" aria-labelledby="sd-title" (click)="$event.stopPropagation()">
             <div class="sd-head">
-              <h3 id="sd-title">{{ editId() ? 'Edit schedule' : 'Schedule a report' }}<small>Step {{ step() }} of 2 · {{ step() === 1 ? 'Choose the report type' : 'Choose the report and when to send it' }}</small></h3>
-              <button type="button" class="sd-x" (click)="close()" aria-label="Close"><span class="material-icons-outlined">close</span></button>
+              <h3 id="sd-title">{{ (editId() ? 'REPORTS.EDIT_SCHEDULE' : 'REPORTS.SCHEDULE_A_REPORT') | translate }}<small>{{ 'REPORTS.STEP_WORD' | translate }} {{ step() }} {{ 'COMMON.OF' | translate }} 2 · {{ (step() === 1 ? 'REPORTS.STEP1_CHOOSE_TYPE' : 'REPORTS.STEP2_CHOOSE_REPORT') | translate }}</small></h3>
+              <button type="button" class="sd-x" (click)="close()" [attr.aria-label]="'COMMON.CLOSE' | translate"><span class="material-icons-outlined">close</span></button>
             </div>
 
             @if (step() === 1) {
               <div class="sd-body">
                 <div class="sd-kinds">
                   <button type="button" class="sd-kind" (click)="pickKind('Inbuilt')">
-                    <span class="material-icons-outlined">assessment</span><b>Inbuilt report</b><small>A ready report from the Report Catalog, e.g. Dwell Time & Aging.</small>
+                    <span class="material-icons-outlined">assessment</span><b>{{ 'REPORTS.INBUILT_REPORT' | translate }}</b><small>{{ 'REPORTS.INBUILT_DESC' | translate }}</small>
                   </button>
                   <button type="button" class="sd-kind" (click)="pickKind('Custom')">
-                    <span class="material-icons-outlined">dashboard_customize</span><b>Custom report</b><small>A report you built and saved in the Report Builder.</small>
+                    <span class="material-icons-outlined">dashboard_customize</span><b>{{ 'REPORTS.CUSTOM_REPORT' | translate }}</b><small>{{ 'REPORTS.CUSTOM_DESC' | translate }}</small>
                   </button>
                 </div>
               </div>
             } @else {
               <div class="sd-body">
-                <label>{{ d.kind }} report
+                <label>{{ d.kind }} {{ 'REPORTS.REPORT_LOWER' | translate }}
                   @if (d.kind === 'Inbuilt') {
                     <select class="rp-select" [ngModel]="d.report" (ngModelChange)="pickReport($event)">
-                      <option value="" disabled>Select a report…</option>
+                      <option value="" disabled>{{ 'REPORTS.SELECT_A_REPORT' | translate }}</option>
                       @for (g of inbuilt; track g.domain) {
                         <optgroup [label]="g.domain">@for (r of g.reports; track r.key) {<option [value]="r.key">{{ r.name }}</option>}</optgroup>
                       }
                     </select>
                   } @else if (custom().length) {
                     <select class="rp-select" [ngModel]="d.report" (ngModelChange)="pickReport($event)">
-                      <option value="" disabled>Select a report…</option>
+                      <option value="" disabled>{{ 'REPORTS.SELECT_A_REPORT' | translate }}</option>
                       @for (r of custom(); track r.id) {<option [value]="r.id">{{ r.name }}</option>}
                     </select>
                   } @else {
-                    <span class="err">No saved custom reports yet. <a routerLink="/reports/builder">Build one in the Report Builder</a>, then schedule it here.</span>
+                    <span class="err">{{ 'REPORTS.NO_SAVED_CUSTOM' | translate }} <a routerLink="/reports/builder">{{ 'REPORTS.BUILD_ONE_LINK' | translate }}</a>, {{ 'REPORTS.SCHEDULE_IT_HERE' | translate }}</span>
                   }
                 </label>
-                <label>Schedule name<input class="rp-input" [ngModel]="d.name" (ngModelChange)="set({ name: $event })" placeholder="e.g. Daily Dwell Report" /></label>
+                <label>{{ 'REPORTS.SCHEDULE_NAME' | translate }}<input class="rp-input" [ngModel]="d.name" (ngModelChange)="set({ name: $event })" [placeholder]="'REPORTS.SCHEDULE_NAME_PLACEHOLDER' | translate" /></label>
                 <div class="row">
-                  <label>Frequency
+                  <label>{{ 'REPORTS.COL_FREQUENCY' | translate }}
                     <select class="rp-select" [ngModel]="d.frequency" (ngModelChange)="set({ frequency: $event, day: 1 })">
-                      @for (f of freqs; track f) {<option [value]="f">{{ f }}</option>}
+                      @for (f of freqs; track f) {<option [value]="f">{{ freqKey(f) | translate }}</option>}
                     </select>
                   </label>
                   @if (d.frequency === 'Weekly') {
-                    <label>Day<select class="rp-select" [ngModel]="d.day" (ngModelChange)="set({ day: +$event })">@for (w of weekdays; track $index) {<option [value]="$index">{{ w }}</option>}</select></label>
+                    <label>{{ 'REPORTS.DAY_LABEL' | translate }}<select class="rp-select" [ngModel]="d.day" (ngModelChange)="set({ day: +$event })">@for (w of weekdays; track $index) {<option [value]="$index">{{ w }}</option>}</select></label>
                   }
                   @if (d.frequency === 'Monthly') {
-                    <label>Day of month<select class="rp-select" [ngModel]="d.day" (ngModelChange)="set({ day: +$event })">@for (n of monthDays; track n) {<option [value]="n">{{ n }}</option>}</select></label>
+                    <label>{{ 'REPORTS.DAY_OF_MONTH' | translate }}<select class="rp-select" [ngModel]="d.day" (ngModelChange)="set({ day: +$event })">@for (n of monthDays; track n) {<option [value]="n">{{ n }}</option>}</select></label>
                   }
-                  <label>{{ d.frequency === 'Hourly' ? 'At minute' : 'Time' }}<input class="rp-input" type="time" [ngModel]="d.time" (ngModelChange)="set({ time: $event || '08:00' })" /></label>
-                  <label>Format<select class="rp-select" [ngModel]="d.format" (ngModelChange)="set({ format: $event })">@for (f of formats; track f) {<option [value]="f">{{ f }}</option>}</select></label>
+                  <label>{{ (d.frequency === 'Hourly' ? 'REPORTS.AT_MINUTE' : 'ALERTS.COL_TIME') | translate }}<input class="rp-input" type="time" [ngModel]="d.time" (ngModelChange)="set({ time: $event || '08:00' })" /></label>
+                  <label>{{ 'REPORTS.FORMAT' | translate }}<select class="rp-select" [ngModel]="d.format" (ngModelChange)="set({ format: $event })">@for (f of formats; track f) {<option [value]="f">{{ f }}</option>}</select></label>
                 </div>
-                <label>Recipients (e-mails, comma separated)<input class="rp-input" [ngModel]="d.recipients" (ngModelChange)="set({ recipients: $event })" placeholder="ops@company.com, manager@company.com" /></label>
-                @if (problem(); as p) {<span class="err">{{ p }}</span>} @else {<small class="rp-axis">First run: {{ firstRun() }}</small>}
+                <label>{{ 'REPORTS.RECIPIENTS_HINT' | translate }}<input class="rp-input" [ngModel]="d.recipients" (ngModelChange)="set({ recipients: $event })" placeholder="ops@company.com, manager@company.com" /></label>
+                @if (problem(); as p) {<span class="err">{{ p }}</span>} @else {<small class="rp-axis">{{ 'REPORTS.FIRST_RUN' | translate }}: {{ firstRun() }}</small>}
               </div>
             }
 
             <div class="sd-foot">
-              <button type="button" class="rp-btn" (click)="step() === 1 || editId() ? close() : step.set(1)">{{ step() === 1 || editId() ? 'Cancel' : 'Back' }}</button>
-              @if (step() === 2) {<button type="button" class="rp-btn primary" [disabled]="!!problem()" (click)="save()">{{ editId() ? 'Save changes' : 'Schedule' }}</button>}
+              <button type="button" class="rp-btn" (click)="step() === 1 || editId() ? close() : step.set(1)">{{ (step() === 1 || editId() ? 'COMMON.CANCEL' : 'COMMON.BACK') | translate }}</button>
+              @if (step() === 2) {<button type="button" class="rp-btn primary" [disabled]="!!problem()" (click)="save()">{{ (editId() ? 'COMMON.SAVE_CHANGES' : 'REPORTS.SCHEDULE_BTN') | translate }}</button>}
             </div>
           </div>
         </div>
@@ -184,6 +186,7 @@ export function nextRun(s: Pick<ScheduledReport, 'frequency' | 'time' | 'day'>, 
   `,
 })
 export class ScheduledComponent {
+  private readonly i18n = inject(LocalizationService);
   readonly inbuilt = INBUILT;
   readonly freqs: Freq[] = ['Hourly', 'Daily', 'Weekly', 'Monthly'];
   readonly formats: ScheduledReport['format'][] = ['PDF', 'Excel', 'CSV'];
@@ -257,16 +260,20 @@ export class ScheduledComponent {
     this.set({ report, name: !d.name || d.name === nameOf(d.report) ? nameOf(report) : d.name });
   }
 
+  public freqKey(f: Freq): string {
+    return `REPORTS.FREQ_${f.toUpperCase()}`;
+  }
+
   /** What stops the schedule from being saved, or '' when it can be. */
   public readonly problem = computed(() => {
     const d = this.draft();
     if (!d) return '';
-    if (!d.report) return 'Select a report.';
-    if (!d.name.trim()) return 'Give the schedule a name.';
+    if (!d.report) return this.i18n.translate('REPORTS.SELECT_REPORT_ERR');
+    if (!d.name.trim()) return this.i18n.translate('REPORTS.GIVE_SCHEDULE_NAME');
     const mails = d.recipients.split(/[,;]/).map((m) => m.trim()).filter(Boolean);
-    if (!mails.length) return 'Add at least one recipient e-mail.';
+    if (!mails.length) return this.i18n.translate('REPORTS.ADD_RECIPIENT_ERR');
     const bad = mails.find((m) => !EMAIL.test(m));
-    return bad ? `"${bad}" is not an e-mail address.` : '';
+    return bad ? `"${bad}" ${this.i18n.translate('REPORTS.NOT_EMAIL_ERR')}` : '';
   });
   public readonly firstRun = computed(() => {
     const d = this.draft();
@@ -281,7 +288,7 @@ export class ScheduledComponent {
     const id = this.editId();
     if (id) this.all.update((l) => l.map((x) => (x.id === id ? { ...x, ...row } : x)));
     else this.all.update((l) => [{ ...row, id: Date.now(), lastRun: '—', active: true }, ...l]);
-    this.say(id ? `Saved "${row.name}".` : `Scheduled "${row.name}". First run ${row.nextRun}.`);
+    this.say(id ? `${this.i18n.translate('REPORTS.SAVED_WORD')} "${row.name}".` : `${this.i18n.translate('REPORTS.SCHEDULED_WORD')} "${row.name}". ${this.i18n.translate('REPORTS.FIRST_RUN')} ${row.nextRun}.`);
     this.close();
   }
 
@@ -290,20 +297,24 @@ export class ScheduledComponent {
   }
   public remove(s: ScheduledReport): void {
     this.all.update((l) => l.filter((x) => x.id !== s.id));
-    this.say(`Deleted "${s.name}".`);
+    this.say(`${this.i18n.translate('REPORTS.DELETED_WORD')} "${s.name}".`);
   }
   public run(s: ScheduledReport): void {
     this.all.update((l) => l.map((x) => (x.id === s.id ? { ...x, lastRun: fmt(new Date()) } : x)));
-    this.say(`"${s.name}" run now. Sending by e-mail needs the schedule API.`);
+    this.say(`"${s.name}" ${this.i18n.translate('REPORTS.RUN_NOW_NOTE')}`);
   }
 
   /** Exports every schedule that matches the current search and status filter, not just the visible page. */
   public export(): void {
-    downloadCsv('scheduled-reports', 'Scheduled Reports', 'All', [
+    downloadCsv('scheduled-reports', this.i18n.translate('REPORTS.SCHEDULED_REPORTS'), this.i18n.translate('COMMON.ALL'), [
       {
-        title: 'Scheduled Reports',
-        head: ['Report Name', 'Type', 'Frequency', 'Format', 'Recipients', 'Last Run', 'Next Run', 'Status'],
-        rows: this.rows().map((s) => [s.name, s.kind, this.when(s), s.format, s.recipients, s.lastRun, s.nextRun, s.active ? 'Active' : 'Paused']),
+        title: this.i18n.translate('REPORTS.SCHEDULED_REPORTS'),
+        head: [
+          this.i18n.translate('REPORTS.COL_REPORT_NAME'), this.i18n.translate('COMMON.TYPE'), this.i18n.translate('REPORTS.COL_FREQUENCY'),
+          this.i18n.translate('REPORTS.FORMAT'), this.i18n.translate('ALERTS.TAB_RECIPIENTS'), this.i18n.translate('REPORTS.COL_LAST_RUN'),
+          this.i18n.translate('REPORTS.COL_NEXT_RUN'), this.i18n.translate('COMMON.STATUS'),
+        ],
+        rows: this.rows().map((s) => [s.name, s.kind, this.when(s), s.format, s.recipients, s.lastRun, s.nextRun, this.i18n.translate(s.active ? 'COMMON.ACTIVE' : 'REPORTS.PAUSED')]),
       },
     ]);
   }

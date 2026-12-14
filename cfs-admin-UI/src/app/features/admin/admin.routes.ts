@@ -1,15 +1,13 @@
 import { Routes } from '@angular/router';
-import { AdminComponent } from './admin.component';
-import { AdminEquipmentComponent } from './admin-equipment.component';
 
 export const ADMIN_ROUTES: Routes = [
   {
     path: '',
-    component: AdminComponent,
+    loadComponent: () => import('./admin.component').then((m) => m.AdminComponent),
   },
   {
     path: 'equipment',
-    component: AdminEquipmentComponent,
+    loadComponent: () => import('./admin-equipment.component').then((m) => m.AdminEquipmentComponent),
   },
   {
     path: 'sites',

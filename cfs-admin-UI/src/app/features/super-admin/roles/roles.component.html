@@ -1,0 +1,279 @@
+<app-sa-page-header
+  [crumbs]="['NAV.HOME' | translate, 'SUPER_ADMIN.ADMINISTRATION' | translate, 'SUPER_ADMIN.NAV_ROLES_PERMS' | translate]"
+  [title]="'SUPER_ADMIN.NAV_ROLES_PERMS' | translate"
+  [subtitle]="'SUPER_ADMIN.ROLES_SUBTITLE' | translate">
+  <button type="button" class="btn" (click)="exportMatrix()"><span class="material-icons">download</span>{{ 'SUPER_ADMIN.EXPORT_MATRIX' | translate }}</button>
+  <button type="button" class="btn" (click)="exportSpec()"><span class="material-icons">data_object</span>{{ 'SUPER_ADMIN.EXPORT_ROLE_SPEC' | translate }}</button>
+  <button type="button" class="btn btn--primary" (click)="form.set({ role: null })"><span class="material-icons">add</span>{{ 'SUPER_ADMIN.CREATE_ROLE' | translate }}</button>
+</app-sa-page-header>
+
+<div class="layout">
+  <!-- LEFT PANEL: ROLES LIST -->
+  <aside class="roles panel" [attr.aria-label]="'ADMIN.ROLES' | translate">
+    <div class="roles-head">
+      <span class="roles-title">{{ 'SUPER_ADMIN.CONFIGURED_ROLES' | translate }}</span>
+      <span class="roles-count">{{ 'SUPER_ADMIN.N_ROLES' | translate:{ count: roles().length } }}</span>
+    </div>
+    <ul>
+      @for (r of roles(); track r.id) {
+        <li>
+          <button
+            type="button"
+            class="role"
+            [class.on]="r.id === selected().id"
+            [attr.aria-pressed]="r.id === selected().id"
+            (click)="select(r)">
+            <span class="r-top">
+              <strong>{{ r.name }}</strong>
+              <span class="badge badge--{{ r.type }}">{{ roleTypeKey(r.type) | translate }}</span>
+            </span>
+            <span class="r-desc">{{ r.description }}</span>
+            <span class="r-users">
+              <span class="material-icons-outlined">group</span>
+              {{ r.users }} {{ (r.users === 1 ? 'SUPER_ADMIN.USER_SINGULAR' : 'SUPER_ADMIN.USER_PLURAL') | translate }}
+            </span>
+          </button>
+          @if (!r.fullAccess) {
+            <button
+              type="button"
+              class="dots"
+              (click)="openMenu($event, r)"
+              aria-haspopup="menu"
+              [attr.aria-label]="'SUPER_ADMIN.ACTIONS_FOR' | translate:{ name: r.name }">
+              <span class="material-icons">more_vert</span>
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </aside>
+
+  <!-- RIGHT PANEL: ROLE PERMISSIONS DETAIL -->
+  <section class="matrix panel" [attr.aria-label]="'SUPER_ADMIN.PERMISSION_MATRIX' | translate">
+    <!-- Selected Role Detail Header -->
+    <header class="detail-head">
+      <div class="detail-info">
+        <div class="detail-title-row">
+          <h2>
+            {{ selected().name }}
+            <span class="badge badge--{{ selected().type }}">{{ roleTypeKey(selected().type) | translate }}</span>
+            @if (selected().fullAccess) {
+              <span class="badge badge--full">
+                <span class="material-icons-outlined">verified</span> {{ 'SUPER_ADMIN.FULL_ACCESS' | translate }}
+              </span>
+            }
+          </h2>
+          <span class="detail-users">
+            <span class="material-icons-outlined">group</span>
+            {{ selected().users }} {{ (selected().users === 1 ? 'SUPER_ADMIN.USER_SINGULAR' : 'SUPER_ADMIN.USER_PLURAL') | translate }}
+          </span>
+        </div>
+        <p class="detail-desc">{{ selected().description || ('SUPER_ADMIN.NO_DESC_PROVIDED' | translate) }}</p>
+      </div>
+
+      <div class="detail-actions">
+        <!-- Switch between Table View and Matrix/Group View -->
+        <div class="view-toggle">
+          <button
+            type="button"
+            class="toggle-btn"
+            [class.active]="viewMode() === 'table'"
+            (click)="viewMode.set('table')"
+            [title]="'SUPER_ADMIN.TABLE_VIEW' | translate">
+            <span class="material-icons-outlined">table_chart</span>
+            <span>{{ 'SUPER_ADMIN.TABLE' | translate }}</span>
+          </button>
+          <button
+            type="button"
+            class="toggle-btn"
+            [class.active]="viewMode() === 'matrix'"
+            (click)="viewMode.set('matrix')"
+            [title]="'SUPER_ADMIN.GROUPS_VIEW' | translate">
+            <span class="material-icons-outlined">view_agenda</span>
+            <span>{{ 'SUPER_ADMIN.GROUPS' | translate }}</span>
+          </button>
+        </div>
+
+        @if (!selected().fullAccess) {
+          <button type="button" class="btn btn--edit" (click)="edit(selected())" [title]="'SUPER_ADMIN.EDIT_ROLE_PERMS' | translate">
+            <span class="material-icons-outlined">edit</span>
+            <span>{{ 'SUPER_ADMIN.EDIT_ROLE' | translate }}</span>
+          </button>
+        }
+      </div>
+    </header>
+
+    <!-- Toolbar: Search & Statistics -->
+    <div class="toolbar">
+      <div class="search-box">
+        <span class="material-icons-outlined search-ic">search</span>
+        <input
+          type="text"
+          [value]="searchQuery()"
+          (input)="searchQuery.set($any($event.target).value)"
+          [placeholder]="'SUPER_ADMIN.FILTER_PERMS_PH' | translate"
+          class="search-input" />
+        @if (searchQuery()) {
+          <button type="button" class="clear-btn" (click)="searchQuery.set('')">✕</button>
+        }
+      </div>
+
+      <div class="stats-pills">
+        <span class="pill pill--allowed">
+          <span class="dot dot--allowed"></span>
+          {{ 'SUPER_ADMIN.ALLOWED_COUNT' | translate:{ count: allowedCount() } }}
+        </span>
+        <span class="pill pill--denied">
+          <span class="dot dot--denied"></span>
+          {{ 'SUPER_ADMIN.DENIED_COUNT' | translate:{ count: deniedCount() } }}
+        </span>
+      </div>
+    </div>
+
+    <!-- VIEW 1: TABLE VIEW (Look Like Table) -->
+    @if (viewMode() === 'table') {
+      <div class="table-container">
+        <table class="perms-table">
+          <thead>
+            <tr>
+              <th class="col-module">{{ 'ROLES.MODULE' | translate }}</th>
+              <th class="col-perm">{{ 'SUPER_ADMIN.PERM_CAPABILITY' | translate }}</th>
+              <th class="col-scope">{{ 'SUPER_ADMIN.ACCESS_SCOPE' | translate }}</th>
+              <th class="col-status">{{ 'COMMON.STATUS' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of tableRows(); track row.permId) {
+              <tr class="table-row">
+                <td class="col-module">
+                  <div class="mod-cell">
+                    @if (row.icon) {
+                      <span class="material-icons-outlined mod-ic">{{ row.icon }}</span>
+                    }
+                    <span class="mod-name">{{ row.moduleName }}</span>
+                  </div>
+                </td>
+                <td class="col-perm">
+                  <span class="perm-title">{{ row.label }}</span>
+                </td>
+                <td class="col-scope">
+                  <span class="scope-pill">{{ row.scope }}</span>
+                </td>
+                <td class="col-status">
+                  @if (row.allowed) {
+                    <span class="badge badge--allowed">
+                      <span class="material-icons check-ic">check</span> {{ 'SUPER_ADMIN.ALLOWED' | translate }}
+                    </span>
+                  } @else {
+                    <span class="badge badge--denied">
+                      <span class="material-icons close-ic">close</span> {{ 'SUPER_ADMIN.DENIED' | translate }}
+                    </span>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="empty-cell">
+                  {{ 'SUPER_ADMIN.NO_PERMS_MATCH' | translate:{ query: searchQuery() } }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    <!-- VIEW 2: ACCORDION GROUPS VIEW -->
+    @if (viewMode() === 'matrix') {
+      <div class="groups">
+        @for (g of groups(); track g.id) {
+          <div class="group">
+            <div class="g-head">
+              <button
+                type="button"
+                class="g-toggle"
+                (click)="toggleCollapse(g.id)"
+                [attr.aria-expanded]="!collapsed().has(g.id)">
+                <span class="material-icons">{{ collapsed().has(g.id) ? 'chevron_right' : 'expand_more' }}</span>
+                @if (g.icon) {
+                  <span class="material-icons-outlined mod">{{ g.icon }}</span>
+                }
+                <strong>{{ g.name }}</strong>
+                <small>{{ groupState(g).on }} / {{ g.perms.length }}</small>
+              </button>
+              @if (!readOnly()) {
+                <label class="all">
+                  <input
+                    type="checkbox"
+                    [checked]="groupState(g).all"
+                    [indeterminate]="groupState(g).some"
+                    (change)="toggleGroup(g, $any($event.target).checked)"
+                    [attr.aria-label]="'SUPER_ADMIN.TOGGLE_ALL_PERMS' | translate:{ name: g.name }" />
+                  <span>{{ 'COMMON.ALL' | translate }}</span>
+                </label>
+              }
+            </div>
+            @if (!collapsed().has(g.id)) {
+              <ul class="perms">
+                @for (p of g.perms; track p.id) {
+                  <li>
+                    <label [class.off]="readOnly()">
+                      <input
+                        type="checkbox"
+                        [checked]="isOn(p.id)"
+                        [disabled]="readOnly()"
+                        (change)="toggle(p.id, $any($event.target).checked)" />
+                      <span>{{ p.label }}</span>
+                      <span class="state" [class.state--on]="isOn(p.id)">
+                        {{ (isOn(p.id) ? 'COMMON.ENABLED' : 'COMMON.DISABLED') | translate }}
+                      </span>
+                    </label>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Unsaved edits bar (for direct checkbox changes in groups view) -->
+    @if (!readOnly() && viewMode() === 'matrix') {
+      <footer class="bar">
+        <span>{{ (dirty() ? 'SUPER_ADMIN.UNSAVED_CHANGES' : 'SUPER_ADMIN.NO_UNSAVED_CHANGES') | translate }}</span>
+        <button type="button" class="btn" (click)="discard()" [disabled]="!dirty()">{{ 'SUPER_ADMIN.DISCARD_CHANGES' | translate }}</button>
+        <button type="button" class="btn btn--primary" (click)="pending.set({ kind: 'save' })" [disabled]="!dirty()">{{ 'COMMON.SAVE_CHANGES' | translate }}</button>
+      </footer>
+    }
+  </section>
+</div>
+
+<!-- Context menu for role actions -->
+@if (menu(); as m) {
+  <div class="menu" role="menu" [style.top.px]="m.top" [style.right.px]="m.right" (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem" (click)="edit(m.role)"><span class="material-icons-outlined">edit</span>{{ 'COMMON.EDIT' | translate }}</button>
+    <button type="button" role="menuitem" (click)="duplicate(m.role)"><span class="material-icons-outlined">content_copy</span>{{ 'SUPER_ADMIN.DUPLICATE' | translate }}</button>
+    <button type="button" role="menuitem" class="danger" (click)="askDelete(m.role)"><span class="material-icons-outlined">delete</span>{{ 'COMMON.DELETE' | translate }}</button>
+  </div>
+}
+
+<!-- Create / Edit Role Modal Popup with Granular Permissions Checkboxes -->
+@if (form(); as f) {
+  <app-sa-role-form
+    [role]="f.role"
+    [roles]="roles()"
+    [groups]="sidebarGroups"
+    (saved)="saveRole($event)"
+    (closed)="form.set(null)" />
+}
+
+<!-- Confirm Action Dialog -->
+@if (confirmCopy(); as c) {
+  <app-sa-confirm
+    [title]="c.title"
+    [message]="c.message"
+    [confirmLabel]="c.label"
+    [danger]="c.danger"
+    (confirmed)="confirmPending()"
+    (cancelled)="pending.set(null)" />
+}

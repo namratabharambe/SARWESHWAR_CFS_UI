@@ -5,9 +5,9 @@
     <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div class="relative flex min-w-[260px] max-w-lg flex-1 items-center">
         <span class="material-icons-outlined pointer-events-none absolute left-3 text-base text-slate-400">search</span>
-        <input type="text" [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" placeholder="Search alerts, container no., truck no., device ID..."
+        <input type="text" [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" [placeholder]="'ALERTS.SEARCH_ALERTS_PLACEHOLDER' | translate"
           class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
-        @if (searchQuery()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="searchQuery.set('')" aria-label="Clear search">✕</button>}
+        @if (searchQuery()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="searchQuery.set('')" [attr.aria-label]="'COMMON.CLEAR_SEARCH' | translate">✕</button>}
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
@@ -15,20 +15,20 @@
           class="flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all"
           [class]="filtersOpen() || activeFilterCount() > 0 ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
-          <span>Filters</span>
+          <span>{{ 'COMMON.FILTERS' | translate }}</span>
           @if (activeFilterCount() > 0) {<span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>}
           <svg class="h-3 w-3 transition-transform" [class.rotate-180]="filtersOpen()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
         </button>
         @if (activeFilterCount() > 0 || searchQuery()) {
-          <button type="button" (click)="resetFilters()" title="Clear all filters" aria-label="Clear all filters"
+          <button type="button" (click)="resetFilters()" [title]="'COMMON.CLEAR_FILTERS' | translate" [attr.aria-label]="'COMMON.CLEAR_FILTERS' | translate"
             class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">
             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-            <span>Clear</span>
+            <span>{{ 'COMMON.CLEAR' | translate }}</span>
           </button>
         }
         <button type="button" (click)="exportAlerts()"
           class="flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95">
-          <span class="material-icons-outlined text-base">file_download</span><span>Export</span>
+          <span class="material-icons-outlined text-base">file_download</span><span>{{ 'COMMON.EXPORT' | translate }}</span>
         </button>
       </div>
     </div>
@@ -39,11 +39,11 @@
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           @for (f of filterDefs; track f.label) {
             <div>
-              <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ f.label }}</label>
+              <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ f.label | translate }}</label>
               <div class="relative">
-                <select [ngModel]="f.sig()" (ngModelChange)="f.sig.set($event); currentPage.set(1)" [attr.aria-label]="f.label"
+                <select [ngModel]="f.sig()" (ngModelChange)="f.sig.set($event); currentPage.set(1)" [attr.aria-label]="f.label | translate"
                   class="h-9 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  @for (o of f.opts; track o) {<option [value]="o">{{ o }}</option>}
+                  @for (o of f.opts; track o) {<option [value]="o">{{ optionKey(o) ? (optionKey(o) | translate) : o }}</option>}
                 </select>
                 <svg class="pointer-events-none absolute right-2.5 top-3 h-3 w-3 text-slate-400" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
               </div>
@@ -51,7 +51,7 @@
           }
         </div>
         <div class="mt-4 flex justify-end">
-          <button type="button" (click)="resetFilters()" class="h-9 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Reset</button>
+          <button type="button" (click)="resetFilters()" class="h-9 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">{{ 'COMMON.RESET' | translate }}</button>
         </div>
       </div>
     }
@@ -72,22 +72,22 @@
                 class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer h-4 w-4"
               />
             </th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Alert ID</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">{{ 'ALERTS.COL_ALERT_ID' | translate }}</th>
             <th class="py-3 px-3 font-extrabold whitespace-nowrap">
               <div class="inline-flex items-center gap-1 cursor-pointer">
-                <span>Time</span>
+                <span>{{ 'ALERTS.COL_TIME' | translate }}</span>
                 <span class="text-xs leading-none">⌵</span>
               </div>
             </th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Severity</th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Alert Type</th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Module</th>
-            <th class="py-3 px-4 font-extrabold whitespace-nowrap min-w-[200px]">Description</th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Source Device</th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Site</th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap">Status</th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap text-center">Ack By</th>
-            <th class="py-3 px-3 font-extrabold whitespace-nowrap text-center">Actions</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">{{ 'ALERTS.COL_SEVERITY' | translate }}</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">{{ 'ALERTS.COL_ALERT_TYPE' | translate }}</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">{{ 'ALERTS.COL_MODULE' | translate }}</th>
+            <th class="py-3 px-4 font-extrabold whitespace-nowrap min-w-[200px]">{{ 'COMMON.DESCRIPTION' | translate }}</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">{{ 'ALERTS.COL_SOURCE_DEVICE' | translate }}</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">{{ 'COMMON.SITE' | translate }}</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap">{{ 'COMMON.STATUS' | translate }}</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap text-center">{{ 'ALERTS.COL_ACK_BY' | translate }}</th>
+            <th class="py-3 px-3 font-extrabold whitespace-nowrap text-center">{{ 'COMMON.ACTIONS' | translate }}</th>
           </tr>
         </thead>
 
@@ -123,25 +123,25 @@
                   @case ('Critical') {
                     <span class="inline-flex items-center gap-1.5 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
-                      <span>Critical</span>
+                      <span>{{ 'ALERTS.SEVERITY_CRITICAL' | translate }}</span>
                     </span>
                   }
                   @case ('High') {
                     <span class="inline-flex items-center gap-1.5 bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400 border border-orange-200/80 dark:border-orange-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
-                      <span>High</span>
+                      <span>{{ 'ALERTS.SEVERITY_HIGH' | translate }}</span>
                     </span>
                   }
                   @case ('Medium') {
                     <span class="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/80 dark:border-amber-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                      <span>Medium</span>
+                      <span>{{ 'ALERTS.SEVERITY_MEDIUM' | translate }}</span>
                     </span>
                   }
                   @case ('Low') {
                     <span class="inline-flex items-center gap-1.5 bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400 border border-sky-200/80 dark:border-sky-900/60 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-                      <span>Low</span>
+                      <span>{{ 'ALERTS.SEVERITY_LOW' | translate }}</span>
                     </span>
                   }
                 }
@@ -178,25 +178,25 @@
                   @case ('Open') {
                     <span class="inline-flex items-center gap-1.5 bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
-                      <span>Open</span>
+                      <span>{{ 'ALERTS.STATUS_OPEN' | translate }}</span>
                     </span>
                   }
                   @case ('In Progress') {
                     <span class="inline-flex items-center gap-1.5 bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400 border border-blue-200 dark:border-blue-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-                      <span>In Progress</span>
+                      <span>{{ 'ALERTS.STATUS_IN_PROGRESS' | translate }}</span>
                     </span>
                   }
                   @case ('Acknowledged') {
                     <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                      <span>Acknowledged</span>
+                      <span>{{ 'ALERTS.STATUS_ACKNOWLEDGED' | translate }}</span>
                     </span>
                   }
                   @case ('Resolved') {
                     <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                      <span>Resolved</span>
+                      <span>{{ 'ALERTS.STATUS_RESOLVED' | translate }}</span>
                     </span>
                   }
                 }
@@ -210,7 +210,7 @@
               <!-- Actions: more menu -->
               <td class="py-3 px-3 whitespace-nowrap text-center">
                 <div class="inline-flex items-center gap-2">
-                  <button type="button" (click)="toggleMenu(alert.id, $event)" aria-haspopup="menu" [attr.aria-label]="'More actions for ' + alert.id"
+                  <button type="button" (click)="toggleMenu(alert.id, $event)" aria-haspopup="menu" [attr.aria-label]="('ALERTS.MORE_ACTIONS_FOR' | translate) + ' ' + alert.id"
                     class="cursor-pointer rounded-md px-1.5 py-0.5 text-lg font-black leading-none text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">⋮</button>
                 </div>
                 @if (menuFor() === alert.id) {
@@ -218,7 +218,7 @@
                     [style.top.px]="menuPos().top" [style.left.px]="menuPos().left">
                     @for (m of rowActions; track m.kind) {
                       <button type="button" role="menuitem" (click)="act(alert, m.kind)"
-                        class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">{{ m.label }}</button>
+                        class="block w-full cursor-pointer px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800">{{ m.label | translate }}</button>
                     }
                   </div>
                 }
@@ -227,7 +227,7 @@
           } @empty {
             <tr>
               <td colspan="12" class="py-12 text-center text-slate-400 dark:text-slate-500 font-medium">
-                No alerts found matching your criteria. Try adjusting the filters above.
+                {{ 'ALERTS.NO_ALERTS_FOUND' | translate }}
               </td>
             </tr>
           }

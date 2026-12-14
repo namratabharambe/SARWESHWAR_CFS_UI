@@ -5,6 +5,8 @@ import { TaskStore } from '../../task-store';
 import { TaskApi, enumKey, pick } from '../../task-api';
 import { TaskPrefs } from '../../task-prefs';
 import { TaskListComponent } from '../task-list/task-list.component';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 interface Slice {
   label: string;
@@ -15,7 +17,7 @@ interface Slice {
 @Component({
   selector: 'app-task-workbench',
   standalone: true,
-  imports: [PageHeaderComponent, TaskActionsComponent, TaskListComponent],
+  imports: [PageHeaderComponent, TaskActionsComponent, TaskListComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -56,11 +58,11 @@ interface Slice {
   template: `
     <div class="task-page flex flex-col gap-4">
       <!-- Visuals hidden: the header row says "Task List" next to Create Task and the eye (no separate heading row below) -->
-      <app-page-header [title]="visualsOn() ? 'Task Workbench Dashboard' : 'Task List'" [back]="false"><app-task-actions /><button type="button" class="eye" (click)="flipAll()" [title]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="visualsOn() ? 'Hide cards and charts' : 'Show cards and charts'"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></app-page-header>
+      <app-page-header [title]="(visualsOn() ? 'TASKS.WORKBENCH_DASHBOARD' : 'TASKS.TASK_LIST') | translate" [back]="false"><app-task-actions /><button type="button" class="eye" (click)="flipAll()" [title]="(visualsOn() ? 'TASKS.HIDE_CARDS_CHARTS' : 'TASKS.SHOW_CARDS_CHARTS') | translate" [attr.aria-label]="(visualsOn() ? 'TASKS.HIDE_CARDS_CHARTS' : 'TASKS.SHOW_CARDS_CHARTS') | translate"><span class="material-icons text-xl">{{ visualsOn() ? 'visibility' : 'visibility_off' }}</span></button></app-page-header>
 
       <!-- Row 1: KPI tiles -->
       @if (shows('kpis')) {
-      <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Key metrics">
+      <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" [attr.aria-label]="'DASHBOARD.KEY_METRICS' | translate">
         @for (k of kpis(); track k.label) {
           <button type="button" class="kpi-tile" [class]="'tone-' + k.tone" (click)="filter({ status: k.status })">
             <div class="flex min-w-0 items-center gap-2.5">
@@ -84,7 +86,7 @@ interface Slice {
       <!-- Row 2: donuts -->
       <!-- Donuts side by side from tablet width (md, 768px) up -->
       <section class="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-        @for (d of donuts(); track d.title) {
+        @for (d of donuts(); track d.key) {
          @if (shows(d.key)) {
           <div class="t-card flex flex-col rounded-2xl p-5">
             <div class="mb-3 flex items-center gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800/80">
@@ -105,7 +107,7 @@ interface Slice {
                   @for (a of d.arcs; track a.label) {
                     <circle cx="50" cy="50" r="40" fill="none" class="seg" [class.on]="hover() === a.label" [attr.stroke]="a.color"
                       [attr.stroke-width]="hover() === a.label ? 15 : 12" [attr.stroke-dasharray]="a.dash" [attr.stroke-dashoffset]="a.offset"
-                      (mouseenter)="hover.set(a.label)" (mouseleave)="hover.set('')" (click)="drill(d, a.label)"><title>{{ a.label }}: {{ a.value }}</title></circle>
+                      (mouseenter)="hover.set(a.label)" (mouseleave)="hover.set('')" (click)="drill(d, a.label)"><title>{{ sliceLabelKey(a.label) | translate }}: {{ a.value }}</title></circle>
                   }
                 </svg>
                 <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
@@ -117,7 +119,7 @@ interface Slice {
                 @for (s of d.data; track s.label) {
                   <li class="legend-row" [class.on]="hover() === s.label" (mouseenter)="hover.set(s.label)" (mouseleave)="hover.set('')" (click)="drill(d, s.label)">
                     <span class="h-2.5 w-2.5 shrink-0 rounded-full" [style.background]="s.color"></span>
-                    <span class="flex-1 truncate text-slate-600 dark:text-slate-300">{{ s.label }}</span>
+                    <span class="flex-1 truncate text-slate-600 dark:text-slate-300">{{ sliceLabelKey(s.label) | translate }}</span>
                     <span class="font-bold text-slate-900 dark:text-white">{{ s.value.toLocaleString() }}</span>
                     <span class="w-9 text-right text-slate-400">{{ pct(d, s.value) }}%</span>
                   </li>
@@ -137,6 +139,7 @@ interface Slice {
 export class TaskWorkbenchComponent {
   private readonly router = inject(Router);
   private readonly prefs = inject(TaskPrefs);
+  private readonly i18n = inject(LocalizationService);
   /**
    * As on Inventory: KPI cards and donut charts start hidden every time; the eye shows them. Once shown, Settings >
    * Display still decides which of them appear.
@@ -177,7 +180,8 @@ export class TaskWorkbenchComponent {
   private count = (pred: (t: ReturnType<TaskStore['tasks']>[number]) => boolean, group?: string, label?: string) =>
     (group && label ? this.served(group, label) : undefined) ?? this.all().filter(pred).length;
   private readonly totalTasks = computed(() => Number(pick(this.summary(), 'total', 'totalTasks', 'totalCount') ?? this.all().length));
-  private share = (n: number) => `${this.totalTasks() ? Math.round((n / this.totalTasks()) * 100) : 0}% of total`;
+  private share = (n: number) =>
+    this.i18n.translate('TASKS.PCT_OF_TOTAL', { pct: this.totalTasks() ? Math.round((n / this.totalTasks()) * 100) : 0 });
 
   /** Top cards: counted from the same tasks the list shows. */
   readonly kpis = computed(() => {
@@ -186,10 +190,10 @@ export class TaskWorkbenchComponent {
     const done = this.count((t) => t.status === 'Completed', 'byStatus', 'Completed');
     const failed = this.count((t) => t.status === 'Failed', 'byStatus', 'Failed');
     return [
-      { label: 'Total Tasks', value: total, trend: 'All tasks', up: true, icon: 'box', tone: 'blue', status: 'All' },
-      { label: 'In Progress', value: inProg, trend: this.share(inProg), up: true, icon: 'clock', tone: 'sky', status: 'In Progress' },
-      { label: 'Completed', value: done, trend: this.share(done), up: true, icon: 'check', tone: 'green', status: 'Completed' },
-      { label: 'Error', value: failed, trend: this.share(failed), up: false, icon: 'warn', tone: 'red', status: 'Failed' },
+      { label: this.i18n.translate('TASKS.TOTAL_TASKS'), value: total, trend: this.i18n.translate('TASKS.ALL_TASKS'), up: true, icon: 'box', tone: 'blue', status: 'All' },
+      { label: this.i18n.translate('TASKS.STATUS_IN_PROGRESS'), value: inProg, trend: this.share(inProg), up: true, icon: 'clock', tone: 'sky', status: 'In Progress' },
+      { label: this.i18n.translate('TASKS.STATUS_COMPLETED'), value: done, trend: this.share(done), up: true, icon: 'check', tone: 'green', status: 'Completed' },
+      { label: this.i18n.translate('COMMON.ERROR'), value: failed, trend: this.share(failed), up: false, icon: 'warn', tone: 'red', status: 'Failed' },
     ];
   });
 
@@ -202,7 +206,7 @@ export class TaskWorkbenchComponent {
     const onTime = Math.max(0, total - overdue);
     const raw = [
       {
-        key: 'byType', title: 'By Task Type', param: 'type', center: String(total), sub: 'Tasks', icon: 'donut_large', subtitle: 'Distribution of active tasks',
+        key: 'byType', title: this.i18n.translate('TASKS.BY_TASK_TYPE'), param: 'type', center: String(total), sub: this.i18n.translate('NAV.TASKS'), icon: 'donut_large', subtitle: this.i18n.translate('TASKS.DIST_ACTIVE_TASKS'),
         // Four types only: Import (Drop + Import), Export (Pickup + Export), Rehandle (Rehandle + Cascading dig-outs), Empty.
         data: (([exp, pick, drop, imp, reh, cas, empty]) => [
           { label: 'Import', color: '#f5b800', value: drop.value + imp.value },
@@ -212,11 +216,11 @@ export class TaskWorkbenchComponent {
         ])(by('type', [['Export', ''], ['Pickup', ''], ['Drop', ''], ['Import', ''], ['Rehandle', ''], ['Cascading', ''], ['Empty', '']])),
       },
       {
-        key: 'byPriority', title: 'By Priority', param: 'priority', center: String(total), sub: 'Tasks', icon: 'flag', subtitle: 'Share of tasks by urgency',
+        key: 'byPriority', title: this.i18n.translate('TASKS.BY_PRIORITY'), param: 'priority', center: String(total), sub: this.i18n.translate('NAV.TASKS'), icon: 'flag', subtitle: this.i18n.translate('TASKS.SHARE_BY_URGENCY'),
         data: by('priority', [['High', '#e23b3b'], ['Medium', '#f5b800'], ['Low', '#1d6fe0']]),
       },
       {
-        key: 'bySla', title: 'SLA Compliance', param: 'sla', center: `${total ? Math.round((onTime / total) * 100) : 0}%`, sub: 'Within SLA', icon: 'timer', subtitle: 'On-time delivery against SLA',
+        key: 'bySla', title: this.i18n.translate('TASKS.SLA_COMPLIANCE'), param: 'sla', center: `${total ? Math.round((onTime / total) * 100) : 0}%`, sub: this.i18n.translate('TASKS.WITHIN_SLA'), icon: 'timer', subtitle: this.i18n.translate('TASKS.ON_TIME_DELIVERY_SLA'),
         data: [
           { label: 'On Time', value: onTime, color: '#16a34a' },
           { label: 'At Risk', value: 0, color: '#f5b800' },
@@ -226,6 +230,22 @@ export class TaskWorkbenchComponent {
     ];
     return raw.map((d) => ({ ...d, arcs: this.arcs(d.data, 40) }));
   });
+
+  sliceLabelKey(label: string): string {
+    switch (label) {
+      case 'Import': return 'TASKS.TYPE_IMPORT';
+      case 'Export': return 'TASKS.TYPE_EXPORT';
+      case 'Rehandle': return 'TASKS.TYPE_REHANDLE';
+      case 'Empty': return 'YARD.EMPTY';
+      case 'High': return 'COMMON.HIGH';
+      case 'Medium': return 'COMMON.MEDIUM';
+      case 'Low': return 'COMMON.LOW';
+      case 'On Time': return 'TASKS.SLA_ON_TIME';
+      case 'At Risk': return 'TASKS.SLA_AT_RISK';
+      case 'Overdue': return 'TASKS.OVERDUE';
+      default: return label;
+    }
+  }
 
   pct(d: { data: Slice[] }, v: number): number {
     const sum = d.data.reduce((s, x) => s + x.value, 0);

@@ -11,9 +11,9 @@ import {
   YardOccupancyReportRow,
 } from 'shared/types/report/report.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
-import { ALL_EVENTS_FROM, isVisitArrival, isVisitDeparture, uniqueVisits } from 'shared/utils/date-filter.util';
+import { ALL_EVENTS_FROM, isVisitArrival, isVisitDeparture, uniqueVisits } from 'shared/utility/date-filter.util';
 
 export interface GateOperationsQueryOptions {
   page?: number;

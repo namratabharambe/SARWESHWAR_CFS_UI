@@ -18,19 +18,19 @@ export interface GateIssue {
 
 export const EXCEPTION_TABS: Record<'in' | 'out', { id: ExceptionTab; label: string; demo: boolean }[]> = {
   in: [
-    { id: 'all', label: 'All', demo: false },
-    { id: 'nogatepass', label: 'No Gate Pass', demo: true },
-    { id: 'unmatched', label: 'Unmatched OCR', demo: false },
-    { id: 'lowconf', label: 'Low Confidence', demo: false },
-    { id: 'damaged', label: 'Damaged Container', demo: false },
+    { id: 'all', label: 'COMMON.ALL', demo: false },
+    { id: 'nogatepass', label: 'GATE_EVENTS.EXC_NO_GATE_PASS', demo: true },
+    { id: 'unmatched', label: 'GATE_EVENTS.EXC_UNMATCHED_OCR', demo: false },
+    { id: 'lowconf', label: 'GATE_EVENTS.EXC_LOW_CONFIDENCE', demo: false },
+    { id: 'damaged', label: 'GATE_EVENTS.EXC_DAMAGED_CONTAINER', demo: false },
   ],
   out: [
-    { id: 'all', label: 'All', demo: false },
-    { id: 'wrong', label: 'Wrong Container', demo: false },
-    { id: 'lowconf', label: 'Low Confidence', demo: false },
-    { id: 'unauthorized', label: 'Unauthorized Move', demo: true },
-    { id: 'hold', label: 'Hold Violation', demo: true },
-    { id: 'docs', label: 'Doc Mismatch', demo: true },
+    { id: 'all', label: 'COMMON.ALL', demo: false },
+    { id: 'wrong', label: 'GATE_EVENTS.EXC_WRONG_CONTAINER', demo: false },
+    { id: 'lowconf', label: 'GATE_EVENTS.EXC_LOW_CONFIDENCE', demo: false },
+    { id: 'unauthorized', label: 'GATE_EVENTS.EXC_UNAUTHORIZED_MOVE', demo: true },
+    { id: 'hold', label: 'GATE_EVENTS.EXC_HOLD_VIOLATION', demo: true },
+    { id: 'docs', label: 'GATE_EVENTS.EXC_DOC_MISMATCH', demo: true },
   ],
 };
 

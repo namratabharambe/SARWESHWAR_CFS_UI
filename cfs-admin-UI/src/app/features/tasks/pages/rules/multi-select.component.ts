@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, input, model, signal } from '@angular/core';
+import { TranslatePipe } from 'shared/pipes';
 
 /** Dropdown with checkboxes for fields that take several values. Two-way bound: [(value)]="list". */
 @Component({
   selector: 'app-multi-select',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -38,7 +40,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, i
             <span class="box">@if (value().includes(o)) {<span class="material-icons text-[13px] leading-none">check</span>}</span>{{ prefix() }}{{ o }}@if (disabled()[o]; as why) {<span class="why">{{ why }}</span>}
           </button>
         }
-        @if (value().length) {<button type="button" class="opt !text-[#d23c3c]" (click)="value.set([])"><span class="material-icons text-base">close</span>Clear selection</button>}
+        @if (value().length) {<button type="button" class="opt !text-[#d23c3c]" (click)="value.set([])"><span class="material-icons text-base">close</span>{{ 'TASKS.CLEAR_SELECTION' | translate }}</button>}
       </div>
     }
   `,

@@ -5,6 +5,8 @@ import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { Container, SettingsStore, TaskStore, TPriority, apiError, typeName } from '../../task-store';
 import { CascadeStep, LinkedTaskItem, LinkedTasksRequest, TaskApi, asList, pick, sizeFt } from '../../task-api';
 import { Alt } from '../../task-models';
@@ -28,7 +30,7 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
 @Component({
   selector: 'app-cascading-planner',
   standalone: true,
-  imports: [BackLinkComponent, FormsModule, RouterLink],
+  imports: [BackLinkComponent, FormsModule, RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -46,22 +48,22 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
       <div><app-back-link to="/tasks" /></div>
 
       <div class="panel overflow-hidden">
-        <h1 class="border-b border-slate-200 bg-slate-100 px-5 py-3 dark:border-slate-800 dark:bg-slate-800/50 text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Cascading Moves Planner</h1>
+        <h1 class="border-b border-slate-200 bg-slate-100 px-5 py-3 dark:border-slate-800 dark:bg-slate-800/50 text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ 'TASKS.CASCADING_TITLE' | translate }}</h1>
 
         <div class="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <!-- Target -->
           <section>
-            <h2 class="h">Target Container</h2>
+            <h2 class="h">{{ 'TASKS.TARGET_CONTAINER' | translate }}</h2>
             <div class="flex">
               <div class="relative flex-1">
-                <input class="ctl !pr-9 uppercase" [ngModel]="query" (ngModelChange)="onType($event)" (keyup.enter)="lookup()" list="cascade-containers" placeholder="Container No." />
+                <input class="ctl !pr-9 uppercase" [ngModel]="query" (ngModelChange)="onType($event)" (keyup.enter)="lookup()" list="cascade-containers" [placeholder]="'COMMON.CONTAINER_NO' | translate" />
                 <datalist id="cascade-containers">@for (c of all(); track c.no) {<option [value]="c.no">{{ c.sizeType }} · {{ c.location }}</option>}</datalist>
                 <span class="material-icons pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500">expand_more</span>
               </div>
-              <button class="h-10 rounded-r-lg bg-blue-600 px-4 text-white" (click)="lookup()" aria-label="Search"><span class="material-icons text-lg">search</span></button>
+              <button class="h-10 rounded-r-lg bg-blue-600 px-4 text-white" (click)="lookup()" [attr.aria-label]="'COMMON.SEARCH' | translate"><span class="material-icons text-lg">search</span></button>
             </div>
             @if (error()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ error() }}</p>}
-            @if (loading()) {<p class="mt-1 text-xs text-slate-500">Loading container and cascading plan…</p>}
+            @if (loading()) {<p class="mt-1 text-xs text-slate-500">{{ 'TASKS.LOADING_CASCADING_PLAN' | translate }}</p>}
             @if (target(); as c) {
               <div class="mt-3 flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/40">
                 <div class="h-20 w-36 shrink-0 rounded-md shadow-inner"
@@ -69,7 +71,7 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
                 <div>
                   <div class="text-lg font-bold text-slate-900 dark:text-white">{{ c.no }}</div>
                   <div class="text-slate-700 dark:text-slate-300">{{ c.sizeType }}</div>
-                  <div class="text-slate-700 dark:text-slate-300">Location: {{ c.location }}</div>
+                  <div class="text-slate-700 dark:text-slate-300">{{ 'COMMON.LOCATION' | translate }}: {{ c.location }}</div>
                 </div>
               </div>
             }
@@ -77,11 +79,11 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
 
           <!-- Plan -->
           <section class="border-slate-200 lg:border-l lg:pl-6 dark:border-slate-800">
-            <h2 class="h">Containers Above ({{ steps().length || blockers().length }} found)</h2>
+            <h2 class="h">{{ 'TASKS.CONTAINERS_ABOVE' | translate }} ({{ steps().length || blockers().length }} {{ 'TASKS.FOUND_LOWER' | translate }})</h2>
             <div class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
               <table class="w-full text-left text-sm">
                 <thead class="bg-slate-100 font-bold text-[#0f2851] dark:bg-slate-800 dark:text-slate-100">
-                  <tr><th class="px-3 py-2">Seq</th><th class="px-3 py-2">Container No.</th><th class="px-3 py-2">Type</th><th class="px-3 py-2">Location</th>@if (steps().length) {<th class="px-3 py-2">AI Buffer Slot</th>}</tr>
+                  <tr><th class="px-3 py-2">{{ 'TASKS.COL_SEQ' | translate }}</th><th class="px-3 py-2">{{ 'COMMON.CONTAINER_NO' | translate }}</th><th class="px-3 py-2">{{ 'COMMON.TYPE' | translate }}</th><th class="px-3 py-2">{{ 'COMMON.LOCATION' | translate }}</th>@if (steps().length) {<th class="px-3 py-2">{{ 'TASKS.AI_BUFFER_SLOT' | translate }}</th>}</tr>
                 </thead>
                 <tbody>
                   <!-- Parking AI's cascading plan: each container above the target and its buffer slot -->
@@ -92,14 +94,14 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
                     @for (b of blockers(); track b.no; let i = $index) {
                       <tr class="border-t border-slate-200 dark:border-slate-700"><td class="px-3 py-2">{{ i + 1 }}</td><td class="px-3 py-2">{{ b.no }}</td><td class="px-3 py-2">{{ b.sizeType }}</td><td class="px-3 py-2">{{ b.location }}</td></tr>
                     } @empty {
-                      <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">{{ target() ? 'No containers above - direct move.' : 'Select a target container.' }}</td></tr>
+                      <tr><td colspan="4" class="px-3 py-4 text-center text-slate-500">{{ target() ? ('TASKS.NO_CONTAINERS_ABOVE' | translate) : ('TASKS.SELECT_TARGET_CONTAINER' | translate) }}</td></tr>
                     }
                   }
                 </tbody>
               </table>
             </div>
 
-            <h2 class="h mt-5">Planned Linked Tasks ({{ plan().length }})</h2>
+            <h2 class="h mt-5">{{ 'TASKS.PLANNED_LINKED_TASKS' | translate }} ({{ plan().length }})</h2>
             <ol>
               @for (p of plan(); track p.seq; let last = $last) {
                 <li class="flex gap-3">
@@ -111,7 +113,7 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
                     <div><div class="font-semibold text-slate-900 dark:text-white">{{ p.title }}</div><div class="text-sm text-slate-600 dark:text-slate-400">{{ p.sub }}</div>
                       @if (p.options?.length) {
                         <!-- Parking AI buffer slots for this blocker, best first; click one to use it instead -->
-                        <div class="mt-1.5 flex flex-wrap gap-1.5" role="group" [attr.aria-label]="'AI buffer slots for ' + p.containerNo">
+                        <div class="mt-1.5 flex flex-wrap gap-1.5" role="group" [attr.aria-label]="('TASKS.AI_BUFFER_SLOTS_FOR' | translate) + ' ' + p.containerNo">
                           @for (o of p.options; track o.slot) {
                             <button type="button" class="rounded-full border px-2.5 py-0.5 text-xs font-semibold" [title]="o.tags.join(' · ')" [attr.aria-pressed]="o.slot === p.dest"
                               [class]="o.slot === p.dest ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'"
@@ -120,15 +122,15 @@ const CHIP: Record<string, string> = { High: 'bg-red-200 text-red-800', Medium: 
                         </div>
                       }
                     </div>
-                    <span class="rounded-full px-3 py-0.5 text-sm font-semibold" [class]="chip[p.priority]">{{ p.priority }}</span>
+                    <span class="rounded-full px-3 py-0.5 text-sm font-semibold" [class]="chip[p.priority]">{{ priorityKey(p.priority) | translate }}</span>
                   </div>
                 </li>
               }
             </ol>
 
             <div class="mt-2 flex justify-end gap-3">
-              <a routerLink="/tasks" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</a>
-              <button class="rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!plan().length || creating()" (click)="create()">Create Linked Tasks</button>
+              <a routerLink="/tasks" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800">{{ 'COMMON.CANCEL' | translate }}</a>
+              <button class="rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="!plan().length || creating()" (click)="create()">{{ 'TASKS.CREATE_LINKED_TASKS' | translate }}</button>
               @if (createError()) {<p class="basis-full text-right text-xs font-semibold text-red-600">{{ createError() }}</p>}
             </div>
           </section>
@@ -144,6 +146,11 @@ export class CascadingPlannerComponent {
   private readonly settings = inject(SettingsStore);
   private readonly api = inject(TaskApi);
   private readonly search = inject(ContainerSearch);
+  private readonly i18n = inject(LocalizationService);
+
+  priorityKey(p: string): string {
+    return p === 'High' ? 'TASKS.PRIORITY_HIGH' : p === 'Medium' ? 'TASKS.PRIORITY_MEDIUM' : 'TASKS.PRIORITY_LOW';
+  }
 
   readonly all = signal<Found[]>([]);
   readonly chip = CHIP;
@@ -207,8 +214,8 @@ export class CascadingPlannerComponent {
         step: s.step,
         options: s.options,
         containerNo: s.containerNo,
-        title: `Move ${s.containerNo} → ${this.buffer(s)}`,
-        sub: `From ${s.from}${s.size ? ` · ${s.size} ft` : ''} · AI buffer slot`,
+        title: `${this.i18n.translate('TASKS.MOVE_VERB')} ${s.containerNo} → ${this.buffer(s)}`,
+        sub: `${this.i18n.translate('TASKS.FROM_PREFIX')} ${s.from}${s.size ? ` · ${s.size} ft` : ''} · ${this.i18n.translate('TASKS.AI_BUFFER_SLOT_LOWER')}`,
         priority: (i === 0 ? 'High' : 'Medium') as TPriority,
         source: s.from,
         dest: this.buffer(s),
@@ -217,7 +224,15 @@ export class CascadingPlannerComponent {
       const dest = this.mainDest(t);
       return [
         ...moves,
-        { seq: moves.length + 1, containerNo: t.no, title: dest ? `Move ${t.no} → ${dest}` : `Pick ${t.no} at ${at}`, sub: 'Target container: free once the moves above are done', priority: 'Medium', source: at, dest },
+        {
+          seq: moves.length + 1,
+          containerNo: t.no,
+          title: dest ? `${this.i18n.translate('TASKS.MOVE_VERB')} ${t.no} → ${dest}` : `${this.i18n.translate('TASKS.PICK_VERB')} ${t.no} ${this.i18n.translate('TASKS.AT_LOWER')} ${at}`,
+          sub: this.i18n.translate('TASKS.TARGET_CONTAINER_FREE_HINT'),
+          priority: 'Medium',
+          source: at,
+          dest,
+        },
       ];
     }
     if (this.served().length) return this.served();
@@ -225,15 +240,15 @@ export class CascadingPlannerComponent {
     const temps = this.blockers().map((b, i) => ({
       seq: i + 1,
       containerNo: b.no,
-      title: `Move ${b.no} → ${TEMP_SLOT}`,
-      sub: `Suggested: ${b.alternatives[0]?.slot ?? b.suggested.slot ?? TEMP_SLOT}`,
+      title: `${this.i18n.translate('TASKS.MOVE_VERB')} ${b.no} → ${TEMP_SLOT}`,
+      sub: `${this.i18n.translate('TASKS.SUGGESTED_PREFIX')}: ${b.alternatives[0]?.slot ?? b.suggested.slot ?? TEMP_SLOT}`,
       priority: (i === 0 ? 'High' : 'Medium') as TPriority,
       source: b.location,
       dest: TEMP_SLOT,
     }));
     return [
       ...temps,
-      { seq: temps.length + 1, containerNo: t.no, title: `Move ${t.no} → ${this.mainDest(t)}`, sub: 'Final destination', priority: 'Medium', source: this.mainSource(t), dest: this.mainDest(t) },
+      { seq: temps.length + 1, containerNo: t.no, title: `${this.i18n.translate('TASKS.MOVE_VERB')} ${t.no} → ${this.mainDest(t)}`, sub: this.i18n.translate('TASKS.FINAL_DESTINATION'), priority: 'Medium', source: this.mainSource(t), dest: this.mainDest(t) },
     ];
   });
 
@@ -255,7 +270,7 @@ export class CascadingPlannerComponent {
       .pipe(
         switchMap((hits) => {
           const hit = hits.find((h) => h.no === q);
-          if (hit && isGatedOut(hit)) throw new Error(`Container ${q} has gated out and is not in the yard. A task can be created only for a container that is gated in and not gated out.`);
+          if (hit && isGatedOut(hit)) throw new Error(`${this.i18n.translate('TASKS.CONTAINER_PREFIX')} ${q} ${this.i18n.translate('TASKS.GATED_OUT_SUFFIX')}`);
           return hit ? this.search.load(hit, this.taskType ? { taskType: this.taskType } : {}) : of(undefined);
         }),
         switchMap((c) =>
@@ -266,12 +281,12 @@ export class CascadingPlannerComponent {
         next: (c) => {
           this.loading.set(false);
           this.target.set(c);
-          if (!c) this.error.set(`Container ${q} was not found.`);
+          if (!c) this.error.set(`${this.i18n.translate('TASKS.CONTAINER_PREFIX')} ${q} ${this.i18n.translate('TASKS.NOT_FOUND_SUFFIX')}`);
         },
         error: (err) => {
           this.loading.set(false);
           this.target.set(undefined);
-          this.error.set(err instanceof Error ? err.message : apiError(err, `Container ${q} could not be loaded.`));
+          this.error.set(err instanceof Error ? err.message : apiError(err, `${this.i18n.translate('TASKS.CONTAINER_PREFIX')} ${q} ${this.i18n.translate('TASKS.LOAD_FAILED_SUFFIX')}`));
         },
       });
   }
@@ -286,8 +301,8 @@ export class CascadingPlannerComponent {
         return {
           seq: Number(pick(m, 'seq', 'sequence', 'step', 'order') ?? i + 1),
           containerNo: no,
-          title: `Move ${no} → ${dest}`,
-          sub: String(pick(m, 'note', 'reason', 'description') ?? (no === target.no ? 'Final destination' : 'Dig-out move')),
+          title: `${this.i18n.translate('TASKS.MOVE_VERB')} ${no} → ${dest}`,
+          sub: String(pick(m, 'note', 'reason', 'description') ?? this.i18n.translate(no === target.no ? 'TASKS.FINAL_DESTINATION' : 'TASKS.DIG_OUT_MOVE')),
           priority: (String(pick(m, 'priority') ?? (i === 0 ? 'High' : 'Medium')).charAt(0).toUpperCase() + String(pick(m, 'priority') ?? (i === 0 ? 'High' : 'Medium')).slice(1).toLowerCase()) as TPriority,
           source: String(pick(m, 'source', 'from', 'fromSlot') ?? ''),
           dest,
@@ -335,10 +350,13 @@ export class CascadingPlannerComponent {
   create(): void {
     const t = this.target();
     if (!t) return;
-    if (t.hold) return void this.notifier.show(`Container ${t.no} is on hold (${t.hold}). Request approval before moving it.`, 'warning');
+    if (t.hold) return void this.notifier.show(`${this.i18n.translate('TASKS.CONTAINER_PREFIX')} ${t.no} ${this.i18n.translate('TASKS.IS_ON_HOLD')} (${t.hold}). ${this.i18n.translate('TASKS.REQUEST_APPROVAL_BEFORE_MOVING')}`, 'warning');
     const body = this.linkedBody(t);
     const missing = body.Tasks.find((x) => !x.ContainerNo || !x.Source || !x.Destination);
-    if (missing) return void this.createError.set(`Move for ${missing.ContainerNo || 'a container'} has no ${!missing.Source ? 'source' : 'destination'} slot. Pick one before creating the tasks.`);
+    if (missing) {
+      const slotWord = this.i18n.translate(!missing.Source ? 'TASKS.SOURCE_LOWER' : 'TASKS.DESTINATION_LOWER');
+      return void this.createError.set(`${this.i18n.translate('TASKS.MOVE_FOR_PREFIX')} ${missing.ContainerNo || this.i18n.translate('TASKS.A_CONTAINER')} ${this.i18n.translate('TASKS.HAS_NO_WORD')} ${slotWord} ${this.i18n.translate('TASKS.PICK_ONE_SLOT_SUFFIX')}`);
+    }
     this.creating.set(true);
     this.createError.set('');
     // POST /tasks/linked: the dig-out moves and the target's task, created together as one chain.
@@ -347,12 +365,12 @@ export class CascadingPlannerComponent {
         this.creating.set(false);
         this.store.refresh();
         const ids = tasks.map((x) => x.id).filter(Boolean);
-        this.notifier.show(`${ids.length || body.Tasks.length} linked tasks created${ids.length ? ` (${ids[0]} – ${ids[ids.length - 1]})` : ''}`);
+        this.notifier.show(`${ids.length || body.Tasks.length} ${this.i18n.translate('TASKS.LINKED_TASKS_CREATED')}${ids.length ? ` (${ids[0]} – ${ids[ids.length - 1]})` : ''}`);
         setTimeout(() => this.router.navigate(['/tasks/list']), 1200);
       },
       error: (err) => {
         this.creating.set(false);
-        const msg = apiError(err, 'The linked tasks could not be created.');
+        const msg = apiError(err, this.i18n.translate('TASKS.LINKED_TASKS_CREATE_ERROR'));
         this.createError.set(msg);
         this.notifier.show(msg, 'error');
       },

@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signa
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Subject, filter, map, switchMap } from 'rxjs';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { GateEventService } from 'shared/services/gate-event.service';
+import { TranslatePipe } from 'shared/pipes';
 
 type Section = 'all' | 'in' | 'out';
 
@@ -31,17 +32,17 @@ interface SubTab {
 const SUB_TABS: Record<Section, SubTab[]> = {
   all: [],
   in: [
-    { label: 'Truck Queue', path: '' },
-    { label: 'Arrival Details', path: 'details' },
-    { label: 'Appointments', path: 'appointments' },
-    { label: 'Exception Arrivals', path: 'exceptions' },
-    { label: 'Review & Manual Correction', path: 'review' },
+    { label: 'GATE_EVENTS.TAB_TRUCK_QUEUE', path: '' },
+    { label: 'GATE_EVENTS.TAB_ARRIVAL_DETAILS', path: 'details' },
+    { label: 'GATE_EVENTS.TAB_APPOINTMENTS', path: 'appointments' },
+    { label: 'GATE_EVENTS.TAB_EXCEPTION_ARRIVALS', path: 'exceptions' },
+    { label: 'GATE_EVENTS.TAB_REVIEW_CORRECTION', path: 'review' },
   ],
   out: [
-    { label: 'Departure Requests', path: '' },
-    { label: 'Departure Validation', path: 'validation' },
-    { label: 'Outbound Exceptions', path: 'exceptions' },
-    { label: 'Review & Manual Correction', path: 'review' },
+    { label: 'GATE_EVENTS.TAB_DEPARTURE_REQUESTS', path: '' },
+    { label: 'GATE_EVENTS.TAB_DEPARTURE_VALIDATION', path: 'validation' },
+    { label: 'GATE_EVENTS.TAB_OUTBOUND_EXCEPTIONS', path: 'exceptions' },
+    { label: 'GATE_EVENTS.TAB_REVIEW_CORRECTION', path: 'review' },
   ],
 };
 
@@ -52,7 +53,7 @@ const SUB_TABS: Record<Section, SubTab[]> = {
 @Component({
   selector: 'app-gate-events-layout',
   standalone: true,
-  imports: [RouterLink, RouterOutlet],
+  imports: [RouterLink, RouterOutlet, TranslatePipe],
   providers: [GateEventsActions],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -60,13 +61,13 @@ const SUB_TABS: Record<Section, SubTab[]> = {
       <header class="flex flex-col gap-3">
         <!-- Title left, Manual Entry right. All | Inbound | Outbound are in the app top bar. -->
         <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-[28px] md:text-3xl font-black tracking-tight leading-tight text-[#0f2851] dark:text-white">Gate Events</h1>
+        <h1 class="text-[28px] md:text-3xl font-black tracking-tight leading-tight text-[#0f2851] dark:text-white">{{ 'GATE_EVENTS.TITLE' | translate }}</h1>
 
         <!-- Manual Entry adds a gate movement: not offered on the Gate Pass list -->
         @if (!onGatePass()) {
-        <a routerLink="/gate-events/manual" title="Add a gate movement that was missed"
+        <a routerLink="/gate-events/manual" [title]="'GATE_EVENTS.MANUAL_OPS_TITLE' | translate"
           class="flex items-center gap-2 self-start rounded-xl bg-brand-accent px-4 py-2 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 md:justify-self-end">
-          <span class="material-icons text-base">edit_note</span><span>Manual Gate Operations</span>
+          <span class="material-icons text-base">edit_note</span><span>{{ 'GATE_EVENTS.MANUAL_OPS' | translate }}</span>
         </a>
         }
         </div>
@@ -74,7 +75,7 @@ const SUB_TABS: Record<Section, SubTab[]> = {
         <!-- Sub-options of the selected section, page actions on the right -->
         @if (subTabs().length) {
           <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-slate-200 dark:border-slate-800">
-          <nav class="flex flex-wrap items-center gap-1" [attr.aria-label]="section() === 'in' ? 'Inbound pages' : 'Outbound pages'">
+          <nav class="flex flex-wrap items-center gap-1" [attr.aria-label]="(section() === 'in' ? 'GATE_EVENTS.INBOUND_PAGES_ARIA' : 'GATE_EVENTS.OUTBOUND_PAGES_ARIA') | translate">
             @for (t of subTabs(); track t.path) {
               <a [routerLink]="link(t)" [attr.aria-current]="sub() === t.path ? 'page' : null"
                 class="-mb-px border-b-2 px-4 py-2.5 text-xs font-bold transition-colors"
@@ -82,21 +83,21 @@ const SUB_TABS: Record<Section, SubTab[]> = {
                 [class.dark:text-blue-300]="sub() === t.path"
                 [class.border-transparent]="sub() !== t.path" [class.text-slate-500]="sub() !== t.path"
                 [class.hover:text-slate-800]="sub() !== t.path" [class.dark:hover:text-white]="sub() !== t.path">
-                {{ t.label }}
+                {{ t.label | translate }}
               </a>
             }
           </nav>
 
           @if (actions.show() !== 'none') {
             <div class="flex flex-wrap items-center justify-end gap-2.5 pb-2">
-              <button type="button" (click)="actions.clicks.next('non-erp')" title="Non ERP Container"
+              <button type="button" (click)="actions.clicks.next('non-erp')" [title]="'GATE_EVENTS.NON_ERP_CONTAINER' | translate"
                 class="flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
                 <svg class="h-4 w-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2">
                   <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                   <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
                   <line x1="12" y1="22.08" x2="12" y2="12" />
                 </svg>
-                <span>Non ERP Container</span>
+                <span>{{ 'GATE_EVENTS.NON_ERP_CONTAINER' | translate }}</span>
               </button>
             </div>
           }

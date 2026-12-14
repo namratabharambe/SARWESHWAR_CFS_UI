@@ -4,6 +4,7 @@ import {
 import { PALETTES, Palette, dayPart } from './palette';
 import { SceneRenderer } from './scene-renderer';
 import { EVENTS, OUTRO_AT, REAL_LOOP, frameAt, progressAt, sceneTime, stageAt, statusAt } from './yard-scene.timeline';
+import { TranslatePipe } from 'shared/pipes';
 
 /** Frame held when the user asks for reduced motion: the truck in the gate, its number being read. */
 const STILL_AT = 4.6;
@@ -16,6 +17,7 @@ const STILL_AT = 4.6;
 @Component({
   selector: 'app-yard-scene',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './yard-scene.component.html',
   styleUrl: './yard-scene.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,6 +33,33 @@ export class YardSceneComponent implements AfterViewInit, OnDestroy {
   private outro = false;
 
   protected readonly events = EVENTS;
+  private readonly sceneKeys: Record<string, string> = {
+    'Gate in': 'AUTH.SCENE_STEP_GATE_IN',
+    OCR: 'AUTH.SCENE_STEP_OCR',
+    Task: 'AUTH.SCENE_STEP_TASK',
+    Picked: 'AUTH.SCENE_STEP_PICKED',
+    'Truck out': 'AUTH.SCENE_STEP_TRUCK_OUT',
+    Stacked: 'AUTH.SCENE_STEP_STACKED',
+    'OCR verified': 'AUTH.SCENE_TITLE_OCR',
+    'Task assigned': 'AUTH.SCENE_TITLE_TASK',
+    'Picked from truck': 'AUTH.SCENE_TITLE_PICKED',
+    'Truck gate out': 'AUTH.SCENE_TITLE_TRUCK_OUT',
+    'Placed in yard': 'AUTH.SCENE_TITLE_PLACED',
+    Arriving: 'AUTH.SCENE_STATUS_ARRIVING',
+    'At gate': 'AUTH.SCENE_STATUS_AT_GATE',
+    'To unloading bay': 'AUTH.SCENE_STATUS_TO_BAY',
+    'Waiting for pick': 'AUTH.SCENE_STATUS_WAITING',
+    'On reach stacker': 'AUTH.SCENE_STATUS_ON_STACKER',
+    'In yard': 'AUTH.SCENE_STATUS_IN_YARD',
+    'Approaching Gate 1': 'AUTH.SCENE_LOC_APPROACHING',
+    'Gate 1, OCR lane': 'AUTH.SCENE_LOC_OCR_LANE',
+    'Yard road': 'AUTH.SCENE_LOC_YARD_ROAD',
+    'Bay 2': 'AUTH.SCENE_LOC_BAY_2',
+    'RS-02, to Block C': 'AUTH.SCENE_LOC_TO_BLOCK_C',
+  };
+  protected labelKey(text: string): string {
+    return this.sceneKeys[text] ?? text;
+  }
   /** Scene time the strip reflects; only changes when what it shows changes. */
   private readonly clock = signal(0);
   private readonly loopStart = signal(new Date());

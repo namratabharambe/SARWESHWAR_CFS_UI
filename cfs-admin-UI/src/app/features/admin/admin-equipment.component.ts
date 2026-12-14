@@ -1,7 +1,8 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ViewChild, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { PageHeaderComponent } from 'shared/components/organisms/page-header/page-header.component';
-import { EquipmentMasterComponent } from '../yard-map/Components/equipment-master/equipment-master.component';
+import { EquipmentMasterComponent } from '../yard-map/components/equipment-master/equipment-master.component';
+import { TranslatePipe } from 'shared/pipes';
 
 /**
  * Admin > Equipment: where all equipment is registered. The task screens link here
@@ -10,11 +11,11 @@ import { EquipmentMasterComponent } from '../yard-map/Components/equipment-maste
 @Component({
   selector: 'app-admin-equipment',
   standalone: true,
-  imports: [PageHeaderComponent, EquipmentMasterComponent],
+  imports: [PageHeaderComponent, EquipmentMasterComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-col gap-5">
-      <app-page-header [back]="true" title="Equipment" subtitle="Register and manage all equipment. Everything registered here is available when creating tasks." />
+      <app-page-header [back]="true" [title]="'ADMIN.CARD_EQUIPMENT_TITLE' | translate" [subtitle]="'ADMIN.EQUIPMENT_SUBTITLE' | translate" />
       <app-equipment-master [adminMode]="true" />
     </div>
   `,

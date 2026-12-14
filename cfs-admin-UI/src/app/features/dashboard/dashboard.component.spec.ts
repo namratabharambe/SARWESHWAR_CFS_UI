@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { DashboardComponent } from './dashboard.component';
 import { DashboardService } from './services/dashboard.service';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { MockAuthService, MockDashboardService } from 'shared/utility/test-mocks';
 
 describe('DashboardComponent', () => {

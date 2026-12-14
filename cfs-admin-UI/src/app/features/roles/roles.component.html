@@ -16,7 +16,7 @@
         <app-back-button fallback="/admin" />
         <span class="inline-flex items-center gap-1.5 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:border-purple-800/60 dark:bg-purple-950/60 dark:text-purple-300">
           <span class="h-1.5 w-1.5 rounded-full bg-purple-500"></span>
-          ADMIN MODULE
+          {{ 'ADMIN.MODULE_BADGE' | translate }}
         </span>
         <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white lg:text-3xl">
           {{ 'ROLES.TITLE' | translate }}
@@ -46,7 +46,7 @@
     <div
       class="filters-row flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 dark:border-slate-800">
       <div class="filter-group flex items-center gap-2">
-        <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Configured System Roles</span>
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">{{ 'ROLES.CONFIGURED_ROLES' | translate }}</span>
       </div>
 
       <div class="filter-actions-right flex items-center gap-3">
@@ -82,7 +82,7 @@
                   [class.dark:bg-emerald-950/40]="x.level === 'Site'"
                   [class.dark:text-emerald-300]="x.level === 'Site'"
                   [class.dark:border-emerald-800/40]="x.level === 'Site'">
-                  {{ x.level }}
+                  {{ (x.level === 'Client' ? 'NAV.CLIENT' : 'NAV.SITE') | translate }}
                 </span>
               </div>
               <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ x.description }}</p>
@@ -104,7 +104,7 @@
         </div>
       } @empty {
         <div class="p-8 text-center text-xs text-slate-400">
-          No roles defined yet.
+          {{ 'ROLES.EMPTY_TITLE' | translate }}
         </div>
       }
     </div>
@@ -138,10 +138,10 @@
           </div>
           <div>
             <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-              Role Configuration & Scope
+              {{ 'ROLES.CONFIG_SCOPE_TITLE' | translate }}
             </h3>
             <p class="text-[11px] text-slate-500 dark:text-slate-400">
-              Define operational responsibilities and permission boundary
+              {{ 'ROLES.CONFIG_SCOPE_DESC' | translate }}
             </p>
           </div>
         </div>
@@ -163,7 +163,7 @@
                 <span class="ml-0.5 font-semibold text-red-500">*</span>
               </label>
               <span class="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                {{ form.controls.level.value }} Scope
+                {{ (form.controls.level.value === 'Client' ? 'ROLES.CLIENT_SCOPE' : 'ROLES.SITE_SCOPE') | translate }}
               </span>
             </div>
 
@@ -173,14 +173,14 @@
                 type="button"
                 (click)="setScope('Client')"
                 class="scope-toggle-card active:scale-98 flex items-center gap-2 rounded-xl border p-2.5 text-left transition-all"
-                [ngClass]="
+                [class]="
                   form.controls.level.value === 'Client'
                     ? 'shadow-xs border-blue-500/80 bg-blue-50/90 text-blue-900 ring-1 ring-blue-500/30 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-100'
                     : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800'
                 ">
                 <div
                   class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs"
-                  [ngClass]="
+                  [class]="
                     form.controls.level.value === 'Client'
                       ? 'border-blue-600 bg-blue-600 font-bold text-white dark:border-blue-500 dark:bg-blue-500'
                       : 'border-slate-300 bg-white text-transparent dark:border-slate-600 dark:bg-slate-800'
@@ -188,8 +188,8 @@
                   ✓
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold leading-tight">Client</div>
-                  <div class="truncate text-[10px] text-slate-500 dark:text-slate-400">All sites</div>
+                  <div class="text-xs font-bold leading-tight">{{ 'NAV.CLIENT' | translate }}</div>
+                  <div class="truncate text-[10px] text-slate-500 dark:text-slate-400">{{ 'NAV.ALL_SITES' | translate }}</div>
                 </div>
               </button>
 
@@ -198,14 +198,14 @@
                 type="button"
                 (click)="setScope('Site')"
                 class="scope-toggle-card active:scale-98 flex items-center gap-2 rounded-xl border p-2.5 text-left transition-all"
-                [ngClass]="
+                [class]="
                   form.controls.level.value === 'Site'
                     ? 'shadow-xs border-emerald-500/80 bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-500/30 dark:border-emerald-500 dark:bg-emerald-950/70 dark:text-emerald-100'
                     : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800'
                 ">
                 <div
                   class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs"
-                  [ngClass]="
+                  [class]="
                     form.controls.level.value === 'Site'
                       ? 'border-emerald-600 bg-emerald-600 font-bold text-white dark:border-emerald-500 dark:bg-emerald-500'
                       : 'border-slate-300 bg-white text-transparent dark:border-slate-600 dark:bg-slate-800'
@@ -213,8 +213,8 @@
                   ✓
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold leading-tight">Site</div>
-                  <div class="truncate text-[10px] text-slate-500 dark:text-slate-400">Per terminal</div>
+                  <div class="text-xs font-bold leading-tight">{{ 'NAV.SITE' | translate }}</div>
+                  <div class="truncate text-[10px] text-slate-500 dark:text-slate-400">{{ 'ROLES.PER_TERMINAL' | translate }}</div>
                 </div>
               </button>
             </div>
@@ -237,9 +237,9 @@
             <span
               class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               <span class="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></span>
-              Live Role Card Preview
+              {{ 'ROLES.LIVE_PREVIEW' | translate }}
             </span>
-            <span class="text-[10px] text-slate-400 dark:text-slate-500">Board preview</span>
+            <span class="text-[10px] text-slate-400 dark:text-slate-500">{{ 'ROLES.BOARD_PREVIEW' | translate }}</span>
           </div>
 
           <div
@@ -251,20 +251,20 @@
             <div class="flex flex-1 flex-col overflow-hidden">
               <div class="flex items-center justify-between gap-2">
                 <h4 class="truncate text-xs font-bold text-slate-900 dark:text-white">
-                  {{ form.controls.name.value || 'Role Name' }}
+                  {{ form.controls.name.value || ('ROLES.FIELD_NAME' | translate) }}
                 </h4>
                 <span
                   class="inline-flex shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                  [ngClass]="
+                  [class]="
                     form.controls.level.value === 'Client'
                       ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800/40 dark:bg-blue-950/40 dark:text-blue-300'
                       : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300'
                   ">
-                  {{ form.controls.level.value }}
+                  {{ (form.controls.level.value === 'Client' ? 'NAV.CLIENT' : 'NAV.SITE') | translate }}
                 </span>
               </div>
               <p class="mt-1 line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">
-                {{ form.controls.description.value || 'Role responsibilities and operational scope summary...' }}
+                {{ form.controls.description.value || ('ROLES.PREVIEW_DESC_FALLBACK' | translate) }}
               </p>
             </div>
           </div>

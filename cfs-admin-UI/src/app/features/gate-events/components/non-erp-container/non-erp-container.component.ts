@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { GateCameraPhoto } from 'shared/components/molecules/gate-photo-strip/gate-photo-strip.component';
 import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { LocalizationService } from 'core/services/localization.service';
 import { TranslatePipe } from 'shared/pipes';
 
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
@@ -38,6 +39,7 @@ export interface NonErpContainerItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NonErpContainerComponent {
+  private readonly i18n = inject(LocalizationService);
   /** Gate direction mode: 'in' or 'out' */
   public readonly gateMode = input<'in' | 'out'>('in');
 
@@ -402,7 +404,7 @@ export class NonErpContainerComponent {
   public approveEvent(event: NonErpContainerItem): void {
     const updateTarget = this.gateMode() === 'out' ? this.outEvents : this.inEvents;
     updateTarget.update((items) => items.map((i) => (i.id === event.id ? { ...i, status: 'Verified' as const } : i)));
-    this.toast.emit(`Non-ERP Container ${event.containerNo} approved as Verified.`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.NON_ERP_APPROVED', { container: event.containerNo }));
   }
 
   public flagInspection(event: NonErpContainerItem): void {
@@ -410,7 +412,7 @@ export class NonErpContainerComponent {
     updateTarget.update((items) =>
       items.map((i) => (i.id === event.id ? { ...i, status: 'Review' as const, damageFlag: true } : i)),
     );
-    this.toast.emit(`Non-ERP Container ${event.containerNo} flagged for review.`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.NON_ERP_FLAGGED', { container: event.containerNo }));
   }
 
   public openAddModal(): void {
@@ -434,7 +436,7 @@ export class NonErpContainerComponent {
 
   public saveNewContainer(): void {
     if (!this.newContainerForm.containerNo || !this.newContainerForm.truckNo) {
-      this.toast.emit('Please fill in Container Number and Truck Number.');
+      this.toast.emit(this.i18n.translate('GATE_EVENTS.NON_ERP_REQUIRED_FIELDS'));
       return;
     }
 
@@ -463,7 +465,7 @@ export class NonErpContainerComponent {
     targetList.update((items) => [newItem, ...items]);
 
     this.closeAddModal();
-    this.toast.emit(`Non-ERP Container ${newItem.containerNo} added successfully.`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.NON_ERP_ADDED', { container: newItem.containerNo }));
   }
 
   /** Opens a single row photo in the image viewer. */
@@ -494,7 +496,7 @@ export class NonErpContainerComponent {
       : this.filteredEvents();
 
     if (!data.length) {
-      this.toast.emit('There are no containers to export.');
+      this.toast.emit(this.i18n.translate('GATE_EVENTS.NO_CONTAINERS_EXPORT'));
       return;
     }
 
@@ -521,9 +523,9 @@ export class NonErpContainerComponent {
     document.body.removeChild(link);
 
     if (isSelective) {
-      this.toast.emit(`Exported ${data.length} selected record${data.length > 1 ? 's' : ''} to CSV.`);
+      this.toast.emit(this.i18n.translate('GATE_EVENTS.EXPORTED_SELECTED_CSV', { count: data.length }));
     } else {
-      this.toast.emit('Exporting Non-ERP container log to CSV.');
+      this.toast.emit(this.i18n.translate('GATE_EVENTS.EXPORTING_NON_ERP_CSV'));
     }
   }
 

@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, Subscription, auditTime, catchError, concat, defer, filter, forkJoin, last, map, of, share, switchMap, tap, throwError } from 'rxjs';
-import { EquipmentStore } from '../yard-map/Components/equipment-master/equipment.store';
+import { EquipmentStore } from '../yard-map/components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
 import { TaskRealtimeEvents } from './task-realtime-events';
 import { DEFAULT_SETTINGS, Settings, Task, TPriority, TStatus } from './task-models';

@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
+import { TranslatePipe } from 'shared/pipes';
 import { YARD_KPIS, YardPrefs } from '../../yard-prefs';
 
 /** Sections of Yard Map > Setting (Task Auto-Assignment and Cascading Move settings were removed). */
@@ -8,7 +9,7 @@ export type SettingsSection = 'display';
 @Component({
   selector: 'app-yard-settings',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslatePipe],
   templateUrl: './yard-settings.component.html',
   styleUrls: ['./yard-settings.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

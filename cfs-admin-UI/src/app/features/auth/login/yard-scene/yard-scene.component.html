@@ -13,26 +13,26 @@
     <span class="outro-mark"><img src="/assets/images/logo.png" alt="" /></span>
     <span class="outro-name">Prosper CFS</span>
     <span class="outro-band"><i></i><i></i><i></i><i></i><i></i></span>
-    <span class="outro-line">Every container, in its place.</span>
+    <span class="outro-line">{{ 'AUTH.OUTRO_LINE' | translate }}</span>
   </div>
 </div>
 
 <!-- What the app records as the yard does the work -->
 <div class="progress">
-  <ol class="steps" #steps aria-label="Container progress">
+  <ol class="steps" #steps [attr.aria-label]="'AUTH.CONTAINER_PROGRESS' | translate">
     @for (e of events; track e.short; let i = $index) {
       <li [class.done]="i < stage()" [class.current]="i === stage() - 1">
         <span class="dot" aria-hidden="true"></span>
-        <span class="label">{{ e.short }}</span>
+        <span class="label">{{ labelKey(e.short) | translate }}</span>
       </li>
     }
   </ol>
   <div class="now">
     <span class="no">CFSU 482901 6</span>
-    <span class="pill" [attr.data-tone]="status().tone">{{ status().label }}</span>
-    <span class="where">{{ status().location }}</span>
+    <span class="pill" [attr.data-tone]="status().tone">{{ labelKey(status().label) | translate }}</span>
+    <span class="where">{{ labelKey(status().location) | translate }}</span>
     @if (latest(); as e) {
-      <span class="last"><time>{{ e.time }}</time> {{ e.title }}</span>
+      <span class="last"><time>{{ e.time }}</time> {{ labelKey(e.title) | translate }}</span>
     }
   </div>
 </div>

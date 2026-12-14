@@ -6,6 +6,8 @@ import { GateEventService } from 'shared/services/gate-event.service';
 import { GateEventCaptureRequest } from 'shared/types/gate-event/gate-event.interface';
 import { TaskNotifier } from 'app/features/tasks/task-notifier';
 import { TaskApi } from 'app/features/tasks/task-api';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 
 type Direction = 'IN' | 'OUT';
 /** Only fields the Gate Events list shows (Date / Time, Direction, Truck No., Container No., Size, Damage), plus the driver. */
@@ -33,7 +35,7 @@ const blank = (): Form => ({
 @Component({
   selector: 'app-manual-entry',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -55,19 +57,19 @@ const blank = (): Form => ({
     <div class="flex flex-col gap-5">
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-3">
-          <button type="button" (click)="cancel()" title="Back to Gate Events" aria-label="Back to Gate Events"
+          <button type="button" (click)="cancel()" [title]="'GATE_EVENTS.BACK_TO_GATE_EVENTS' | translate" [attr.aria-label]="'GATE_EVENTS.BACK_TO_GATE_EVENTS' | translate"
             class="mt-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200">
             <span class="material-icons text-xl">arrow_back</span>
           </button>
           <div>
-          <p class="text-[11px] font-extrabold uppercase tracking-[0.12em] text-brand">Gate operations</p>
-          <h1 class="text-[28px] font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Manual container gate-{{ dir() === 'IN' ? 'in' : 'out' }}</h1>
-          <p class="text-sm text-slate-500">Manually record a container {{ dir() === 'IN' ? 'arrival' : 'departure' }} the gate missed.</p>
+          <p class="text-[11px] font-extrabold uppercase tracking-[0.12em] text-brand">{{ 'GATE_EVENTS.MANUAL_GATE_OPS_EYEBROW' | translate }}</p>
+          <h1 class="text-[28px] font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ (dir() === 'IN' ? 'GATE_EVENTS.MANUAL_CONTAINER_IN' : 'GATE_EVENTS.MANUAL_CONTAINER_OUT') | translate }}</h1>
+          <p class="text-sm text-slate-500">{{ (dir() === 'IN' ? 'GATE_EVENTS.MANUAL_IN_SUBTITLE' : 'GATE_EVENTS.MANUAL_OUT_SUBTITLE') | translate }}</p>
           </div>
         </div>
         <div class="flex gap-2">
-          <button type="button" class="h-9 cursor-pointer rounded-lg border px-4 text-sm font-bold" [class]="dir() === 'IN' ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'" (click)="setDir('IN')">Gate-in</button>
-          <button type="button" class="h-9 cursor-pointer rounded-lg border px-4 text-sm font-bold" [class]="dir() === 'OUT' ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'" (click)="setDir('OUT')">Gate-out</button>
+          <button type="button" class="h-9 cursor-pointer rounded-lg border px-4 text-sm font-bold" [class]="dir() === 'IN' ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'" (click)="setDir('IN')">{{ 'GATE_EVENTS.GATE_IN_DASH' | translate }}</button>
+          <button type="button" class="h-9 cursor-pointer rounded-lg border px-4 text-sm font-bold" [class]="dir() === 'OUT' ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'" (click)="setDir('OUT')">{{ 'GATE_EVENTS.GATE_OUT_DASH' | translate }}</button>
         </div>
       </header>
 
@@ -75,79 +77,79 @@ const blank = (): Form => ({
         <aside class="rounded-xl border border-[#d6e0eb] bg-white p-4 shadow-xs">
           <div class="flex items-center gap-3">
             <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-[#e5f0fc] text-brand"><span class="material-icons">local_shipping</span></span>
-            <div><div class="text-sm font-extrabold text-[#0f2851]">{{ dir() === 'IN' ? 'Arrival' : 'Departure' }} summary</div><div class="text-[11px] text-slate-400">Single container entry</div></div>
+            <div><div class="text-sm font-extrabold text-[#0f2851]">{{ (dir() === 'IN' ? 'GATE_EVENTS.ARRIVAL_SUMMARY' : 'GATE_EVENTS.DEPARTURE_SUMMARY') | translate }}</div><div class="text-[11px] text-slate-400">{{ 'GATE_EVENTS.SINGLE_CONTAINER_ENTRY' | translate }}</div></div>
           </div>
           <div class="mt-4 flex items-center gap-3 rounded-lg border border-brand/40 bg-[#f1f7fe] p-3">
             <span class="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-white">01</span>
-            <div class="min-w-0"><div class="truncate text-sm font-bold text-[#0f2851]">{{ f.containerNo || 'Container' }}</div><div class="text-[11px] text-slate-500">{{ f.size }} ft{{ f.type ? ' · ' + f.type : '' }}{{ f.damaged ? ' · Damaged' : '' }}</div></div>
+            <div class="min-w-0"><div class="truncate text-sm font-bold text-[#0f2851]">{{ f.containerNo || ('CUSTOMS.SECTION_CONTAINER' | translate) }}</div><div class="text-[11px] text-slate-500">{{ f.size }} ft{{ f.type ? ' · ' + f.type : '' }}{{ f.damaged ? ' · ' + ('STATUS.DAMAGED' | translate) : '' }}</div></div>
           </div>
           <dl class="mt-4 space-y-2 border-t border-slate-100 pt-3 text-[11px]">
-            <div class="flex justify-between gap-2"><dt class="text-slate-400">Truck</dt><dd class="truncate font-bold text-slate-700">{{ f.truck || 'Not provided' }}</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-400">Trailer</dt><dd class="truncate font-bold text-slate-700">{{ f.trailer || 'Not provided' }}</dd></div>
-            <div class="flex justify-between gap-2"><dt class="text-slate-400">Driver</dt><dd class="truncate font-bold text-slate-700">{{ f.driver || 'Not provided' }}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ 'GATE_EVENTS.TRUCK_SHORT' | translate }}</dt><dd class="truncate font-bold text-slate-700">{{ f.truck || ('GATE_EVENTS.NOT_PROVIDED' | translate) }}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ 'GATE_EVENTS.TRAILER_SHORT' | translate }}</dt><dd class="truncate font-bold text-slate-700">{{ f.trailer || ('GATE_EVENTS.NOT_PROVIDED' | translate) }}</dd></div>
+            <div class="flex justify-between gap-2"><dt class="text-slate-400">{{ 'GATE_EVENTS.COL_DRIVER' | translate }}</dt><dd class="truncate font-bold text-slate-700">{{ f.driver || ('GATE_EVENTS.NOT_PROVIDED' | translate) }}</dd></div>
           </dl>
         </aside>
 
         <form class="overflow-hidden rounded-xl border border-[#d6e0eb] bg-white shadow-xs" (ngSubmit)="save()" novalidate>
           <section class="p-6">
-            <div class="flex items-start justify-between"><div><div class="step">Step 1</div><h2 class="text-lg font-extrabold text-[#0f2851]">Container details</h2></div><span class="text-[11px] text-slate-400"><i class="req">●</i> Required fields</span></div>
+            <div class="flex items-start justify-between"><div><div class="step">{{ 'GATE_EVENTS.STEP_1' | translate }}</div><h2 class="text-lg font-extrabold text-[#0f2851]">{{ 'GATE_EVENTS.CONTAINER_DETAILS' | translate }}</h2></div><span class="text-[11px] text-slate-400"><i class="req">●</i> {{ 'GATE_EVENTS.REQUIRED_FIELDS' | translate }}</span></div>
             <div class="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-              <div><label class="lbl" for="cn">Container no. <span class="req">*</span></label>
+              <div><label class="lbl" for="cn">{{ 'TABLE.CONTAINER_NO' | translate }} <span class="req">*</span></label>
                 <input id="cn" name="containerNo" class="inp uppercase" [class.bad]="errors().containerNo" [(ngModel)]="f.containerNo" placeholder="ABCD1234567" maxlength="11" autocomplete="off" />
                 @if (errors().containerNo) {<p class="err">{{ errors().containerNo }}</p>}</div>
-              <div><span class="lbl">Size <span class="req">*</span></span>
+              <div><span class="lbl">{{ 'FILTER.SIZE' | translate }} <span class="req">*</span></span>
                 <div class="flex gap-2">@for (s of sizes; track s) {<button type="button" class="opt" [class.on]="f.size === s" (click)="f.size = s">{{ s }} ft</button>}</div></div>
-              <div><span class="lbl">Damaged <span class="req">*</span></span>
-                <div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.damaged" (click)="f.damaged = false">No</button><button type="button" class="opt" [class.on]="f.damaged" (click)="f.damaged = true">Yes</button></div></div>
-              <div><label class="lbl" for="gt">{{ dir() === 'IN' ? 'Gate-in' : 'Gate-out' }} type</label>
-                <select id="gt" name="gateType" class="inp" [(ngModel)]="f.gateType"><option value="">Select type</option>@for (o of gateTypes(); track o) {<option [value]="o">{{ o }}</option>}</select></div>
-              <div><label class="lbl" for="ct">Container type</label>
-                <select id="ct" name="type" class="inp" [(ngModel)]="f.type"><option value="">Select container type</option>@for (o of types; track o) {<option [value]="o">{{ o }}</option>}</select></div>
-              <div><label class="lbl" for="it">Import type</label>
-                <select id="it" name="importType" class="inp" [(ngModel)]="f.importType"><option value="">Select import type</option><option>FCL</option><option>LCL</option></select></div>
-              <div><label class="lbl" for="igm">IGM number</label><input id="igm" name="igm" class="inp" [(ngModel)]="f.igm" placeholder="Enter IGM number, if available" /></div>
-              <div><label class="lbl" for="itm">Item number</label><input id="itm" name="item" class="inp" [(ngModel)]="f.item" placeholder="Enter item number, if available" /></div>
+              <div><span class="lbl">{{ 'GATE_EVENTS.COL_DAMAGE' | translate }} <span class="req">*</span></span>
+                <div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.damaged" (click)="f.damaged = false">{{ 'COMMON.NO' | translate }}</button><button type="button" class="opt" [class.on]="f.damaged" (click)="f.damaged = true">{{ 'COMMON.YES' | translate }}</button></div></div>
+              <div><label class="lbl" for="gt">{{ (dir() === 'IN' ? 'GATE_EVENTS.GATE_IN_TYPE' : 'GATE_EVENTS.GATE_OUT_TYPE') | translate }}</label>
+                <select id="gt" name="gateType" class="inp" [(ngModel)]="f.gateType"><option value="">{{ 'GATE_EVENTS.SELECT_TYPE' | translate }}</option>@for (o of gateTypes(); track o) {<option [value]="o">{{ o }}</option>}</select></div>
+              <div><label class="lbl" for="ct">{{ 'GATE_EVENTS.COL_CONTAINER_TYPE' | translate }}</label>
+                <select id="ct" name="type" class="inp" [(ngModel)]="f.type"><option value="">{{ 'GATE_EVENTS.SELECT_CONTAINER_TYPE' | translate }}</option>@for (o of types; track o) {<option [value]="o">{{ o }}</option>}</select></div>
+              <div><label class="lbl" for="it">{{ 'GATE_EVENTS.IMPORT_TYPE' | translate }}</label>
+                <select id="it" name="importType" class="inp" [(ngModel)]="f.importType"><option value="">{{ 'GATE_EVENTS.SELECT_IMPORT_TYPE' | translate }}</option><option>FCL</option><option>LCL</option></select></div>
+              <div><label class="lbl" for="igm">{{ 'GATE_EVENTS.IGM_NUMBER' | translate }}</label><input id="igm" name="igm" class="inp" [(ngModel)]="f.igm" [placeholder]="'GATE_EVENTS.IGM_PLACEHOLDER' | translate" /></div>
+              <div><label class="lbl" for="itm">{{ 'GATE_EVENTS.ITEM_NUMBER' | translate }}</label><input id="itm" name="item" class="inp" [(ngModel)]="f.item" [placeholder]="'GATE_EVENTS.ITEM_PLACEHOLDER' | translate" /></div>
               <div class="flex flex-wrap gap-6">
-                <div><span class="lbl">Hazardous</span><div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.hazardous" (click)="f.hazardous = false">No</button><button type="button" class="opt" [class.on]="f.hazardous" (click)="f.hazardous = true">Yes</button></div></div>
-                <div><span class="lbl">On hold</span><div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.onHold" (click)="f.onHold = false">No</button><button type="button" class="opt" [class.on]="f.onHold" (click)="f.onHold = true">Yes</button></div></div>
-                <div><span class="lbl">Buffer</span><div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.buffer" (click)="f.buffer = false">No</button><button type="button" class="opt" [class.on]="f.buffer" (click)="f.buffer = true">Yes</button></div></div>
+                <div><span class="lbl">{{ 'INVENTORY.HAZARDOUS' | translate }}</span><div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.hazardous" (click)="f.hazardous = false">{{ 'COMMON.NO' | translate }}</button><button type="button" class="opt" [class.on]="f.hazardous" (click)="f.hazardous = true">{{ 'COMMON.YES' | translate }}</button></div></div>
+                <div><span class="lbl">{{ 'CUSTOMS.KPI_ON_HOLD' | translate }}</span><div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.onHold" (click)="f.onHold = false">{{ 'COMMON.NO' | translate }}</button><button type="button" class="opt" [class.on]="f.onHold" (click)="f.onHold = true">{{ 'COMMON.YES' | translate }}</button></div></div>
+                <div><span class="lbl">{{ 'GATE_EVENTS.BUFFER' | translate }}</span><div class="flex gap-2"><button type="button" class="opt" [class.on]="!f.buffer" (click)="f.buffer = false">{{ 'COMMON.NO' | translate }}</button><button type="button" class="opt" [class.on]="f.buffer" (click)="f.buffer = true">{{ 'COMMON.YES' | translate }}</button></div></div>
               </div>
             </div>
           </section>
 
           <section class="border-t border-slate-100 p-6">
-            <div class="step">Step 2</div><h2 class="text-lg font-extrabold text-[#0f2851]">Current yard location</h2>
-            <p class="mt-1 text-[11px] text-slate-400">If known, enter where the container is physically located now. Leave all location fields blank when it is not known.</p>
+            <div class="step">{{ 'GATE_EVENTS.STEP_2' | translate }}</div><h2 class="text-lg font-extrabold text-[#0f2851]">{{ 'GATE_EVENTS.CURRENT_YARD_LOCATION' | translate }}</h2>
+            <p class="mt-1 text-[11px] text-slate-400">{{ 'GATE_EVENTS.YARD_LOCATION_HINT' | translate }}</p>
             <div class="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-              <div><label class="lbl" for="tm">Date / time <span class="req">*</span></label>
+              <div><label class="lbl" for="tm">{{ 'GATE_EVENTS.DATE_TIME' | translate }} <span class="req">*</span></label>
                 <input id="tm" name="time" type="datetime-local" class="inp" [class.bad]="errors().time" [(ngModel)]="f.time" [max]="maxTime" />
                 @if (errors().time) {<p class="err">{{ errors().time }}</p>}</div>
             </div>
             <div class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <div><label class="lbl" for="ar">Area</label><input id="ar" name="area" class="inp uppercase" [(ngModel)]="f.area" placeholder="Area" /></div>
-              <div><label class="lbl" for="co">Column</label><input id="co" name="column" class="inp" [(ngModel)]="f.column" placeholder="Column" /></div>
-              <div><label class="lbl" for="ro">Row</label><input id="ro" name="row" class="inp" [(ngModel)]="f.row" placeholder="Row" /></div>
-              <div><label class="lbl" for="he">Height</label><input id="he" name="height" class="inp" [(ngModel)]="f.height" placeholder="Height" /></div>
+              <div><label class="lbl" for="ar">{{ 'GATE_EVENTS.AREA' | translate }}</label><input id="ar" name="area" class="inp uppercase" [(ngModel)]="f.area" [placeholder]="'GATE_EVENTS.AREA' | translate" /></div>
+              <div><label class="lbl" for="co">{{ 'GATE_EVENTS.COLUMN' | translate }}</label><input id="co" name="column" class="inp" [(ngModel)]="f.column" [placeholder]="'GATE_EVENTS.COLUMN' | translate" /></div>
+              <div><label class="lbl" for="ro">{{ 'FILTER.ROW' | translate }}</label><input id="ro" name="row" class="inp" [(ngModel)]="f.row" [placeholder]="'FILTER.ROW' | translate" /></div>
+              <div><label class="lbl" for="he">{{ 'GATE_EVENTS.HEIGHT' | translate }}</label><input id="he" name="height" class="inp" [(ngModel)]="f.height" [placeholder]="'GATE_EVENTS.HEIGHT' | translate" /></div>
             </div>
-            <div class="mt-4 sm:w-1/2 sm:pr-3"><label class="lbl" for="mc">Machine</label>
-              <select id="mc" name="machine" class="inp" [(ngModel)]="f.machine"><option value="">Select machine</option>@for (m of machines; track m) {<option [value]="m">{{ m }}</option>}</select></div>
+            <div class="mt-4 sm:w-1/2 sm:pr-3"><label class="lbl" for="mc">{{ 'GATE_EVENTS.MACHINE' | translate }}</label>
+              <select id="mc" name="machine" class="inp" [(ngModel)]="f.machine"><option value="">{{ 'GATE_EVENTS.SELECT_MACHINE' | translate }}</option>@for (m of machines; track m) {<option [value]="m">{{ m }}</option>}</select></div>
           </section>
 
           <section class="border-t border-slate-100 p-6">
-            <div class="flex items-start justify-between"><div><div class="step">Step 3</div><h2 class="text-lg font-extrabold text-[#0f2851]">Truck &amp; trailer details</h2></div></div>
+            <div class="flex items-start justify-between"><div><div class="step">{{ 'GATE_EVENTS.STEP_3' | translate }}</div><h2 class="text-lg font-extrabold text-[#0f2851]">{{ 'GATE_EVENTS.TRUCK_TRAILER_DETAILS' | translate }}</h2></div></div>
             <div class="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-              <div><label class="lbl" for="tr">Truck no. <span class="req">*</span></label><input id="tr" name="truck" class="inp uppercase" [class.bad]="errors().truck" [(ngModel)]="f.truck" placeholder="Enter truck number" />
+              <div><label class="lbl" for="tr">{{ 'TABLE.TRUCK_NO' | translate }} <span class="req">*</span></label><input id="tr" name="truck" class="inp uppercase" [class.bad]="errors().truck" [(ngModel)]="f.truck" [placeholder]="'GATE_EVENTS.ENTER_TRUCK_NO' | translate" />
                 @if (errors().truck) {<p class="err">{{ errors().truck }}</p>}</div>
-              <div><label class="lbl" for="dr">Driver name</label><input id="dr" name="driver" class="inp" [(ngModel)]="f.driver" placeholder="Enter driver name" /></div>
-              <div><label class="lbl" for="tl">Trailer number</label><input id="tl" name="trailer" class="inp uppercase" [(ngModel)]="f.trailer" placeholder="Enter trailer number" /></div>
-              <div><label class="lbl" for="sl">Seal no.</label><input id="sl" name="seal" class="inp uppercase" [(ngModel)]="f.seal" placeholder="Enter seal number, if available" /></div>
-              <div class="sm:col-span-2"><label class="lbl" for="nt">Notes</label><textarea id="nt" name="notes" class="inp h-20 py-2" [(ngModel)]="f.notes" placeholder="Optional notes"></textarea></div>
+              <div><label class="lbl" for="dr">{{ 'GATE_EVENTS.DRIVER_NAME' | translate }}</label><input id="dr" name="driver" class="inp" [(ngModel)]="f.driver" [placeholder]="'GATE_EVENTS.ENTER_DRIVER_NAME' | translate" /></div>
+              <div><label class="lbl" for="tl">{{ 'GATE_EVENTS.TRAILER_NUMBER' | translate }}</label><input id="tl" name="trailer" class="inp uppercase" [(ngModel)]="f.trailer" [placeholder]="'GATE_EVENTS.ENTER_TRAILER_NO' | translate" /></div>
+              <div><label class="lbl" for="sl">{{ 'GATE_EVENTS.SEAL_NO' | translate }}</label><input id="sl" name="seal" class="inp uppercase" [(ngModel)]="f.seal" [placeholder]="'GATE_EVENTS.ENTER_SEAL_NO' | translate" /></div>
+              <div class="sm:col-span-2"><label class="lbl" for="nt">{{ 'CUSTOMS.NOTES_LABEL' | translate }}</label><textarea id="nt" name="notes" class="inp h-20 py-2" [(ngModel)]="f.notes" [placeholder]="'GATE_EVENTS.OPTIONAL_NOTES' | translate"></textarea></div>
             </div>
           </section>
 
           <footer class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 p-4">
-            <button type="button" class="h-10 cursor-pointer rounded-lg border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-50" (click)="cancel()">Cancel</button>
-            <button type="submit" class="h-10 cursor-pointer rounded-lg bg-brand px-5 text-sm font-bold text-white hover:bg-brand-dark disabled:opacity-60" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save gate-' + (dir() === 'IN' ? 'in' : 'out') }}</button>
+            <button type="button" class="h-10 cursor-pointer rounded-lg border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-50" (click)="cancel()">{{ 'COMMON.CANCEL' | translate }}</button>
+            <button type="submit" class="h-10 cursor-pointer rounded-lg bg-brand px-5 text-sm font-bold text-white hover:bg-brand-dark disabled:opacity-60" [disabled]="saving()">{{ (saving() ? 'PROFILE.SAVING' : dir() === 'IN' ? 'GATE_EVENTS.SAVE_GATE_IN' : 'GATE_EVENTS.SAVE_GATE_OUT') | translate }}</button>
           </footer>
         </form>
       </div>
@@ -160,6 +162,7 @@ export class ManualEntryComponent {
   private readonly toast = inject(TaskNotifier);
 
   private readonly taskApi = inject(TaskApi);
+  private readonly i18n = inject(LocalizationService);
 
   readonly sizes = ['20', '40', '45'];
   // Dropdown lists: loaded from the API, these fixed lists stay when a call fails or returns nothing.
@@ -211,12 +214,12 @@ export class ManualEntryComponent {
     const f = this.f;
     const no = f.containerNo.trim().toUpperCase();
     const e: ReturnType<typeof this.errors> = {};
-    if (!CONTAINER_NO.test(no)) e.containerNo = 'Use 4 letters and 7 digits, e.g. ABCD1234567.';
-    if (!f.time) e.time = 'Enter the date and time.';
-    else if (new Date(f.time).getTime() > Date.now()) e.time = 'Time cannot be in the future.';
-    if (!f.truck.trim()) e.truck = 'Truck number is required.'; // the gate API refuses an event without one (400)
+    if (!CONTAINER_NO.test(no)) e.containerNo = this.i18n.translate('GATE_EVENTS.ERR_CONTAINER_NO');
+    if (!f.time) e.time = this.i18n.translate('GATE_EVENTS.ERR_TIME_REQUIRED');
+    else if (new Date(f.time).getTime() > Date.now()) e.time = this.i18n.translate('GATE_EVENTS.ERR_TIME_FUTURE');
+    if (!f.truck.trim()) e.truck = this.i18n.translate('GATE_EVENTS.ERR_TRUCK_REQUIRED'); // the gate API refuses an event without one (400)
     this.errors.set(e);
-    if (Object.keys(e).length) return void this.toast.show('Please fix the highlighted fields.', 'error');
+    if (Object.keys(e).length) return void this.toast.show(this.i18n.translate('GATE_EVENTS.ERR_FIX_FIELDS'), 'error');
 
     // POST /gate/events body: the one container goes in both `Containers` and `container`, as the API schema has both.
     const container = {
@@ -237,14 +240,14 @@ export class ManualEntryComponent {
     this.saving.set(true);
     this.gate.captureGateEvent(req).subscribe({
       next: () => {
-        this.toast.show(`Manual gate-${this.dir() === 'IN' ? 'in' : 'out'} recorded for ${no}.`);
+        this.toast.show(this.i18n.translate(this.dir() === 'IN' ? 'GATE_EVENTS.TOAST_MANUAL_IN' : 'GATE_EVENTS.TOAST_MANUAL_OUT', { containerNo: no }));
         void this.router.navigate(['/gate-events']);
       },
       error: (err) => {
         this.saving.set(false);
         // The gate puts the reason in `detail` (e.g. "Truck number is required."); apiError keeps plain reasons, hides codes / system text.
-        const why = apiError(err, '') || 'Please check the entered information.';
-        this.toast.show(`The gate entry could not be saved. ${why}`, 'error');
+        const why = apiError(err, '') || this.i18n.translate('GATE_EVENTS.ERR_CHECK_INFO');
+        this.toast.show(this.i18n.translate('GATE_EVENTS.ERR_SAVE_ENTRY', { reason: why }), 'error');
       },
     });
   }

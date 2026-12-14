@@ -65,12 +65,12 @@
         type="button"
         class="btn-add-non-erp flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer"
         (click)="openAddModal()"
-        title="Add Non ERP Container">
+        [title]="'GATE_EVENTS.ADD_NON_ERP_CONTAINER' | translate">
         <svg class="h-4 w-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="12" y1="5" x2="12" y2="19"></line>
           <line x1="5" y1="12" x2="19" y2="12"></line>
         </svg>
-        <span>Add Non ERP Container</span>
+        <span>{{ 'GATE_EVENTS.ADD_NON_ERP_CONTAINER' | translate }}</span>
       </button>
     </div>
   </header>
@@ -87,7 +87,7 @@
       <div class="flex items-center gap-3">
         <div
           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-          [ngClass]="
+          [class]="
             gateMode() === 'out'
               ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400'
               : 'bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400'
@@ -136,7 +136,7 @@
         </div>
       </div>
       <div class="mt-2.5 flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-        ↑ Live Non-ERP Stream
+        ↑ {{ 'GATE_EVENTS.LIVE_NON_ERP_STREAM' | translate }}
       </div>
     </div>
 
@@ -161,7 +161,7 @@
         </div>
       </div>
       <div class="mt-2.5 flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-        ✓ {{ metrics().avgConfidence }}% Accuracy
+        ✓ {{ metrics().avgConfidence }}% {{ 'GATE_EVENTS.ACCURACY' | translate }}
       </div>
     </div>
 
@@ -186,7 +186,7 @@
         </div>
       </div>
       <div class="mt-2.5 flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400">
-        ● Needs Clearance
+        ● {{ 'GATE_EVENTS.NEEDS_CLEARANCE' | translate }}
       </div>
     </div>
 
@@ -212,7 +212,7 @@
         </div>
       </div>
       <div class="mt-2.5 flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
-        ▲ Flagged Containers
+        ▲ {{ 'GATE_EVENTS.FLAGGED_CONTAINERS' | translate }}
       </div>
     </div>
   </section>
@@ -301,14 +301,14 @@
           type="button"
           (click)="exportCsv()"
           class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
-          [title]="selectedIds().size > 0 ? ('Export ' + selectedIds().size + ' selected item(s) to CSV') : ('GATE_EVENTS.EXPORT_CSV' | translate)">
+          [title]="selectedIds().size > 0 ? ('GATE_EVENTS.EXPORT_SELECTED_TITLE' | translate:{ count: selectedIds().size }) : ('GATE_EVENTS.EXPORT_CSV' | translate)">
           <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
             <path
               fill-rule="evenodd"
               d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
               clip-rule="evenodd" />
           </svg>
-          <span>{{ selectedIds().size > 0 ? ('Export (' + selectedIds().size + ')') : ('GATE_EVENTS.EXPORT_CSV' | translate) }}</span>
+          <span>{{ selectedIds().size > 0 ? ('GATE_EVENTS.EXPORT_COUNT' | translate:{ count: selectedIds().size }) : ('GATE_EVENTS.EXPORT_CSV' | translate) }}</span>
         </button>
       </div>
     </div>
@@ -505,7 +505,7 @@
                     {{ 'GATE_EVENTS.NO_NON_ERP_FOUND' | translate }}
                   </strong>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
-                    Try adjusting your filters or search term to see records.
+                    {{ 'GATE_EVENTS.ADJUST_FILTERS_HINT' | translate }}
                   </p>
                 </div>
               </td>
@@ -521,7 +521,7 @@
       [currentPage]="currentPage()"
       [pageSize]="pageSize()"
       [pageSizeOptions]="[10, 15, 25, 50]"
-      itemLabel="containers"
+      [itemLabel]="'COMMON.CONTAINERS' | translate"
       (pageChange)="setPage($event)"
       (pageSizeChange)="onPageSizeChange($event)" />
   </div>
@@ -550,10 +550,10 @@
             </div>
             <div>
               <h2 class="text-base font-bold text-[#0f2851] dark:text-white">
-                Add Non ERP Container
+                {{ 'GATE_EVENTS.ADD_NON_ERP_CONTAINER' | translate }}
               </h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                Register an off-ERP container directly for {{ gateMode() === 'out' ? 'Gate Out' : 'Gate In' }}
+                {{ (gateMode() === 'out' ? 'GATE_EVENTS.REGISTER_NON_ERP_OUT' : 'GATE_EVENTS.REGISTER_NON_ERP_IN') | translate }}
               </p>
             </div>
           </div>
@@ -571,7 +571,7 @@
           <!-- Container Number -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Container Number <span class="text-rose-500">*</span>
+              {{ 'GATE_EVENTS.CONTAINER_NUMBER' | translate }} <span class="text-rose-500">*</span>
             </label>
             <input
               type="text"
@@ -583,7 +583,7 @@
           <!-- Truck Number -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Truck Number <span class="text-rose-500">*</span>
+              {{ 'GATE_EVENTS.TRUCK_NUMBER' | translate }} <span class="text-rose-500">*</span>
             </label>
             <input
               type="text"
@@ -595,7 +595,7 @@
           <!-- Size / Type -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Size / Type
+              {{ 'GATE_EVENTS.COL_SIZE_TYPE' | translate }}
             </label>
             <select
               [(ngModel)]="newContainerForm.sizeType"
@@ -611,7 +611,7 @@
           <!-- Gate Lane -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Gate Lane
+              {{ 'GATE_EVENTS.GATE_LANE' | translate }}
             </label>
             <select
               [(ngModel)]="newContainerForm.gate"
@@ -625,23 +625,23 @@
           <!-- Reason / Category -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Category / Reason
+              {{ 'GATE_EVENTS.CATEGORY_REASON' | translate }}
             </label>
             <select
               [(ngModel)]="newContainerForm.category"
               class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
-              <option value="Direct Shipper Drop">Direct Shipper Drop</option>
-              <option value="Sub-contractor Repositioning">Sub-contractor Repositioning</option>
-              <option value="Empty Depot Transfer">Empty Depot Transfer</option>
-              <option value="Customs Physical Inspection">Customs Physical Inspection</option>
-              <option value="Maintenance / Workshop Relocation">Maintenance / Workshop Relocation</option>
+              <option value="Direct Shipper Drop">{{ 'GATE_EVENTS.CAT_DIRECT_SHIPPER' | translate }}</option>
+              <option value="Sub-contractor Repositioning">{{ 'GATE_EVENTS.CAT_SUBCONTRACTOR' | translate }}</option>
+              <option value="Empty Depot Transfer">{{ 'GATE_EVENTS.CAT_EMPTY_DEPOT' | translate }}</option>
+              <option value="Customs Physical Inspection">{{ 'GATE_EVENTS.CAT_CUSTOMS_INSPECTION' | translate }}</option>
+              <option value="Maintenance / Workshop Relocation">{{ 'GATE_EVENTS.CAT_MAINTENANCE' | translate }}</option>
             </select>
           </div>
 
           <!-- Transporter -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Transporter
+              {{ 'GATE_EVENTS.TRANSPORTER' | translate }}
             </label>
             <input
               type="text"
@@ -653,7 +653,7 @@
           <!-- Driver Name -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Driver Name
+              {{ 'GATE_EVENTS.DRIVER_NAME' | translate }}
             </label>
             <input
               type="text"
@@ -665,7 +665,7 @@
           <!-- Driver Phone -->
           <div>
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Driver Contact Phone
+              {{ 'GATE_EVENTS.DRIVER_CONTACT_PHONE' | translate }}
             </label>
             <input
               type="text"
@@ -677,12 +677,12 @@
           <!-- Remarks -->
           <div class="sm:col-span-2">
             <label class="mb-1 block font-bold text-[#0f2851] dark:text-slate-200">
-              Remarks / Justification
+              {{ 'GATE_EVENTS.REMARKS_JUSTIFICATION' | translate }}
             </label>
             <textarea
               rows="2"
               [(ngModel)]="newContainerForm.remarks"
-              placeholder="Provide reason for non-ERP manual entry..."
+              [placeholder]="'GATE_EVENTS.NON_ERP_REMARKS_PLACEHOLDER' | translate"
               class="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"></textarea>
           </div>
         </div>
@@ -699,7 +699,7 @@
             type="button"
             (click)="saveNewContainer()"
             class="rounded-xl bg-brand px-5 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
-            Save Container
+            {{ 'GATE_EVENTS.SAVE_CONTAINER' | translate }}
           </button>
         </div>
       </div>

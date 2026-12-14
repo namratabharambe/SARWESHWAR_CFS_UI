@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { rangeEndMs, rangeStartMs } from 'shared/utils/date-filter.util';
+import { rangeEndMs, rangeStartMs } from 'shared/utility/date-filter.util';
 import { TimeRangePickerComponent, timeOf, timedRange, withTime } from './time-range-picker.component';
 
 describe('Date range time (hh:mm AM/PM)', () => {

@@ -1,11 +1,11 @@
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { loginGuard } from 'core/guards/login.guard';
 import { maintenanceGuard } from 'core/guards/maintenance-guard';
 import { RootGuard } from 'core/guards/root.guard';
 import { AppRoutes } from 'shared/constants/routes.const';
-import { ShellComponent } from './layout/shell/shell.component';
+import { ShellComponent } from './core/layout/shell/shell.component';
 
 /**
  * Functional guard ensuring the active user has access to a specific operational module.
@@ -34,7 +34,7 @@ export const routes: Routes = [
   {
     // Prosper SmartYard 2.0 Super Admin (mock-data prototype, isolated from the CFS shell)
     path: 'super-admin',
-    loadChildren: () => import('app/super-admin/super-admin.routes').then((m) => m.SUPER_ADMIN_ROUTES),
+    loadChildren: () => import('app/features/super-admin/super-admin.routes').then((m) => m.SUPER_ADMIN_ROUTES),
   },
   {
     path: '',
@@ -100,13 +100,13 @@ export const routes: Routes = [
         // Customs Holds (customs officers)
         path: AppRoutes.CUSTOMS_HOLDS,
         canActivate: [moduleGuard('customs-holds')],
-        loadComponent: () => import('app/features/customs/customs-holds.component').then((m) => m.CustomsHoldsComponent),
+        loadChildren: () => import('app/features/customs/customs.routes').then((m) => m.CUSTOMS_ROUTES),
       },
       {
         // Stacker Operator module
         path: AppRoutes.STACKER_OPERATOR,
         canActivate: [moduleGuard('stacker-operator')],
-        loadChildren: () => import('app/operator/operator.routes').then((m) => m.OPERATOR_ROUTES),
+        loadChildren: () => import('app/features/operator/operator.routes').then((m) => m.OPERATOR_ROUTES),
       },
       {
         path: '',

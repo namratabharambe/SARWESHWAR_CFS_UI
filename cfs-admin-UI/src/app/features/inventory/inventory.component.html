@@ -14,36 +14,36 @@
     <div class="flex flex-wrap items-center gap-2.5">
       @if (store.canManageHolds()) {
         <a routerLink="/customs-holds" [queryParams]="{ new: 1 }" data-top-create-hold class="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-sm ring-2 ring-red-600/20 transition-all hover:bg-red-700 active:scale-95 cursor-pointer">
-          <span class="material-icons text-base">lock</span><span>Create Hold</span>
+          <span class="material-icons text-base">lock</span><span>{{ 'CUSTOMS.CREATE_HOLD' | translate }}</span>
         </a>
       }
       <a routerLink="/inventory/search"
         class="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-slate-50 active:scale-95 cursor-pointer dark:border-slate-700 dark:bg-[#111a2e] dark:text-white">
-        <span class="material-icons-outlined text-base">manage_search</span><span>Advanced Search</span>
+        <span class="material-icons-outlined text-base">manage_search</span><span>{{ 'INVENTORY.ADVANCED_SEARCH' | translate }}</span>
       </a>
       @if (auth.canAddContainers()) {
       <!-- Add Containers: one (form) or bulk (Excel template download + upload) -->
       <div class="relative">
         <button type="button" (click)="addMenuOpen.set(!addMenuOpen())" aria-haspopup="menu" [attr.aria-expanded]="addMenuOpen()" data-add-menu
           class="flex h-9 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-dark active:scale-95 cursor-pointer">
-          <span class="material-icons text-sm">add</span><span>Add Containers</span><span class="material-icons text-sm">expand_more</span>
+          <span class="material-icons text-sm">add</span><span>{{ 'INVENTORY.ADD_CONTAINERS' | translate }}</span><span class="material-icons text-sm">expand_more</span>
         </button>
         @if (addMenuOpen()) {
           <div class="fixed inset-0 z-40" (click)="addMenuOpen.set(false)"></div>
           <div role="menu" class="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
             <button type="button" role="menuitem" (click)="openAddOne()" class="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800">
               <span class="material-icons text-base text-blue-600">add_box</span>
-              <span><span class="block text-xs font-bold text-slate-800 dark:text-slate-100">Add one container</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">Fill a form for a single container</span></span>
+              <span><span class="block text-xs font-bold text-slate-800 dark:text-slate-100">{{ 'INVENTORY.ADD_ONE_CONTAINER' | translate }}</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ 'INVENTORY.ADD_ONE_DESC' | translate }}</span></span>
             </button>
             <button type="button" role="menuitem" (click)="openBulk()" class="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800">
               <span class="material-icons text-base text-emerald-600">upload_file</span>
-              <span><span class="block text-xs font-bold text-slate-800 dark:text-slate-100">Bulk upload (Excel)</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">Download the template, upload it filled in</span></span>
+              <span><span class="block text-xs font-bold text-slate-800 dark:text-slate-100">{{ 'INVENTORY.BULK_UPLOAD_EXCEL' | translate }}</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ 'INVENTORY.BULK_UPLOAD_DESC' | translate }}</span></span>
             </button>
           </div>
         }
       </div>
       }
-      <button type="button" (click)="showCards.set(!showCards())" [title]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'" [attr.aria-label]="showCards() ? 'Hide cards and charts' : 'Show cards and charts'"
+      <button type="button" (click)="showCards.set(!showCards())" [title]="(showCards() ? 'INVENTORY.HIDE_CARDS' : 'INVENTORY.SHOW_CARDS') | translate" [attr.aria-label]="(showCards() ? 'INVENTORY.HIDE_CARDS' : 'INVENTORY.SHOW_CARDS') | translate"
         class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-all hover:bg-slate-50 hover:text-brand dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-300">
         <span class="material-icons text-xl">{{ showCards() ? 'visibility' : 'visibility_off' }}</span>
       </button>
@@ -51,7 +51,7 @@
   </div>
 
   @if (inventoryService.isDemo()) {
-    <span class="w-fit rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-700" title="Live loading is off: showing sample containers">Sample data</span>
+    <span class="w-fit rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-700" [title]="'INVENTORY.SAMPLE_DATA_TITLE' | translate">{{ 'INVENTORY.SAMPLE_DATA' | translate }}</span>
   }
 
   <!-- Analytics Row: Inventory by Type (LEFT) + Dwell Time (RIGHT) -->
@@ -110,19 +110,19 @@
       <div class="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
         <div class="flex items-center gap-2">
           <span class="material-icons-outlined text-base text-blue-600 dark:text-blue-400">hourglass_top</span>
-          <h3 class="text-sm font-black text-[#0f2851] dark:text-white">Dwell Time</h3>
+          <h3 class="text-sm font-black text-[#0f2851] dark:text-white">{{ 'INVENTORY.DWELL_TIME' | translate }}</h3>
         </div>
-        <a routerLink="/inventory/dwell" class="text-xs font-bold text-blue-600 hover:underline dark:text-blue-400">Dwell monitoring ›</a>
+        <a routerLink="/inventory/dwell" class="text-xs font-bold text-blue-600 hover:underline dark:text-blue-400">{{ 'INVENTORY.DWELL_MONITORING_LINK' | translate }} ›</a>
       </div>
 
       <div class="my-auto flex flex-col gap-4 py-3">
         <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
-          {{ dwellBars().total | number }} containers in yard, aged from their gate-in date.
+          {{ 'INVENTORY.CONTAINERS_IN_YARD_AGED' | translate:{ count: (dwellBars().total | number) } }}
         </p>
         @for (b of dwellBars().bars; track b.label) {
           <div>
             <div class="mb-1 flex items-baseline justify-between text-xs">
-              <span class="font-bold text-slate-700 dark:text-slate-200">{{ b.label }} Days</span>
+              <span class="font-bold text-slate-700 dark:text-slate-200">{{ 'INVENTORY.N_DAYS_RANGE' | translate:{ range: b.label } }}</span>
               <span class="font-mono"><b class="text-[#0f2851] dark:text-white">{{ b.count | number }}</b> <span class="text-slate-400">· {{ b.percent }}%</span></span>
             </div>
             <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -190,17 +190,17 @@
           [class.border-slate-200]="!showFilters() && activeFilterCount() === 0"
           [class.text-slate-600]="!showFilters() && activeFilterCount() === 0">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
-          <span>Filters</span>
+          <span>{{ 'COMMON.FILTERS' | translate }}</span>
           @if (activeFilterCount() > 0) {
           <span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>
           }
           <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showFilters()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
         </button>
         @if (activeFilterCount() > 0) {
-        <button type="button" (click)="clearFilters()" title="Clear all filters" aria-label="Clear all filters"
+        <button type="button" (click)="clearFilters()" [title]="'INVENTORY.CLEAR_ALL_FILTERS' | translate" [attr.aria-label]="'INVENTORY.CLEAR_ALL_FILTERS' | translate"
           class="flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-          <span>Clear</span>
+          <span>{{ 'COMMON.CLEAR' | translate }}</span>
         </button>
         }
 
@@ -212,15 +212,15 @@
     <div class="border-b border-slate-100 bg-slate-50/60 px-4 py-4 dark:border-slate-800 dark:bg-[#0f172a]">
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Sort by</label>
-          <app-dropdown [options]="sortOptions" [value]="draftSort()" (valueChange)="draftSort.set($event)" [fullWidth]="true" size="sm" />
+          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'INVENTORY.SORT_BY' | translate }}</label>
+          <app-dropdown [options]="sortOptions()" [value]="draftSort()" (valueChange)="draftSort.set($event)" [fullWidth]="true" size="sm" />
         </div>
         @for (f of filterFields(); track f.key) {
         <div>
           <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ f.label }}</label>
           @switch (f.type) {
             @case ('date') {
-            <app-date-picker [value]="draft()[f.key] || ''" (valueChange)="setDraft(f.key, $event)" placeholder="Select date" />
+            <app-date-picker [value]="draft()[f.key] || ''" (valueChange)="setDraft(f.key, $event)" [placeholder]="'FILTER.SELECT_DATE' | translate" />
             }
             @case ('timerange') {
             <!-- Time range, separate from the dates -->
@@ -246,15 +246,15 @@
       </div>
       <div class="mt-4 flex justify-end gap-2">
         <button type="button" (click)="clearFilters()"
-          class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Reset</button>
+          class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">{{ 'COMMON.RESET' | translate }}</button>
         <button type="button" (click)="applyDraft()"
-          class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">Apply</button>
+          class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">{{ 'COMMON.APPLY' | translate }}</button>
       </div>
     </div>
     }
     @if (inventoryService.advanced()) {
     <div class="flex items-center gap-2 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-[#111a2e]">
-      <button type="button" class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-[11px] font-bold text-brand" (click)="inventoryService.setAdvanced(null)" title="Clear advanced search">Advanced search active ✕</button>
+      <button type="button" class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand/30 bg-brand/10 px-3 py-1 text-[11px] font-bold text-brand" (click)="inventoryService.setAdvanced(null)" [title]="'INVENTORY.CLEAR_ADVANCED_SEARCH' | translate">{{ 'INVENTORY.ADVANCED_SEARCH_ACTIVE' | translate }} ✕</button>
     </div>
     }
 
@@ -264,20 +264,20 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="px-4 py-3.5 whitespace-nowrap"><app-sort-header col="container" [sort]="inventoryService.sortBy()" (sortChange)="setSort($event)">Container No.</app-sort-header></th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Size</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Type</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Status</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">By Cargo</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Shipping Line</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Customer / CHA</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Yard Location</th>
-            <th class="px-4 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="inventoryService.sortBy()" (sortChange)="setSort($event)">Gate In</app-sort-header></th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Dwell (Days)</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Hold</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Condition</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Container Details</th>
-            <th class="px-4 py-3.5 whitespace-nowrap">Actions</th>
+            <th class="px-4 py-3.5 whitespace-nowrap"><app-sort-header col="container" [sort]="inventoryService.sortBy()" (sortChange)="setSort($event)">{{ 'TABLE.CONTAINER_NO' | translate }}</app-sort-header></th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'FILTER.SIZE' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'FILTER.TYPE' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'COMMON.STATUS' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'INVENTORY.BY_CARGO' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'FILTER.LINE' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'INVENTORY.CUSTOMER_CHA' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.YARD_LOCATION' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="inventoryService.sortBy()" (sortChange)="setSort($event)">{{ 'TABLE.GATE_IN' | translate }}</app-sort-header></th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'INVENTORY.DWELL_DAYS' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'INVENTORY.HOLD' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'GATE_EVENTS.CONDITION' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'INVENTORY.CONTAINER_DETAILS' | translate }}</th>
+            <th class="px-4 py-3.5 whitespace-nowrap">{{ 'COMMON.ACTIONS' | translate }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -286,7 +286,7 @@
               <td colspan="14" class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 <div class="flex flex-col items-center justify-center gap-2">
                   <span class="material-icons animate-spin text-2xl text-brand">refresh</span>
-                  <p>Loading live container inventory data...</p>
+                  <p>{{ 'INVENTORY.LOADING_LIVE_DATA' | translate }}</p>
                 </div>
               </td>
             </tr>
@@ -299,7 +299,7 @@
                   @if (canHoldFromList(c)) {
                     <button type="button" data-row-create-hold
                       class="mr-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-red-200 bg-red-50 align-middle text-red-600 transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white dark:border-red-900 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-600 dark:hover:text-white"
-                      [title]="'Create hold on ' + c.containerNo" [attr.aria-label]="'Create hold on ' + c.containerNo"
+                      [title]="'INVENTORY.CREATE_HOLD_ON' | translate:{ container: c.containerNo }" [attr.aria-label]="'INVENTORY.CREATE_HOLD_ON' | translate:{ container: c.containerNo }"
                       (click)="$event.stopPropagation(); store.dialog.set({ kind: 'createHold', c })">
                       <span class="material-icons text-[16px] leading-none">add</span>
                     </button>
@@ -307,12 +307,12 @@
                   <span class="font-mono font-bold text-blue-600 hover:underline dark:text-blue-400">{{ c.containerNo }}</span>
                   @if (c.event) {
                     <span data-event-pill class="ml-1.5 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0 align-middle text-[10px] font-extrabold uppercase"
-                      [ngClass]="c.event === 'Gate In' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'"
-                      [title]="c.event + ' at ' + fmtDateTime(c.eventAt || '')"><span class="material-icons text-[11px]">{{ c.event === 'Gate In' ? 'login' : 'logout' }}</span>{{ c.event }}</span>
+                      [class]="c.event === 'Gate In' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'"
+                      [title]="c.event + ' ' + fmtDateTime(c.eventAt || '')"><span class="material-icons text-[11px]">{{ c.event === 'Gate In' ? 'login' : 'logout' }}</span>{{ c.event }}</span>
                     <div class="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400" data-event-time>{{ fmtDateTime(c.eventAt || '') }}</div>
                   }
                   @if (hasHold(c)) {
-                    <span data-held-badge class="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-0 align-middle text-[10px] font-extrabold uppercase text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" title="This container is on hold"><span class="material-icons text-[11px]">lock</span>On Hold</span>
+                    <span data-held-badge class="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-0 align-middle text-[10px] font-extrabold uppercase text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" [title]="'INVENTORY.CONTAINER_ON_HOLD_TITLE' | translate"><span class="material-icons text-[11px]">lock</span>{{ 'STATUS.ON_HOLD' | translate }}</span>
                   }
                 </td>
 
@@ -320,13 +320,13 @@
                 <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-400">{{ typeLabel(c) }}</td>
 
                 <td class="whitespace-nowrap px-4 py-3">
-                  <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold" [ngClass]="lifecycleClass(lifecycleOf(c))">{{ lifecycleOf(c) }}</span>
+                  <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold" [class]="lifecycleClass(lifecycleOf(c))">{{ lifecycleOf(c) }}</span>
                 </td>
 
                 <td class="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-300">
                   {{ c.cargoType || '—' }}
                   @if (c.hazardous) {
-                    <span class="ml-1 rounded-full border border-red-200 bg-red-50 px-1.5 py-0 text-[10px] font-extrabold text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300" title="Hazardous cargo">Hazardous</span>
+                    <span class="ml-1 rounded-full border border-red-200 bg-red-50 px-1.5 py-0 text-[10px] font-extrabold text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300" [title]="'INVENTORY.HAZARDOUS_CARGO' | translate">{{ 'INVENTORY.HAZARDOUS' | translate }}</span>
                   }
                 </td>
 
@@ -341,12 +341,12 @@
 
                 <td class="whitespace-nowrap px-4 py-3">
                   <span class="inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold"
-                    [ngClass]="hasHold(c) ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'">{{ hasHold(c) ? 'On Hold' : 'No' }}</span>
+                    [class]="hasHold(c) ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'">{{ (hasHold(c) ? 'STATUS.ON_HOLD' : 'COMMON.NO') | translate }}</span>
                 </td>
 
                 <td class="whitespace-nowrap px-4 py-3">
                   <span class="inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold"
-                    [ngClass]="conditionOf(c) === 'Good' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'">{{ conditionOf(c) }}</span>
+                    [class]="conditionOf(c) === 'Good' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'">{{ conditionOf(c) }}</span>
                 </td>
                 <!-- Only the fields that have a value (Container Type / Movement / Special Handling); — when none has -->
                 <td class="px-4 py-3 text-xs">
@@ -355,17 +355,17 @@
                 </td>
 
                 <td class="relative whitespace-nowrap px-4 py-3 text-center" (click)="$event.stopPropagation()">
-                  <button type="button" class="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Row actions" [attr.aria-expanded]="rowMenu() === c.id" (click)="toggleRowMenu($event, c.id)">
+                  <button type="button" class="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" [attr.aria-label]="'INVENTORY.ROW_ACTIONS' | translate" [attr.aria-expanded]="rowMenu() === c.id" (click)="toggleRowMenu($event, c.id)">
                     <span class="material-icons text-base">more_vert</span>
                   </button>
                   @if (rowMenu() === c.id) {
                     <ul class="fixed z-[60] w-48 rounded-xl border border-slate-200 bg-white p-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]" [style.top.px]="rowMenuPos().top" [style.bottom.px]="rowMenuPos().bottom" [style.right.px]="rowMenuPos().right" (click)="rowMenu.set('')">
-                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="openDetail(c)">View Details</button></li>
-                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="requestMove(c)">Move Container</button></li>
-                      @if (store.canManageHolds()) {<li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'createHold', c })">Create Hold</button></li>}
-                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="locate(c)">Locate on Yard Map</button></li>
-                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'printCard', c })">Print Container Card</button></li>
-                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" [routerLink]="['/tasks/create']" [queryParams]="{ container: c.containerNo }">Create Task</button></li>
+                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="openDetail(c)">{{ 'COMMON.VIEW_DETAILS' | translate }}</button></li>
+                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="requestMove(c)">{{ 'INVENTORY.MOVE_CONTAINER' | translate }}</button></li>
+                      @if (store.canManageHolds()) {<li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'createHold', c })">{{ 'CUSTOMS.CREATE_HOLD' | translate }}</button></li>}
+                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="locate(c)">{{ 'INVENTORY.LOCATE_ON_MAP' | translate }}</button></li>
+                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" (click)="store.dialog.set({ kind: 'printCard', c })">{{ 'INVENTORY.PRINT_CONTAINER_CARD' | translate }}</button></li>
+                      <li><button type="button" class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800" [routerLink]="['/tasks/create']" [queryParams]="{ container: c.containerNo }">{{ 'TASKS.CREATE_TASK' | translate }}</button></li>
                     </ul>
                   }
                 </td>
@@ -375,9 +375,9 @@
                 <td colspan="14" class="empty-state-cell p-8 text-center">
                   <div class="empty-message-box flex flex-col items-center justify-center gap-2">
                     <span class="empty-icon text-3xl">🔍</span>
-                    <strong class="text-sm font-semibold text-slate-900 dark:text-white">No containers match your filter criteria</strong>
+                    <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'INVENTORY.NO_CONTAINERS_MATCH' | translate }}</strong>
                     <p class="text-xs text-slate-500 dark:text-slate-400">
-                      Try adjusting the filter or search term to see records.
+                      {{ 'INVENTORY.ADJUST_FILTER_HINT' | translate }}
                     </p>
                   </div>
                 </td>
@@ -394,7 +394,7 @@
       [currentPage]="inventoryService.displayPage()"
       [pageSize]="inventoryService.pageSize()"
       [pageSizeOptions]="[10, 15, 25, 50, 100]"
-      [itemLabel]="inventoryService.eventMode() ? 'gate events' : 'containers'"
+      [itemLabel]="(inventoryService.eventMode() ? 'GATE_EVENTS.ITEMS_LABEL' : 'COMMON.CONTAINERS') | translate"
       (pageChange)="setPage($event)"
       (pageSizeChange)="setPageSize($event)" />
   </div>

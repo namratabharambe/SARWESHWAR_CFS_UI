@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { YARD_KPIS, YardPrefs } from './yard-prefs';
 
 const authWith = (id: () => string) => ({ provide: AuthService, useValue: { getUserId: id, userName: () => 'User', userClaims: () => null } });

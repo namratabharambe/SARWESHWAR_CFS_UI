@@ -9,7 +9,7 @@ import { InventoryDialogsComponent } from './dialogs/inventory-dialogs.component
   imports: [RouterOutlet, InventoryDialogsComponent],
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: '../../shared/components/rp/rp-page.component.scss',
+  styleUrl: '../../shared/components/organisms/rp/rp-page.component.scss',
   template: `
     <div class="rp-page rp-shell">
       <router-outlet />

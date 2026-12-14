@@ -1,4 +1,4 @@
-import { Injectable, computed, signal, inject } from '@angular/core';
+import { Injectable, DestroyRef, NgZone, computed, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, finalize, from, last, map, of, shareReplay, tap } from 'rxjs';
 import { DEFAULT_GATES, type YardGate } from './gate-layer';
@@ -16,7 +16,7 @@ import {
   GpsPoint,
   CargoCategory,
 } from './yard-map.models';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { DropLocation, TaskApi } from '../tasks/task-api';
 import { InventoryApiService, rowsOf } from 'shared/services/inventory-api.service';
 import { mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
@@ -495,6 +495,8 @@ export class YardMapService {
   private readonly http = inject(HttpClient);
   private readonly apiUrlService = inject(ApiUrlService);
   private readonly auth = inject(AuthService, { optional: true });
+  private readonly ngZone = inject(NgZone);
+  private readonly destroyRef = inject(DestroyRef);
 
   // Yard Summary KPI Cards State (purely from API, no dummy data)
   public readonly yardSummary = signal<YardSummaryCardData | null>(null);
@@ -771,6 +773,12 @@ export class YardMapService {
   constructor() {
     this.startSimulationLoop();
     this.loadParkingSpots().subscribe();
+    this.destroyRef.onDestroy(() => {
+      if (this.animationInterval) {
+        clearInterval(this.animationInterval);
+        this.animationInterval = null;
+      }
+    });
     // No loadDrops() here: the screens that show containers in slots (yard map, create task, location master, rules,
     // tier view) load them, so the Dashboard skips GET /tasks/drop-locations and GET /tasks?status=COMPLETED.
   }
@@ -837,31 +845,43 @@ export class YardMapService {
       clearInterval(this.animationInterval);
     }
 
-    this.animationInterval = setInterval(() => {
-      if (!this.simulationActive()) return;
+    this.ngZone.runOutsideAngular(() => {
+      this.animationInterval = setInterval(() => {
+        if (!this.simulationActive()) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        const hasVehicles = this.movingVehicles().length > 0;
+        const hasEquipment = this.equipment().length > 0;
+        if (!hasVehicles && !hasEquipment) return;
 
-      // Increment vehicle movement progress
-      this.movingVehicles.update((list) =>
-        list.map((mv) => {
-          let nextProgress = mv.progressPercent + 2;
-          if (nextProgress > 100) {
-            nextProgress = 0;
+        this.ngZone.run(() => {
+          if (hasVehicles) {
+            // Increment vehicle movement progress
+            this.movingVehicles.update((list) =>
+              list.map((mv) => {
+                let nextProgress = mv.progressPercent + 2;
+                if (nextProgress > 100) {
+                  nextProgress = 0;
+                }
+                return { ...mv, progressPercent: nextProgress };
+              }),
+            );
           }
-          return { ...mv, progressPercent: nextProgress };
-        }),
-      );
 
-      // Subtle reach stacker drift for lively animation
-      this.equipment.update((eqs) =>
-        eqs.map((e, idx) => {
-          if (idx === 0) {
-            const shift = Math.sin(Date.now() / 3500) * 1.5;
-            return { ...e, xPercent: 52 + shift };
+          if (hasEquipment) {
+            // Subtle reach stacker drift for lively animation
+            this.equipment.update((eqs) =>
+              eqs.map((e, idx) => {
+                if (idx === 0) {
+                  const shift = Math.sin(Date.now() / 3500) * 1.5;
+                  return { ...e, xPercent: 52 + shift };
+                }
+                return e;
+              }),
+            );
           }
-          return e;
-        }),
-      );
-    }, 400);
+        });
+      }, 400);
+    });
   }
 
   public toggleSimulation(): void {

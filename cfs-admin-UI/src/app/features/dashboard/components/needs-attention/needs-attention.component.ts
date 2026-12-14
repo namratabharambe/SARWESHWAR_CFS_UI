@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AlertService } from 'shared/services/alert.service';
-import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate } from 'shared/utility/date-filter.util';
 import { DashboardAlertRow, DEMO_ALERTS } from '../../dashboard-demo.data';
+import { TranslatePipe } from 'shared/pipes';
 
 /** "10 mins ago", "2 hours ago", "3 days ago". */
 export function timeAgo(at: number, now = Date.now()): string {
@@ -21,7 +22,7 @@ export function timeAgo(at: number, now = Date.now()): string {
 @Component({
   selector: 'app-needs-attention',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './needs-attention.component.html',
   styleUrls: ['./needs-attention.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

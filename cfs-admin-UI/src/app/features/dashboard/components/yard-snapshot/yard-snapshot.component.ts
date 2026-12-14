@@ -1,4 +1,4 @@
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, UpperCasePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { YardBlockRow, YardContainerStatus, YardMetrics } from 'shared/types/dashboard/dashboard.interface';
@@ -8,7 +8,7 @@ import { TranslatePipe } from 'shared/pipes';
 @Component({
   selector: 'app-yard-snapshot',
   standalone: true,
-  imports: [RouterLink, DecimalPipe, TranslatePipe],
+  imports: [RouterLink, DecimalPipe, UpperCasePipe, TranslatePipe],
   templateUrl: './yard-snapshot.component.html',
   styleUrls: ['./yard-snapshot.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -20,12 +20,12 @@ export class YardSnapshotComponent {
   public readonly bayColumns = ['01', '02', '03', '04', '05', '06', '08'];
 
   public readonly legendItems: { label: string; status: YardContainerStatus; colorClass: string }[] = [
-    { label: 'Import', status: 'import', colorClass: 'bg-blue-600' },
-    { label: 'Export', status: 'export', colorClass: 'bg-emerald-500' },
-    { label: 'Empty', status: 'empty', colorClass: 'bg-sky-400' },
-    { label: 'Hazard', status: 'hazard', colorClass: 'bg-amber-500' },
-    { label: 'Maintenance', status: 'maintenance', colorClass: 'bg-rose-500' },
-    { label: 'Vacant', status: 'vacant', colorClass: 'bg-gray-200 dark:bg-gray-700' },
+    { label: 'INVENTORY.IMPORT', status: 'import', colorClass: 'bg-blue-600' },
+    { label: 'INVENTORY.EXPORT', status: 'export', colorClass: 'bg-emerald-500' },
+    { label: 'INVENTORY.EMPTY', status: 'empty', colorClass: 'bg-sky-400' },
+    { label: 'DASHBOARD.HAZARD', status: 'hazard', colorClass: 'bg-amber-500' },
+    { label: 'DASHBOARD.MAINTENANCE', status: 'maintenance', colorClass: 'bg-rose-500' },
+    { label: 'DASHBOARD.VACANT', status: 'vacant', colorClass: 'bg-gray-200 dark:bg-gray-700' },
   ];
 
   public getSlotColorClass(status: YardContainerStatus): string {

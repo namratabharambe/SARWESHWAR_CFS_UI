@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { InventoryDwellService } from '../../../inventory/inventory-dwell.service';
-import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
+import { InventoryDwellService } from 'app/features/inventory/inventory-dwell.service';
+import { DWELL_BUCKETS } from 'shared/utility/dwell-tiers';
+import { TranslatePipe } from 'shared/pipes';
 
 const R = 40;
 const C = 2 * Math.PI * R;
@@ -12,15 +13,16 @@ const C = 2 * Math.PI * R;
 @Component({
   selector: 'app-container-aging',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-w-0 flex-col' },
   template: `
     <div class="mb-2 w-full">
-      <h4 class="truncate text-xs font-extrabold text-[#0f2851]">Dwell Monitoring <span class="font-semibold text-[#5a758d]">(Days)</span></h4>
+      <h4 class="truncate text-xs font-extrabold text-[#0f2851]">{{ 'SHELL.TAB_DWELL_MONITORING' | translate }} <span class="font-semibold text-[#5a758d]">({{ 'DASHBOARD.DAYS_UNIT' | translate }})</span></h4>
     </div>
     <div class="flex items-center justify-center gap-2.5">
     <div class="relative h-[96px] w-[96px] shrink-0">
-      <svg class="h-full w-full -rotate-90" viewBox="0 0 100 100" role="img" aria-label="Containers by days in yard">
+      <svg class="h-full w-full -rotate-90" viewBox="0 0 100 100" role="img" [attr.aria-label]="'DASHBOARD.DWELL_CHART_ARIA' | translate">
         <circle cx="50" cy="50" [attr.r]="r" fill="none" stroke="#e8f0f8" stroke-width="12" />
         @for (s of slices(); track s.label) {
           <circle cx="50" cy="50" [attr.r]="r" fill="none" [attr.stroke]="s.color" [attr.stroke-dasharray]="s.dash" [attr.stroke-dashoffset]="s.offset"
@@ -29,13 +31,13 @@ const C = 2 * Math.PI * R;
       </svg>
       <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
         <span class="text-base font-black text-[#041d3c]">{{ total() }}</span>
-        <span class="text-[9.5px] font-semibold text-[#5a758d]">Containers</span>
+        <span class="text-[9.5px] font-semibold text-[#5a758d]">{{ 'SHELL.TAB_CONTAINERS' | translate }}</span>
       </div>
       @if (hovered(); as h) {
         <div class="chart-tip" style="left: 50%; top: 0; transform: translate(-50%, -105%)">
-          <b>{{ h.label }}</b>
-          <span><i [style.background]="h.color"></i>Containers <b>{{ h.count }}</b></span>
-          <span>Share <b>{{ h.pct }}%</b></span>
+          <b>{{ h.short }} {{ 'DASHBOARD.DAYS_UNIT' | translate }}</b>
+          <span><i [style.background]="h.color"></i>{{ 'SHELL.TAB_CONTAINERS' | translate }} <b>{{ h.count }}</b></span>
+          <span>{{ 'DASHBOARD.SHARE' | translate }} <b>{{ h.pct }}%</b></span>
         </div>
       }
     </div>

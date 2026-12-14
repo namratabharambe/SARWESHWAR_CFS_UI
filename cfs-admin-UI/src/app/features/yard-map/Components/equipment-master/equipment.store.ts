@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, map, tap } from 'rxjs';
-import { EquipmentDto, TaskApi, pick } from '../../../tasks/task-api';
+import { EquipmentDto, TaskApi, pick } from 'app/features/tasks/task-api';
 import { EquipmentRecord, EquipmentStatus, EquipmentType, deviceHealth } from './equipment-master.models';
 
 const STATUS_IN: Record<string, EquipmentStatus> = { AVAILABLE: 'Active', ACTIVE: 'Active', IN_SERVICE: 'In Service', MAINTENANCE: 'Maintenance', OFFLINE: 'Offline' };

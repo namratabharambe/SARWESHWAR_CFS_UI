@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DropdownComponent, DropdownOption } from 'shared/components/molecules/dropdown/dropdown.component';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
+import { LocalizationService } from 'core/services/localization.service';
 
 import { TranslatePipe } from 'shared/pipes';
 
@@ -15,6 +16,7 @@ import { TranslatePipe } from 'shared/pipes';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MoveContainerModalComponent {
+  private readonly i18n = inject(LocalizationService);
   public readonly container = input<ContainerInventoryItem | null>(null);
   public readonly isOpen = input<boolean>(false);
 
@@ -26,10 +28,12 @@ export class MoveContainerModalComponent {
   public readonly targetBay = signal<string>('03');
   public readonly targetTier = signal<string>('01');
 
-  public readonly blockOptions: DropdownOption[] = ['A', 'B', 'C', 'D', 'E', 'F'].map((b) => ({
-    value: b,
-    label: `Block ${b}`,
-  }));
+  public readonly blockOptions = computed<DropdownOption[]>(() =>
+    ['A', 'B', 'C', 'D', 'E', 'F'].map((b) => ({
+      value: b,
+      label: this.i18n.translate('INVENTORY.BLOCK_LABEL', { block: b }),
+    })),
+  );
 
   public onBackdropClick(event: MouseEvent): void {
     if ((event.target as HTMLElement).classList.contains('modal-backdrop')) {

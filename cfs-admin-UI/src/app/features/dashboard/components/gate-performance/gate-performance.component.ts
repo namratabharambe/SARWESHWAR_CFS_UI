@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { GateActivityItem } from 'shared/types/dashboard/dashboard.interface';
+import { TranslatePipe } from 'shared/pipes';
 
 export interface MovementBucket {
   label: string;
@@ -41,6 +42,7 @@ export function chartAxis(max: number): { max: number; ticks: number[] } {
 @Component({
   selector: 'app-gate-performance',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './gate-performance.component.html',
   styleUrls: ['./gate-performance.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,21 +1,23 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
+import { RpPageComponent } from 'shared/components/organisms/rp/rp-page.component';
 import {
   Chart, Field, OPS, Period, ReportSources, Row, Rule, SOURCES, SavedReport, SourceId,
   applyFilters, cellText, groupCounts, savedReports, sortRows, sourceOf, toCsv,
 } from '../custom-report';
 
 const STEPS = [
-  { title: 'Data', hint: 'What to report on' },
-  { title: 'Columns', hint: 'What to show' },
-  { title: 'Filters', hint: 'Which records' },
-  { title: 'Summary', hint: 'Group & chart' },
-  { title: 'Save', hint: 'Name & share' },
+  { title: 'REPORTS.STEP_DATA_TITLE', hint: 'REPORTS.STEP_DATA_HINT' },
+  { title: 'REPORTS.STEP_COLUMNS_TITLE', hint: 'REPORTS.STEP_COLUMNS_HINT' },
+  { title: 'REPORTS.STEP_FILTERS_TITLE', hint: 'REPORTS.STEP_FILTERS_HINT' },
+  { title: 'REPORTS.STEP_SUMMARY_TITLE', hint: 'REPORTS.STEP_SUMMARY_HINT' },
+  { title: 'REPORTS.STEP_SAVE_TITLE', hint: 'REPORTS.STEP_SAVE_HINT' },
 ];
 const PERIODS: { id: Period; label: string }[] = [
-  { id: 'all', label: 'All time' }, { id: 'today', label: 'Today' }, { id: '7d', label: 'Last 7 days' }, { id: '30d', label: 'Last 30 days' },
+  { id: 'all', label: 'REPORTS.PERIOD_ALL' }, { id: 'today', label: 'REPORTS.PERIOD_TODAY' }, { id: '7d', label: 'REPORTS.PERIOD_7D' }, { id: '30d', label: 'REPORTS.PERIOD_30D' },
 ];
 const COLORS = ['#1d78d8', '#16aa69', '#f0a000', '#7c4dd8', '#e04848', '#29a3e8', '#f07a2a', '#6b7c93'];
 const PREVIEW_ROWS = 50;
@@ -27,7 +29,7 @@ const PREVIEW_ROWS = 50;
 @Component({
   selector: 'app-report-builder',
   standalone: true,
-  imports: [FormsModule, RpPageComponent],
+  imports: [FormsModule, RpPageComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -89,15 +91,15 @@ const PREVIEW_ROWS = 50;
     `,
   ],
   template: `
-    <rp-page title="Custom Report Builder" [heading]="true" backLink="/reports">
-      <p class="cr-intro">Build your own report in five easy steps. The preview updates as you go, so you always see what you'll get.</p>
+    <rp-page [title]="'REPORTS.BUILDER_TITLE' | translate" [heading]="true" backLink="/reports">
+      <p class="cr-intro">{{ 'REPORTS.BUILDER_INTRO' | translate }}</p>
 
       <!-- My Reports: saved reports to open, download or delete -->
       @if (saved().length) {
         <section class="rp-card">
           <div class="rp-card-head">
-            <h3 class="rp-card-title">My Reports</h3>
-            <button type="button" class="rp-btn" (click)="startNew()"><span class="material-icons-outlined">add</span>New report</button>
+            <h3 class="rp-card-title">{{ 'REPORTS.MY_REPORTS' | translate }}</h3>
+            <button type="button" class="rp-btn" (click)="startNew()"><span class="material-icons-outlined">add</span>{{ 'REPORTS.NEW_REPORT' | translate }}</button>
           </div>
           <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             @for (r of saved(); track r.id) {
@@ -106,14 +108,14 @@ const PREVIEW_ROWS = 50;
                   <span class="cr-ic"><span class="material-icons-outlined">{{ src(r.source).icon }}</span></span>
                   <div class="min-w-0 flex-1">
                     <b class="block truncate text-sm">{{ r.name }}</b>
-                    <small class="block truncate">{{ src(r.source).label }} · {{ r.cols.length }} columns{{ r.schedule ? ' · ' + r.schedule : '' }}</small>
+                    <small class="block truncate">{{ src(r.source).label }} · {{ r.cols.length }} {{ 'REPORTS.COLUMNS_LOWER' | translate }}{{ r.schedule ? ' · ' + r.schedule : '' }}</small>
                   </div>
                 </div>
                 @if (r.description) {<small class="mt-2 line-clamp-2">{{ r.description }}</small>}
                 <div class="mt-3 flex items-center gap-1.5">
-                  <button type="button" class="rp-btn !h-8 !px-3" (click)="open(r)"><span class="material-icons-outlined">edit</span>Open</button>
-                  <button type="button" class="rp-btn !h-8 !px-3" (click)="download(r)"><span class="material-icons-outlined">download</span>Download</button>
-                  <button type="button" class="rp-icon-btn ml-auto" [attr.aria-label]="'Delete ' + r.name" title="Delete" (click)="remove(r)"><span class="material-icons-outlined">delete</span></button>
+                  <button type="button" class="rp-btn !h-8 !px-3" (click)="open(r)"><span class="material-icons-outlined">edit</span>{{ 'COMMON.OPEN' | translate }}</button>
+                  <button type="button" class="rp-btn !h-8 !px-3" (click)="download(r)"><span class="material-icons-outlined">download</span>{{ 'COMMON.DOWNLOAD' | translate }}</button>
+                  <button type="button" class="rp-icon-btn ml-auto" [attr.aria-label]="('COMMON.DELETE' | translate) + ' ' + r.name" [title]="'COMMON.DELETE' | translate" (click)="remove(r)"><span class="material-icons-outlined">delete</span></button>
                 </div>
               </div>
             }
@@ -124,12 +126,12 @@ const PREVIEW_ROWS = 50;
       <div class="cr-layout">
         <!-- Left: the five steps -->
         <section class="rp-card">
-          <ol class="cr-stepper" aria-label="Report builder steps">
+          <ol class="cr-stepper" [attr.aria-label]="'REPORTS.BUILDER_STEPS_ARIA' | translate">
             @for (s of steps; track s.title; let i = $index) {
               <li>
                 <button type="button" class="cr-step w-full" [class.on]="step() === i + 1" [class.done]="step() > i + 1" [disabled]="i > 0 && !source()" (click)="step.set(i + 1)" [attr.aria-current]="step() === i + 1 ? 'step' : null">
                   <span class="dot">@if (step() > i + 1) {<span class="material-icons-outlined" style="font-size: 16px">check</span>} @else {{{ i + 1 }}}</span>
-                  {{ s.title }}<small>{{ s.hint }}</small>
+                  {{ s.title | translate }}<small>{{ s.hint | translate }}</small>
                 </button>
               </li>
             }
@@ -137,13 +139,13 @@ const PREVIEW_ROWS = 50;
 
           @switch (step()) {
             @case (1) {
-              <h3 class="cr-q">What do you want to report on?</h3>
-              <p class="cr-sub">Pick one data source. You can change it later.</p>
+              <h3 class="cr-q">{{ 'REPORTS.Q_REPORT_ON' | translate }}</h3>
+              <p class="cr-sub">{{ 'REPORTS.SUB_PICK_SOURCE' | translate }}</p>
               <div class="flex flex-col gap-2.5">
                 @for (s of sources; track s.id) {
                   <button type="button" class="cr-src" [class.on]="source() === s.id" (click)="pick(s.id)" [attr.aria-pressed]="source() === s.id">
                     <span class="cr-ic"><span class="material-icons-outlined">{{ s.icon }}</span></span>
-                    <span class="min-w-0"><b>{{ s.label }}</b><span class="t">{{ s.blurb }}</span><span class="t">{{ s.fields.length }} fields available</span></span>
+                    <span class="min-w-0"><b>{{ s.label }}</b><span class="t">{{ s.blurb }}</span><span class="t">{{ s.fields.length }} {{ 'REPORTS.FIELDS_AVAILABLE' | translate }}</span></span>
                     @if (source() === s.id) {<span class="material-icons-outlined cr-check">check_circle</span>}
                   </button>
                 }
@@ -151,22 +153,22 @@ const PREVIEW_ROWS = 50;
             }
 
             @case (2) {
-              <h3 class="cr-q">Which columns should appear?</h3>
-              <p class="cr-sub">Tick the columns you need, then use the arrows to set their order.</p>
-              <span class="cr-label">Selected ({{ cols().length }})</span>
+              <h3 class="cr-q">{{ 'REPORTS.Q_WHICH_COLUMNS' | translate }}</h3>
+              <p class="cr-sub">{{ 'REPORTS.SUB_TICK_COLUMNS' | translate }}</p>
+              <span class="cr-label">{{ 'REPORTS.SELECTED' | translate }} ({{ cols().length }})</span>
               <div class="flex flex-col gap-1.5">
                 @for (c of chosen(); track c.key; let i = $index, first = $first, last = $last) {
                   <div class="cr-chosen">
                     <span class="n">{{ i + 1 }}</span><span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
-                    <button type="button" class="cr-mini" [disabled]="first" (click)="move(i, -1)" [attr.aria-label]="'Move ' + c.label + ' up'"><span class="material-icons-outlined">arrow_upward</span></button>
-                    <button type="button" class="cr-mini" [disabled]="last" (click)="move(i, 1)" [attr.aria-label]="'Move ' + c.label + ' down'"><span class="material-icons-outlined">arrow_downward</span></button>
-                    <button type="button" class="cr-mini" (click)="toggleCol(c.key)" [attr.aria-label]="'Remove ' + c.label"><span class="material-icons-outlined">close</span></button>
+                    <button type="button" class="cr-mini" [disabled]="first" (click)="move(i, -1)" [attr.aria-label]="('REPORTS.MOVE' | translate) + ' ' + c.label + ' ' + ('REPORTS.UP_LOWER' | translate)"><span class="material-icons-outlined">arrow_upward</span></button>
+                    <button type="button" class="cr-mini" [disabled]="last" (click)="move(i, 1)" [attr.aria-label]="('REPORTS.MOVE' | translate) + ' ' + c.label + ' ' + ('REPORTS.DOWN_LOWER' | translate)"><span class="material-icons-outlined">arrow_downward</span></button>
+                    <button type="button" class="cr-mini" (click)="toggleCol(c.key)" [attr.aria-label]="('COMMON.REMOVE' | translate) + ' ' + c.label"><span class="material-icons-outlined">close</span></button>
                   </div>
-                } @empty {<p class="text-xs" style="color: var(--rp-muted)">No columns yet. Pick at least one below.</p>}
+                } @empty {<p class="text-xs" style="color: var(--rp-muted)">{{ 'REPORTS.NO_COLUMNS_YET' | translate }}</p>}
               </div>
               <div class="mt-4 flex items-center justify-between gap-2">
-                <span class="cr-label !mb-0">All fields</span>
-                <span class="flex gap-2 text-xs font-bold"><button type="button" class="hover:underline" style="color: var(--rp-accent)" (click)="selectAll(true)">Select all</button><button type="button" class="hover:underline" style="color: var(--rp-muted)" (click)="selectAll(false)">Clear</button></span>
+                <span class="cr-label !mb-0">{{ 'REPORTS.ALL_FIELDS' | translate }}</span>
+                <span class="flex gap-2 text-xs font-bold"><button type="button" class="hover:underline" style="color: var(--rp-accent)" (click)="selectAll(true)">{{ 'COMMON.SELECT_ALL' | translate }}</button><button type="button" class="hover:underline" style="color: var(--rp-muted)" (click)="selectAll(false)">{{ 'COMMON.CLEAR' | translate }}</button></span>
               </div>
               <div class="mt-1 grid grid-cols-1 sm:grid-cols-2">
                 @for (x of fields(); track x.key) {
@@ -176,99 +178,99 @@ const PREVIEW_ROWS = 50;
             }
 
             @case (3) {
-              <h3 class="cr-q">Which records do you want?</h3>
-              <p class="cr-sub">Choose a time period and add conditions. Records must match all of them.</p>
-              <span class="cr-label">Time period · {{ dateLabel() }}</span>
+              <h3 class="cr-q">{{ 'REPORTS.Q_WHICH_RECORDS' | translate }}</h3>
+              <p class="cr-sub">{{ 'REPORTS.SUB_CHOOSE_PERIOD' | translate }}</p>
+              <span class="cr-label">{{ 'REPORTS.TIME_PERIOD' | translate }} · {{ dateLabel() }}</span>
               <div class="cr-seg">
-                @for (p of periods; track p.id) {<button type="button" [class.on]="period() === p.id" (click)="period.set(p.id)">{{ p.label }}</button>}
+                @for (p of periods; track p.id) {<button type="button" [class.on]="period() === p.id" (click)="period.set(p.id)">{{ p.label | translate }}</button>}
               </div>
-              <span class="cr-label mt-5">Conditions</span>
+              <span class="cr-label mt-5">{{ 'REPORTS.CONDITIONS' | translate }}</span>
               <div class="flex flex-col gap-2">
                 @for (r of rules(); track $index; let i = $index) {
                   <div class="cr-rule">
-                    <select class="rp-select" [ngModel]="r.field" (ngModelChange)="setRule(i, { field: $event, op: opsFor($event)[0].op, value: '' })" aria-label="Field">
+                    <select class="rp-select" [ngModel]="r.field" (ngModelChange)="setRule(i, { field: $event, op: opsFor($event)[0].op, value: '' })" [attr.aria-label]="'REPORTS.FIELD' | translate">
                       @for (x of fields(); track x.key) {<option [value]="x.key">{{ x.label }}</option>}
                     </select>
-                    <select class="rp-select" [ngModel]="r.op" (ngModelChange)="setRule(i, { op: $event })" aria-label="Condition">
+                    <select class="rp-select" [ngModel]="r.op" (ngModelChange)="setRule(i, { op: $event })" [attr.aria-label]="'REPORTS.CONDITION' | translate">
                       @for (o of opsFor(r.field); track o.op) {<option [value]="o.op">{{ o.label }}</option>}
                     </select>
                     @if (r.op === 'empty') {<span></span>} @else {
-                      <input class="rp-input" [type]="kindOf(r.field) === 'date' ? 'date' : kindOf(r.field) === 'number' ? 'number' : 'text'" [ngModel]="r.value" (ngModelChange)="setRule(i, { value: $event })" [attr.list]="kindOf(r.field) === 'text' ? 'cr-values-' + i : null" placeholder="Value" aria-label="Value" />
+                      <input class="rp-input" [type]="kindOf(r.field) === 'date' ? 'date' : kindOf(r.field) === 'number' ? 'number' : 'text'" [ngModel]="r.value" (ngModelChange)="setRule(i, { value: $event })" [attr.list]="kindOf(r.field) === 'text' ? 'cr-values-' + i : null" [placeholder]="'REPORTS.VALUE' | translate" [attr.aria-label]="'REPORTS.VALUE' | translate" />
                       <datalist [id]="'cr-values-' + i">@for (v of valuesOf(r.field); track v) {<option [value]="v"></option>}</datalist>
                     }
-                    <button type="button" class="cr-mini" (click)="removeRule(i)" aria-label="Remove condition"><span class="material-icons-outlined">delete</span></button>
+                    <button type="button" class="cr-mini" (click)="removeRule(i)" [attr.aria-label]="'REPORTS.REMOVE_CONDITION' | translate"><span class="material-icons-outlined">delete</span></button>
                   </div>
-                } @empty {<p class="text-xs" style="color: var(--rp-muted)">No conditions: every record in the period is included.</p>}
+                } @empty {<p class="text-xs" style="color: var(--rp-muted)">{{ 'REPORTS.NO_CONDITIONS_HINT' | translate }}</p>}
               </div>
-              <button type="button" class="rp-btn mt-3" (click)="addRule()"><span class="material-icons-outlined">add</span>Add condition</button>
+              <button type="button" class="rp-btn mt-3" (click)="addRule()"><span class="material-icons-outlined">add</span>{{ 'REPORTS.ADD_CONDITION' | translate }}</button>
             }
 
             @case (4) {
-              <h3 class="cr-q">How should it be summarised?</h3>
-              <p class="cr-sub">Group records to count them and show a chart. Optional.</p>
-              <label class="cr-label" for="cr-group">Group by</label>
+              <h3 class="cr-q">{{ 'REPORTS.Q_SUMMARISED' | translate }}</h3>
+              <p class="cr-sub">{{ 'REPORTS.SUB_GROUP_RECORDS' | translate }}</p>
+              <label class="cr-label" for="cr-group">{{ 'REPORTS.GROUP_BY' | translate }}</label>
               <select id="cr-group" class="rp-select w-full" [ngModel]="groupBy()" (ngModelChange)="groupBy.set($event)">
-                <option value="">No grouping (list of records)</option>
+                <option value="">{{ 'REPORTS.NO_GROUPING' | translate }}</option>
                 @for (x of groupable(); track x.key) {<option [value]="x.key">{{ x.label }}</option>}
               </select>
               @if (groupBy()) {
-                <span class="cr-label mt-5">Chart</span>
+                <span class="cr-label mt-5">{{ 'REPORTS.CHART' | translate }}</span>
                 <div class="cr-seg">
-                  @for (c of charts; track c.id) {<button type="button" [class.on]="chart() === c.id" (click)="chart.set(c.id)"><span class="material-icons-outlined">{{ c.icon }}</span>{{ c.label }}</button>}
+                  @for (c of charts; track c.id) {<button type="button" [class.on]="chart() === c.id" (click)="chart.set(c.id)"><span class="material-icons-outlined">{{ c.icon }}</span>{{ c.label | translate }}</button>}
                 </div>
               }
-              <span class="cr-label mt-5">Sort records by</span>
+              <span class="cr-label mt-5">{{ 'REPORTS.SORT_RECORDS_BY' | translate }}</span>
               <div class="flex gap-2">
-                <select class="rp-select flex-1" [ngModel]="sortBy()" (ngModelChange)="sortBy.set($event)" aria-label="Sort by">
-                  <option value="">Default order</option>
+                <select class="rp-select flex-1" [ngModel]="sortBy()" (ngModelChange)="sortBy.set($event)" [attr.aria-label]="'REPORTS.SORT_BY' | translate">
+                  <option value="">{{ 'REPORTS.DEFAULT_ORDER' | translate }}</option>
                   @for (x of chosen(); track x.key) {<option [value]="x.key">{{ x.label }}</option>}
                 </select>
                 <div class="cr-seg">
-                  <button type="button" [class.on]="asc()" (click)="asc.set(true)" title="Ascending"><span class="material-icons-outlined">north</span>A–Z</button>
-                  <button type="button" [class.on]="!asc()" (click)="asc.set(false)" title="Descending"><span class="material-icons-outlined">south</span>Z–A</button>
+                  <button type="button" [class.on]="asc()" (click)="asc.set(true)" [title]="'REPORTS.ASCENDING' | translate"><span class="material-icons-outlined">north</span>A–Z</button>
+                  <button type="button" [class.on]="!asc()" (click)="asc.set(false)" [title]="'REPORTS.DESCENDING' | translate"><span class="material-icons-outlined">south</span>Z–A</button>
                 </div>
               </div>
             }
 
             @case (5) {
-              <h3 class="cr-q">Save your report</h3>
-              <p class="cr-sub">Give it a name so you can find it in My Reports and run it any time.</p>
-              <label class="cr-label" for="cr-name">Report name *</label>
-              <input id="cr-name" class="rp-input w-full" [ngModel]="name()" (ngModelChange)="name.set($event)" placeholder="e.g. Daily gate-out by truck" maxlength="80" autocomplete="off" />
+              <h3 class="cr-q">{{ 'REPORTS.Q_SAVE_REPORT' | translate }}</h3>
+              <p class="cr-sub">{{ 'REPORTS.SUB_SAVE_NAME' | translate }}</p>
+              <label class="cr-label" for="cr-name">{{ 'REPORTS.REPORT_NAME_REQ' | translate }}</label>
+              <input id="cr-name" class="rp-input w-full" [ngModel]="name()" (ngModelChange)="name.set($event)" [placeholder]="'REPORTS.REPORT_NAME_PLACEHOLDER' | translate" maxlength="80" autocomplete="off" />
               @if (nameError()) {<p class="mt-1 text-xs font-semibold text-red-600">{{ nameError() }}</p>}
-              <label class="cr-label mt-4" for="cr-desc">Description</label>
-              <textarea id="cr-desc" class="rp-input w-full" rows="2" [ngModel]="description()" (ngModelChange)="description.set($event)" placeholder="What is this report for? (optional)" maxlength="200"></textarea>
+              <label class="cr-label mt-4" for="cr-desc">{{ 'COMMON.DESCRIPTION' | translate }}</label>
+              <textarea id="cr-desc" class="rp-input w-full" rows="2" [ngModel]="description()" (ngModelChange)="description.set($event)" [placeholder]="'REPORTS.REPORT_DESC_PLACEHOLDER' | translate" maxlength="200"></textarea>
 
-              <span class="cr-label mt-4">File format</span>
+              <span class="cr-label mt-4">{{ 'REPORTS.FILE_FORMAT' | translate }}</span>
               <div class="cr-seg">
                 @for (x of formats; track x.id) {<button type="button" [class.on]="format() === x.id" (click)="format.set(x.id)">{{ x.label }}</button>}
               </div>
 
-              <span class="cr-label mt-4">Send automatically</span>
+              <span class="cr-label mt-4">{{ 'REPORTS.SEND_AUTOMATICALLY' | translate }}</span>
               <div class="cr-seg">
-                @for (x of schedules; track x.id) {<button type="button" [class.on]="schedule() === x.id" (click)="schedule.set(x.id)">{{ x.label }}</button>}
+                @for (x of schedules; track x.id) {<button type="button" [class.on]="schedule() === x.id" (click)="schedule.set(x.id)">{{ x.label | translate }}</button>}
               </div>
               @if (schedule()) {
                 <div class="mt-3 flex flex-wrap gap-1.5">
-                  @for (r of recipients(); track r) {<span class="cr-chip">{{ r }}<button type="button" (click)="dropRecipient(r)" [attr.aria-label]="'Remove ' + r"><span class="material-icons-outlined" style="font-size: 15px">close</span></button></span>}
+                  @for (r of recipients(); track r) {<span class="cr-chip">{{ r }}<button type="button" (click)="dropRecipient(r)" [attr.aria-label]="('COMMON.REMOVE' | translate) + ' ' + r"><span class="material-icons-outlined" style="font-size: 15px">close</span></button></span>}
                 </div>
                 <div class="mt-2 flex gap-2">
-                  <input class="rp-input flex-1" type="email" [ngModel]="newRecipient()" (ngModelChange)="newRecipient.set($event)" (keydown.enter)="addRecipient()" placeholder="Add an email address" aria-label="Recipient email" autocomplete="off" />
-                  <button type="button" class="rp-btn" (click)="addRecipient()">Add</button>
+                  <input class="rp-input flex-1" type="email" [ngModel]="newRecipient()" (ngModelChange)="newRecipient.set($event)" (keydown.enter)="addRecipient()" [placeholder]="'REPORTS.ADD_EMAIL_PLACEHOLDER' | translate" [attr.aria-label]="'REPORTS.RECIPIENT_EMAIL_ARIA' | translate" autocomplete="off" />
+                  <button type="button" class="rp-btn" (click)="addRecipient()">{{ 'COMMON.ADD' | translate }}</button>
                 </div>
-                <p class="mt-1 text-[11px]" style="color: var(--rp-muted)">Sending needs the report service; until then the schedule is saved with the report.</p>
+                <p class="mt-1 text-[11px]" style="color: var(--rp-muted)">{{ 'REPORTS.SCHEDULE_SAVED_NOTE' | translate }}</p>
               }
             }
           }
 
           <div class="cr-foot">
-            @if (step() > 1) {<button type="button" class="rp-btn" (click)="step.set(step() - 1)"><span class="material-icons-outlined">arrow_back</span>Back</button>}
+            @if (step() > 1) {<button type="button" class="rp-btn" (click)="step.set(step() - 1)"><span class="material-icons-outlined">arrow_back</span>{{ 'COMMON.BACK' | translate }}</button>}
             <span class="flex-1"></span>
             @if (step() < 5) {
-              <button type="button" class="rp-btn primary" [disabled]="!canNext()" (click)="step.set(step() + 1)">Next: {{ steps[step()].title }}<span class="material-icons-outlined">arrow_forward</span></button>
+              <button type="button" class="rp-btn primary" [disabled]="!canNext()" (click)="step.set(step() + 1)">{{ 'COMMON.NEXT' | translate }}: {{ steps[step()].title | translate }}<span class="material-icons-outlined">arrow_forward</span></button>
             } @else {
-              <button type="button" class="rp-btn" [disabled]="!cols().length" (click)="downloadCurrent()"><span class="material-icons-outlined">download</span>Download</button>
-              <button type="button" class="rp-btn accent" [disabled]="!cols().length" (click)="save()"><span class="material-icons-outlined">save</span>{{ editingId() ? 'Update report' : 'Save report' }}</button>
+              <button type="button" class="rp-btn" [disabled]="!cols().length" (click)="downloadCurrent()"><span class="material-icons-outlined">download</span>{{ 'COMMON.DOWNLOAD' | translate }}</button>
+              <button type="button" class="rp-btn accent" [disabled]="!cols().length" (click)="save()"><span class="material-icons-outlined">save</span>{{ (editingId() ? 'REPORTS.UPDATE_REPORT' : 'REPORTS.SAVE_REPORT') | translate }}</button>
             }
           </div>
         </section>
@@ -277,31 +279,31 @@ const PREVIEW_ROWS = 50;
         <section class="rp-card cr-preview" aria-live="polite">
           <div class="rp-card-head">
             <div>
-              <h3 class="rp-card-title">{{ name() || 'Live preview' }}</h3>
-              @if (source()) {<p class="text-xs" style="color: var(--rp-muted)">{{ src(source()!).label }} · {{ periodLabel() }}{{ rules().length ? ' · ' + rules().length + ' condition' + (rules().length > 1 ? 's' : '') : '' }}</p>}
+              <h3 class="rp-card-title">{{ name() || ('REPORTS.LIVE_PREVIEW' | translate) }}</h3>
+              @if (source()) {<p class="text-xs" style="color: var(--rp-muted)">{{ src(source()!).label }} · {{ periodLabel() | translate }}{{ rules().length ? ' · ' + rules().length + ' ' + ((rules().length > 1 ? 'REPORTS.CONDITIONS_LOWER' : 'REPORTS.CONDITION_LOWER') | translate) : '' }}</p>}
             </div>
             @if (source() && !loading()) {
               <div class="flex items-center gap-2">
-                <span class="rp-pill blue">{{ result().length.toLocaleString() }} records</span>
+                <span class="rp-pill blue">{{ result().length.toLocaleString() }} {{ 'REPORTS.RECORDS_LOWER' | translate }}</span>
                 <button type="button" class="rp-btn !h-8" [disabled]="!cols().length || !result().length" (click)="downloadCurrent()"><span class="material-icons-outlined">download</span>CSV</button>
               </div>
             }
           </div>
 
           @if (!source()) {
-            <div class="cr-empty"><span class="material-icons-outlined">insert_chart</span><b>Your report will appear here</b><span class="text-xs">Pick a data source on the left to start.</span></div>
+            <div class="cr-empty"><span class="material-icons-outlined">insert_chart</span><b>{{ 'REPORTS.EMPTY_PREVIEW_TITLE' | translate }}</b><span class="text-xs">{{ 'REPORTS.EMPTY_PREVIEW_SUB' | translate }}</span></div>
           } @else if (loading()) {
-            <div class="cr-empty"><span class="material-icons-outlined animate-spin">progress_activity</span><span class="text-xs">Loading {{ src(source()!).label }}…</span></div>
+            <div class="cr-empty"><span class="material-icons-outlined animate-spin">progress_activity</span><span class="text-xs">{{ 'REPORTS.LOADING_PREFIX' | translate }} {{ src(source()!).label }}…</span></div>
           } @else if (loadError()) {
-            <div class="cr-empty"><span class="material-icons-outlined">cloud_off</span><b>Could not load the data</b><button type="button" class="rp-btn" (click)="reload()">Try again</button></div>
+            <div class="cr-empty"><span class="material-icons-outlined">cloud_off</span><b>{{ 'REPORTS.COULD_NOT_LOAD_DATA' | translate }}</b><button type="button" class="rp-btn" (click)="reload()">{{ 'COMMON.TRY_AGAIN' | translate }}</button></div>
           } @else {
             @if (groups().length) {
               <!-- Summary: chart and counts per group -->
               <div class="mb-4 rounded-xl border p-4" style="border-color: var(--rp-line)">
-                <div class="mb-3 flex items-center justify-between"><b class="text-sm">By {{ fieldLabel(groupBy()) }}</b><span class="text-xs" style="color: var(--rp-muted)">{{ groups().length }} groups</span></div>
+                <div class="mb-3 flex items-center justify-between"><b class="text-sm">{{ 'REPORTS.BY_PREFIX' | translate }} {{ fieldLabel(groupBy()) }}</b><span class="text-xs" style="color: var(--rp-muted)">{{ groups().length }} {{ 'REPORTS.GROUPS_LOWER' | translate }}</span></div>
                 @if (chart() === 'donut') {
                   <div class="flex flex-wrap items-center gap-6">
-                    <div class="cr-donut" [style.background]="donut()" role="img" [attr.aria-label]="'Donut chart by ' + fieldLabel(groupBy())"></div>
+                    <div class="cr-donut" [style.background]="donut()" role="img" [attr.aria-label]="('REPORTS.DONUT_CHART_BY' | translate) + ' ' + fieldLabel(groupBy())"></div>
                     <ul class="flex min-w-[180px] flex-1 flex-col gap-1.5 text-xs">
                       @for (g of topGroups(); track g.label; let i = $index) {
                         <li class="flex items-center gap-2"><i class="h-2.5 w-2.5 shrink-0 rounded-full" [style.background]="color(i)"></i><span class="flex-1 truncate">{{ g.label }}</span><b>{{ g.count }}</b><span class="w-10 text-right" style="color: var(--rp-muted)">{{ pct(g.count) }}%</span></li>
@@ -319,12 +321,12 @@ const PREVIEW_ROWS = 50;
                     }
                   </ul>
                 }
-                @if (groups().length > topGroups().length) {<p class="mt-2 text-[11px]" style="color: var(--rp-muted)">Top {{ topGroups().length }} of {{ groups().length }} groups shown.</p>}
+                @if (groups().length > topGroups().length) {<p class="mt-2 text-[11px]" style="color: var(--rp-muted)">{{ 'REPORTS.TOP_GROUPS_PREFIX' | translate }} {{ topGroups().length }} {{ 'COMMON.OF' | translate }} {{ groups().length }} {{ 'REPORTS.GROUPS_SHOWN' | translate }}</p>}
               </div>
             }
 
             @if (!cols().length) {
-              <div class="cr-empty"><span class="material-icons-outlined">view_column</span><span class="text-xs">Choose at least one column.</span></div>
+              <div class="cr-empty"><span class="material-icons-outlined">view_column</span><span class="text-xs">{{ 'REPORTS.CHOOSE_ONE_COLUMN' | translate }}</span></div>
             } @else {
               <div class="rp-table-wrap max-h-[520px] overflow-auto">
                 <table class="rp-table">
@@ -333,13 +335,13 @@ const PREVIEW_ROWS = 50;
                     @for (r of result().slice(0, previewRows); track $index) {
                       <tr>@for (c of chosen(); track c.key) {<td [class.num]="c.kind === 'number'">{{ text(r, c) }}</td>}</tr>
                     } @empty {
-                      <tr><td [attr.colspan]="chosen().length" class="ctr" style="color: var(--rp-muted); padding: 28px">No records match. Try a longer time period or fewer conditions.</td></tr>
+                      <tr><td [attr.colspan]="chosen().length" class="ctr" style="color: var(--rp-muted); padding: 28px">{{ 'REPORTS.NO_RECORDS_MATCH' | translate }}</td></tr>
                     }
                   </tbody>
                 </table>
               </div>
-              @if (result().length > previewRows) {<p class="mt-2 text-[11px]" style="color: var(--rp-muted)">Showing the first {{ previewRows }} of {{ result().length.toLocaleString() }} records. Download includes all of them.</p>}
-              <p class="mt-1 text-[11px]" style="color: var(--rp-muted)">Based on the latest {{ rows().length }} records of {{ src(source()!).label }}.</p>
+              @if (result().length > previewRows) {<p class="mt-2 text-[11px]" style="color: var(--rp-muted)">{{ 'REPORTS.SHOWING_FIRST' | translate }} {{ previewRows }} {{ 'COMMON.OF' | translate }} {{ result().length.toLocaleString() }} {{ 'REPORTS.RECORDS_DOWNLOAD_ALL' | translate }}</p>}
+              <p class="mt-1 text-[11px]" style="color: var(--rp-muted)">{{ 'REPORTS.BASED_ON_LATEST' | translate }} {{ rows().length }} {{ 'REPORTS.RECORDS_OF_LOWER' | translate }} {{ src(source()!).label }}.</p>
             }
           }
         </section>
@@ -351,15 +353,16 @@ const PREVIEW_ROWS = 50;
 })
 export class BuilderComponent {
   private readonly data = inject(ReportSources);
+  private readonly i18n = inject(LocalizationService);
   readonly steps = STEPS;
   readonly sources = SOURCES;
   readonly periods = PERIODS;
   readonly previewRows = PREVIEW_ROWS;
   readonly charts: { id: Chart; label: string; icon: string }[] = [
-    { id: 'bar', label: 'Bar', icon: 'bar_chart' }, { id: 'donut', label: 'Donut', icon: 'donut_large' }, { id: 'none', label: 'Table only', icon: 'table_rows' },
+    { id: 'bar', label: 'REPORTS.CHART_BAR', icon: 'bar_chart' }, { id: 'donut', label: 'REPORTS.CHART_DONUT', icon: 'donut_large' }, { id: 'none', label: 'REPORTS.CHART_TABLE_ONLY', icon: 'table_rows' },
   ];
   readonly formats = [{ id: 'csv', label: 'CSV' }, { id: 'xlsx', label: 'Excel' }, { id: 'pdf', label: 'PDF' }] as const;
-  readonly schedules = [{ id: '', label: 'No' }, { id: 'Daily', label: 'Daily' }, { id: 'Weekly', label: 'Weekly' }, { id: 'Monthly', label: 'Monthly' }] as const;
+  readonly schedules = [{ id: '', label: 'COMMON.NO' }, { id: 'Daily', label: 'REPORTS.FREQ_DAILY' }, { id: 'Weekly', label: 'REPORTS.FREQ_WEEKLY' }, { id: 'Monthly', label: 'REPORTS.FREQ_MONTHLY' }] as const;
 
   readonly step = signal(1);
   readonly source = signal<SourceId | null>(null);
@@ -471,7 +474,7 @@ export class BuilderComponent {
 
   addRecipient(): void {
     const v = this.newRecipient().trim();
-    if (!/^\S+@\S+\.\S+$/.test(v)) return this.say('Enter a valid email address.');
+    if (!/^\S+@\S+\.\S+$/.test(v)) return this.say(this.i18n.translate('REPORTS.VALID_EMAIL_ERROR'));
     this.recipients.update((l) => (l.includes(v) ? l : [...l, v]));
     this.newRecipient.set('');
   }
@@ -481,8 +484,8 @@ export class BuilderComponent {
 
   save(): void {
     const name = this.name().trim();
-    if (!name) return void this.nameError.set('Give the report a name.');
-    if (this.saved().some((r) => r.name.toLowerCase() === name.toLowerCase() && r.id !== this.editingId())) return void this.nameError.set('You already have a report with this name.');
+    if (!name) return void this.nameError.set(this.i18n.translate('REPORTS.GIVE_REPORT_NAME'));
+    if (this.saved().some((r) => r.name.toLowerCase() === name.toLowerCase() && r.id !== this.editingId())) return void this.nameError.set(this.i18n.translate('REPORTS.DUPLICATE_REPORT_NAME'));
     this.nameError.set('');
     const report: SavedReport = {
       id: this.editingId() || `r${Date.now()}`, name, description: this.description().trim(), source: this.source()!, cols: this.cols(), rules: this.rules(),
@@ -493,7 +496,7 @@ export class BuilderComponent {
     this.saved.update((l) => (updating ? l.map((r) => (r.id === report.id ? report : r)) : [report, ...l]));
     savedReports.write(this.saved());
     this.editingId.set(report.id);
-    this.say(updating ? `"${name}" updated.` : `"${name}" saved to My Reports.`);
+    this.say(updating ? `"${name}" ${this.i18n.translate('REPORTS.UPDATED_LOWER')}.` : `"${name}" ${this.i18n.translate('REPORTS.SAVED_TO_MY_REPORTS')}`);
   }
   open(r: SavedReport): void {
     this.editingId.set(r.id);
@@ -531,27 +534,27 @@ export class BuilderComponent {
     this.step.set(1);
   }
   remove(r: SavedReport): void {
-    if (!confirm(`Delete the report "${r.name}"?`)) return;
+    if (!confirm(`${this.i18n.translate('REPORTS.DELETE_REPORT_CONFIRM')} "${r.name}"?`)) return;
     this.saved.update((l) => l.filter((x) => x.id !== r.id));
     savedReports.write(this.saved());
     if (this.editingId() === r.id) this.editingId.set('');
-    this.say(`"${r.name}" deleted.`);
+    this.say(`"${r.name}" ${this.i18n.translate('REPORTS.DELETED_LOWER')}.`);
   }
 
   /** Downloads what the preview shows (every matching record). */
   downloadCurrent(): void {
-    this.file(this.name().trim() || `${sourceOf(this.source()!).label} report`, toCsv(this.result(), this.chosen()));
+    this.file(this.name().trim() || `${sourceOf(this.source()!).label} ${this.i18n.translate('REPORTS.REPORT_LOWER')}`, toCsv(this.result(), this.chosen()));
   }
   /** Runs a saved report on fresh data and downloads it. */
   download(r: SavedReport): void {
     const s = sourceOf(r.source);
-    this.say(`Preparing "${r.name}"…`);
+    this.say(`${this.i18n.translate('REPORTS.PREPARING_PREFIX')} "${r.name}"…`);
     this.data.load(r.source).subscribe({
       next: (rows) => {
         const fields = r.cols.map((k) => s.fields.find((x) => x.key === k)).filter((x): x is Field => !!x);
         this.file(r.name, toCsv(sortRows(applyFilters(rows, s, r.rules, r.period), r.sortBy, r.asc), fields), r.format);
       },
-      error: () => this.say(`"${r.name}" could not be prepared. Please try again.`),
+      error: () => this.say(`"${r.name}" ${this.i18n.translate('REPORTS.PREPARE_FAILED_SUFFIX')}`),
     });
   }
   /** ponytail: CSV only in the browser; Excel / PDF need the report service, so those download as CSV too. */
@@ -561,7 +564,7 @@ export class BuilderComponent {
     a.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report'}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
-    this.say(format === 'csv' ? 'Report downloaded.' : 'Report downloaded as CSV (Excel and PDF need the report service).');
+    this.say(this.i18n.translate(format === 'csv' ? 'REPORTS.REPORT_DOWNLOADED' : 'REPORTS.REPORT_DOWNLOADED_CSV_FALLBACK'));
   }
   say(msg: string): void {
     this.toast.set(msg);

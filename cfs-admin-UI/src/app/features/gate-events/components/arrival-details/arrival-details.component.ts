@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
 import type { GateEventItem } from '../../gate-events.component';
 import { laneFromDevice, stableHash } from '../../gate-events.util';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 
 interface OcrRow {
   label: string;
@@ -20,11 +22,12 @@ const TRANSPORTERS = ['Shree Logistics', 'OM Trans', 'Patel Transport', 'VRL Log
 @Component({
   selector: 'app-arrival-details',
   standalone: true,
-  imports: [RouterLink, ImageViewerComponent],
+  imports: [RouterLink, ImageViewerComponent, TranslatePipe],
   templateUrl: './arrival-details.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ArrivalDetailsComponent {
+  private readonly i18n = inject(LocalizationService);
   public readonly event = input.required<GateEventItem>();
 
   public readonly back = output<void>();
@@ -53,15 +56,16 @@ export class ArrivalDetailsComponent {
     const pct = (v: number | null | undefined) => (typeof v === 'number' ? Math.round(v > 1 ? v : v * 100) : null);
     const containerRows: OcrRow[] =
       e.isDualContainer && e.containers.length > 1
-        ? e.containers.map((x) => ({ label: `Container ${x.index}`, value: x.containerNo, conf: x.confidence }))
-        : [{ label: 'Container No.', value: e.containerNo, conf: c?.confidence ?? e.confidence }];
+        ? e.containers.map((x) => ({ label: this.i18n.translate('GATE_EVENTS.CONTAINER_INDEX', { index: x.index }), value: x.containerNo, conf: x.confidence }))
+        : [{ label: this.i18n.translate('TABLE.CONTAINER_NO'), value: e.containerNo, conf: c?.confidence ?? e.confidence }];
     const seal = c?.sealNo1 && c.sealNo1 !== '-' ? c.sealNo1 : '—';
+    const conditionValue = e.damageFlag ? this.i18n.translate('STATUS.DAMAGED') : c?.condition || this.i18n.translate('GATE_EVENTS.CONDITION_GOOD');
     return [
       ...containerRows,
-      { label: 'Truck No.', value: e.truckNo || '—', conf: pct(truckConf) },
-      { label: 'Size / Type', value: e.size || c?.size || '—', conf: c?.confidence ?? null },
-      { label: 'Seal No.', value: seal, conf: null },
-      { label: 'Condition', value: e.damageFlag ? 'Damaged' : c?.condition || 'Good', conf: null },
+      { label: this.i18n.translate('TABLE.TRUCK_NO'), value: e.truckNo || '—', conf: pct(truckConf) },
+      { label: this.i18n.translate('GATE_EVENTS.COL_SIZE_TYPE'), value: e.size || c?.size || '—', conf: c?.confidence ?? null },
+      { label: this.i18n.translate('GATE_EVENTS.SEAL_NO'), value: seal, conf: null },
+      { label: this.i18n.translate('GATE_EVENTS.CONDITION'), value: conditionValue, conf: null },
     ];
   });
 
@@ -73,11 +77,11 @@ export class ArrivalDetailsComponent {
     const d = new Date(e.timestamp || Date.now());
     const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
     return [
-      { label: 'Driver Name', value: driver, demo: false },
-      { label: 'Mobile No.', value: '98' + String(h % 100_000_000).padStart(8, '0'), demo: true },
-      { label: 'Transporter', value: TRANSPORTERS[h % TRANSPORTERS.length], demo: true },
-      { label: 'Appointment ID', value: `APT${ymd}${String(h % 1000).padStart(3, '0')}`, demo: true },
-      { label: 'Documents', value: '3 / 3 Verified', demo: true },
+      { label: this.i18n.translate('GATE_EVENTS.DRIVER_NAME'), value: driver, demo: false },
+      { label: this.i18n.translate('GATE_EVENTS.MOBILE_NO'), value: '98' + String(h % 100_000_000).padStart(8, '0'), demo: true },
+      { label: this.i18n.translate('GATE_EVENTS.TRANSPORTER'), value: TRANSPORTERS[h % TRANSPORTERS.length], demo: true },
+      { label: this.i18n.translate('GATE_EVENTS.APPOINTMENT_ID'), value: `APT${ymd}${String(h % 1000).padStart(3, '0')}`, demo: true },
+      { label: this.i18n.translate('GATE_EVENTS.DOCUMENTS'), value: this.i18n.translate('GATE_EVENTS.DOCS_VERIFIED'), demo: true },
     ];
   });
 

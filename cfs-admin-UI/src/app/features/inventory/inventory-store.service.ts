@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { LocalizationService } from 'core/services/localization.service';
 import { catchError, forkJoin, Observable, of } from 'rxjs';
 import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { InventoryService } from 'shared/services/inventory.service';
@@ -125,6 +126,7 @@ export class InventoryStoreService {
   private readonly router = inject(Router);
   private readonly api = inject(InventoryApiService);
   private readonly register = inject(CustomsHoldService);
+  private readonly i18n = inject(LocalizationService);
   /** Create / release hold: customs officers only. */
   public readonly canManageHolds = this.register.canManage;
 
@@ -244,7 +246,7 @@ export class InventoryStoreService {
         }
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
       },
-      error: () => this.say(`Could not open ${d.file}.`),
+      error: () => this.say(this.i18n.translate('INVENTORY.OPEN_DOC_ERROR', { file: d.file })),
     });
   }
 
@@ -254,15 +256,15 @@ export class InventoryStoreService {
 
   /** POST /inventory/containers/{no}/holds; it then shows here, in Customs Holds and in the list's Hold column. */
   public createHold(c: ContainerInventoryItem, type: string, reason: string, remarks: string, material = ''): void {
-    if (!this.canManageHolds()) return this.say('Only a customs officer can create a hold.');
+    if (!this.canManageHolds()) return this.say(this.i18n.translate('INVENTORY.ONLY_CUSTOMS_CREATE'));
     this.register.create({ containerNo: c.containerNo, type, reason, material, notes: remarks }).subscribe({
       next: (h) => {
         this.holdMap.update((m) => ({ ...m, [c.containerNo]: [fromRegister(h), ...this.holdsFor(c).filter((x) => x.ref !== h.ref)] }));
         this.syncHoldColumn(c.id, this.activeHolds(c).map((x) => x.type).join(', '));
-        this.say(`${h.type} ${h.ref} created. ${c.containerNo} is now on hold.`);
+        this.say(this.i18n.translate('INVENTORY.HOLD_CREATED', { type: h.type, ref: h.ref, container: c.containerNo }));
       },
       error: (e) => {
-        this.say(holdError(e, 'The hold could not be created.'));
+        this.say(holdError(e, this.i18n.translate('INVENTORY.HOLD_CREATE_FAILED')));
         if ((e as { status?: number })?.status === 409) this.reloadHolds(c);
       },
     });
@@ -270,17 +272,17 @@ export class InventoryStoreService {
 
   /** POST /inventory/holds/{id or ref}/release. */
   public releaseHold(c: ContainerInventoryItem, ref: string, note = ''): void {
-    if (!this.canManageHolds()) return this.say('Only a customs officer can release a hold.');
+    if (!this.canManageHolds()) return this.say(this.i18n.translate('INVENTORY.ONLY_CUSTOMS_RELEASE'));
     const hold = this.holdsFor(c).find((h) => h.ref === ref);
     this.register.release({ id: hold?.id, ref, containerNo: c.containerNo }, note).subscribe({
       next: (h) => {
         const done = fromRegister({ ...h, ref: h.ref || ref });
         this.holdMap.update((m) => ({ ...m, [c.containerNo]: this.holdsFor(c).map((x) => (x.ref === ref ? { ...x, ...done, releasedOn: done.releasedOn ?? stamp(), status: 'Released' as const } : x)) }));
         this.syncHoldColumn(c.id, this.activeHolds(c).map((x) => x.type).join(', '));
-        this.say(`Hold ${ref} released.`);
+        this.say(this.i18n.translate('INVENTORY.HOLD_RELEASED', { ref }));
       },
       error: (e) => {
-        this.say(holdError(e, 'The hold could not be released.'));
+        this.say(holdError(e, this.i18n.translate('INVENTORY.HOLD_RELEASE_FAILED')));
         if ((e as { status?: number })?.status === 409) this.reloadHolds(c);
       },
     });
@@ -295,14 +297,14 @@ export class InventoryStoreService {
     const doc: DocItem = { id: `u${this.nextId++}`, type, file: file.name, date: stamp().slice(0, 11), url: URL.createObjectURL(file) };
     this.docMap.update((m) => ({ ...m, [c.containerNo]: [doc, ...this.docsFor(c)] }));
     this.api.uploadDocument(c.containerNo, file, type).subscribe({ error: () => {} });
-    this.say(`${file.name} uploaded.`);
+    this.say(this.i18n.translate('INVENTORY.DOC_UPLOADED', { file: file.name }));
   }
 
   public saveFilter(name: string, isDefault: boolean): void {
     const f: SavedFilter = { id: this.nextId++, name, isDefault, search: this.inventory.filter().searchQuery, quick: { ...this.inventory.quick() }, advanced: this.inventory.advanced() };
     this.savedFilters.update((l) => [f, ...l.map((x) => (isDefault ? { ...x, isDefault: false } : x))]);
     this.api.saveFilter({ name, isDefault, search: f.search, quick: f.quick, advanced: f.advanced }).subscribe({ error: () => {} });
-    this.say(`Filter "${name}" saved.`);
+    this.say(this.i18n.translate('INVENTORY.FILTER_SAVED', { name }));
   }
 
   public applyFilter(f: SavedFilter): void {
@@ -332,7 +334,7 @@ export class InventoryStoreService {
       this.dialog.set({ kind: 'missingDoc', c });
       return;
     }
-    this.say(`Dispatch approved for ${c.containerNo} (demo).`);
+    this.say(this.i18n.translate('INVENTORY.DISPATCH_APPROVED', { container: c.containerNo }));
   }
 
   public readonly hasDialog = computed(() => this.dialog() !== null);

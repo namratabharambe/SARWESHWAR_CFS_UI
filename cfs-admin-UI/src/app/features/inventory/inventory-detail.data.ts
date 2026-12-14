@@ -5,7 +5,7 @@
  */
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { fmtDateTime, hasHold, isGateOut, locationCode } from 'shared/types/inventory/inventory-view';
-import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate } from 'shared/utility/date-filter.util';
 
 export const HOLD_TYPES = ['Customs Hold', 'Damage Hold', 'Finance Hold', 'Operational Hold', 'Inspection Hold'] as const;
 export const DOC_TYPES = ['BOE', 'Gate Pass', 'Invoice', 'Checklist', 'Release Order'] as const;

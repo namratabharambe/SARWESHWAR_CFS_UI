@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { TranslatePipe } from 'shared/pipes';
 
 /**
  * Stand-in for a Gate Events page from PN120 board M09 that a later step builds.
@@ -8,21 +9,21 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 @Component({
   selector: 'app-gate-placeholder',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-col items-center gap-3 rounded-[14px] border border-dashed border-slate-300 bg-white px-6 py-14 text-center dark:border-slate-700 dark:bg-[#111a2e]">
       <span class="rounded-full bg-brand-accent/25 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-brand-navy dark:text-brand-accent">
-        Coming in {{ data['when'] }}
+        {{ 'GATE_EVENTS.COMING_IN' | translate }} {{ data['when'] }}
       </span>
-      <h1 class="text-2xl font-black text-[#0f2851] dark:text-white">{{ data['title'] }}</h1>
+      <h1 class="text-2xl font-black text-[#0f2851] dark:text-white">{{ data['title'] | translate }}</h1>
       <p class="max-w-md text-xs text-slate-500 dark:text-slate-400">
-        Board M09 · {{ data['board'] }}
-        @if (visitId) { <br />Visit: <span class="font-mono font-semibold">{{ visitId }}</span> }
+        {{ 'GATE_EVENTS.BOARD_M09' | translate }} · {{ data['board'] }}
+        @if (visitId) { <br />{{ 'GATE_EVENTS.VISIT_LABEL' | translate }}: <span class="font-mono font-semibold">{{ visitId }}</span> }
       </p>
       @if (data['back']; as back) {
         <a [routerLink]="back.link" class="mt-2 rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white hover:bg-brand-dark">
-          ← {{ back.label }}
+          ← {{ back.label | translate }}
         </a>
       }
     </div>

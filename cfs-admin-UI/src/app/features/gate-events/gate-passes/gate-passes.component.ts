@@ -3,6 +3,7 @@ import { Subscription } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { realValue } from 'shared/services/inventory-api.service';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
+import { TranslatePipe } from 'shared/pipes';
 
 /** One gate pass (GET /gate-passes), as the table shows it. */
 export interface GatePass {
@@ -56,7 +57,7 @@ const words = (v: string) => (v ? v.toLowerCase().replace(/_/g, ' ').replace(/\b
 @Component({
   selector: 'app-gate-passes',
   standalone: true,
-  imports: [PaginationComponent],
+  imports: [PaginationComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -71,24 +72,24 @@ const words = (v: string) => (v ? v.toLowerCase().replace(/_/g, ' ').replace(/\b
         <!-- Search: any text in the list (gate pass no., container, status, cycle, partner ...) -->
         <div class="relative flex min-w-[240px] max-w-md flex-1 items-center">
           <span class="material-icons-outlined pointer-events-none absolute left-3 text-base text-slate-400">search</span>
-          <input type="text" [value]="q()" (input)="setQuery($any($event.target).value)" placeholder="Search gate pass, container, status..." aria-label="Search gate passes"
+          <input type="text" [value]="q()" (input)="setQuery($any($event.target).value)" [placeholder]="'GATE_EVENTS.PASS_SEARCH_PLACEHOLDER' | translate" [attr.aria-label]="'GATE_EVENTS.PASS_SEARCH_ARIA' | translate"
             class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
-          @if (q()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="setQuery('')" aria-label="Clear search">✕</button>}
+          @if (q()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="setQuery('')" [attr.aria-label]="'COMMON.CLEAR' | translate">✕</button>}
         </div>
         <div class="flex items-center gap-2">
           <!-- Filter: Gate Type = Gate In / Gate Out -->
-          <label class="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">Gate Type
+          <label class="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">{{ 'GATE_EVENTS.COL_GATE_TYPE' | translate }}
             <select class="h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none" [value]="gateType()" (change)="setGateType($any($event.target).value)"
               [class]="gateType() ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'">
-              <option value="">All</option><option value="GATE_IN">Gate In</option><option value="GATE_OUT">Gate Out</option>
+              <option value="">{{ 'COMMON.ALL' | translate }}</option><option value="GATE_IN">{{ 'NAV.GATE_IN' | translate }}</option><option value="GATE_OUT">{{ 'NAV.GATE_OUT' | translate }}</option>
             </select>
           </label>
           @if (q() || gateType()) {
-            <button type="button" (click)="setQuery(''); setGateType('')" class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">✕ Clear</button>
+            <button type="button" (click)="setQuery(''); setGateType('')" class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">✕ {{ 'COMMON.CLEAR' | translate }}</button>
           }
-        <button type="button" (click)="reload()" title="Refresh"
+        <button type="button" (click)="reload()" [title]="'COMMON.REFRESH' | translate"
           class="flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200">
-          <span class="material-icons text-base" [class.animate-spin]="loading()">refresh</span>Refresh
+          <span class="material-icons text-base" [class.animate-spin]="loading()">refresh</span>{{ 'COMMON.REFRESH' | translate }}
         </button>
         </div>
       </div>
@@ -99,7 +100,7 @@ const words = (v: string) => (v ? v.toLowerCase().replace(/_/g, ' ').replace(/\b
         <table class="w-full text-left text-[13px] text-slate-800 dark:text-slate-200">
           <thead class="bg-slate-100 text-[13px] font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
             <tr>
-              @for (h of headers; track h) {<th class="whitespace-nowrap px-3 py-3">{{ h }}</th>}
+              @for (h of headers; track h) {<th class="whitespace-nowrap px-3 py-3">{{ h | translate }}</th>}
             </tr>
           </thead>
           <tbody>
@@ -122,14 +123,14 @@ const words = (v: string) => (v ? v.toLowerCase().replace(/_/g, ' ').replace(/\b
                 <td class="whitespace-nowrap px-3 py-2.5">{{ fmt(p.updatedAt) }}</td>
               </tr>
             } @empty {
-              <tr><td [attr.colspan]="headers.length" class="py-12 text-center text-slate-500">{{ loading() ? 'Loading gate passes…' : q() || gateType() ? 'No gate passes match the search / filter.' : 'No gate passes.' }}</td></tr>
+              <tr><td [attr.colspan]="headers.length" class="py-12 text-center text-slate-500">{{ (loading() ? 'GATE_EVENTS.LOADING_PASSES' : q() || gateType() ? 'GATE_EVENTS.NO_PASSES_MATCH' : 'GATE_EVENTS.NO_PASSES') | translate }}</td></tr>
             }
           </tbody>
         </table>
       </div>
 
       <app-pagination [totalItems]="totalItems()" [currentPage]="page()" [pageSize]="pageSize()" [pageSizeOptions]="[10, 30, 50, 100]"
-        itemLabel="gate passes" (pageChange)="page.set($event)" (pageSizeChange)="setPageSize($event)" />
+        [itemLabel]="'GATE_EVENTS.PASS_ITEM_LABEL' | translate" (pageChange)="page.set($event)" (pageSizeChange)="setPageSize($event)" />
     </section>
   `,
 })
@@ -137,7 +138,23 @@ export class GatePassesComponent {
   private readonly api = inject(GateEventService);
   readonly fmt = fmt;
   readonly words = words;
-  readonly headers = ['Gate Pass No.', 'Container No.', 'Size', 'Cargo Status', 'Cycle', 'Gate Type', 'Status', 'Container Type', 'Movement Category', 'Special Handling', 'Partner Code', 'Sender', 'Receiver', 'Created', 'Updated'];
+  readonly headers = [
+    'GATE_EVENTS.COL_GATE_PASS_NO',
+    'TABLE.CONTAINER_NO',
+    'FILTER.SIZE',
+    'GATE_EVENTS.COL_CARGO_STATUS',
+    'GATE_EVENTS.COL_CYCLE',
+    'GATE_EVENTS.COL_GATE_TYPE',
+    'COMMON.STATUS',
+    'GATE_EVENTS.COL_CONTAINER_TYPE',
+    'GATE_EVENTS.COL_MOVEMENT_CAT',
+    'GATE_EVENTS.COL_SPECIAL_HANDLING',
+    'GATE_EVENTS.COL_PARTNER_CODE',
+    'GATE_EVENTS.COL_SENDER',
+    'GATE_EVENTS.COL_RECEIVER',
+    'GATE_EVENTS.COL_CREATED',
+    'GATE_EVENTS.COL_UPDATED',
+  ];
 
   /** 30 per page; page 1 first. */
   readonly page = signal(1);

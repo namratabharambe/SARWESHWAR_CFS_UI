@@ -10,7 +10,7 @@
         <h3 class="text-base font-bold text-slate-900 dark:text-white">
           {{ 'DASHBOARD.YARD_SNAPSHOT' | translate }}
         </h3>
-        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Terminal slot occupancy & stacking matrix</span>
+        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ 'DASHBOARD.SLOT_OCCUPANCY_SUBTITLE' | translate }}</span>
       </div>
     </div>
     
@@ -18,7 +18,7 @@
       <span
         class="live-badge inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
         <span class="beacon-dot-live"></span>
-        Live
+        {{ 'DASHBOARD.LIVE' | translate }}
       </span>
     </div>
   </div>
@@ -29,11 +29,11 @@
     <div class="overflow-x-auto rounded-xl border border-slate-100 bg-slate-50/60 p-3 dark:border-slate-800/60 dark:bg-slate-900/40">
       <!-- Bay Column Headers -->
       <div class="mb-1.5 flex items-center">
-        <div class="w-6 shrink-0 text-center font-mono text-[10px] font-bold text-slate-400">ROW</div>
+        <div class="w-6 shrink-0 text-center font-mono text-[10px] font-bold text-slate-400">{{ 'FILTER.ROW' | translate | uppercase }}</div>
         <div class="grid flex-1 grid-cols-7 gap-2">
           @for (col of bayColumns; track col) {
             <span class="text-center font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
-              BAY {{ col }}
+              {{ 'FILTER.BAY' | translate | uppercase }} {{ col }}
             </span>
           }
         </div>
@@ -73,7 +73,7 @@
       @for (item of legendItems; track item.label) {
         <div class="flex items-center gap-1.5">
           <span class="h-2.5 w-2.5 rounded-sm shadow-sm" [class]="item.colorClass"></span>
-          <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">{{ item.label }}</span>
+          <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">{{ item.label | translate }}</span>
         </div>
       }
     </div>
@@ -84,23 +84,23 @@
     class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
     <div class="flex items-center gap-4 sm:gap-6">
       <div class="flex flex-col">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Blocks</span>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ 'DASHBOARD.BLOCKS' | translate }}</span>
         <span class="text-sm font-black text-slate-900 dark:text-white">{{ metrics().totalBlocks }}</span>
       </div>
 
       <div class="flex flex-col">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Rows</span>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ 'DASHBOARD.ROWS' | translate }}</span>
         <span class="text-sm font-black text-slate-900 dark:text-white">{{ metrics().totalRows }}</span>
       </div>
 
       <div class="flex flex-col">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">TEU Capacity</span>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ 'INVENTORY.TEU_UTILIZATION' | translate }}</span>
         <span class="text-sm font-black text-slate-900 dark:text-white">{{ metrics().teuCapacity | number }}</span>
       </div>
 
       <div class="flex flex-col">
         <div class="flex items-center gap-1.5">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Utilization</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ 'DASHBOARD.UTILIZATION' | translate }}</span>
           <span class="text-xs font-black text-slate-900 dark:text-white">{{ metrics().utilizationPercentage }}%</span>
         </div>
         <div class="mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
@@ -112,7 +112,7 @@
     <a
       routerLink="/yard-map"
       class="view-all-link inline-flex items-center gap-1 text-xs font-bold text-blue-600 transition-colors hover:text-blue-700 dark:text-blue-400">
-      <span>Open Yard Map</span>
+      <span>{{ 'DASHBOARD.OPEN_YARD_MAP' | translate }}</span>
       <span class="view-all-arrow">→</span>
     </a>
   </div>

@@ -8,7 +8,7 @@
   <!-- Trigger Button / Box -->
   <div
     class="date-picker-trigger flex cursor-pointer select-none items-center justify-between gap-2 transition-all duration-150"
-    [ngClass]="customTriggerClass() || 'default-trigger'"
+    [class]="customTriggerClass() || 'default-trigger'"
     [class.opacity-60]="disabled()"
     [class.pointer-events-none]="disabled()"
     [class.ring-2]="isOpen()"
@@ -107,15 +107,28 @@
             type="button"
             (click)="selectDay(day, $event)"
             class="day-cell flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-all"
-            [ngClass]="{
-              'scale-105 bg-gradient-to-br from-blue-600 to-blue-700 font-bold text-white shadow-md shadow-blue-500/30':
-                day.isSelected,
-              'font-bold text-blue-600 ring-1 ring-blue-500 dark:text-blue-400': day.isToday && !day.isSelected,
-              'text-gray-900 hover:bg-blue-50 hover:text-blue-600 dark:text-gray-200 dark:hover:bg-blue-950/60 dark:hover:text-blue-300':
-                day.isCurrentMonth && !day.isSelected,
-              'text-gray-300 hover:bg-gray-100 dark:text-gray-600 dark:hover:bg-gray-800':
-                !day.isCurrentMonth && !day.isSelected,
-            }">
+            [class.scale-105]="day.isSelected"
+            [class.bg-gradient-to-br]="day.isSelected"
+            [class.from-blue-600]="day.isSelected"
+            [class.to-blue-700]="day.isSelected"
+            [class.font-bold]="day.isSelected || (day.isToday && !day.isSelected)"
+            [class.text-white]="day.isSelected"
+            [class.shadow-md]="day.isSelected"
+            [class.shadow-blue-500/30]="day.isSelected"
+            [class.text-blue-600]="day.isToday && !day.isSelected"
+            [class.ring-1]="day.isToday && !day.isSelected"
+            [class.ring-blue-500]="day.isToday && !day.isSelected"
+            [class.dark:text-blue-400]="day.isToday && !day.isSelected"
+            [class.text-gray-900]="day.isCurrentMonth && !day.isSelected"
+            [class.hover:bg-blue-50]="day.isCurrentMonth && !day.isSelected"
+            [class.hover:text-blue-600]="day.isCurrentMonth && !day.isSelected"
+            [class.dark:text-gray-200]="day.isCurrentMonth && !day.isSelected"
+            [class.dark:hover:bg-blue-950/60]="day.isCurrentMonth && !day.isSelected"
+            [class.dark:hover:text-blue-300]="day.isCurrentMonth && !day.isSelected"
+            [class.text-gray-300]="!day.isCurrentMonth && !day.isSelected"
+            [class.hover:bg-gray-100]="!day.isCurrentMonth && !day.isSelected"
+            [class.dark:text-gray-600]="!day.isCurrentMonth && !day.isSelected"
+            [class.dark:hover:bg-gray-800]="!day.isCurrentMonth && !day.isSelected">
             {{ day.dayNumber }}
           </button>
         }

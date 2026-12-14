@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
 import { InventoryApiService } from 'shared/services/inventory-api.service';
+import { TranslatePipe } from 'shared/pipes';
 
 const DEMO: [string, number, number, number][] = [
   ['MAERSK', 88, 156, 22], ['MSC', 42, 96, 14], ['CMA CGM', 24, 112, 9], ['ONE', 51, 30, 6], ['COSCO', 38, 56, 11], ['APL', 18, 44, 4], ['HMM', 105, 136, 18], ['Evergreen', 12, 28, 3],
@@ -13,24 +14,24 @@ const MAX_LINES = 8;
 @Component({
   selector: 'app-shipping-line-inventory',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="dashboard-card flex h-full flex-col p-4">
       <div class="mb-2 flex items-center justify-between gap-2">
         <div class="flex min-w-0 items-center gap-2">
-          <h3 class="card-title truncate">Shipping Line wise Inventory</h3>
-          @if (isDemo()) {<span class="demo-tag" title="Sample values: no containers loaded yet">Demo</span>}
+          <h3 class="card-title truncate">{{ 'DASHBOARD.SHIPPING_LINE_INVENTORY' | translate }}</h3>
+          @if (isDemo()) {<span class="demo-tag" [title]="'DASHBOARD.DEMO_SHIPPING_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span>}
         </div>
-        <a routerLink="/inventory" class="card-link">View All</a>
+        <a routerLink="/inventory" class="card-link">{{ 'COMMON.VIEW_ALL' | translate }}</a>
       </div>
       <div class="mb-1 flex items-center justify-center gap-4 text-[11px] font-semibold text-[#5a758d]">
-        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#0d477e]"></i>20 ft</span>
-        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#43bfc3]"></i>40 ft</span>
-        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#7c6fd6]"></i>45 ft</span>
+        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#0d477e]"></i>{{ 'DASHBOARD.SIZE_20_FT' | translate }}</span>
+        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#43bfc3]"></i>{{ 'DASHBOARD.SIZE_40_FT' | translate }}</span>
+        <span class="inline-flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-sm bg-[#7c6fd6]"></i>{{ 'DASHBOARD.SIZE_45_FT' | translate }}</span>
       </div>
       <div class="relative my-auto w-full">
-        <svg class="h-auto max-h-[260px] w-full" viewBox="0 0 560 195" role="img" aria-label="20, 40 and 45 ft containers per shipping line">
+        <svg class="h-auto max-h-[260px] w-full" viewBox="0 0 560 195" role="img" [attr.aria-label]="'DASHBOARD.SHIPPING_CHART_ARIA' | translate">
           @for (t of ticks(); track t) {
             <line x1="40" x2="550" [attr.y1]="y(t)" [attr.y2]="y(t)" stroke="#e0eaf2" />
             <text x="34" [attr.y]="y(t) + 3" text-anchor="end" font-size="9" fill="#5a758d">{{ t }}</text>
@@ -48,9 +49,9 @@ const MAX_LINES = 8;
         @if (hovered(); as h) {
           <div class="chart-tip" [style.left.%]="mid(h.i) / 5.6" style="top: 0; transform: translate(-50%, -20%)">
             <b>{{ h.line }}</b>
-            <span><i style="background: #0d477e"></i>20 ft <b>{{ h.s20 }}</b></span>
-            <span><i style="background: #43bfc3"></i>40 ft <b>{{ h.s40 }}</b></span>
-            <span><i style="background: #7c6fd6"></i>45 ft <b>{{ h.s45 }}</b></span>
+            <span><i style="background: #0d477e"></i>{{ 'DASHBOARD.SIZE_20_FT' | translate }} <b>{{ h.s20 }}</b></span>
+            <span><i style="background: #43bfc3"></i>{{ 'DASHBOARD.SIZE_40_FT' | translate }} <b>{{ h.s40 }}</b></span>
+            <span><i style="background: #7c6fd6"></i>{{ 'DASHBOARD.SIZE_45_FT' | translate }} <b>{{ h.s45 }}</b></span>
           </div>
         }
       </div>

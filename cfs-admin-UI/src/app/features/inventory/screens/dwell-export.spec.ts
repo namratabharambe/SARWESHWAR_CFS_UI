@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 
 const downloads: any[] = [];
-vi.mock('shared/components/rp/rp-export', async (orig) => ({ ...(await orig<any>()), downloadCsv: (...a: any[]) => downloads.push(a) }));
+vi.mock('shared/components/organisms/rp/rp-export', async (orig) => ({ ...(await orig<any>()), downloadCsv: (...a: any[]) => downloads.push(a) }));
 
 describe('Dwell Monitoring export', () => {
   const open = async () => {

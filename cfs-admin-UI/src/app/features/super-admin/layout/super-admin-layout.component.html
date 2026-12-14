@@ -1,0 +1,20 @@
+<div class="sa">
+  <app-sa-sidebar [open]="sidebarOpen()" (closed)="sidebarOpen.set(false)" />
+  @if (sidebarOpen()) {
+    <div class="sa__backdrop" (click)="sidebarOpen.set(false)" aria-hidden="true"></div>
+  }
+  <div class="sa__main">
+    <app-sa-topbar (menu)="sidebarOpen.set(true)" />
+    @if (demo) {
+      <p class="sa__demo" role="status">{{ 'SUPER_ADMIN.DEMO_BANNER' | translate }}</p>
+    }
+    <main class="sa__content" id="sa-content">
+      <router-outlet />
+    </main>
+    <footer class="sa__foot">
+      <span>{{ 'SUPER_ADMIN.TAGLINE' | translate }}</span>
+      <strong>Prosper SmartYard</strong>
+    </footer>
+  </div>
+  <app-sa-toasts />
+</div>

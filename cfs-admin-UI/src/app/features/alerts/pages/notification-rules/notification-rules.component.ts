@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 
 export interface EscalationRow {
   level: number;
@@ -14,13 +16,14 @@ export interface EscalationRow {
 @Component({
   selector: 'app-notification-rules',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   templateUrl: './notification-rules.component.html',
   styleUrls: ['./notification-rules.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotificationRulesComponent {
   private readonly router = inject(Router);
+  private readonly i18n = inject(LocalizationService);
 
   // Active navigation tab
   public readonly activeTab = signal<'Event Rules' | 'Channels' | 'Recipients' | 'Escalation' | 'Quiet Hours'>('Event Rules');
@@ -89,19 +92,43 @@ export class NotificationRulesComponent {
     this.recipients.update((list) => list.filter((_, i) => i !== index));
   }
 
+  public tabKey(tab: string): string {
+    const m: Record<string, string> = {
+      'Event Rules': 'ALERTS.TAB_EVENT_RULES',
+      Channels: 'ALERTS.TAB_CHANNELS',
+      Recipients: 'ALERTS.TAB_RECIPIENTS',
+      Escalation: 'ALERTS.TITLE_ESCALATION',
+      'Quiet Hours': 'ALERTS.TAB_QUIET_HOURS',
+    };
+    return m[tab] ?? '';
+  }
+
+  public optionKey(value: string): string {
+    const m: Record<string, string> = {
+      Critical: 'ALERTS.SEVERITY_CRITICAL',
+      High: 'ALERTS.SEVERITY_HIGH',
+      Medium: 'ALERTS.SEVERITY_MEDIUM',
+      Low: 'ALERTS.SEVERITY_LOW',
+      'Always Trigger': 'ALERTS.COND_ALWAYS',
+      'Trigger on repeat (>3)': 'ALERTS.COND_REPEAT',
+      'Trigger after business hours': 'ALERTS.COND_AFTER_HOURS',
+    };
+    return m[value] ?? '';
+  }
+
   public addRecipient(): void {
-    const nextRecipient = prompt('Enter recipient name or role:', 'Shift Supervisor');
+    const nextRecipient = prompt(this.i18n.translate('ALERTS.ENTER_RECIPIENT_PROMPT'), this.i18n.translate('ALERTS.SHIFT_SUPERVISOR'));
     if (nextRecipient && nextRecipient.trim()) {
       this.recipients.update((list) => [...list, nextRecipient.trim()]);
     }
   }
 
   public testRule(): void {
-    this.showToast('Test notification dispatched via configured channels.');
+    this.showToast(this.i18n.translate('ALERTS.TEST_NOTIFICATION_SENT'));
   }
 
   public saveRule(): void {
-    this.showToast('Notification rule saved successfully.');
+    this.showToast(this.i18n.translate('ALERTS.RULE_SAVED'));
     setTimeout(() => {
       this.backToDashboard();
     }, 900);

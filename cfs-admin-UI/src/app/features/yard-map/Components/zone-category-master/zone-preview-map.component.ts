@@ -1,10 +1,12 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, effect, input, output, viewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, effect, inject, input, output, viewChild } from '@angular/core';
 import * as L from 'leaflet';
 import 'leaflet-rotate'; // map rotation, so this map opens turned like the Yard Map
 import { ParkingSlot } from '../../yard-map.models';
 import { YARD_VIEW } from '../../yard-map.service';
 import { YardZoneRecord, zoneHasSlot, zoneOutlines } from './zone-category-master.models';
 import { stackOf } from '../utilization-heatmap/utilization-heatmap.models';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 
 const esc = (t: string) => t.replace(/[&<>"']/g, '');
 const blockOf = (s: ParkingSlot) => (s.block ?? '').trim().toUpperCase();
@@ -17,6 +19,7 @@ const blockOf = (s: ParkingSlot) => (s.block ?? '').trim().toUpperCase();
 @Component({
   selector: 'app-zone-preview-map',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -27,7 +30,7 @@ const blockOf = (s: ParkingSlot) => (s.block ?? '').trim().toUpperCase();
       :host ::ng-deep .zp-stack { font: 900 10px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: nowrap; transform: translate(-50%, -50%); }
     `,
   ],
-  template: `<div #map class="map" role="application" aria-label="Map of the picked blocks with the zone boundary"></div>`,
+  template: `<div #map class="map" role="application" [attr.aria-label]="'YARD.ZONE_PREVIEW_ARIA' | translate"></div>`,
 })
 export class ZonePreviewMapComponent implements AfterViewInit, OnDestroy {
   readonly slots = input<ParkingSlot[]>([]);
@@ -43,6 +46,8 @@ export class ZonePreviewMapComponent implements AfterViewInit, OnDestroy {
   readonly stackToggled = output<number>();
 
   private readonly el = viewChild.required<ElementRef<HTMLDivElement>>('map');
+  private readonly ngZone = inject(NgZone);
+  private readonly i18n = inject(LocalizationService);
   private map?: L.Map;
   private layer?: L.LayerGroup;
   private fitted = '';
@@ -52,19 +57,21 @@ export class ZonePreviewMapComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    this.map = L.map(this.el().nativeElement, {
-      center: YARD_VIEW.center, zoom: YARD_VIEW.zoom, minZoom: 15, maxZoom: 22, attributionControl: false,
-      rotate: true, bearing: YARD_VIEW.bearing, rotateControl: false, touchRotate: true,
-    } as L.MapOptions);
-    L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { maxZoom: 22, maxNativeZoom: 20 }).addTo(this.map);
-    this.layer = L.layerGroup().addTo(this.map);
-    this.draw(this.slots(), this.blocks(), this.stacks(), this.color(), this.zoneId(), this.otherZones());
-    // The modal animates in, so the container size is only final a moment later.
-    setTimeout(() => {
-      this.map?.invalidateSize();
-      this.fitted = '';
+    this.ngZone.runOutsideAngular(() => {
+      this.map = L.map(this.el().nativeElement, {
+        center: YARD_VIEW.center, zoom: YARD_VIEW.zoom, minZoom: 15, maxZoom: 22, attributionControl: false,
+        rotate: true, bearing: YARD_VIEW.bearing, rotateControl: false, touchRotate: true,
+      } as L.MapOptions);
+      L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', { maxZoom: 22, maxNativeZoom: 20 }).addTo(this.map);
+      this.layer = L.layerGroup().addTo(this.map);
       this.draw(this.slots(), this.blocks(), this.stacks(), this.color(), this.zoneId(), this.otherZones());
-    }, 250);
+      // The modal animates in, so the container size is only final a moment later.
+      setTimeout(() => {
+        this.map?.invalidateSize();
+        this.fitted = '';
+        this.draw(this.slots(), this.blocks(), this.stacks(), this.color(), this.zoneId(), this.otherZones());
+      }, 250);
+    });
   }
 
   ngOnDestroy(): void {
@@ -108,8 +115,11 @@ export class ZonePreviewMapComponent implements AfterViewInit, OnDestroy {
       const poly = L.polygon(pts, inZone
         ? { color: tint, weight: 1.5, opacity: 1, fillColor: tint, fillOpacity: 0.55 }
         : { color: '#e2e8f0', weight: 1, opacity: 0.9, fillColor: '#0f172a', fillOpacity: 0.25 }).addTo(layer);
-      poly.bindTooltip(`<b>${esc(s.name)}</b><br>Stack ${stack ?? '—'} · ${inZone ? 'in this zone' : 'not in this zone'}${stack != null ? `<br><span style="color:#64748b">Click to ${stacks.includes(stack) ? 'remove' : 'add'} stack ${stack}</span>` : ''}`, { sticky: true, direction: 'top' });
-      if (stack != null) poly.on('click', () => this.stackToggled.emit(stack));
+      poly.bindTooltip(
+        `<b>${esc(s.name)}</b><br>${esc(this.i18n.translate('YARD.STACK'))} ${stack ?? '—'} · ${esc(this.i18n.translate(inZone ? 'YARD.IN_THIS_ZONE' : 'YARD.NOT_IN_THIS_ZONE'))}${stack != null ? `<br><span style="color:#64748b">${esc(this.i18n.translate(stacks.includes(stack) ? 'YARD.CLICK_TO_REMOVE_STACK' : 'YARD.CLICK_TO_ADD_STACK', { stack }))}</span>` : ''}`,
+        { sticky: true, direction: 'top' }
+      );
+      if (stack != null) poly.on('click', () => this.ngZone.run(() => this.stackToggled.emit(stack)));
     }
 
     // Other zones: dashed outlines in their colour.

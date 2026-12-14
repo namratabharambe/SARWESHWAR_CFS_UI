@@ -7,6 +7,8 @@ import { YardMapService } from 'app/features/yard-map/yard-map.service';
 import { TaskNotifier } from '../../task-notifier';
 import { apiError } from '../../task-store';
 import { CATEGORIES, parkingLocations, Rule, RuleCategory, RulesStore } from './rules.store';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 type Tab = 'all' | 'types' | 'movements' | 'handling';
 type Draft = Omit<Rule, 'id' | 'created' | 'updated'>;
@@ -21,7 +23,7 @@ const blank = (): Draft => ({
 @Component({
   selector: 'app-rules',
   standalone: true,
-  imports: [FormsModule, DropdownComponent, MultiSelectComponent, BlockMapComponent],
+  imports: [FormsModule, DropdownComponent, MultiSelectComponent, BlockMapComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -79,48 +81,48 @@ const blank = (): Draft => ({
       <!-- Title row: title left; search, filters, layout toggle and Add Rule right -->
       <header class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-2xl font-black tracking-tight text-[#062746]">Rules</h1>
-          @if (store.loading()) {<span class="text-xs font-semibold text-[#5a758d]">Loading…</span>}
+          <h1 class="text-2xl font-black tracking-tight text-[#062746]">{{ 'NAV.RULES' | translate }}</h1>
+          @if (store.loading()) {<span class="text-xs font-semibold text-[#5a758d]">{{ 'COMMON.LOADING' | translate }}</span>}
           @if (store.demo()) {
-            <span class="rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700" [title]="store.error()">Sample data</span>
-            <button type="button" class="text-xs font-bold text-[#0d477e] hover:underline" (click)="store.load()">Retry</button>
+            <span class="rounded-full border border-dashed border-amber-600 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700" [title]="store.error()">{{ 'COMMON.SAMPLE_DATA' | translate }}</span>
+            <button type="button" class="text-xs font-bold text-[#0d477e] hover:underline" (click)="store.load()">{{ 'COMMON.RETRY' | translate }}</button>
           }
         </div>
         <div class="flex flex-wrap items-center gap-2.5">
           <div class="relative w-[240px] max-w-full">
             <span class="material-icons-outlined pointer-events-none absolute left-3 top-2 text-xl text-[#5a758d]">search</span>
-            <input class="field !pl-10" type="search" placeholder="Search rules…" aria-label="Search rules" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+            <input class="field !pl-10" type="search" [placeholder]="'TASKS.SEARCH_RULES' | translate" [attr.aria-label]="'TASKS.SEARCH_RULES_ARIA' | translate" [ngModel]="search()" (ngModelChange)="search.set($event)" />
           </div>
           <button type="button" class="btn-ghost flex h-[38px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm" [class.!border-[#43bfc3]]="showFilters() || filterCount() > 0" [attr.aria-expanded]="showFilters()" (click)="showFilters.set(!showFilters())">
-            <span class="material-icons-outlined text-lg">filter_list</span>Filters
+            <span class="material-icons-outlined text-lg">filter_list</span>{{ 'COMMON.FILTERS' | translate }}
             @if (filterCount() > 0) {<span class="rounded-full bg-[#0d477e] px-1.5 text-[10px] font-bold text-white">{{ filterCount() }}</span>}
             <span class="material-icons text-base transition-transform" [class.rotate-180]="showFilters()">expand_more</span>
           </button>
-          <span class="inline-flex overflow-hidden rounded-xl border border-[#d6e0eb] bg-white" role="group" aria-label="Layout">
-            <button type="button" title="Grid view" aria-label="Grid view" class="flex h-[38px] w-10 cursor-pointer items-center justify-center" [class]="view() === 'grid' ? 'bg-[#062746] text-white' : 'text-[#5a758d] hover:bg-slate-50'" (click)="view.set('grid')"><span class="material-icons text-lg">grid_view</span></button>
-            <button type="button" title="List view" aria-label="List view" class="flex h-[38px] w-10 cursor-pointer items-center justify-center border-l border-[#d6e0eb]" [class]="view() === 'list' ? 'bg-[#062746] text-white' : 'text-[#5a758d] hover:bg-slate-50'" (click)="view.set('list')"><span class="material-icons text-lg">view_list</span></button>
+          <span class="inline-flex overflow-hidden rounded-xl border border-[#d6e0eb] bg-white" role="group" [attr.aria-label]="'COMMON.LAYOUT' | translate">
+            <button type="button" [title]="'TASKS.GRID_VIEW' | translate" [attr.aria-label]="'TASKS.GRID_VIEW' | translate" class="flex h-[38px] w-10 cursor-pointer items-center justify-center" [class]="view() === 'grid' ? 'bg-[#062746] text-white' : 'text-[#5a758d] hover:bg-slate-50'" (click)="view.set('grid')"><span class="material-icons text-lg">grid_view</span></button>
+            <button type="button" [title]="'TASKS.LIST_VIEW' | translate" [attr.aria-label]="'TASKS.LIST_VIEW' | translate" class="flex h-[38px] w-10 cursor-pointer items-center justify-center border-l border-[#d6e0eb]" [class]="view() === 'list' ? 'bg-[#062746] text-white' : 'text-[#5a758d] hover:bg-slate-50'" (click)="view.set('list')"><span class="material-icons text-lg">view_list</span></button>
           </span>
           <button type="button" class="btn-yellow flex h-[38px] cursor-pointer items-center gap-1.5 rounded-xl px-4 text-sm" (click)="openAdd()">
-            <span class="material-icons text-lg">add</span>Add Rule
+            <span class="material-icons text-lg">add</span>{{ 'TASKS.ADD_RULE' | translate }}
           </button>
         </div>
       </header>
 
       @if (showFilters()) {
         <div class="card flex flex-wrap items-end gap-4 p-4">
-          <div class="w-48"><label class="lbl" for="fs">Status</label>
-            <select id="fs" class="field" [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
-          <div class="w-48"><label class="lbl" for="fa">Yard block</label>
-            <select id="fa" class="field" [ngModel]="area()" (ngModelChange)="area.set($event)"><option value="all">All blocks</option>@for (a of areas; track a) {<option [value]="a">Block {{ a }}</option>}</select></div>
-          @if (filterCount() > 0) {<button type="button" class="flex h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100" (click)="status.set('all'); area.set('all')"><span class="material-icons text-base">close</span>Clear</button>}
+          <div class="w-48"><label class="lbl" for="fs">{{ 'COMMON.STATUS' | translate }}</label>
+            <select id="fs" class="field" [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">{{ 'TASKS.ALL_STATUSES' | translate }}</option><option value="active">{{ 'STATUS.ACTIVE' | translate }}</option><option value="inactive">{{ 'STATUS.INACTIVE' | translate }}</option></select></div>
+          <div class="w-48"><label class="lbl" for="fa">{{ 'TASKS.YARD_BLOCK' | translate }}</label>
+            <select id="fa" class="field" [ngModel]="area()" (ngModelChange)="area.set($event)"><option value="all">{{ 'YARD.ALL_BLOCKS' | translate }}</option>@for (a of areas; track a) {<option [value]="a">{{ 'YARD.BLOCK' | translate }} {{ a }}</option>}</select></div>
+          @if (filterCount() > 0) {<button type="button" class="flex h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-semibold text-rose-700 hover:bg-rose-100" (click)="status.set('all'); area.set('all')"><span class="material-icons text-base">close</span>{{ 'COMMON.CLEAR' | translate }}</button>}
         </div>
       }
 
       <!-- Tabs -->
-      <div class="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Rule categories">
+      <div class="flex gap-2 overflow-x-auto pb-1" role="tablist" [attr.aria-label]="'TASKS.RULE_CATEGORIES' | translate">
         @for (t of tabs; track t.id) {
           <button type="button" role="tab" class="tab" [class.on]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)">
-            {{ t.label }}<span class="n">{{ counts()[t.id] }}</span>
+            {{ t.label | translate }}<span class="n">{{ counts()[t.id] }}</span>
           </button>
         }
       </div>
@@ -128,7 +130,7 @@ const blank = (): Draft => ({
       <!-- Rules -->
       @for (g of groups(); track g.title) {
         <section>
-          @if (g.title) {<h2 class="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-[#0d477e]"><span class="material-icons-outlined text-lg">place</span>{{ g.title }}<span class="text-xs font-semibold text-[#5a758d]">{{ g.rules.length }} rules</span></h2>}
+          @if (g.title) {<h2 class="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-[#0d477e]"><span class="material-icons-outlined text-lg">place</span>{{ g.title }}<span class="text-xs font-semibold text-[#5a758d]">{{ 'TASKS.RULES_COUNT' | translate:{ count: g.rules.length } }}</span></h2>}
           <div [class]="view() === 'grid' ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-col gap-3'">
             @for (r of g.rules; track r.id) {
               <article class="card relative p-4" [class.z-20]="menuId() === r.id" [class.off]="!r.active" [class.flex]="view() === 'list'" [class.items-center]="view() === 'list'" [class.gap-4]="view() === 'list'">
@@ -137,30 +139,30 @@ const blank = (): Draft => ({
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
                       <h3 class="truncate text-[15px] font-extrabold text-[#062746]" [title]="r.name">{{ r.name }}</h3>
-                      <span class="pill shrink-0" [class]="r.active ? 'on' : 'off'">{{ r.active ? 'Active' : 'Inactive' }}</span>
+                      <span class="pill shrink-0" [class]="r.active ? 'on' : 'off'">{{ (r.active ? 'STATUS.ACTIVE' : 'STATUS.INACTIVE') | translate }}</span>
                     </div>
                     <p class="truncate text-[13px] text-[#5a758d]">{{ r.description }}</p>
                   </div>
                 </div>
                 <div [class]="view() === 'grid' ? 'mt-3.5 flex flex-col gap-1.5' : 'hidden flex-1 flex-wrap items-center gap-x-6 gap-y-1 md:flex'">
                   <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
-                    <span class="meta"><span class="material-icons-outlined">grid_view</span>{{ r.slots }} Slots</span>
-                    <span class="meta"><span class="material-icons-outlined">event</span>Created: {{ fmt(r.created) }}</span>
+                    <span class="meta"><span class="material-icons-outlined">grid_view</span>{{ r.slots }} {{ 'YARD.SLOTS' | translate }}</span>
+                    <span class="meta"><span class="material-icons-outlined">event</span>{{ 'COMMON.CREATED' | translate }}: {{ fmt(r.created) }}</span>
                   </div>
-                  <span class="meta"><span class="material-icons-outlined">place</span>Blocks: {{ r.areas.join(', ') }}</span>
+                  <span class="meta"><span class="material-icons-outlined">place</span>{{ 'YARD.BLOCKS' | translate }}: {{ r.areas.join(', ') }}</span>
                 </div>
                 <!-- three-dot menu -->
                 <div [class]="view() === 'grid' ? 'absolute right-3 top-3' : 'relative'" (click)="$event.stopPropagation()">
-                  <button type="button" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#5a758d] hover:bg-[#eef4fa]" aria-label="Rule actions" aria-haspopup="menu" [attr.aria-expanded]="menuId() === r.id" (click)="menuId.set(menuId() === r.id ? '' : r.id)">
+                  <button type="button" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#5a758d] hover:bg-[#eef4fa]" [attr.aria-label]="'TASKS.RULE_ACTIONS' | translate" aria-haspopup="menu" [attr.aria-expanded]="menuId() === r.id" (click)="menuId.set(menuId() === r.id ? '' : r.id)">
                     <span class="material-icons text-xl">more_vert</span>
                   </button>
                   @if (menuId() === r.id) {
                     <div class="menu" role="menu">
-                      <button type="button" role="menuitem" (click)="openView(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">visibility</span>View Details</button>
-                      <button type="button" role="menuitem" (click)="openEdit(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">edit</span>Edit Rule</button>
-                      <button type="button" role="menuitem" (click)="duplicate(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">content_copy</span>Duplicate Rule</button>
-                      <button type="button" role="menuitem" (click)="toggleActive(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">{{ r.active ? 'toggle_off' : 'toggle_on' }}</span>{{ r.active ? 'Deactivate' : 'Activate' }}</button>
-                      <button type="button" role="menuitem" class="danger" (click)="askDelete(r)"><span class="material-icons-outlined text-lg">delete</span>Delete Rule</button>
+                      <button type="button" role="menuitem" (click)="openView(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">visibility</span>{{ 'COMMON.VIEW_DETAILS' | translate }}</button>
+                      <button type="button" role="menuitem" (click)="openEdit(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">edit</span>{{ 'TASKS.EDIT_RULE' | translate }}</button>
+                      <button type="button" role="menuitem" (click)="duplicate(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">content_copy</span>{{ 'TASKS.DUPLICATE_RULE' | translate }}</button>
+                      <button type="button" role="menuitem" (click)="toggleActive(r)"><span class="material-icons-outlined text-lg text-[#5a758d]">{{ r.active ? 'toggle_off' : 'toggle_on' }}</span>{{ (r.active ? 'COMMON.DEACTIVATE' : 'COMMON.ACTIVATE') | translate }}</button>
+                      <button type="button" role="menuitem" class="danger" (click)="askDelete(r)"><span class="material-icons-outlined text-lg">delete</span>{{ 'TASKS.DELETE_RULE' | translate }}</button>
                     </div>
                   }
                 </div>
@@ -171,8 +173,8 @@ const blank = (): Draft => ({
       } @empty {
         <div class="card flex flex-col items-center gap-2 py-16 text-center">
           <span class="material-icons-outlined text-5xl text-[#9fb4c8]">rule</span>
-          <p class="font-bold text-[#062746]">No rules match your filters</p>
-          <button type="button" class="btn-ghost mt-1 h-9 cursor-pointer rounded-lg px-4 text-sm" (click)="reset()">Clear filters</button>
+          <p class="font-bold text-[#062746]">{{ 'TASKS.NO_RULES_MATCH' | translate }}</p>
+          <button type="button" class="btn-ghost mt-1 h-9 cursor-pointer rounded-lg px-4 text-sm" (click)="reset()">{{ 'FILTER.CLEAR_FILTERS' | translate }}</button>
         </div>
       }
     </div>
@@ -182,14 +184,14 @@ const blank = (): Draft => ({
     @if (formMode(); as mode) {
       <div class="rules-page flex flex-col gap-5">
         <header class="flex items-start gap-3">
-          <button type="button" (click)="closeDrawer()" title="Back to Rules" aria-label="Back to Rules"
+          <button type="button" (click)="closeDrawer()" [title]="'TASKS.BACK_TO_RULES' | translate" [attr.aria-label]="'TASKS.BACK_TO_RULES' | translate"
             class="mt-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">
             <span class="material-icons text-xl">arrow_back</span>
           </button>
           <div>
-            <p class="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0d477e]">Task rules</p>
-            <h1 class="text-2xl font-black tracking-tight text-[#062746]">{{ mode === 'edit' ? 'Edit rule' : 'Add rule' }}</h1>
-            <p class="text-sm text-[#5a758d]">Set the rule details, then pick its ground slots on the yard map.</p>
+            <p class="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0d477e]">{{ 'TASKS.TASK_RULES' | translate }}</p>
+            <h1 class="text-2xl font-black tracking-tight text-[#062746]">{{ (mode === 'edit' ? 'TASKS.EDIT_RULE' : 'TASKS.ADD_RULE') | translate }}</h1>
+            <p class="text-sm text-[#5a758d]">{{ 'TASKS.RULE_FORM_SUBTITLE' | translate }}</p>
           </div>
         </header>
 
@@ -197,65 +199,65 @@ const blank = (): Draft => ({
           <!-- Left: rule fields -->
           <section class="card flex flex-col">
             <div class="flex flex-col gap-4 p-5">
-              <div><label class="lbl" for="rn">Rule Name *</label>
-                <input id="rn" name="name" class="field" [class.bad]="errors().name" [(ngModel)]="draft.name" placeholder="e.g. Reefer Container" autocomplete="off" />
+              <div><label class="lbl" for="rn">{{ 'TASKS.RULE_NAME' | translate }} *</label>
+                <input id="rn" name="name" class="field" [class.bad]="errors().name" [(ngModel)]="draft.name" [placeholder]="'TASKS.RULE_NAME_PLACEHOLDER' | translate" autocomplete="off" />
                 @if (errors().name) {<p class="err">{{ errors().name }}</p>}</div>
-              <div><label class="lbl" for="rc">Rule Category *</label>
-                <app-dropdown [options]="categoryOptions" [value]="draft.category" (valueChange)="setCategory($event)" [fullWidth]="true" />
-                <p class="mt-1.5 text-xs text-[#5a758d]">Only the field of the selected category can be filled in below.</p></div>
-              <div><label class="lbl" for="rd">Description</label>
-                <textarea id="rd" name="description" rows="2" class="field" [(ngModel)]="draft.description" placeholder="Short description"></textarea></div>
-              <div [class.locked]="draft.category !== 'Container Types'" [attr.aria-disabled]="draft.category !== 'Container Types'"><span class="lbl">Container Type</span><app-multi-select [options]="containerTypes" [(value)]="draft.containerTypes" [placeholder]="draft.category === 'Container Types' ? 'Select container types' : 'Only for the Container Types category'" /></div>
-              <div><span class="lbl">Container Size</span><app-multi-select [options]="sizes" [(value)]="draft.sizes" placeholder="Select sizes" /></div>
-              <div [class.locked]="draft.category !== 'Movement Categories'" [attr.aria-disabled]="draft.category !== 'Movement Categories'"><span class="lbl">Movement Category</span><app-multi-select [options]="movements" [(value)]="draft.movements" [placeholder]="draft.category === 'Movement Categories' ? 'Select movement categories' : 'Only for the Movement Categories category'" /></div>
-              <div [class.locked]="draft.category !== 'Special Handling'" [attr.aria-disabled]="draft.category !== 'Special Handling'"><span class="lbl">Special Handling</span><app-multi-select [options]="handling" [(value)]="draft.handling" [placeholder]="draft.category === 'Special Handling' ? 'Select special handling' : 'Only for the Special Handling category'" />
-                <p class="mt-1.5 text-xs text-[#5a758d]">Attributes combine — e.g. 40 FT + High Cube + Reefer + Import Loaded.</p></div>
-              <div><span class="lbl">Applicable Yard Blocks *</span><app-multi-select [options]="areas" prefix="Block " [disabled]="fullBlocks()" [(value)]="draft.areas" (valueChange)="onBlocksChange()" [invalid]="!!errors().areas" placeholder="Select blocks" />
+              <div><label class="lbl" for="rc">{{ 'TASKS.RULE_CATEGORY' | translate }} *</label>
+                <app-dropdown [options]="categoryOptions()" [value]="draft.category" (valueChange)="setCategory($event)" [fullWidth]="true" />
+                <p class="mt-1.5 text-xs text-[#5a758d]">{{ 'TASKS.ONLY_SELECTED_CAT_HINT' | translate }}</p></div>
+              <div><label class="lbl" for="rd">{{ 'COMMON.DESCRIPTION' | translate }}</label>
+                <textarea id="rd" name="description" rows="2" class="field" [(ngModel)]="draft.description" [placeholder]="'TASKS.SHORT_DESCRIPTION' | translate"></textarea></div>
+              <div [class.locked]="draft.category !== 'Container Types'" [attr.aria-disabled]="draft.category !== 'Container Types'"><span class="lbl">{{ 'TASKS.CONTAINER_TYPE' | translate }}</span><app-multi-select [options]="containerTypes" [(value)]="draft.containerTypes" [placeholder]="(draft.category === 'Container Types' ? 'TASKS.SELECT_CONTAINER_TYPES' : 'TASKS.ONLY_FOR_CT_CAT') | translate" /></div>
+              <div><span class="lbl">{{ 'TASKS.CONTAINER_SIZE' | translate }}</span><app-multi-select [options]="sizes" [(value)]="draft.sizes" [placeholder]="'TASKS.SELECT_SIZES' | translate" /></div>
+              <div [class.locked]="draft.category !== 'Movement Categories'" [attr.aria-disabled]="draft.category !== 'Movement Categories'"><span class="lbl">{{ 'TASKS.MOVEMENT_CATEGORY' | translate }}</span><app-multi-select [options]="movements" [(value)]="draft.movements" [placeholder]="(draft.category === 'Movement Categories' ? 'TASKS.SELECT_MOVEMENT_CATS' : 'TASKS.ONLY_FOR_MC_CAT') | translate" /></div>
+              <div [class.locked]="draft.category !== 'Special Handling'" [attr.aria-disabled]="draft.category !== 'Special Handling'"><span class="lbl">{{ 'TASKS.SPECIAL_HANDLING' | translate }}</span><app-multi-select [options]="handling" [(value)]="draft.handling" [placeholder]="(draft.category === 'Special Handling' ? 'TASKS.SELECT_SPECIAL_HANDLING' : 'TASKS.ONLY_FOR_SH_CAT') | translate" />
+                <p class="mt-1.5 text-xs text-[#5a758d]">{{ 'TASKS.ATTRIBUTES_COMBINE_HINT' | translate }}</p></div>
+              <div><span class="lbl">{{ 'TASKS.APPLICABLE_YARD_BLOCKS' | translate }} *</span><app-multi-select [options]="areas" [prefix]="('YARD.BLOCK' | translate) + ' '" [disabled]="fullBlocks()" [(value)]="draft.areas" (valueChange)="onBlocksChange()" [invalid]="!!errors().areas" [placeholder]="'TASKS.SELECT_BLOCKS' | translate" />
                 @if (errors().areas) {<p class="err">{{ errors().areas }}</p>}</div>
               <!-- Ground slots per block: one number per selected block; the total is their sum -->
               @if (draft.areas.length) {
                 <div>
-                  <span class="lbl" title="How many ground positions (squares on the map) this rule reserves in each block">Ground Slots per Block *</span>
+                  <span class="lbl" [title]="'TASKS.GROUND_SLOTS_PER_BLOCK_TIP' | translate">{{ 'TASKS.GROUND_SLOTS_PER_BLOCK' | translate }} *</span>
                   <div class="flex flex-col gap-2">
                     @for (b of draft.areas; track b) {
                       <div class="flex items-center gap-3 rounded-xl border border-[#d6e0eb] bg-[#f6f9fc] px-3 py-2">
-                        <label class="w-20 shrink-0 text-sm font-bold text-[#062746]" [for]="'bs-' + b">Block {{ b }}</label>
+                        <label class="w-20 shrink-0 text-sm font-bold text-[#062746]" [for]="'bs-' + b">{{ 'YARD.BLOCK' | translate }} {{ b }}</label>
                         <input [id]="'bs-' + b" [name]="'bs-' + b" type="number" min="0" step="1" class="field !h-9 !w-24" [ngModel]="(draft.grids?.[b] ?? []).length" (ngModelChange)="pickBlock(b, $event)" />
-                        <span class="text-xs text-[#5a758d]">of {{ freeIn(b) }} available</span>
+                        <span class="text-xs text-[#5a758d]">{{ 'TASKS.OF_AVAILABLE' | translate:{ count: freeIn(b) } }}</span>
                       </div>
                     }
                   </div>
                 </div>
               }
               <div class="grid grid-cols-2 gap-3">
-                <div><span class="lbl">Ground Slots Allotted</span>
+                <div><span class="lbl">{{ 'TASKS.GROUND_SLOTS_ALLOTTED' | translate }}</span>
                   <div class="field flex items-center bg-[#f6f9fc] font-bold" [class.bad]="errors().slots" aria-live="polite">{{ draft.slots }}</div>
-                  <p class="mt-1 text-[11px] text-[#5a758d]">Total of all blocks</p>
+                  <p class="mt-1 text-[11px] text-[#5a758d]">{{ 'TASKS.TOTAL_ALL_BLOCKS' | translate }}</p>
                   @if (errors().slots) {<p class="err">{{ errors().slots }}</p>}</div>
-                <div><label class="lbl" for="rp">Priority</label>
-                  <app-dropdown [options]="priorityOptions" [value]="draft.priority" (valueChange)="draft.priority = $event" [fullWidth]="true" /></div>
+                <div><label class="lbl" for="rp">{{ 'COMMON.PRIORITY' | translate }}</label>
+                  <app-dropdown [options]="priorityOptions()" [value]="draft.priority" (valueChange)="draft.priority = $event" [fullWidth]="true" /></div>
               </div>
               <div class="flex items-center justify-between rounded-xl border border-[#d6e0eb] bg-[#f6f9fc] px-4 py-3">
-                <div><div class="text-sm font-bold">Rule Status</div><div class="text-xs text-[#5a758d]">{{ draft.active ? 'Active — applied during allocation' : 'Inactive — ignored during allocation' }}</div></div>
-                <button type="button" class="sw" [class.on]="draft.active" role="switch" [attr.aria-checked]="draft.active" aria-label="Rule status" (click)="draft.active = !draft.active"></button>
+                <div><div class="text-sm font-bold">{{ 'TASKS.RULE_STATUS' | translate }}</div><div class="text-xs text-[#5a758d]">{{ (draft.active ? 'TASKS.ACTIVE_APPLIED_ALLOC' : 'TASKS.INACTIVE_IGNORED_ALLOC') | translate }}</div></div>
+                <button type="button" class="sw" [class.on]="draft.active" role="switch" [attr.aria-checked]="draft.active" [attr.aria-label]="'TASKS.RULE_STATUS' | translate" (click)="draft.active = !draft.active"></button>
               </div>
             </div>
             <footer class="flex justify-end gap-2 border-t border-[#d6e0eb] p-4">
-              <button type="button" class="btn-ghost h-10 cursor-pointer rounded-xl px-4 text-sm" (click)="closeDrawer()">Cancel</button>
-              <button type="submit" class="btn-yellow h-10 cursor-pointer rounded-xl px-5 text-sm disabled:opacity-60" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save Rule' }}</button>
+              <button type="button" class="btn-ghost h-10 cursor-pointer rounded-xl px-4 text-sm" (click)="closeDrawer()">{{ 'COMMON.CANCEL' | translate }}</button>
+              <button type="submit" class="btn-yellow h-10 cursor-pointer rounded-xl px-5 text-sm disabled:opacity-60" [disabled]="saving()">{{ (saving() ? 'COMMON.SAVING' : 'TASKS.SAVE_RULE') | translate }}</button>
             </footer>
           </section>
 
           <!-- Right: the real yard map, shown from the start -->
           <section class="card p-5 md:sticky md:top-20">
                   <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div><div class="lbl !mb-0">Ground slots on the yard map</div>
-                      <p class="text-xs text-[#5a758d]">Choose a block on the left to highlight it here. Each block gets the number of slots you enter for it, empty ones first; click a square to add or remove it yourself.</p></div>
+                    <div><div class="lbl !mb-0">{{ 'TASKS.GROUND_SLOTS_ON_MAP' | translate }}</div>
+                      <p class="text-xs text-[#5a758d]">{{ 'TASKS.GROUND_SLOTS_MAP_HINT' | translate }}</p></div>
                     <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5a758d]">
-                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#0072B2] bg-[#0072B2]/15"></i>Empty</span>
-                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#ef4444] bg-[#ef4444]/70"></i>Occupied</span>
-                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm bg-[#facc15]"></i>Selected</span>
-                      <button type="button" class="btn-ghost h-8 cursor-pointer rounded-lg px-3 text-xs" (click)="autoPick()">Auto-select</button>
+                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#0072B2] bg-[#0072B2]/15"></i>{{ 'YARD.EMPTY' | translate }}</span>
+                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm border-2 border-[#ef4444] bg-[#ef4444]/70"></i>{{ 'YARD.OCCUPIED' | translate }}</span>
+                      <span class="inline-flex items-center gap-1.5"><i class="h-3 w-3 rounded-sm bg-[#facc15]"></i>{{ 'TASKS.SELECTED' | translate }}</span>
+                      <button type="button" class="btn-ghost h-8 cursor-pointer rounded-lg px-3 text-xs" (click)="autoPick()">{{ 'TASKS.AUTO_SELECT' | translate }}</button>
                     </div>
                   </div>
                   <app-block-map style="--map-h: min(62vh, 620px)" [slots]="yardSlots()" [blocks]="draft.areas" [selected]="draft.grids ?? {}" [taken]="takenByOthers()" (toggled)="toggleCell($event.block, $event.id)" />
@@ -263,14 +265,14 @@ const blank = (): Draft => ({
                     @for (b of draft.areas; track b) {
                       <div class="rounded-lg border border-[#d6e0eb] bg-[#f6f9fc] px-2.5 py-1.5 text-xs text-[#3d5670]">
                         <div class="flex flex-wrap items-center gap-2">
-                          <b class="text-[#062746]">Block {{ b }}</b>
-                          {{ (draft.grids?.[b] ?? []).length }} selected · {{ emptyIn(b) }} empty · {{ cellsOf()[b].length - emptyIn(b) }} occupied
-                          <button type="button" class="font-bold text-[#0d477e] hover:underline" (click)="clearBlock(b)">Clear</button>
+                          <b class="text-[#062746]">{{ 'YARD.BLOCK' | translate }} {{ b }}</b>
+                          {{ (draft.grids?.[b] ?? []).length }} {{ 'TASKS.SELECTED_LOWER' | translate }} · {{ emptyIn(b) }} {{ 'YARD.EMPTY_LOWER' | translate }} · {{ cellsOf()[b].length - emptyIn(b) }} {{ 'YARD.OCCUPIED_LOWER' | translate }}
+                          <button type="button" class="font-bold text-[#0d477e] hover:underline" (click)="clearBlock(b)">{{ 'COMMON.CLEAR' | translate }}</button>
                         </div>
                         <!-- Parking locations of the selected slots (sent to the backend with the rule) -->
                         @if (locations(draft.grids?.[b]); as locs) {
                           @if (locs.length) {
-                            <div class="mt-1.5 flex flex-wrap gap-1" aria-label="Parking locations">
+                            <div class="mt-1.5 flex flex-wrap gap-1" [attr.aria-label]="'TASKS.PARKING_LOCATIONS' | translate">
                               @for (l of locs; track l) {<span class="rounded bg-[#facc15]/30 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#062746]">{{ l }}</span>}
                             </div>
                           }
@@ -287,10 +289,10 @@ const blank = (): Draft => ({
     @if (drawer(); as d) {
       @if (d.mode === 'view') {
       <div class="scrim" (click)="closeDrawer()"></div>
-      <aside class="drawer narrow" role="dialog" aria-modal="true" [attr.aria-label]="d.mode === 'view' ? 'Rule details' : d.mode === 'edit' ? 'Edit rule' : 'Add rule'">
+      <aside class="drawer narrow" role="dialog" aria-modal="true" [attr.aria-label]="(d.mode === 'view' ? 'TASKS.RULE_DETAILS' : d.mode === 'edit' ? 'TASKS.EDIT_RULE' : 'TASKS.ADD_RULE') | translate">
         <header class="flex items-center justify-between bg-[#062746] px-5 py-4 text-white">
-          <h2 class="text-lg font-extrabold">{{ d.mode === 'view' ? 'Rule Details' : d.mode === 'edit' ? 'Edit Rule' : 'Add Rule' }}</h2>
-          <button type="button" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full hover:bg-white/15" aria-label="Close" (click)="closeDrawer()"><span class="material-icons">close</span></button>
+          <h2 class="text-lg font-extrabold">{{ (d.mode === 'view' ? 'TASKS.RULE_DETAILS' : d.mode === 'edit' ? 'TASKS.EDIT_RULE' : 'TASKS.ADD_RULE') | translate }}</h2>
+          <button type="button" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full hover:bg-white/15" [attr.aria-label]="'COMMON.CLOSE' | translate" (click)="closeDrawer()"><span class="material-icons">close</span></button>
         </header>
 
         @if (d.mode === 'view' && viewing(); as r) {
@@ -298,53 +300,53 @@ const blank = (): Draft => ({
             <div class="flex items-center gap-3">
               <span class="ico" [class]="'t-' + r.tone"><span class="material-icons-outlined ">{{ r.icon }}</span></span>
               <div class="min-w-0 flex-1"><h3 class="text-lg font-extrabold text-[#062746]">{{ r.name }}</h3><p class="text-sm text-[#5a758d]">{{ r.description }}</p></div>
-              <span class="pill" [class]="r.active ? 'on' : 'off'">{{ r.active ? 'Active' : 'Inactive' }}</span>
+              <span class="pill" [class]="r.active ? 'on' : 'off'">{{ (r.active ? 'STATUS.ACTIVE' : 'STATUS.INACTIVE') | translate }}</span>
             </div>
-            <section><h4 class="lbl">Rule information</h4>
+            <section><h4 class="lbl">{{ 'TASKS.RULE_INFORMATION' | translate }}</h4>
               <dl class="grid grid-cols-2 gap-3 text-sm">
-                <div><dt class="text-xs text-[#5a758d]">Rule ID</dt><dd class="font-semibold">{{ r.id }}</dd></div>
-                <div><dt class="text-xs text-[#5a758d]">Category</dt><dd class="font-semibold">{{ r.category }}</dd></div>
+                <div><dt class="text-xs text-[#5a758d]">{{ 'TASKS.RULE_ID' | translate }}</dt><dd class="font-semibold">{{ r.id }}</dd></div>
+                <div><dt class="text-xs text-[#5a758d]">{{ 'YARD.CATEGORY' | translate }}</dt><dd class="font-semibold">{{ r.category }}</dd></div>
               </dl>
             </section>
-            <section><h4 class="lbl">Container classification conditions</h4>
+            <section><h4 class="lbl">{{ 'TASKS.CONTAINER_CLASS_CONDITIONS' | translate }}</h4>
               <div class="space-y-2 text-sm">
                 @for (c of conditions(r); track c.label) {
-                  <div class="flex flex-wrap items-center gap-1.5"><span class="w-32 text-xs text-[#5a758d]">{{ c.label }}</span>
-                    @for (v of c.values; track v) {<span class="tag">{{ v }}</span>} @empty {<span class="text-[#5a758d]">Any</span>}
+                  <div class="flex flex-wrap items-center gap-1.5"><span class="w-32 text-xs text-[#5a758d]">{{ c.label | translate }}</span>
+                    @for (v of c.values; track v) {<span class="tag">{{ v }}</span>} @empty {<span class="text-[#5a758d]">{{ 'COMMON.ANY' | translate }}</span>}
                   </div>
                 }
               </div>
-              <p class="mt-2 text-xs text-[#5a758d]">A container matches when it has all the attributes listed across these rows.</p>
+              <p class="mt-2 text-xs text-[#5a758d]">{{ 'TASKS.MATCHES_ALL_ATTRS_HINT' | translate }}</p>
             </section>
-            <section><h4 class="lbl">Applicable yard blocks</h4><div class="flex flex-wrap gap-1.5">@for (a of r.areas; track a) {<span class="tag">Block {{ a }}</span>}</div></section>
+            <section><h4 class="lbl">{{ 'TASKS.APPLICABLE_YARD_BLOCKS' | translate }}</h4><div class="flex flex-wrap gap-1.5">@for (a of r.areas; track a) {<span class="tag">{{ 'YARD.BLOCK' | translate }} {{ a }}</span>}</div></section>
             @if (gridBlocks(r).length) {
-              <section><h4 class="lbl">Ground slots on the block map</h4>
+              <section><h4 class="lbl">{{ 'TASKS.GROUND_SLOTS_BLOCK_MAP' | translate }}</h4>
                 <app-block-map [slots]="yardSlots()" [blocks]="r.areas" [selected]="r.grids ?? {}" [readonly]="true" />
               </section>
-              <section><h4 class="lbl">Parking locations</h4>
+              <section><h4 class="lbl">{{ 'TASKS.PARKING_LOCATIONS' | translate }}</h4>
                 <div class="space-y-2 text-sm">
                   @for (b of gridBlocks(r); track b) {
-                    <div class="flex flex-wrap items-center gap-1.5"><span class="w-16 text-xs font-bold text-[#062746]">Block {{ b }}</span>
+                    <div class="flex flex-wrap items-center gap-1.5"><span class="w-16 text-xs font-bold text-[#062746]">{{ 'YARD.BLOCK' | translate }} {{ b }}</span>
                       @for (l of locations(r.grids?.[b]); track l) {<span class="tag font-mono">{{ l }}</span>}
                     </div>
                   }
                 </div>
               </section>
             }
-            <section><h4 class="lbl">Slot allocation</h4>
+            <section><h4 class="lbl">{{ 'TASKS.SLOT_ALLOCATION' | translate }}</h4>
               <div class="grid grid-cols-2 gap-3">
-                <div class="card p-3"><div class="text-2xl font-black text-[#0d477e]">{{ r.slots }}</div><div class="text-xs text-[#5a758d]">Ground slots allotted</div></div>
-                <div class="card p-3"><div class="text-2xl font-black text-[#0d477e]">{{ r.areas.length ? (r.slots / r.areas.length).toFixed(0) : 0 }}</div><div class="text-xs text-[#5a758d]">Avg. per block</div></div>
+                <div class="card p-3"><div class="text-2xl font-black text-[#0d477e]">{{ r.slots }}</div><div class="text-xs text-[#5a758d]">{{ 'TASKS.GROUND_SLOTS_ALLOTTED' | translate }}</div></div>
+                <div class="card p-3"><div class="text-2xl font-black text-[#0d477e]">{{ r.areas.length ? (r.slots / r.areas.length).toFixed(0) : 0 }}</div><div class="text-xs text-[#5a758d]">{{ 'TASKS.AVG_PER_BLOCK' | translate }}</div></div>
               </div>
             </section>
-            <section><h4 class="lbl">Priority</h4><span class="tag">{{ r.priority }}</span></section>
-            <section><h4 class="lbl">History</h4>
-              <p class="text-sm text-[#3d5670]">Created {{ fmt(r.created) }}</p><p class="text-sm text-[#3d5670]">Last updated {{ fmt(r.updated) }}</p>
+            <section><h4 class="lbl">{{ 'COMMON.PRIORITY' | translate }}</h4><span class="tag">{{ priorityKey(r.priority) | translate }}</span></section>
+            <section><h4 class="lbl">{{ 'COMMON.HISTORY' | translate }}</h4>
+              <p class="text-sm text-[#3d5670]">{{ 'COMMON.CREATED' | translate }} {{ fmt(r.created) }}</p><p class="text-sm text-[#3d5670]">{{ 'COMMON.LAST_UPDATED' | translate }} {{ fmt(r.updated) }}</p>
             </section>
           </div>
           <footer class="flex justify-end gap-2 border-t border-[#d6e0eb] p-4">
-            <button type="button" class="btn-ghost h-10 cursor-pointer rounded-xl px-4 text-sm" (click)="closeDrawer()">Close</button>
-            <button type="button" class="btn-navy h-10 cursor-pointer rounded-xl px-5 text-sm" (click)="openEdit(r)">Edit Rule</button>
+            <button type="button" class="btn-ghost h-10 cursor-pointer rounded-xl px-4 text-sm" (click)="closeDrawer()">{{ 'COMMON.CLOSE' | translate }}</button>
+            <button type="button" class="btn-navy h-10 cursor-pointer rounded-xl px-5 text-sm" (click)="openEdit(r)">{{ 'TASKS.EDIT_RULE' | translate }}</button>
           </footer>
         }
       </aside>
@@ -354,13 +356,13 @@ const blank = (): Draft => ({
     <!-- Delete confirmation -->
     @if (deleting(); as r) {
       <div class="scrim flex items-center justify-center p-4" (click)="deleting.set(null)">
-        <div class="card w-full max-w-sm p-6" role="alertdialog" aria-modal="true" aria-label="Confirm delete" (click)="$event.stopPropagation()">
+        <div class="card w-full max-w-sm p-6" role="alertdialog" aria-modal="true" [attr.aria-label]="'TASKS.CONFIRM_DELETE' | translate" (click)="$event.stopPropagation()">
           <span class="ico t-red mb-3"><span class="material-icons-outlined">delete</span></span>
-          <h2 class="text-lg font-extrabold text-[#062746]">Delete this rule?</h2>
-          <p class="mt-1 text-sm text-[#5a758d]">“{{ r.name }}” and its {{ r.slots }} slot allocation will be removed. This can't be undone.</p>
+          <h2 class="text-lg font-extrabold text-[#062746]">{{ 'TASKS.DELETE_THIS_RULE_Q' | translate }}</h2>
+          <p class="mt-1 text-sm text-[#5a758d]">{{ 'TASKS.DELETE_RULE_BODY' | translate:{ name: r.name, slots: r.slots } }}</p>
           <div class="mt-5 flex justify-end gap-2">
-            <button type="button" class="btn-ghost h-10 cursor-pointer rounded-xl px-4 text-sm" (click)="deleting.set(null)">Cancel</button>
-            <button type="button" class="h-10 cursor-pointer rounded-xl bg-[#d23c3c] px-5 text-sm font-bold text-white hover:bg-[#b93030]" (click)="confirmDelete()">Delete</button>
+            <button type="button" class="btn-ghost h-10 cursor-pointer rounded-xl px-4 text-sm" (click)="deleting.set(null)">{{ 'COMMON.CANCEL' | translate }}</button>
+            <button type="button" class="h-10 cursor-pointer rounded-xl bg-[#d23c3c] px-5 text-sm font-bold text-white hover:bg-[#b93030]" (click)="confirmDelete()">{{ 'COMMON.DELETE' | translate }}</button>
           </div>
         </div>
       </div>
@@ -371,6 +373,7 @@ export class RulesComponent {
   readonly store = inject(RulesStore);
   private readonly toast = inject(TaskNotifier);
   private readonly yard = inject(YardMapService);
+  private readonly i18n = inject(LocalizationService);
 
   constructor() {
     this.store.load();
@@ -406,11 +409,11 @@ export class RulesComponent {
   readonly fullBlocks = computed(() => {
     const taken = this.takenByOthers();
     const out: Record<string, string> = {};
-    for (const [b, cells] of Object.entries(this.cellsOf())) if (cells.length && cells.every((c) => taken[c.id])) out[b] = 'All slots assigned to other rules';
+    for (const [b, cells] of Object.entries(this.cellsOf())) if (cells.length && cells.every((c) => taken[c.id])) out[b] = this.i18n.translate('TASKS.ALL_SLOTS_ASSIGNED_OTHER_RULES');
     return out;
   });
 
-  readonly categoryOptions = CATEGORIES.map((c) => ({ value: c, label: c }));
+  readonly categoryOptions = computed(() => CATEGORIES.map((c) => ({ value: c, label: this.i18n.translate(this.categoryKey(c)) })));
   /** Rule Category picks which one of Container Type / Movement Category / Special Handling can be filled; the others are cleared. */
   setCategory(c: string): void {
     this.draft.category = c as RuleCategory;
@@ -420,16 +423,36 @@ export class RulesComponent {
   }
   readonly categories = CATEGORIES;
   // Dropdown lists: GET /rules/options and GET /yard/blocks (the built-in lists until those answer).
-  get priorityOptions() { return this.store.options().priorities.map((p) => ({ value: p, label: p })); }
+  readonly priorityOptions = computed(() =>
+    this.store.options().priorities.map((p) => ({ value: p, label: this.i18n.translate(this.priorityKey(p)) }))
+  );
   get areas() { return this.store.blocks(); }
   get containerTypes() { return this.store.options().containerTypes; }
   get sizes() { return this.store.options().sizes; }
   get movements() { return this.store.options().movements; }
   get handling() { return this.store.options().handling; }
   readonly tabs: { id: Tab; label: string }[] = [
-    { id: 'all', label: 'All Rules' }, { id: 'types', label: 'Container Types' }, { id: 'movements', label: 'Movement Categories' },
-    { id: 'handling', label: 'Special Handling' },
+    { id: 'all', label: 'TASKS.ALL_RULES' }, { id: 'types', label: 'TASKS.CONTAINER_TYPES' }, { id: 'movements', label: 'TASKS.MOVEMENT_CATEGORIES' },
+    { id: 'handling', label: 'TASKS.SPECIAL_HANDLING' },
   ];
+
+  categoryKey(c: string): string {
+    switch (c) {
+      case 'Container Types': return 'TASKS.CONTAINER_TYPES';
+      case 'Movement Categories': return 'TASKS.MOVEMENT_CATEGORIES';
+      case 'Special Handling': return 'TASKS.SPECIAL_HANDLING';
+      default: return c;
+    }
+  }
+
+  priorityKey(p: string): string {
+    switch (p) {
+      case 'High': return 'COMMON.HIGH';
+      case 'Medium': return 'COMMON.MEDIUM';
+      case 'Low': return 'COMMON.LOW';
+      default: return p;
+    }
+  }
 
   readonly tab = signal<Tab>('all');
   readonly search = signal('');
@@ -483,8 +506,8 @@ export class RulesComponent {
 
   conditions(r: Rule): { label: string; values: string[] }[] {
     return [
-      { label: 'Container type', values: r.containerTypes }, { label: 'Size', values: r.sizes },
-      { label: 'Movement', values: r.movements }, { label: 'Special handling', values: r.handling },
+      { label: 'TASKS.CONTAINER_TYPE', values: r.containerTypes }, { label: 'TASKS.SIZE', values: r.sizes },
+      { label: 'TASKS.MOVEMENT', values: r.movements }, { label: 'TASKS.SPECIAL_HANDLING', values: r.handling },
     ];
   }
 
@@ -584,12 +607,12 @@ export class RulesComponent {
     const slots = Number(d.slots);
     const e: ReturnType<typeof this.errors> = {};
     const editId = this.drawer()?.mode === 'edit' ? this.drawer()?.id : undefined;
-    if (!name) e.name = 'Rule name is required.';
-    else if (this.store.rules().some((r) => r.id !== editId && r.name.toLowerCase() === name.toLowerCase())) e.name = 'A rule with this name already exists.';
-    if (!d.areas.length) e.areas = 'Select at least one block.';
-    if (!Number.isInteger(slots) || slots < 0) e.slots = 'Enter a whole number, 0 or more.';
+    if (!name) e.name = this.i18n.translate('TASKS.RULE_NAME_REQUIRED');
+    else if (this.store.rules().some((r) => r.id !== editId && r.name.toLowerCase() === name.toLowerCase())) e.name = this.i18n.translate('TASKS.RULE_NAME_EXISTS');
+    if (!d.areas.length) e.areas = this.i18n.translate('TASKS.SELECT_AT_LEAST_ONE_BLOCK');
+    if (!Number.isInteger(slots) || slots < 0) e.slots = this.i18n.translate('TASKS.ENTER_WHOLE_NUMBER');
     this.errors.set(e);
-    if (Object.keys(e).length) return void this.toast.show('Please fix the highlighted fields.', 'error');
+    if (Object.keys(e).length) return void this.toast.show(this.i18n.translate('TASKS.FIX_HIGHLIGHTED_FIELDS'), 'error');
 
     const grids = Object.fromEntries(d.areas.map((b) => [b, d.grids?.[b] ?? []]));
     const clean: Draft = { ...d, name, description: d.description.trim(), slots, grids };
@@ -597,13 +620,13 @@ export class RulesComponent {
     (editId ? this.store.update(editId, clean) : this.store.create(clean)).subscribe({
       next: () => {
         this.saving.set(false);
-        this.toast.show(`Rule “${name}” ${editId ? 'updated' : 'created'}.`);
+        this.toast.show(this.i18n.translate(editId ? 'TASKS.RULE_UPDATED' : 'TASKS.RULE_CREATED', { name }));
         this.closeDrawer();
         this.store.load();
       },
       error: (err) => {
         this.saving.set(false);
-        const why = apiError(err, 'The rule could not be saved.');
+        const why = apiError(err, this.i18n.translate('TASKS.RULE_SAVE_FAILED'));
         if (err?.status === 409) this.errors.update((x) => ({ ...x, name: why }));
         this.toast.show(why, 'error');
       },
@@ -615,16 +638,16 @@ export class RulesComponent {
   private act(call: ReturnType<RulesStore['remove']>, done: string, kind: 'success' | 'info' = 'success', after?: () => void): void {
     call.subscribe({
       next: () => { this.toast.show(done, kind); after?.(); this.store.load(); this.store.loadAllocations(); }, // a deleted rule frees its slots
-      error: (err) => this.toast.show(apiError(err, 'The change could not be saved.'), 'error'),
+      error: (err) => this.toast.show(apiError(err, this.i18n.translate('TASKS.SAVE_CHANGE_FAILED')), 'error'),
     });
   }
   duplicate(r: Rule): void {
     this.menuId.set('');
-    this.act(this.store.duplicate(r.id), `“${r.name}” duplicated (the copy is inactive).`);
+    this.act(this.store.duplicate(r.id), this.i18n.translate('TASKS.RULE_DUPLICATED', { name: r.name }));
   }
   toggleActive(r: Rule): void {
     this.menuId.set('');
-    this.act(this.store.setActive(r.id, !r.active), `“${r.name}” ${r.active ? 'deactivated' : 'activated'}.`, r.active ? 'info' : 'success');
+    this.act(this.store.setActive(r.id, !r.active), this.i18n.translate(r.active ? 'TASKS.RULE_DEACTIVATED' : 'TASKS.RULE_ACTIVATED', { name: r.name }), r.active ? 'info' : 'success');
   }
   askDelete(r: Rule): void {
     this.menuId.set('');
@@ -634,6 +657,6 @@ export class RulesComponent {
     const r = this.deleting();
     if (!r) return;
     this.deleting.set(null);
-    this.act(this.store.remove(r.id), `Rule “${r.name}” deleted.`, 'success', () => { if (this.drawer()?.id === r.id) this.closeDrawer(); });
+    this.act(this.store.remove(r.id), this.i18n.translate('TASKS.RULE_DELETED', { name: r.name }), 'success', () => { if (this.drawer()?.id === r.id) this.closeDrawer(); });
   }
 }

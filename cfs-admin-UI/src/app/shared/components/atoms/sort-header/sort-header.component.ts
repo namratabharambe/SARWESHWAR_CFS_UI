@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { SortDir, nextSort, parseSort } from 'shared/utils/table-sort.util';
+import { SortDir, nextSort, parseSort } from 'shared/utility/table-sort.util';
 
 /**
  * A sortable column header: up / down arrows on the LEFT of the label. Click sorts by this column; click again

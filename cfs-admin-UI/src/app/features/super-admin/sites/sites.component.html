@@ -1,0 +1,137 @@
+<app-sa-page-header
+  [crumbs]="['NAV.HOME' | translate, 'SUPER_ADMIN.ADMINISTRATION' | translate, 'SUPER_ADMIN.NAV_SITES' | translate]"
+  [title]="'SUPER_ADMIN.SITE_ADMIN' | translate"
+  [subtitle]="'SUPER_ADMIN.SITE_ADMIN_SUB' | translate">
+  <button type="button" class="btn btn--primary" (click)="openForm(null)"><span class="material-icons">add</span>{{ 'SUPER_ADMIN.ADD_SITE' | translate }}</button>
+</app-sa-page-header>
+
+<section class="cards" [attr.aria-label]="'SUPER_ADMIN.SITE_SUMMARY' | translate">
+  <app-sa-stat-card [label]="'SUPER_ADMIN.TOTAL_SITES' | translate" [value]="'' + counts().total" icon="account_balance" tone="blue" [sub]="trend().total" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.ACTIVE_SITES' | translate" [value]="'' + counts().active" icon="location_on" tone="green" [sub]="trend().active" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.INACTIVE_SITES' | translate" [value]="'' + counts().inactive" icon="pause_circle" tone="orange" [sub]="trend().none" subTone="neutral" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.TOTAL_LOCATIONS' | translate" [value]="'' + counts().locations" icon="domain" tone="purple" [sub]="trend().locations" />
+</section>
+
+<div class="toolbar" role="search">
+  <label class="search">
+    <span class="material-icons-outlined">search</span>
+    <input type="search" [value]="search()" (input)="setSearch($any($event.target).value)" [placeholder]="'SUPER_ADMIN.SEARCH_SITES_PH' | translate" [attr.aria-label]="'SUPER_ADMIN.SEARCH_SITES' | translate" />
+    <button type="button" class="clr" (click)="setSearch('')" [attr.aria-label]="'COMMON.CLEAR_SEARCH' | translate"><span class="material-icons">close</span></button>
+  </label>
+  <label class="select">
+    <select (change)="setStatus($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_STATUS' | translate">
+      <option value="" [selected]="!status()">{{ 'COMMON.ALL_STATUSES' | translate }}</option>
+      @for (s of statuses; track s) { <option [value]="s" [selected]="s === status()">{{ statusKey(s) | translate }}</option> }
+    </select>
+  </label>
+  <label class="select">
+    <select (change)="setRegion($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_REGION' | translate">
+      <option value="" [selected]="!region()">{{ 'SUPER_ADMIN.ALL_REGIONS' | translate }}</option>
+      @for (r of regions; track r) { <option [value]="r" [selected]="r === region()">{{ r }}</option> }
+    </select>
+  </label>
+  <label class="select">
+    <select (change)="setCountry($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_COUNTRY' | translate">
+      <option value="" [selected]="!country()">{{ 'SUPER_ADMIN.ALL_COUNTRIES' | translate }}</option>
+      @for (c of countries; track c) { <option [value]="c" [selected]="c === country()">{{ c }}</option> }
+    </select>
+  </label>
+  <button type="button" class="reset" (click)="reset()" [disabled]="!hasFilters()" [title]="'COMMON.RESET_FILTERS' | translate" [attr.aria-label]="'COMMON.RESET_FILTERS' | translate"><span class="material-icons">restart_alt</span></button>
+</div>
+
+<div class="layout">
+  <section class="panel">
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>{{ 'SUPER_ADMIN.TENANT' | translate }}</th><th>{{ 'SITES.SITE_NAME' | translate }}</th><th>{{ 'SITES.SITE_CODE' | translate }}</th><th>{{ 'COMMON.LOCATION' | translate }}</th><th>{{ 'SITES.REGION' | translate }}</th><th>{{ 'COMMON.COUNTRY' | translate }}</th><th>{{ 'COMMON.STATUS' | translate }}</th><th class="act">{{ 'COMMON.ACTIONS' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (g of pageGroups(); track g.tenant) {
+           @for (s of g.sites; track s.id; let first = $first) {
+            <tr [class.grp-start]="first" [class.is-sel]="detailId() === s.id" (click)="openDetail(s)">
+              @if (first) {
+                <td class="tenant" [attr.rowspan]="g.sites.length">
+                  <div class="t-card">
+                    <app-sa-tenant-logo [name]="g.tenant" [size]="36" />
+                    <div>
+                      <strong>{{ g.tenant }}</strong>
+                      <span class="count">{{ g.sites.length }} {{ (g.sites.length === 1 ? 'SUPER_ADMIN.SITE_SINGULAR' : 'SUPER_ADMIN.SITE_PLURAL') | translate }}</span>
+                    </div>
+                  </div>
+                </td>
+              }
+              <td>
+                <div class="who">
+                  <span class="av av--{{ s.hue }}"><span class="material-icons-outlined">{{ s.icon }}</span></span>
+                  <div>
+                    <button type="button" class="name" (click)="openDetail(s); $event.stopPropagation()">{{ s.name }}</button>
+                    <small>{{ s.type }}</small>
+                  </div>
+                </div>
+              </td>
+              <td>{{ s.code }}</td>
+              <td>{{ s.location }}</td>
+              <td>{{ s.region }}</td>
+              <td>{{ s.country }}</td>
+              <td><app-sa-status-badge [label]="statusKey(s.status) | translate" [tone]="tone[s.status]" /></td>
+              <td class="act" (click)="$event.stopPropagation()">
+                <button type="button" class="dots" (click)="openMenu($event, s)" aria-haspopup="menu"
+                  [attr.aria-expanded]="menu()?.site?.id === s.id" [attr.aria-label]="'SUPER_ADMIN.ACTIONS_FOR' | translate:{ name: s.name }">
+                  <span class="material-icons">more_vert</span>
+                </button>
+              </td>
+            </tr>
+           }
+          } @empty {
+            <tr><td colspan="8" class="empty">{{ 'SUPER_ADMIN.NO_SITES_MATCH' | translate }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-sa-pager [page]="currentPage()" [pageCount]="pageCount()" [size]="pageSize()" [sizes]="pageSizes" [text]="rangeText()"
+      (pageChange)="page.set($event)" (sizeChange)="setPageSize($event)" />
+  </section>
+
+  @if (detail(); as d) {
+    <app-sa-drawer [label]="'SITES.SITE_DETAILS' | translate" (closed)="detailId.set(null)">
+        <app-sa-site-drawer [site]="d" [(tab)]="tab" (closed)="detailId.set(null)" (edit)="openForm(d)" (map)="mapFor.set(d)"
+        (locationAdded)="addLocation($event)" (userAssigned)="assignUser($event)" />
+    </app-sa-drawer>
+  }
+</div>
+
+@if (menu(); as m) {
+  <div class="menu" role="menu" [style.top.px]="m.top" [style.right.px]="m.right" (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem" (click)="openDetail(m.site)"><span class="material-icons-outlined">visibility</span>{{ 'COMMON.VIEW_DETAILS' | translate }}</button>
+    <button type="button" role="menuitem" (click)="openForm(m.site)"><span class="material-icons-outlined">edit</span>{{ 'SITES.EDIT_SITE' | translate }}</button>
+    <button type="button" role="menuitem" (click)="openDetail(m.site, 'locations')"><span class="material-icons-outlined">location_on</span>{{ 'SUPER_ADMIN.MANAGE_LOCATIONS' | translate }}</button>
+    <button type="button" role="menuitem" (click)="openDetail(m.site, 'users')"><span class="material-icons-outlined">group</span>{{ 'SUPER_ADMIN.MANAGE_USERS' | translate }}</button>
+    <button type="button" role="menuitem" (click)="askStatus(m.site)"><span class="material-icons-outlined">toggle_on</span>{{ 'SUPER_ADMIN.MANAGE_STATUS' | translate }}</button>
+  </div>
+}
+
+@if (form(); as f) {
+  <app-sa-site-form [site]="f.site" [existingCodes]="existingCodes()" (saved)="save($event)" (closed)="form.set(null)" />
+}
+
+@if (confirm(); as c) {
+  <app-sa-status-dialog [name]="c.name" [current]="c.status" [options]="statuses" (saved)="setSiteStatus(c.id, $event)" (cancelled)="confirm.set(null)" />
+}
+
+@if (mapFor(); as m) {
+  <app-sa-modal [title]="'SUPER_ADMIN.SITE_MAP_TITLE' | translate:{ name: m.name }" [subtitle]="m.location" [width]="520" (closed)="mapFor.set(null)">
+    <div class="map" role="img" [attr.aria-label]="'SUPER_ADMIN.SITE_MAP_ARIA' | translate:{ name: m.name }">
+      <svg viewBox="0 0 400 220" aria-hidden="true">
+        <rect width="400" height="220" fill="#e8eff6" />
+        <g stroke="#cbd8e6" stroke-width="1"><path d="M0 55H400M0 110H400M0 165H400M100 0V220M200 0V220M300 0V220" /></g>
+        <path d="M0 180C80 150 140 190 220 150S340 120 400 140" fill="none" stroke="#9db8d3" stroke-width="10" />
+        <circle cx="200" cy="100" r="9" fill="#ef4444" /><circle cx="200" cy="100" r="3" fill="#fff" />
+      </svg>
+    </div>
+    <p class="map-note">{{ 'SUPER_ADMIN.SITE_MAP_NOTE' | translate }}</p>
+    <ng-container footer><button type="button" class="btn" (click)="mapFor.set(null)">{{ 'COMMON.CLOSE' | translate }}</button></ng-container>
+  </app-sa-modal>
+}

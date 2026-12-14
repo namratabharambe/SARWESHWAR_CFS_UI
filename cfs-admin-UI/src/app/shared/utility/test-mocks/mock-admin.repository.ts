@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { of, Observable } from 'rxjs';
-import { Client, Site, Role, User } from 'core/models/admin.models';
+import { Client, Site, Role, User } from 'shared/types/admin/admin.interface';
 
 export class MockAdminRepository {
   public readonly availableClients = computed<any[]>(() =>

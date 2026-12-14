@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ContainerNoDirective, cleanContainerNo } from 'shared/directives/container-no.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { InventoryApiService, pick } from 'shared/services/inventory-api.service';
 import { HOLD_TYPES } from '../inventory/inventory-detail.data';
 import { CUSTOMS_HOLD_TYPE, CustomsHold, CustomsHoldService, holdError } from './customs-hold.service';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 
 /** ISO 6346 container number: 4 letters + 7 digits. */
 export const CONTAINER_NO = /^[A-Z]{4}\d{7}$/;
@@ -40,7 +41,7 @@ type Tab = 'Active' | 'Released' | 'All';
 @Component({
   selector: 'app-customs-holds',
   standalone: true,
-  imports: [NgClass, FormsModule, RouterLink, ContainerNoDirective],
+  imports: [FormsModule, RouterLink, ContainerNoDirective, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './customs-holds.component.html',
   styleUrl: './customs-holds.component.scss',
@@ -51,6 +52,7 @@ export class CustomsHoldsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly tabs: Tab[] = ['Active', 'Released', 'All'];
   public readonly holdTypes = HOLD_TYPES;
@@ -63,10 +65,10 @@ export class CustomsHoldsComponent implements OnInit {
     const k = this.store.summary();
     const v = (n: number | undefined) => (k ? n ?? 0 : '…');
     return [
-      { label: 'On Hold', value: v(k?.onHold), icon: 'lock', tone: 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400' },
-      { label: 'Held over 48h', value: v(k?.heldOver48h), icon: 'schedule', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400' },
-      { label: 'Held Today', value: v(k?.heldToday), icon: 'add_circle_outline', tone: 'bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400' },
-      { label: 'Released Today', value: v(k?.releasedToday), icon: 'lock_open', tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' },
+      { key: 'onHold', label: 'CUSTOMS.KPI_ON_HOLD', value: v(k?.onHold), icon: 'lock', tone: 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400' },
+      { key: 'heldOver48h', label: 'CUSTOMS.KPI_HELD_OVER_48H', value: v(k?.heldOver48h), icon: 'schedule', tone: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400' },
+      { key: 'heldToday', label: 'CUSTOMS.KPI_HELD_TODAY', value: v(k?.heldToday), icon: 'add_circle_outline', tone: 'bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400' },
+      { key: 'releasedToday', label: 'CUSTOMS.KPI_RELEASED_TODAY', value: v(k?.releasedToday), icon: 'lock_open', tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' },
     ];
   });
 
@@ -94,7 +96,12 @@ export class CustomsHoldsComponent implements OnInit {
   public readonly range = computed(() => {
     const { page, pageSize } = this.store.query();
     const total = this.store.total();
-    return total ? `${(page - 1) * pageSize + 1}–${Math.min(total, page * pageSize)} of ${total}` : '';
+    if (!total) return '';
+    return this.i18n.translate('CUSTOMS.PAGING_RANGE', {
+      start: (page - 1) * pageSize + 1,
+      end: Math.min(total, page * pageSize),
+      total,
+    });
   });
   public goPage(p: number): void {
     if (p >= 1 && p <= this.pages() && p !== this.page()) this.store.load({ page: p });
@@ -191,13 +198,13 @@ export class CustomsHoldsComponent implements OnInit {
         this.tab.set('Active');
         this.store.load({ status: 'Active' });
         this.store.loadSummary();
-        this.say(`${h.containerNo} is now on hold (${h.ref}).`);
+        this.say(this.i18n.translate('CUSTOMS.TOAST_HELD', { containerNo: h.containerNo, ref: h.ref }));
         if (this.route.snapshot.queryParamMap.keys.length) void this.router.navigate([], { queryParams: {}, replaceUrl: true });
       },
       // 400 bad number, 403 not a customs officer, 404 not in the yard here, 409 already on this type of hold
       error: (e) => {
         this.saving.set(false);
-        this.formError.set(holdError(e, 'The hold could not be created.'));
+        this.formError.set(holdError(e, this.i18n.translate('CUSTOMS.CREATE_FAILED')));
       },
     });
   }
@@ -223,12 +230,12 @@ export class CustomsHoldsComponent implements OnInit {
         this.releaseBusy.set(false);
         this.releasing.set(null);
         this.refresh();
-        this.say(`Hold ${h.ref} released. ${h.containerNo} is free to move.`);
+        this.say(this.i18n.translate('CUSTOMS.TOAST_RELEASED', { ref: h.ref, containerNo: h.containerNo }));
       },
       // 403 not a customs officer, 404 not found here, 409 already released (the list is refreshed to show it)
       error: (e) => {
         this.releaseBusy.set(false);
-        this.releaseError.set(holdError(e, 'The hold could not be released.'));
+        this.releaseError.set(holdError(e, this.i18n.translate('CUSTOMS.RELEASE_FAILED')));
         if ((e as { status?: number })?.status === 409) this.refresh();
       },
     });

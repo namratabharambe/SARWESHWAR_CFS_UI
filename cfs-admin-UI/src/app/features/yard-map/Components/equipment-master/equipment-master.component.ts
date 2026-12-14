@@ -14,7 +14,7 @@ import {
 import { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { EquipmentStore } from './equipment.store';
-import { apiError } from '../../../tasks/task-store';
+import { apiError } from 'app/features/tasks/task-store';
 import {
   EquipmentRecord,
   DeviceHealth,
@@ -25,6 +25,8 @@ import {
 
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { DeleteConfirmationModalComponent, SuccessNotificationModalComponent } from 'shared/components/molecules';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 type FilterTabKey =
   | 'All'
@@ -45,6 +47,7 @@ type FilterTabKey =
     PaginationComponent,
     DeleteConfirmationModalComponent,
     SuccessNotificationModalComponent,
+    TranslatePipe,
   ],
   templateUrl: './equipment-master.component.html',
   styleUrls: ['./equipment-master.component.scss'],
@@ -59,6 +62,7 @@ export class EquipmentMasterComponent {
 
   // The page on screen: GET /equipment?Page=N&PageSize=10 (reloads on page / size change and after add / edit / delete).
   private readonly store = inject(EquipmentStore);
+  private readonly i18n = inject(LocalizationService);
   public readonly equipmentList = signal<EquipmentRecord[]>([]);
   public readonly total = signal(0);
   private pageSub?: Subscription;
@@ -71,7 +75,7 @@ export class EquipmentMasterComponent {
       this.pageSub?.unsubscribe();
       this.pageSub = this.store.page(page, size).subscribe({
         next: (r) => (this.equipmentList.set(r.items), this.total.set(r.total)),
-        error: (err) => this.showToast(apiError(err, 'Equipment could not be loaded.')),
+        error: (err) => this.showToast(apiError(err, this.i18n.translate('YARD.EQUIP_LOAD_FAILED'))),
       });
     });
   });
@@ -255,10 +259,12 @@ export class EquipmentMasterComponent {
     const call = editing ? this.store.save(editing, rec) : this.store.add(rec);
     call.subscribe({
       next: () => {
-        this.showToast(editing ? `Equipment ${rec.equipmentId} updated successfully` : `New equipment ${rec.equipmentId} added successfully`);
+        this.showToast(
+          this.i18n.translate(editing ? 'YARD.EQUIP_UPDATED' : 'YARD.EQUIP_ADDED', { id: rec.equipmentId ?? '' })
+        );
         this.isModalOpen.set(false);
       },
-      error: (err) => this.showToast(apiError(err, 'The equipment could not be saved.')),
+      error: (err) => this.showToast(apiError(err, this.i18n.translate('YARD.EQUIP_SAVE_FAILED'))),
     });
   }
 
@@ -280,13 +286,31 @@ export class EquipmentMasterComponent {
     this.store.remove(target.id).subscribe({
       next: () => {
         this.equipmentToDelete.set(null);
-        this.deleteSuccessItem.set({ name: target.equipmentId, type: 'Equipment' });
+        this.deleteSuccessItem.set({ name: target.equipmentId, type: this.i18n.translate('YARD.EQUIPMENT_SINGLE') });
       },
       error: (err) => {
         this.equipmentToDelete.set(null);
-        this.showToast(apiError(err, 'The equipment could not be removed.'));
+        this.showToast(apiError(err, this.i18n.translate('YARD.EQUIP_REMOVE_FAILED')));
       },
     });
+  }
+
+  public equipStatusKey(status: string): string {
+    switch (status) {
+      case 'Active': return 'STATUS.ACTIVE';
+      case 'In Service': return 'YARD.STATUS_IN_SERVICE';
+      case 'Maintenance': return 'YARD.STATUS_MAINTENANCE';
+      default: return 'STATUS.OFFLINE';
+    }
+  }
+
+  public healthKey(health?: string): string {
+    switch (health) {
+      case 'Good': return 'YARD.HEALTH_GOOD';
+      case 'Warning': return 'YARD.HEALTH_WARNING';
+      case 'Critical': return 'YARD.HEALTH_CRITICAL';
+      default: return 'YARD.HEALTH_UNKNOWN';
+    }
   }
 
   private showToast(msg: string): void {

@@ -48,8 +48,8 @@
             type="button"
             class="btn-close-modal flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-500 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
             (click)="close.emit()"
-            title="Close dialog"
-            aria-label="Close dialog">
+            [title]="'COMMON.CLOSE_DIALOG' | translate"
+            [attr.aria-label]="'COMMON.CLOSE_DIALOG' | translate">
             ✕
           </button>
         </div>
@@ -71,11 +71,11 @@
           <!-- Row 1: 9 Columns -->
           <div class="form-row form-row-9 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-5 lg:grid-cols-9">
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Container No <span class="required-star text-rose-500 font-bold">*</span></label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }} <span class="required-star text-rose-500 font-bold">*</span></label>
               <input
                 type="text"
                 class="form-control uppercase-input h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs font-bold uppercase text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="CONTAINER NO"
+                [placeholder]="'GATE_EVENTS.CONTAINER_NO_PLACEHOLDER' | translate"
                 [ngModel]="containerNo()"
                 (ngModelChange)="containerNo.set($event)"
                 name="containerNo"
@@ -84,7 +84,7 @@
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">ISO Code <span class="required-star text-rose-500 font-bold">*</span></label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.ISO_CODE' | translate }} <span class="required-star text-rose-500 font-bold">*</span></label>
               <app-dropdown
                 [value]="isoCode()"
                 (valueChange)="isoCode.set($event)"
@@ -92,140 +92,140 @@
                 size="md"
                 [fullWidth]="true"
                 [searchable]="true"
-                placeholder="Select..." />
+                [placeholder]="'COMMON.SELECT_ELLIPSIS' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Size</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'FILTER.SIZE' | translate }}</label>
               <app-dropdown
                 [value]="size()"
                 (valueChange)="size.set($event)"
-                [options]="sizeOptions"
+                [options]="sizeOptions()"
                 size="md"
                 [fullWidth]="true"
-                placeholder="Select..." />
+                [placeholder]="'COMMON.SELECT_ELLIPSIS' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Tare Weight</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.TARE_WEIGHT' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Tare Weight"
+                [placeholder]="'GATE_EVENTS.TARE_WEIGHT' | translate"
                 [ngModel]="tareWeight()"
                 (ngModelChange)="tareWeight.set($event)"
                 name="tareWeight" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Type</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'FILTER.TYPE' | translate }}</label>
               <app-dropdown
                 [value]="type()"
                 (valueChange)="type.set($event)"
-                [options]="typeOptions"
+                [options]="typeOptions()"
                 size="md"
                 [fullWidth]="true"
-                placeholder="Select..." />
+                [placeholder]="'COMMON.SELECT_ELLIPSIS' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Cargo Type</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.CARGO_TYPE' | translate }}</label>
               <app-dropdown
                 [value]="cargoType()"
                 (valueChange)="cargoType.set($event)"
-                [options]="cargoTypeOptions"
+                [options]="cargoTypeOptions()"
                 size="md"
                 [fullWidth]="true"
-                placeholder="Select..." />
+                [placeholder]="'COMMON.SELECT_ELLIPSIS' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">JO Type</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.JO_TYPE' | translate }}</label>
               <app-dropdown
                 [value]="joType()"
                 (valueChange)="joType.set($event)"
-                [options]="joTypeOptions"
+                [options]="joTypeOptions()"
                 size="md"
                 [fullWidth]="true"
-                placeholder="Select..." />
+                [placeholder]="'COMMON.SELECT_ELLIPSIS' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">FCL/LCL</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.FCL_LCL_COMPACT' | translate }}</label>
               <app-dropdown
                 [value]="fclLcl()"
                 (valueChange)="fclLcl.set($event)"
                 [options]="fclLclOptions"
                 size="md"
                 [fullWidth]="true"
-                placeholder="Select..." />
+                [placeholder]="'COMMON.SELECT_ELLIPSIS' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Scan Type</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.SCAN_TYPE' | translate }}</label>
               <app-dropdown
                 [value]="scanType()"
                 (valueChange)="scanType.set($event)"
-                [options]="scanTypeOptions"
+                [options]="scanTypeOptions()"
                 size="md"
                 [fullWidth]="true"
                 align="right"
-                placeholder="Select..." />
+                [placeholder]="'COMMON.SELECT_ELLIPSIS' | translate" />
             </div>
           </div>
 
           <!-- Row 2: 5 Columns -->
           <div class="form-row form-row-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">OffLoad Location</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.OFFLOAD_LOCATION' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Gate In Type"
+                [placeholder]="'GATE_EVENTS.GATE_IN_TYPE' | translate"
                 [ngModel]="offloadLocation()"
                 (ngModelChange)="offloadLocation.set($event)"
                 name="offloadLocation" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Vessel Name/Via No</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.VESSEL_VIA_NO' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Vessel Name"
+                [placeholder]="'GATE_EVENTS.VESSEL_NAME' | translate"
                 [ngModel]="vesselName()"
                 (ngModelChange)="vesselName.set($event)"
                 name="vesselName" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Port Name</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.PORT_NAME' | translate }}</label>
               <app-dropdown
                 [value]="portName()"
                 (valueChange)="portName.set($event)"
                 [options]="portNameOptions"
                 size="md"
                 [fullWidth]="true"
-                placeholder="Select port" />
+                [placeholder]="'GATE_EVENTS.SELECT_PORT' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Shipping Line</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'FILTER.LINE' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Shipping Line"
+                [placeholder]="'FILTER.LINE' | translate"
                 [ngModel]="shippingLine()"
                 (ngModelChange)="shippingLine.set($event)"
                 name="shippingLine" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">IGM Seal</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.IGM_SEAL' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="IGM Seal"
+                [placeholder]="'GATE_EVENTS.IGM_SEAL' | translate"
                 [ngModel]="igmSeal()"
                 (ngModelChange)="igmSeal.set($event)"
                 name="igmSeal" />
@@ -235,44 +235,44 @@
           <!-- Row 3: 4 Columns -->
           <div class="form-row form-row-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Seal No. 1 <span class="required-star text-rose-500 font-bold">*</span></label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.SEAL_NO_1' | translate }} <span class="required-star text-rose-500 font-bold">*</span></label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Seal No 1"
+                [placeholder]="'GATE_EVENTS.SEAL_NO_1_PLACEHOLDER' | translate"
                 [ngModel]="sealNo1()"
                 (ngModelChange)="sealNo1.set($event)"
                 name="sealNo1" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Seal No. 2</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.SEAL_NO_2' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Seal No 2"
+                [placeholder]="'GATE_EVENTS.SEAL_NO_2_PLACEHOLDER' | translate"
                 [ngModel]="sealNo2()"
                 (ngModelChange)="sealNo2.set($event)"
                 name="sealNo2" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Custom Seal No.</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.CUSTOM_SEAL_NO' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Custom Seal No."
+                [placeholder]="'GATE_EVENTS.CUSTOM_SEAL_NO' | translate"
                 [ngModel]="customSealNo()"
                 (ngModelChange)="customSealNo.set($event)"
                 name="customSealNo" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Customer Name</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.CUSTOMER_NAME' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="Customer Name"
+                [placeholder]="'GATE_EVENTS.CUSTOMER_NAME' | translate"
                 [ngModel]="customerName()"
                 (ngModelChange)="customerName.set($event)"
                 name="customerName" />
@@ -282,29 +282,29 @@
           <!-- Row 4: 5 Columns -->
           <div class="form-row form-row-5-uneven grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">EIR No.</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.EIR_NO' | translate }}</label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="EIR No."
+                [placeholder]="'GATE_EVENTS.EIR_NO' | translate"
                 [ngModel]="eirNo()"
                 (ngModelChange)="eirNo.set($event)"
                 name="eirNo" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">EIR Weight <span class="required-star text-rose-500 font-bold">*</span></label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.EIR_WEIGHT' | translate }} <span class="required-star text-rose-500 font-bold">*</span></label>
               <input
                 type="text"
                 class="form-control h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                placeholder="EIR Weight"
+                [placeholder]="'GATE_EVENTS.EIR_WEIGHT' | translate"
                 [ngModel]="eirWeight()"
                 (ngModelChange)="eirWeight.set($event)"
                 name="eirWeight" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">EIR Date & Time <span class="required-star text-rose-500 font-bold">*</span></label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.EIR_DATE_TIME' | translate }} <span class="required-star text-rose-500 font-bold">*</span></label>
               <app-date-picker
                 [value]="eirDateTime()"
                 (valueChange)="eirDateTime.set($event)"
@@ -315,44 +315,44 @@
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Location</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'TABLE.LOCATION' | translate }}</label>
               <app-dropdown
                 [value]="location()"
                 (valueChange)="location.set($event)"
                 [options]="locationOptions"
                 size="md"
                 [fullWidth]="true"
-                placeholder="Select location" />
+                [placeholder]="'GATE_EVENTS.SELECT_LOCATION' | translate" />
             </div>
 
             <div class="form-group flex flex-col gap-1 min-w-0">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Condition <span class="required-star text-rose-500 font-bold">*</span></label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.CONDITION' | translate }} <span class="required-star text-rose-500 font-bold">*</span></label>
               <app-dropdown
                 [value]="condition()"
                 (valueChange)="condition.set($event)"
-                [options]="conditionOptions"
+                [options]="conditionOptions()"
                 size="md"
                 [fullWidth]="true"
                 align="right"
-                placeholder="--Select--" />
+                [placeholder]="'GATE_EVENTS.SELECT_DASHED' | translate" />
             </div>
           </div>
 
           <!-- Row 5: Remarks, Attachment, Add Plus Button, and Door to Door -->
           <div class="form-row-actions flex flex-wrap items-end gap-3 pt-1">
             <div class="remarks-group flex flex-1 flex-col gap-1 min-w-[280px]">
-              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">Remarks</label>
+              <label class="form-label block text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'GATE_EVENTS.REMARKS' | translate }}</label>
               <div class="remarks-input-wrapper flex items-center gap-2">
                 <input
                   type="text"
                   class="form-control remarks-input h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
-                  placeholder="Remarks"
+                  [placeholder]="'GATE_EVENTS.REMARKS' | translate"
                   [ngModel]="remarks()"
                   (ngModelChange)="remarks.set($event)"
                   name="remarks" />
 
                 <!-- Paperclip Attachment Button -->
-                <label class="btn-attachment flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700" title="Attach Document" aria-label="Attach Document">
+                <label class="btn-attachment flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700" [title]="'GATE_EVENTS.ATTACH_DOCUMENT' | translate" [attr.aria-label]="'GATE_EVENTS.ATTACH_DOCUMENT' | translate">
                   <input type="file" class="hidden" (change)="handleAttachment($event)" />
                   <svg class="paperclip-icon h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path
@@ -365,8 +365,8 @@
                   type="button"
                   class="btn-add-plus flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm transition-all hover:bg-blue-700 active:scale-95"
                   (click)="addItemToTable()"
-                  title="Add to table"
-                  aria-label="Add entry to table">
+                  [title]="'GATE_EVENTS.ADD_TO_TABLE' | translate"
+                  [attr.aria-label]="'GATE_EVENTS.ADD_ENTRY_TO_TABLE' | translate">
                   <svg viewBox="0 0 24 24" fill="currentColor" class="h-5 w-5">
                     <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
                   </svg>
@@ -390,7 +390,7 @@
                   [ngModel]="doorToDoor()"
                   (ngModelChange)="doorToDoor.set($event)"
                   name="doorToDoor" />
-                <span>Door To Door</span>
+                <span>{{ 'GATE_EVENTS.DOOR_TO_DOOR' | translate }}</span>
               </label>
             </div>
           </div>
@@ -402,18 +402,18 @@
             <table class="purple-grid-table w-full min-w-[1050px] border-collapse text-left text-xs">
               <thead class="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/80">
                 <tr>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">ACTION</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">SCAN STATUS</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">DOOR TO DOOR</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">ISO CODE</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">PORT NAME</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">WEIGHT</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">REMARKS</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">SCAN TYPE</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">SCAN DATE TIME</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">CARGO TYPE</th>
-                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">UN NO.</th>
-                  <th class="px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">CLASS</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'TABLE.ACTION' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.SCAN_STATUS' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.DOOR_TO_DOOR' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.ISO_CODE' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.PORT_NAME' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.WEIGHT' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.REMARKS' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.SCAN_TYPE' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.SCAN_DATE_TIME' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.CARGO_TYPE' | translate }}</th>
+                  <th class="border-r border-slate-200/70 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:border-slate-700/50 dark:text-slate-400">{{ 'GATE_EVENTS.UN_NO' | translate }}</th>
+                  <th class="px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{{ 'GATE_EVENTS.CLASS' | translate }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -428,7 +428,7 @@
                             <polyline points="22,6 12,13 2,6" />
                           </svg>
                         </div>
-                        <p class="empty-state-text text-xs font-medium text-slate-500 dark:text-slate-400">No data available in table</p>
+                        <p class="empty-state-text text-xs font-medium text-slate-500 dark:text-slate-400">{{ 'GATE_EVENTS.NO_TABLE_DATA' | translate }}</p>
                       </div>
                     </td>
                   </tr>
@@ -441,7 +441,7 @@
                           type="button"
                           class="btn-table-action inline-flex items-center justify-center rounded p-1 text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/50"
                           (click)="removeTableItem(item.id)"
-                          title="Delete entry">
+                          [title]="'GATE_EVENTS.DELETE_ENTRY' | translate">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4">
                             <polyline points="3 6 5 6 21 6" />
                             <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
@@ -451,7 +451,7 @@
                       <td class="px-3 py-2.5">
                         <span class="status-pill status-pending inline-block rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">{{ item.scanStatus }}</span>
                       </td>
-                      <td class="px-3 py-2.5 text-xs text-slate-700 dark:text-slate-300">{{ item.doorToDoor ? 'Yes' : 'No' }}</td>
+                      <td class="px-3 py-2.5 text-xs text-slate-700 dark:text-slate-300">{{ (item.doorToDoor ? 'COMMON.YES' : 'COMMON.NO') | translate }}</td>
                       <td class="mono-cell px-3 py-2.5 font-mono text-xs font-semibold text-slate-900 dark:text-white">{{ item.isoCode }}</td>
                       <td class="px-3 py-2.5 text-xs text-slate-700 dark:text-slate-300">{{ item.portName }}</td>
                       <td class="mono-cell px-3 py-2.5 font-mono text-xs font-semibold text-slate-900 dark:text-white">{{ item.weight }}</td>
@@ -477,8 +477,8 @@
               type="button"
               class="btn-electric flex h-9.5 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-xs font-semibold text-white shadow-md shadow-blue-500/20 transition-all hover:bg-blue-700 active:scale-95"
               (click)="submitForm()"
-              title="Save & Submit Gate In"
-              aria-label="Save Gate In">
+              [title]="'GATE_EVENTS.SAVE_SUBMIT_GATE_IN' | translate"
+              [attr.aria-label]="'GATE_EVENTS.SAVE_GATE_IN' | translate">
               <svg viewBox="0 0 24 24" fill="currentColor" class="footer-icon-svg h-4 w-4">
                 <path
                   d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" />
@@ -492,7 +492,7 @@
               class="btn-action-reset flex h-9.5 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               (click)="resetForm()"
               [title]="'COMMON.RESET' | translate"
-              aria-label="Reset Form">
+              [attr.aria-label]="'GATE_EVENTS.RESET_FORM' | translate">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="footer-icon-svg h-4 w-4">
                 <path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8" />
                 <path d="M3 3v5h5" />
@@ -508,7 +508,7 @@
               class="btn-modal-cancel flex h-9.5 items-center justify-center rounded-xl border border-slate-300 bg-white px-4.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               (click)="close.emit()"
               [title]="'COMMON.CANCEL' | translate"
-              aria-label="Cancel">
+              [attr.aria-label]="'COMMON.CANCEL' | translate">
               <span>{{ 'COMMON.CANCEL' | translate }}</span>
             </button>
           </div>
@@ -517,16 +517,16 @@
         <!-- Copyright & Legal Footer Links -->
         <div class="legal-footer flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500">
           <div class="legal-left">
-            <span>© 2026 Sarveshwar CFS (Container Freight Station). All rights reserved.</span>
+            <span>{{ 'SHELL.COPYRIGHT' | translate }}</span>
           </div>
           <div class="legal-right flex items-center gap-2">
-            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">Help</a>
+            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">{{ 'SHELL.HELP' | translate }}</a>
             <span class="legal-sep text-slate-300 dark:text-slate-700">|</span>
-            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">Support</a>
+            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">{{ 'SHELL.SUPPORT' | translate }}</a>
             <span class="legal-sep text-slate-300 dark:text-slate-700">|</span>
-            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">Privacy</a>
+            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">{{ 'SHELL.PRIVACY' | translate }}</a>
             <span class="legal-sep text-slate-300 dark:text-slate-700">|</span>
-            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">Terms</a>
+            <a href="javascript:void(0)" class="legal-link text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400">{{ 'SHELL.TERMS' | translate }}</a>
           </div>
         </div>
       </div>

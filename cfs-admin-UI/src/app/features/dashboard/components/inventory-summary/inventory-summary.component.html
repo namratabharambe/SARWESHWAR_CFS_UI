@@ -10,7 +10,7 @@
         <h3 class="text-base font-bold text-slate-900 dark:text-white">
           {{ 'DASHBOARD.INVENTORY_SUMMARY' | translate }}
         </h3>
-        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">TEU volume & container type analytics</span>
+        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ 'DASHBOARD.TEU_VOLUME_SUBTITLE' | translate }}</span>
       </div>
     </div>
 
@@ -81,7 +81,7 @@
     <!-- Top 5 Container Types Horizontal Progress Bars -->
     <div class="flex flex-1 flex-col gap-2">
       <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-        Container Types Breakdown
+        {{ 'DASHBOARD.CONTAINER_TYPES_BREAKDOWN' | translate }}
       </span>
       <div class="flex flex-col gap-1.5">
         @for (item of data().topContainerTypes; track item.typeName) {
@@ -101,7 +101,7 @@
           </div>
         } @empty {
           <div class="py-2 text-center text-xs font-medium text-slate-400 dark:text-slate-500">
-            No container inventory data recorded
+            {{ 'DASHBOARD.NO_CONTAINER_INVENTORY' | translate }}
           </div>
         }
       </div>
@@ -111,7 +111,7 @@
     <div
       class="util-gauge-box flex cursor-pointer flex-col items-center justify-center pl-2 transition-transform duration-200 hover:scale-105">
       <span class="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-        Yard Utilization
+        {{ 'DASHBOARD.YARD_UTILIZATION' | translate }}
       </span>
       <div class="relative flex h-20 w-20 items-center justify-center">
         <svg class="h-full w-full -rotate-90 transform" viewBox="0 0 80 80">

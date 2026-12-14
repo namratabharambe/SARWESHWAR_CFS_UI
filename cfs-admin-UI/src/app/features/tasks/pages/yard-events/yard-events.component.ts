@@ -5,6 +5,8 @@ import { apiError } from '../../task-store';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
 import { GateCameraPhoto } from 'shared/components/molecules/gate-photo-strip/gate-photo-strip.component';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 /** One row of GET /yard-events, as the table shows it. */
 export interface YardEvent {
@@ -65,7 +67,7 @@ const fmt = (iso: string) => {
 @Component({
   selector: 'app-yard-events',
   standalone: true,
-  imports: [PaginationComponent, ImageViewerComponent],
+  imports: [PaginationComponent, ImageViewerComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -84,22 +86,22 @@ const fmt = (iso: string) => {
           <!-- Search: any text in the list (container, spot, device, sensor, event, time) -->
           <div class="relative flex min-w-[240px] max-w-md flex-1 items-center">
             <span class="material-icons-outlined pointer-events-none absolute left-3 text-base text-slate-400">search</span>
-            <input type="text" [value]="q()" (input)="setQuery($any($event.target).value)" placeholder="Search container, spot, device, sensor..." aria-label="Search yard events"
+            <input type="text" [value]="q()" (input)="setQuery($any($event.target).value)" [placeholder]="'TASKS.SEARCH_YARD_EVENTS' | translate" [attr.aria-label]="'TASKS.SEARCH_YARD_EVENTS_ARIA' | translate"
               class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
-            @if (q()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="setQuery('')" aria-label="Clear search">✕</button>}
+            @if (q()) {<button type="button" class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600" (click)="setQuery('')" [attr.aria-label]="'TASKS.CLEAR_SEARCH' | translate">✕</button>}
           </div>
           <div class="flex items-center gap-2">
             <!-- Filter: Detected = Pick / Drop -->
-            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">Detected
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">{{ 'TASKS.DETECTED' | translate }}
               <select class="h-9 cursor-pointer rounded-xl border px-3 text-xs font-semibold outline-none" [value]="detected()" (change)="setDetected($any($event.target).value)"
                 [class]="detected() ? 'border-brand bg-brand/10 text-brand' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'">
-                <option value="">All</option><option value="PICK">PICK</option><option value="DROP">DROP</option>
+                <option value="">{{ 'COMMON.ALL' | translate }}</option><option value="PICK">PICK</option><option value="DROP">DROP</option>
               </select>
             </label>
             @if (q() || detected()) {
-              <button type="button" (click)="setQuery(''); setDetected('')" class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">✕ Clear</button>
+              <button type="button" (click)="setQuery(''); setDetected('')" class="flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100">✕ {{ 'COMMON.CLEAR' | translate }}</button>
             }
-            <button type="button" class="btn flex items-center gap-1" (click)="reload()" title="Refresh"><span class="material-icons text-base" [class.animate-spin]="loading()">refresh</span>Refresh</button>
+            <button type="button" class="btn flex items-center gap-1" (click)="reload()" [title]="'COMMON.REFRESH' | translate"><span class="material-icons text-base" [class.animate-spin]="loading()">refresh</span>{{ 'COMMON.REFRESH' | translate }}</button>
           </div>
         </div>
 
@@ -109,10 +111,10 @@ const fmt = (iso: string) => {
           <table class="w-full text-left text-[13px] text-slate-800 dark:text-slate-200">
             <thead class="bg-slate-100 text-[13px] font-bold text-[#0f2851] dark:bg-slate-800/60 dark:text-slate-100">
               <tr>
-                <th class="whitespace-nowrap px-3 py-3">Time</th><th class="whitespace-nowrap px-3 py-3">Event</th><th class="whitespace-nowrap px-3 py-3">Container No.</th>
-                <th class="whitespace-nowrap px-3 py-3">Size</th><th class="whitespace-nowrap px-3 py-3">Parking Spot</th><th class="whitespace-nowrap px-3 py-3">Device</th>
-                <th class="whitespace-nowrap px-3 py-3">Sensor</th><th class="whitespace-nowrap px-3 py-3">Distance</th><th class="whitespace-nowrap px-3 py-3">Detected</th>
-                <th class="whitespace-nowrap px-3 py-3">GPS</th><th class="whitespace-nowrap px-3 py-3">Tier</th><th class="whitespace-nowrap px-3 py-3">Image</th>
+                <th class="whitespace-nowrap px-3 py-3">{{ 'TABLE.TIME' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.EVENT' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TABLE.CONTAINER_NO' | translate }}</th>
+                <th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.SIZE' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.PARKING_SPOT' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.DEVICE' | translate }}</th>
+                <th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.SENSOR' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.DISTANCE' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.DETECTED' | translate }}</th>
+                <th class="whitespace-nowrap px-3 py-3">{{ 'YARD.GPS' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'YARD.TIER' | translate }}</th><th class="whitespace-nowrap px-3 py-3">{{ 'TASKS.IMAGE' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -120,27 +122,27 @@ const fmt = (iso: string) => {
                 <tr [class]="i % 2 ? 'bg-slate-50 dark:bg-slate-800/30' : ''">
                   <td class="whitespace-nowrap px-3 py-2.5">{{ fmt(e.at) }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-semibold" [class]="e.status === 'DROP' ? 'text-amber-600' : 'text-sky-600'">{{ e.status || e.type }}</td>
-                  <td class="whitespace-nowrap px-3 py-2.5 font-mono font-bold">{{ e.container && e.container !== 'UNKNOWN' ? e.container : 'Unknown' }}</td>
+                  <td class="whitespace-nowrap px-3 py-2.5 font-mono font-bold">{{ e.container && e.container !== 'UNKNOWN' ? e.container : ('COMMON.UNKNOWN' | translate) }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.size || '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-mono">{{ e.spot || '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.device || '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.sensor || '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.distanceMm != null ? e.distanceMm + ' mm' : '—' }}</td>
-                  <td class="whitespace-nowrap px-3 py-2.5">{{ e.pickup ? 'Pickup' : e.drop ? 'Drop' : '—' }}</td>
+                  <td class="whitespace-nowrap px-3 py-2.5">{{ (e.pickup ? 'TASKS.TYPE_PICKUP' : e.drop ? 'TASKS.TYPE_DROP' : '') ? ((e.pickup ? 'TASKS.TYPE_PICKUP' : 'TASKS.TYPE_DROP') | translate) : '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs">{{ e.lat != null && e.lng != null ? e.lat.toFixed(6) + ', ' + e.lng.toFixed(6) : '—' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5">{{ e.tier || '—' }}</td>
                   <td class="px-3 py-2">
                     @if (e.image) {
                       <!-- Opens in the image viewer on this page, as on Gate Events -->
-                      <button type="button" class="relative block cursor-zoom-in" (click)="openImages(e)" [title]="'View ' + e.images.length + ' image' + (e.images.length === 1 ? '' : 's')">
-                        <img [src]="e.image" alt="Stacker camera" class="h-10 w-16 rounded object-cover" loading="lazy" />
+                      <button type="button" class="relative block cursor-zoom-in" (click)="openImages(e)" [title]="(e.images.length === 1 ? 'TASKS.VIEW_IMAGE_ONE' : 'TASKS.VIEW_IMAGES_MANY') | translate:{ count: e.images.length }">
+                        <img [src]="e.image" [alt]="'TASKS.STACKER_CAMERA' | translate" class="h-10 w-16 rounded object-cover" loading="lazy" />
                         @if (e.images.length > 1) {<span class="absolute -right-1 -top-1 rounded-full bg-slate-900/80 px-1 text-[9px] font-bold text-white">{{ e.images.length }}</span>}
                       </button>
                     } @else {<span class="text-slate-400">—</span>}
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="12" class="py-12 text-center text-slate-500">{{ loading() ? 'Loading yard events…' : q() || detected() ? 'No yard events match the search / filter.' : 'No yard events.' }}</td></tr>
+                <tr><td colspan="12" class="py-12 text-center text-slate-500">{{ (loading() ? 'TASKS.LOADING_YARD_EVENTS' : q() || detected() ? 'TASKS.NO_YARD_EVENTS_MATCH' : 'TASKS.NO_YARD_EVENTS') | translate }}</td></tr>
               }
             </tbody>
           </table>
@@ -152,13 +154,14 @@ const fmt = (iso: string) => {
 
         <!-- Same pager as the other lists: "Showing 1 to 30 of 5402 events", page numbers, Rows per page -->
         <app-pagination [totalItems]="totalItems()" [currentPage]="page()" [pageSize]="pageSize()" [pageSizeOptions]="[10, 30, 50, 100]"
-          itemLabel="events" (pageChange)="page.set($event)" (pageSizeChange)="setPageSize($event)" />
+          [itemLabel]="'TASKS.EVENTS_LOWER' | translate" (pageChange)="page.set($event)" (pageSizeChange)="setPageSize($event)" />
       </section>
     </div>
   `,
 })
 export class YardEventsComponent {
   private readonly api = inject(TaskApi);
+  private readonly i18n = inject(LocalizationService);
   readonly fmt = fmt;
   /** Rows per page (30 by default): page 1 = events 1-30, page 2 = 31-60, ... */
   readonly pageSize = signal(30);
@@ -231,7 +234,7 @@ export class YardEventsComponent {
             else { this.pageRows.set(list); this.apiTotal.set(r.total); }
             this.loading.set(false);
           },
-          error: (e) => { this.pageRows.set([]); this.loading.set(false); this.error.set(apiError(e, 'Yard events could not be loaded.')); },
+          error: (e) => { this.pageRows.set([]); this.loading.set(false); this.error.set(apiError(e, this.i18n.translate('TASKS.YARD_EVENTS_LOAD_FAILED'))); },
         });
       });
     });

@@ -1,5 +1,5 @@
 import { CompressionStream as NodeCompression, DecompressionStream as NodeDecompression } from 'node:stream/web';
-import { readCsv, readXlsx, writeXlsx } from 'shared/utils/xlsx';
+import { readCsv, readXlsx, writeXlsx } from 'shared/utility/xlsx';
 
 // The jsdom test page has no (De)CompressionStream (every browser does): use Node's.
 Object.assign(globalThis, { CompressionStream: (globalThis as any).CompressionStream ?? NodeCompression, DecompressionStream: (globalThis as any).DecompressionStream ?? NodeDecompression });

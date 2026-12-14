@@ -1,0 +1,123 @@
+<app-sa-page-header
+  [crumbs]="['NAV.HOME' | translate, 'SUPER_ADMIN.ADMINISTRATION' | translate, 'SUPER_ADMIN.NAV_TENANTS' | translate]"
+  [title]="'SUPER_ADMIN.TENANT_MGMT' | translate"
+  [subtitle]="'SUPER_ADMIN.TENANT_MGMT_SUB' | translate">
+  <button type="button" class="btn btn--primary" (click)="openForm('add')">
+    <span class="material-icons">add</span>{{ 'SUPER_ADMIN.ADD_TENANT' | translate }}
+  </button>
+</app-sa-page-header>
+
+@if (error()) { <p class="empty" role="alert">{{ error() }}</p> }
+
+<section class="cards" [attr.aria-label]="'SUPER_ADMIN.TENANT_SUMMARY' | translate">
+  <app-sa-stat-card [label]="'SUPER_ADMIN.TOTAL_TENANTS' | translate" [value]="'' + counts().total" icon="apartment" tone="blue" [sub]="trend().total" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.ACTIVE_TENANTS' | translate" [value]="'' + counts().active" icon="check_circle" tone="green" [sub]="trend().active" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.INACTIVE_TENANTS' | translate" [value]="'' + counts().inactive" icon="pause_circle" tone="blue" [sub]="trend().none" subTone="neutral" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.SUSPENDED_TENANTS' | translate" [value]="'' + counts().suspended" icon="block" tone="red" [sub]="trend().none" subTone="neutral" />
+</section>
+
+<div class="toolbar" role="search">
+  <label class="search">
+    <span class="material-icons-outlined">search</span>
+    <input type="search" [value]="search()" (input)="setSearch($any($event.target).value)"
+      [placeholder]="'SUPER_ADMIN.SEARCH_TENANTS_PH' | translate" [attr.aria-label]="'SUPER_ADMIN.SEARCH_TENANTS' | translate" />
+    <button type="button" class="clr" (click)="setSearch('')" [attr.aria-label]="'COMMON.CLEAR_SEARCH' | translate"><span class="material-icons">close</span></button>
+  </label>
+  <label class="select">
+    <select (change)="setStatus($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_STATUS' | translate">
+      <option value="" [selected]="!status()">{{ 'COMMON.ALL_STATUS' | translate }}</option>
+      @for (s of statuses; track s) { <option [value]="s" [selected]="s === status()">{{ statusKey(s) | translate }}</option> }
+    </select>
+  </label>
+  <label class="select">
+    <select (change)="setPlan($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_PLAN' | translate">
+      <option value="" [selected]="!plan()">{{ 'SUPER_ADMIN.ALL_PLANS' | translate }}</option>
+      @for (p of plans; track p) { <option [value]="p" [selected]="p === plan()">{{ p }}</option> }
+    </select>
+  </label>
+  <button type="button" class="reset" (click)="reset()" [disabled]="!hasFilters()" [title]="'COMMON.RESET_FILTERS' | translate" [attr.aria-label]="'COMMON.RESET_FILTERS' | translate"><span class="material-icons">restart_alt</span></button>
+</div>
+
+<section class="panel">
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ 'SUPER_ADMIN.TENANT_NAME' | translate }}</th><th>{{ 'CLIENTS.CODE' | translate }}</th><th>{{ 'SUPER_ADMIN.DOMAIN' | translate }}</th><th>{{ 'SUPER_ADMIN.PLAN' | translate }}</th><th>{{ 'SUPER_ADMIN.NAV_SITES' | translate }}</th><th>{{ 'NAV.USERS' | translate }}</th><th>{{ 'COMMON.STATUS' | translate }}</th>
+          <th>{{ 'SUPER_ADMIN.SUBSCRIPTION_END' | translate }}</th><th class="act">{{ 'COMMON.ACTIONS' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (t of rows(); track t.id) {
+          <tr [class.is-sel]="detailId() === t.id" (click)="openDetail(t)" [title]="'SUPER_ADMIN.CLICK_VIEW_TENANT' | translate">
+            <td>
+              <div class="who">
+                <app-sa-tenant-logo [name]="t.name" [size]="36" />
+                <div>
+                  <button type="button" class="name" (click)="openDetail(t); $event.stopPropagation()">{{ t.name }}</button>
+                  <small>{{ t.contactEmail }}</small>
+                </div>
+              </div>
+            </td>
+            <td>{{ t.code }}</td>
+            <td>{{ t.domain }}</td>
+            <td>@if (t.plan) { <span class="plan plan--{{ t.plan }}">{{ t.plan }}</span> } @else { <span class="dash">—</span> }</td>
+            <td>{{ t.sites }}</td>
+            <td>{{ t.users }}</td>
+            <td><app-sa-status-badge [label]="statusKey(t.status) | translate" [tone]="tone[t.status]" /></td>
+            <td>@if (t.subscriptionEnd) { {{ t.subscriptionEnd | date: 'dd MMM yyyy' }} } @else { <span class="dash">—</span> }</td>
+            <td class="act" (click)="$event.stopPropagation()">
+              <button type="button" class="dots" (click)="openMenu($event, t)" [attr.aria-expanded]="menu()?.tenant?.id === t.id"
+                aria-haspopup="menu" [attr.aria-label]="'SUPER_ADMIN.ACTIONS_FOR' | translate:{ name: t.name }">
+                <span class="material-icons">more_vert</span>
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="9" class="empty">{{ (loading() ? 'SUPER_ADMIN.LOADING_TENANTS' : 'SUPER_ADMIN.NO_TENANTS_MATCH') | translate }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <footer class="foot">
+    <span>{{ rangeText() }}</span>
+    <div class="pager">
+      <button type="button" (click)="page.set(currentPage() - 1)" [disabled]="currentPage() === 1" [attr.aria-label]="'PAGINATION.PREVIOUS_PAGE' | translate">
+        <span class="material-icons">chevron_left</span>
+      </button>
+      @for (p of pages(); track p) {
+        <button type="button" [class.on]="p === currentPage()" [attr.aria-current]="p === currentPage() ? 'page' : null" (click)="page.set(p)">{{ p }}</button>
+      }
+      <button type="button" (click)="page.set(currentPage() + 1)" [disabled]="currentPage() === pageCount()" [attr.aria-label]="'PAGINATION.NEXT_PAGE' | translate">
+        <span class="material-icons">chevron_right</span>
+      </button>
+      <select (change)="setPageSize($any($event.target).value)" [attr.aria-label]="'PAGINATION.ROWS_PER_PAGE' | translate">
+        @for (s of pageSizes; track s) { <option [value]="s" [selected]="s === pageSize()">{{ 'PAGINATION.PER_PAGE' | translate:{ count: s } }}</option> }
+      </select>
+    </div>
+  </footer>
+</section>
+
+@if (menu(); as m) {
+  <div class="menu" role="menu" [style.top.px]="m.top" [style.right.px]="m.right" (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem" (click)="openDetail(m.tenant)"><span class="material-icons-outlined">visibility</span>{{ 'COMMON.VIEW_DETAILS' | translate }}</button>
+    <button type="button" role="menuitem" (click)="openForm('edit', m.tenant)"><span class="material-icons-outlined">edit</span>{{ 'SUPER_ADMIN.EDIT_TENANT' | translate }}</button>
+    <button type="button" role="menuitem" (click)="manageSites()"><span class="material-icons-outlined">location_on</span>{{ 'SUPER_ADMIN.MANAGE_SITES' | translate }}</button>
+    <button type="button" role="menuitem" (click)="askToggle(m.tenant)"><span class="material-icons-outlined">toggle_on</span>{{ 'SUPER_ADMIN.MANAGE_STATUS' | translate }}</button>
+  </div>
+}
+
+@if (detail(); as d) {
+  <app-sa-drawer [label]="'SUPER_ADMIN.TENANT_DETAILS' | translate" (closed)="detailId.set(null)">
+    <app-sa-tenant-drawer [tenant]="d" (closed)="detailId.set(null)" (edit)="openForm('edit', d)" (manageSites)="manageSites()" (toggle)="askToggle(d)" />
+  </app-sa-drawer>
+}
+
+@if (form(); as f) {
+  <app-sa-tenant-form [mode]="f.mode" [tenant]="f.tenant" [existingCodes]="existingCodes()" (saved)="save($event)" (closed)="form.set(null)" />
+}
+
+@if (confirm(); as c) {
+  <app-sa-status-dialog [name]="c.name" [current]="c.status" [options]="statuses" (saved)="changeStatus(c, $event)" (cancelled)="confirm.set(null)" />
+}

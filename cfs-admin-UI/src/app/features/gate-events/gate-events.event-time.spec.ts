@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { ALL_EVENTS_FROM, GateEventsComponent } from './gate-events.component';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { uniqueVisits } from 'shared/utils/date-filter.util';
+import { uniqueVisits } from 'shared/utility/date-filter.util';
 
 /** "Gate Events – Filter by Event Time": GET /gate/visits?eventFrom=&eventTo= (events by capturedAt, counted and paged by event). */
 const FROM = '2026-12-06T18:30:00.000Z'; // 7 Dec 2026, India time

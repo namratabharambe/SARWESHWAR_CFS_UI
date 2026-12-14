@@ -1,7 +1,7 @@
 <div class="dashboard-card flex h-full flex-col p-4">
   <div class="mb-2 flex items-center justify-between gap-2">
-    <h3 class="card-title truncate">Yard Map (Live)</h3>
-    <button type="button" class="card-link cursor-pointer" (click)="navigateToYardMap()">View Larger</button>
+    <h3 class="card-title truncate">{{ 'DASHBOARD.YARD_MAP_LIVE' | translate }}</h3>
+    <button type="button" class="card-link cursor-pointer" (click)="navigateToYardMap()">{{ 'DASHBOARD.VIEW_LARGER' | translate }}</button>
   </div>
 
   <!-- Live Leaflet yard map (same geofences as the Yard Map page) -->
@@ -11,9 +11,9 @@
 
   <!-- Legend: map slots are colored by block type; occupied slots are filled stronger -->
   <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] font-semibold" style="color: var(--db-text-2)">
-    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#10b981]"></i>Import / Export</span>
-    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#0171fd]"></i>Empty Depot</span>
-    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#06b6d4]"></i>General</span>
-    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#f97316]"></i>Staging</span>
+    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#10b981]"></i>{{ 'DASHBOARD.LEGEND_IMPORT_EXPORT' | translate }}</span>
+    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#0171fd]"></i>{{ 'DASHBOARD.LEGEND_EMPTY_DEPOT' | translate }}</span>
+    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#06b6d4]"></i>{{ 'TABS.GENERAL' | translate }}</span>
+    <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-[#f97316]"></i>{{ 'DASHBOARD.LEGEND_STAGING' | translate }}</span>
   </div>
 </div>

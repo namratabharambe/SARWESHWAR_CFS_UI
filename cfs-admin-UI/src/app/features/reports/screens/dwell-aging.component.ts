@@ -1,9 +1,10 @@
-import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription, last } from 'rxjs';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
 import { TimeRangePickerComponent, filterWindow } from 'shared/components/molecules/date-picker/time-range-picker.component';
@@ -12,11 +13,11 @@ import { PaginationComponent } from 'shared/components/molecules/pagination/pagi
 import { InventoryApiService, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { Lifecycle, fmtDateTime, lifecycleOf, locationCode, oneRowPerStay } from 'shared/types/inventory/inventory-view';
-import { parseAnyDate } from 'shared/utils/date-filter.util';
-import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
-import { RpExportFormat, RpExportScope, RpPageComponent } from 'shared/components/rp/rp-page.component';
-import { RP_UI } from 'shared/components/rp/rp-widgets';
-import { downloadCsv, downloadExcel } from 'shared/components/rp/rp-export';
+import { parseAnyDate } from 'shared/utility/date-filter.util';
+import { DWELL_BUCKETS } from 'shared/utility/dwell-tiers';
+import { RpExportFormat, RpExportScope, RpPageComponent } from 'shared/components/organisms/rp/rp-page.component';
+import { RP_UI } from 'shared/components/organisms/rp/rp-widgets';
+import { downloadCsv, downloadExcel } from 'shared/components/organisms/rp/rp-export';
 
 export type DwellRangeFilter = 'All' | '0-3' | '4-7' | '8-15' | '16-30' | '15+' | '30+';
 export type ContainerReportSort =
@@ -87,7 +88,6 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
   selector: 'app-report-dwell-aging',
   standalone: true,
   imports: [
-    NgClass,
     FormsModule,
     RouterLink,
     RpPageComponent,
@@ -97,6 +97,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
     DropdownComponent,
     PaginationComponent,
     ...RP_UI,
+    TranslatePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
@@ -128,20 +129,20 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
   ],
   template: `
     <rp-page
-      title="Dwell Time & Aging Analysis"
+      [title]="'REPORTS.TAB_DWELL_AGING_TITLE' | translate"
       [exportable]="false">
 
       <!-- Two visuals, report-card style: share donut (2/5) + count per dwell bucket (3/5); they stack on smaller screens -->
       <section class="rp-grid" style="--cols: 5">
         <div class="rp-card rp-span-2 ag-card">
           <div class="rp-card-head">
-            <h3 class="rp-card-title">Container Aging Buckets</h3>
-            <span class="material-icons-outlined text-base" style="color: var(--rp-muted)" title="Containers in yard grouped by dwell days from gate-in date">info</span>
+            <h3 class="rp-card-title">{{ 'REPORTS.CONTAINER_AGING_BUCKETS' | translate }}</h3>
+            <span class="material-icons-outlined text-base" style="color: var(--rp-muted)" [title]="'REPORTS.AGING_BUCKETS_INFO' | translate">info</span>
           </div>
           <!-- Ring on top and legend under it in a narrow card; side by side when the card is wide -->
           <div class="ag-body">
             <div class="ag-donut">
-              <svg viewBox="0 0 42 42" role="img" [attr.aria-label]="buckets().total + ' containers by dwell days'">
+              <svg viewBox="0 0 42 42" role="img" [attr.aria-label]="buckets().total + ' ' + ('REPORTS.CONTAINERS_BY_DWELL_DAYS_LOWER' | translate)">
                 <circle cx="21" cy="21" r="15.915" fill="none" class="ag-track" stroke-width="5" />
                 @for (a of agingArcs(); track a.label) {
                   @if (a.dash > 0) {
@@ -152,7 +153,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
               </svg>
               <div class="ag-center">
                 <b>{{ (agHovered()?.count ?? buckets().total).toLocaleString('en-US') }}</b>
-                <span>{{ agHovered()?.label ?? 'Total Containers' }}</span>
+                <span>{{ agHovered()?.label ?? ('REPORTS.KPI_TOTAL_CONTAINERS' | translate) }}</span>
               </div>
             </div>
             <ul class="ag-legend">
@@ -169,17 +170,17 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
           </div>
         </div>
         <div class="rp-card rp-span-3 flex flex-col">
-          <div class="rp-card-head"><h3 class="rp-card-title">Containers by Dwell Days</h3><span class="text-xs font-semibold" style="color: var(--rp-muted)">Containers in yard</span></div>
+          <div class="rp-card-head"><h3 class="rp-card-title">{{ 'REPORTS.CONTAINERS_BY_DWELL_DAYS' | translate }}</h3><span class="text-xs font-semibold" style="color: var(--rp-muted)">{{ 'REPORTS.CONTAINERS_IN_YARD' | translate }}</span></div>
           <div class="flex flex-1 flex-col justify-center">
-            <rp-chart [labels]="buckets().labels" [bars]="agingBars()" [showLegend]="false" label="Containers by dwell days" />
+            <rp-chart [labels]="buckets().labels" [bars]="agingBars()" [showLegend]="false" [label]="'REPORTS.CONTAINERS_BY_DWELL_DAYS' | translate" />
           </div>
         </div>
       </section>
 
       <section class="rp-card">
         <div class="rp-card-head">
-          <h3 class="rp-card-title">Container Inventory</h3>
-          @if (!agingReady()) {<span class="rp-demo">Loading</span>}
+          <h3 class="rp-card-title">{{ 'REPORTS.CONTAINER_INVENTORY' | translate }}</h3>
+          @if (!agingReady()) {<span class="rp-demo">{{ 'COMMON.LOADING' | translate }}</span>}
         </div>
 
         <!-- Toolbar matching Inventory / Gate Operation table: Search on Left, Filters, Clear & Export on Right -->
@@ -190,15 +191,15 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
             </svg>
             <input
               type="text"
-              aria-label="Search container inventory"
+              [attr.aria-label]="'REPORTS.SEARCH_INVENTORY_ARIA' | translate"
               class="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-800 outline-none transition-all focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              placeholder="Search by Container No..."
+              [placeholder]="'REPORTS.SEARCH_BY_CONTAINER_PLACEHOLDER' | translate"
               [value]="searchQuery()"
               (input)="onSearchInput($any($event.target).value)" />
             @if (searchQuery()) {
               <button
                 type="button"
-                aria-label="Clear search"
+                [attr.aria-label]="'COMMON.CLEAR_SEARCH' | translate"
                 class="absolute right-2.5 cursor-pointer text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                 (click)="clearSearch()">✕</button>
             }
@@ -216,7 +217,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
               [class.border-slate-200]="!showFilters() && activeFilterCount() === 0"
               [class.text-slate-600]="!showFilters() && activeFilterCount() === 0">
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
-              <span>Filters</span>
+              <span>{{ 'COMMON.FILTERS' | translate }}</span>
               @if (activeFilterCount() > 0) {
                 <span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>
               }
@@ -226,11 +227,11 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
               <button
                 type="button"
                 (click)="clearFilters()"
-                title="Clear all filters"
-                aria-label="Clear all filters"
+                [title]="'COMMON.CLEAR_FILTERS' | translate"
+                [attr.aria-label]="'COMMON.CLEAR_FILTERS' | translate"
                 class="flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">
                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                <span>Clear</span>
+                <span>{{ 'COMMON.CLEAR' | translate }}</span>
               </button>
             }
 
@@ -242,11 +243,11 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
                 (click)="toggleExportMenu($event)"
                 aria-haspopup="menu"
                 [attr.aria-expanded]="showExportMenu()"
-                title="Export container inventory report">
+                [title]="'REPORTS.EXPORT_CONTAINER_INVENTORY_TITLE' | translate">
                 <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                   <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
                 </svg>
-                <span>Export</span>
+                <span>{{ 'COMMON.EXPORT' | translate }}</span>
                 <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showExportMenu()" viewBox="0 0 20 20" fill="currentColor">
                   <path d="M5 7l5 6 5-6z" />
                 </svg>
@@ -255,15 +256,15 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
               @if (showExportMenu()) {
                 <div
                   role="menu"
-                  aria-label="Export options"
+                  [attr.aria-label]="'REPORTS.EXPORT_OPTIONS' | translate"
                   (click)="$event.stopPropagation()"
                   class="rp-export-menu absolute right-0 z-50 mt-1.5 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
                   <div class="mb-2">
                     <div class="px-1.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      Data Option
+                      {{ 'REPORTS.DATA_OPTION' | translate }}
                     </div>
-                    <div class="flex flex-col gap-1" role="radiogroup" aria-label="Export data option">
-                      @for (opt of exportScopeOptions; track opt.id) {
+                    <div class="flex flex-col gap-1" role="radiogroup" [attr.aria-label]="'REPORTS.EXPORT_DATA_OPTION' | translate">
+                      @for (opt of exportScopeOptions(); track opt.id) {
                         <button
                           type="button"
                           role="menuitemradio"
@@ -291,9 +292,9 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
 
                   <div class="mb-2.5">
                     <div class="px-1.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      Format
+                      {{ 'REPORTS.FORMAT' | translate }}
                     </div>
-                    <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Export format">
+                    <div class="grid grid-cols-2 gap-1.5" role="radiogroup" [attr.aria-label]="'REPORTS.EXPORT_FORMAT_ARIA' | translate">
                       @for (fmt of exportFormatOptions; track fmt.id) {
                         <button
                           type="button"
@@ -326,7 +327,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
                     (click)="confirmTableExport()"
                     class="btn-confirm-export flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-brand-dark cursor-pointer">
                     <span class="material-icons-outlined text-sm">download</span>
-                    <span>Export {{ selectedExportScope() === 'all' ? 'All Data' : 'Current Data' }} ({{ selectedExportFormat() === 'excel' ? 'Excel' : 'CSV' }})</span>
+                    <span>{{ 'COMMON.EXPORT' | translate }} {{ (selectedExportScope() === 'all' ? 'REPORTS.ALL_DATA' : 'REPORTS.CURRENT_DATA') | translate }} ({{ selectedExportFormat() === 'excel' ? 'Excel' : 'CSV' }})</span>
                   </button>
                 </div>
               }
@@ -339,53 +340,53 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
           <div class="mb-3 rounded-xl border border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-[#0f172a]">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Sort by</label>
-                <app-dropdown [options]="sortOptions" [value]="draft().sort" (valueChange)="setDraft('sort', $event)" [fullWidth]="true" size="sm" />
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'REPORTS.SORT_BY' | translate }}</label>
+                <app-dropdown [options]="sortOptions()" [value]="draft().sort" (valueChange)="setDraft('sort', $event)" [fullWidth]="true" size="sm" />
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Container No</label>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'REPORTS.CONTAINER_NO' | translate }}</label>
                 <input
                   type="text"
-                  placeholder="e.g. MSCU1234567"
+                  [placeholder]="'REPORTS.CONTAINER_NO_PLACEHOLDER' | translate"
                   [ngModel]="draft().containerNo"
                   (ngModelChange)="setDraft('containerNo', $event)"
                   (keydown.enter)="applyDraft()"
                   class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Dwell (Days)</label>
-                <app-dropdown [options]="dwellRangeOptions" [value]="draft().dwellRange" (valueChange)="setDraft('dwellRange', $event)" [fullWidth]="true" size="sm" />
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'REPORTS.DWELL_DAYS' | translate }}</label>
+                <app-dropdown [options]="dwellRangeOptions()" [value]="draft().dwellRange" (valueChange)="setDraft('dwellRange', $event)" [fullWidth]="true" size="sm" />
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Yard Location</label>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'REPORTS.YARD_LOCATION' | translate }}</label>
                 <input
                   type="text"
-                  placeholder="e.g. A-12 or —"
+                  [placeholder]="'REPORTS.YARD_LOC_PLACEHOLDER' | translate"
                   [ngModel]="draft().yardLocation"
                   (ngModelChange)="setDraft('yardLocation', $event)"
                   (keydown.enter)="applyDraft()"
                   class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Status</label>
-                <app-dropdown [options]="statusOptions" [value]="draft().status" (valueChange)="setDraft('status', $event)" [fullWidth]="true" size="sm" />
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'COMMON.STATUS' | translate }}</label>
+                <app-dropdown [options]="statusOptions()" [value]="draft().status" (valueChange)="setDraft('status', $event)" [fullWidth]="true" size="sm" />
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Customer</label>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'COMMON.CUSTOMER' | translate }}</label>
                 <input
                   type="text"
-                  placeholder="e.g. Acme Imports"
+                  [placeholder]="'REPORTS.CUSTOMER_PLACEHOLDER' | translate"
                   [ngModel]="draft().customer"
                   (ngModelChange)="setDraft('customer', $event)"
                   (keydown.enter)="applyDraft()"
                   class="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Date</label>
-                <app-date-picker [value]="draft().date" (valueChange)="setDraft('date', $event)" placeholder="Select date" />
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'COMMON.DATE' | translate }}</label>
+                <app-date-picker [value]="draft().date" (valueChange)="setDraft('date', $event)" [placeholder]="'COMMON.SELECT_DATE' | translate" />
               </div>
               <div>
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Date range</label>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'REPORTS.DATE_RANGE' | translate }}</label>
                 <app-date-range-picker
                   [from]="draft().rangeFrom"
                   [to]="draft().rangeTo"
@@ -394,7 +395,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
               </div>
               <div>
                 <!-- Time range on the gate-in time, as on Inventory -->
-                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Time range</label>
+                <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'REPORTS.TIME_RANGE_LABEL' | translate }}</label>
                 <app-time-range-picker data-dwell-time-range [from]="draft().timeFrom" [to]="draft().timeTo"
                   (fromChange)="setDraft('timeFrom', $event)" (toChange)="setDraft('timeTo', $event)" />
               </div>
@@ -403,11 +404,11 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
               <button
                 type="button"
                 (click)="clearFilters()"
-                class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Reset</button>
+                class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">{{ 'COMMON.RESET' | translate }}</button>
               <button
                 type="button"
                 (click)="applyDraft()"
-                class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">Apply</button>
+                class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">{{ 'COMMON.APPLY' | translate }}</button>
             </div>
           </div>
         }
@@ -416,12 +417,12 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
           <table class="rp-table">
             <thead>
               <tr>
-                <th>Container No</th>
-                <th>Gate In</th>
-                <th>Dwell (Days)</th>
-                <th>Yard Location</th>
-                <th>Status</th>
-                <th>Customer</th>
+                <th>{{ 'REPORTS.CONTAINER_NO' | translate }}</th>
+                <th>{{ 'REPORTS.GATE_IN' | translate }}</th>
+                <th>{{ 'REPORTS.DWELL_DAYS' | translate }}</th>
+                <th>{{ 'REPORTS.YARD_LOCATION' | translate }}</th>
+                <th>{{ 'COMMON.STATUS' | translate }}</th>
+                <th>{{ 'COMMON.CUSTOMER' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -432,12 +433,12 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
                   <td class="font-mono font-bold" [style.color]="c.daysInYard > 7 ? '#d93025' : null">{{ c.daysInYard }}</td>
                   <td class="font-mono font-bold">{{ locationCode(c) }}</td>
                   <td>
-                    <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold" [ngClass]="lifecycleClass(lifecycleOf(c))">{{ lifecycleOf(c) }}</span>
+                    <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold" [class]="lifecycleClass(lifecycleOf(c))">{{ lifecycleOf(c) }}</span>
                   </td>
                   <td>{{ customerCha(c) }}</td>
                 </tr>
               } @empty {
-                <tr><td colspan="6" class="ctr">No containers found.</td></tr>
+                <tr><td colspan="6" class="ctr">{{ 'INVENTORY.NO_CONTAINERS_FOUND' | translate }}</td></tr>
               }
             </tbody>
           </table>
@@ -447,7 +448,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
           [currentPage]="currentPage()"
           [pageSize]="pageSize()"
           [pageSizeOptions]="[10, 25, 50]"
-          itemLabel="containers"
+          [itemLabel]="'INVENTORY.CONTAINERS_LOWER' | translate"
           (pageChange)="setPage($event)"
           (pageSizeChange)="setPageSize($event)" />
       </section>
@@ -457,6 +458,7 @@ function matchesDwellRange(age: number, range: DwellRangeFilter): boolean {
 export class DwellAgingComponent implements OnInit, OnDestroy {
   private readonly api = inject(InventoryApiService, { optional: true });
   private readonly auth = inject(AuthService, { optional: true });
+  private readonly i18n = inject(LocalizationService);
   private siteEffectInitialized = false;
   private summarySub?: Subscription;
   private containersSub?: Subscription;
@@ -492,10 +494,10 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
   public readonly showExportMenu = signal<boolean>(false);
   public readonly selectedExportScope = signal<RpExportScope>('current');
   public readonly selectedExportFormat = signal<RpExportFormat>('csv');
-  public readonly exportScopeOptions: readonly { id: RpExportScope; label: string }[] = [
-    { id: 'current', label: 'Current Data' },
-    { id: 'all', label: 'All Data' },
-  ];
+  public readonly exportScopeOptions = computed<readonly { id: RpExportScope; label: string }[]>(() => [
+    { id: 'current', label: this.i18n.translate('REPORTS.CURRENT_DATA') },
+    { id: 'all', label: this.i18n.translate('REPORTS.ALL_DATA') },
+  ]);
   public readonly exportFormatOptions: readonly { id: RpExportFormat; label: string; icon: string }[] = [
     { id: 'csv', label: 'CSV', icon: 'description' },
     { id: 'excel', label: 'Excel', icon: 'table_view' },
@@ -507,29 +509,29 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
   public readonly draft = signal<ContainerDraftFilter>({ ...DEFAULT_FILTER });
   public readonly showFilters = signal<boolean>(false);
 
-  public readonly sortOptions: { label: string; value: ContainerReportSort }[] = [
-    { label: 'Default', value: 'default' },
-    { label: 'Gate In: newest first', value: 'gatein-desc' },
-    { label: 'Gate In: oldest first', value: 'gatein-asc' },
-    { label: 'Dwell: high to low', value: 'dwell-desc' },
-    { label: 'Dwell: low to high', value: 'dwell-asc' },
-    { label: 'Container No: A–Z', value: 'container-asc' },
-    { label: 'Container No: Z–A', value: 'container-desc' },
-    { label: 'Yard Location', value: 'location-asc' },
-    { label: 'Customer', value: 'customer-asc' },
-  ];
+  public readonly sortOptions = computed<{ label: string; value: ContainerReportSort }[]>(() => [
+    { label: this.i18n.translate('COMMON.DEFAULT'), value: 'default' },
+    { label: this.i18n.translate('REPORTS.GATE_IN_NEWEST'), value: 'gatein-desc' },
+    { label: this.i18n.translate('REPORTS.GATE_IN_OLDEST'), value: 'gatein-asc' },
+    { label: this.i18n.translate('REPORTS.DWELL_HIGH_LOW'), value: 'dwell-desc' },
+    { label: this.i18n.translate('REPORTS.DWELL_LOW_HIGH'), value: 'dwell-asc' },
+    { label: this.i18n.translate('REPORTS.SORT_CONTAINER_AZ'), value: 'container-asc' },
+    { label: this.i18n.translate('REPORTS.SORT_CONTAINER_ZA'), value: 'container-desc' },
+    { label: this.i18n.translate('REPORTS.YARD_LOCATION'), value: 'location-asc' },
+    { label: this.i18n.translate('COMMON.CUSTOMER'), value: 'customer-asc' },
+  ]);
 
-  public readonly dwellRangeOptions: { label: string; value: DwellRangeFilter }[] = [
-    { label: 'All', value: 'All' },
-    { label: '0–3 Days', value: '0-3' },
-    { label: '4–7 Days', value: '4-7' },
-    { label: '8–15 Days', value: '8-15' },
-    { label: '16–30 Days', value: '16-30' },
-    { label: '15+ Days', value: '15+' },
-    { label: '> 30 Days', value: '30+' },
-  ];
+  public readonly dwellRangeOptions = computed<{ label: string; value: DwellRangeFilter }[]>(() => [
+    { label: this.i18n.translate('COMMON.ALL'), value: 'All' },
+    { label: `0–3 ${this.i18n.translate('REPORTS.DAYS_WORD')}`, value: '0-3' },
+    { label: `4–7 ${this.i18n.translate('REPORTS.DAYS_WORD')}`, value: '4-7' },
+    { label: `8–15 ${this.i18n.translate('REPORTS.DAYS_WORD')}`, value: '8-15' },
+    { label: `16–30 ${this.i18n.translate('REPORTS.DAYS_WORD')}`, value: '16-30' },
+    { label: `15+ ${this.i18n.translate('REPORTS.DAYS_WORD')}`, value: '15+' },
+    { label: `> 30 ${this.i18n.translate('REPORTS.DAYS_WORD')}`, value: '30+' },
+  ]);
 
-  public readonly statusOptions = ['All', 'Gate In', 'In Yard', 'Overstay', 'Location Updated', 'Gate Out'].map((v) => ({ label: v, value: v }));
+  public readonly statusOptions = computed(() => ['All', 'Gate In', 'In Yard', 'Overstay', 'Location Updated', 'Gate Out'].map((v) => ({ label: v === 'All' ? this.i18n.translate('COMMON.ALL') : v, value: v })));
 
   public readonly activeFilterCount = computed<number>(() => {
     const f = this.appliedFilter();
@@ -905,29 +907,30 @@ export class DwellAgingComponent implements OnInit, OnDestroy {
   /** Export period: the gate-in window picked in the filters, else the current yard. */
   public periodLabel(): string {
     const { start, end } = filterWindow(this.appliedFilter());
-    if (start === undefined && end === undefined) return 'Current yard';
+    if (start === undefined && end === undefined) return this.i18n.translate('REPORTS.CURRENT_YARD');
     const f = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
-    return `Gate in ${start !== undefined ? f(start) : '…'} – ${end !== undefined ? f(end) : '…'}`;
+    return `${this.i18n.translate('REPORTS.GATE_IN')} ${start !== undefined ? f(start) : '…'} – ${end !== undefined ? f(end) : '…'}`;
   }
 
   private performExport(format: RpExportFormat, exportRows: ContainerInventoryItem[]): void {
+    const title = this.i18n.translate('REPORTS.TAB_DWELL_AGING_TITLE');
     const sections = [
       {
-        title: 'Container Aging Buckets',
-        head: ['Aging Bucket', 'Containers'],
+        title: this.i18n.translate('REPORTS.CONTAINER_AGING_BUCKETS'),
+        head: [this.i18n.translate('REPORTS.AGING_BUCKET'), this.i18n.translate('COMMON.CONTAINERS')],
         rows: this.buckets().labels.map((l, i) => [l, this.buckets().data[i]]),
       },
       {
-        title: 'Container Inventory',
-        head: ['Container No', 'Gate In', 'Dwell (Days)', 'Yard Location', 'Status', 'Customer'],
+        title: this.i18n.translate('REPORTS.CONTAINER_INVENTORY'),
+        head: [this.i18n.translate('REPORTS.CONTAINER_NO'), this.i18n.translate('REPORTS.GATE_IN'), this.i18n.translate('REPORTS.DWELL_DAYS'), this.i18n.translate('REPORTS.YARD_LOCATION'), this.i18n.translate('COMMON.STATUS'), this.i18n.translate('COMMON.CUSTOMER')],
         rows: exportRows.map((c) => [c.containerNo, this.gateIn(c), c.daysInYard, locationCode(c), lifecycleOf(c), this.customerCha(c)]),
       },
     ];
 
     if (format === 'excel') {
-      downloadExcel('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', this.periodLabel(), sections);
+      downloadExcel('dwell-time-aging-analysis', title, this.periodLabel(), sections);
     } else {
-      downloadCsv('dwell-time-aging-analysis', 'Dwell Time & Aging Analysis', this.periodLabel(), sections);
+      downloadCsv('dwell-time-aging-analysis', title, this.periodLabel(), sections);
     }
   }
 }

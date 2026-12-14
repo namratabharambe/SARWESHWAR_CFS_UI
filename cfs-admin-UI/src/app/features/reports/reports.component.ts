@@ -1,7 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { ReportService } from 'shared/services/report.service';
 import { GateOperationsReportRow, ReportCategory } from 'shared/types/report/report.interface';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
@@ -9,7 +11,7 @@ import { DatePickerComponent } from 'shared/components/molecules/date-picker/dat
 import { DateRangePickerComponent } from 'shared/components/molecules/date-picker/date-range-picker.component';
 import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown.component';
 import { StatusBadgeComponent } from 'shared/components/atoms/status-badge/status-badge.component';
-import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate } from 'shared/utility/date-filter.util';
 import { TimeRangePickerComponent, filterWindow } from 'shared/components/molecules/date-picker/time-range-picker.component';
 
 export type GateOperationKpiFilter = 'ALL' | 'GATE_IN' | 'GATE_OUT' | 'NON_ERP_GATE_IN' | 'NON_ERP_GATE_OUT' | 'EXCEPTION';
@@ -70,6 +72,7 @@ const DEFAULT_GATE_FILTER: GateOperationDraftFilter = {
     TimeRangePickerComponent,
     DropdownComponent,
     StatusBadgeComponent,
+    TranslatePipe,
   ],
   templateUrl: './reports.component.html',
   styleUrls: ['./reports.component.scss'],
@@ -78,6 +81,7 @@ const DEFAULT_GATE_FILTER: GateOperationDraftFilter = {
 export class ReportsComponent implements OnInit, OnDestroy {
   public readonly reportService = inject(ReportService);
   private readonly authService = inject(AuthService, { optional: true });
+  private readonly i18n = inject(LocalizationService);
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private siteEffectInitialized = false;
 
@@ -118,28 +122,28 @@ export class ReportsComponent implements OnInit, OnDestroy {
   public readonly showFilters = signal<boolean>(false);
   public readonly dateFilter = computed<string>(() => this.appliedFilter().date);
 
-  public readonly sortOptions: { label: string; value: GateOperationSort }[] = [
-    { label: 'Date: newest first', value: 'date-desc' },
-    { label: 'Date: oldest first', value: 'date-asc' },
-    { label: 'Cycle', value: 'cycle' },
-    { label: 'Truck / Driver', value: 'truck-asc' },
-    { label: 'Container No: A–Z', value: 'container-asc' },
-    { label: 'Container No: Z–A', value: 'container-desc' },
-    { label: 'OCR Result', value: 'ocr-asc' },
-    { label: 'Status', value: 'status' },
-  ];
+  public readonly sortOptions = computed<{ label: string; value: GateOperationSort }[]>(() => [
+    { label: this.i18n.translate('REPORTS.SORT_DATE_NEW'), value: 'date-desc' },
+    { label: this.i18n.translate('REPORTS.SORT_DATE_OLD'), value: 'date-asc' },
+    { label: this.i18n.translate('TASKS.CYCLE'), value: 'cycle' },
+    { label: this.i18n.translate('REPORTS.TRUCK_DRIVER'), value: 'truck-asc' },
+    { label: this.i18n.translate('REPORTS.SORT_CONTAINER_AZ'), value: 'container-asc' },
+    { label: this.i18n.translate('REPORTS.SORT_CONTAINER_ZA'), value: 'container-desc' },
+    { label: this.i18n.translate('REPORTS.OCR_RESULT'), value: 'ocr-asc' },
+    { label: this.i18n.translate('COMMON.STATUS'), value: 'status' },
+  ]);
 
-  public readonly cycleOptions: { label: string; value: GateCycleFilter }[] = [
-    { label: 'All Cycles', value: 'All' },
-    { label: 'Gate In', value: 'IN' },
-    { label: 'Gate Out', value: 'OUT' },
-  ];
+  public readonly cycleOptions = computed<{ label: string; value: GateCycleFilter }[]>(() => [
+    { label: this.i18n.translate('REPORTS.ALL_CYCLES'), value: 'All' },
+    { label: this.i18n.translate('REPORTS.GATE_IN'), value: 'IN' },
+    { label: this.i18n.translate('REPORTS.GATE_OUT'), value: 'OUT' },
+  ]);
 
-  public readonly statusOptions: { label: string; value: GateStatusFilter }[] = [
-    { label: 'All Statuses', value: 'All' },
-    { label: 'Active', value: 'Active' },
-    { label: 'Pending', value: 'Pending' },
-  ];
+  public readonly statusOptions = computed<{ label: string; value: GateStatusFilter }[]>(() => [
+    { label: this.i18n.translate('ALERTS.OPT_ALL_STATUSES'), value: 'All' },
+    { label: this.i18n.translate('COMMON.ACTIVE'), value: 'Active' },
+    { label: this.i18n.translate('COMMON.PENDING'), value: 'Pending' },
+  ]);
 
   public readonly activeFilterCount = computed<number>(() => {
     const f = this.appliedFilter();
@@ -407,7 +411,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
   public windowLabel(): string {
     const { start, end } = filterWindow(this.appliedFilter());
     const f = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
-    if (start === undefined && end === undefined) return 'All dates';
+    if (start === undefined && end === undefined) return this.i18n.translate('REPORTS.ALL_DATES');
     return `${start !== undefined ? f(start) : '…'} – ${end !== undefined ? f(end) : '…'}`;
   }
 
@@ -639,7 +643,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
     if (this.selectedIds().size === 0 && this.reportService.gateVisitsTotal() !== null) {
       const { from, to } = this.getDateRangeBounds();
       const eventType = scope === 'GATE_IN' ? 'GATE_IN' : scope === 'GATE_OUT' ? 'GATE_OUT' : undefined;
-      this.reportService.showToast(`Preparing ${scopeMeta.label} export...`);
+      this.reportService.showToast(`${this.i18n.translate('REPORTS.PREPARING_PREFIX')} ${scopeMeta.label} ${this.i18n.translate('REPORTS.EXPORT_LOWER')}...`);
       this.reportService.fetchAllGateOperationsData({ from, to, eventType }).subscribe((allRows) => {
         this.performExport(this.getExportRows(scope, allRows), scopeMeta, format);
       });
@@ -655,7 +659,7 @@ export class ReportsComponent implements OnInit, OnDestroy {
     format: GateExportFormat,
   ): void {
     if (!data.length) {
-      this.reportService.showToast(`No ${scopeMeta.label} records available to export.`);
+      this.reportService.showToast(`${this.i18n.translate('COMMON.NO_PREFIX')} ${scopeMeta.label} ${this.i18n.translate('REPORTS.NO_RECORDS_TO_EXPORT')}`);
       return;
     }
 
@@ -671,8 +675,8 @@ export class ReportsComponent implements OnInit, OnDestroy {
     const formatLabel = format === 'excel' ? 'Excel' : 'CSV';
     this.reportService.showToast(
       this.selectedIds().size > 0
-        ? `Exported ${data.length} selected ${scopeMeta.label} record(s) to ${formatLabel}.`
-        : `Exported ${data.length} ${scopeMeta.label} gate operation record(s) to ${formatLabel}.`,
+        ? `${this.i18n.translate('REPORTS.EXPORTED_PREFIX')} ${data.length} ${this.i18n.translate('REPORTS.SELECTED_LOWER')} ${scopeMeta.label} ${this.i18n.translate('REPORTS.RECORDS_TO')} ${formatLabel}.`
+        : `${this.i18n.translate('REPORTS.EXPORTED_PREFIX')} ${data.length} ${scopeMeta.label} ${this.i18n.translate('REPORTS.GATE_OP_RECORDS_TO')} ${formatLabel}.`,
     );
   }
 

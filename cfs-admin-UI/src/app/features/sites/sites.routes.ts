@@ -1,9 +1,8 @@
 import { Routes } from '@angular/router';
-import { SitesComponent } from './sites.component';
 
 export const SITES_ROUTES: Routes = [
   {
     path: '',
-    component: SitesComponent,
+    loadComponent: () => import('./sites.component').then((m) => m.SitesComponent),
   },
 ];

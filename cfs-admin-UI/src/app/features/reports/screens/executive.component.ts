@@ -2,17 +2,19 @@ import { DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { DateRangePresetPickerComponent } from 'shared/components/molecules/date-picker/date-range-preset-picker.component';
 import { InventoryApiService, pick } from 'shared/services/inventory-api.service';
-import { parseDwellSummary } from 'shared/utils/dwell-tiers';
+import { parseDwellSummary } from 'shared/utility/dwell-tiers';
 import { ReportsDataService } from '../reports-data.service';
 import { C, INVENTORY_STATUS, lastDays, wave } from '../reports-demo.data';
-import { downloadCsv, downloadExcel, kpiSection, seriesSection, sliceSection } from 'shared/components/rp/rp-export';
-import { RpExportFormat, RpPageComponent } from 'shared/components/rp/rp-page.component';
-import { RP_UI, RpKpiData } from 'shared/components/rp/rp-widgets';
+import { downloadCsv, downloadExcel, kpiSection, seriesSection, sliceSection } from 'shared/components/organisms/rp/rp-export';
+import { RpExportFormat, RpPageComponent } from 'shared/components/organisms/rp/rp-page.component';
+import { RP_UI, RpKpiData } from 'shared/components/organisms/rp/rp-widgets';
 import { RouterLink } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { GatePerformanceComponent } from 'app/features/dashboard/components/gate-performance/gate-performance.component';
 
 const n = (v: number): string => v.toLocaleString('en-US');
@@ -99,12 +101,12 @@ const EXEC_DB_STYLES = `
 @Component({
   selector: 'app-report-executive',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, RpPageComponent, DateRangePresetPickerComponent, GatePerformanceComponent, ...RP_UI],
+  imports: [DecimalPipe, RouterLink, RpPageComponent, DateRangePresetPickerComponent, GatePerformanceComponent, ...RP_UI, TranslatePipe],
   styles: [EXEC_DB_STYLES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <rp-page
-      title="Executive KPI Dashboard"
+      [title]="'REPORTS.EXEC_TITLE' | translate"
       [exportable]="true"
       [exportFormats]="true"
       (exported)="export('csv')"
@@ -120,12 +122,12 @@ const EXEC_DB_STYLES = `
         <app-gate-performance class="rp-span-2 block min-w-0" [activities]="data.rangeActivities()" [start]="data.window().start" [end]="data.window().end" [showInYard]="false" />
         <div class="dashboard-card flex h-full min-w-0 flex-col p-4">
           <div class="mb-3 flex items-center justify-between gap-2">
-            <h3 class="card-title truncate">Yard Inventory (Live)</h3>
-            @if (inventory().live) {<a routerLink="/inventory" class="card-link">View More</a>} @else {<span class="rp-demo">Demo</span>}
+            <h3 class="card-title truncate">{{ 'REPORTS.YARD_INVENTORY_LIVE' | translate }}</h3>
+            @if (inventory().live) {<a routerLink="/inventory" class="card-link">{{ 'COMMON.VIEW_MORE' | translate }}</a>} @else {<span class="rp-demo">{{ 'REPORTS.DEMO' | translate }}</span>}
           </div>
           <div class="flex flex-1 items-center justify-center gap-3">
             <div class="donut-wrap">
-              <svg viewBox="0 0 42 42" class="donut" role="img" [attr.aria-label]="inventory().total + ' containers'">
+              <svg viewBox="0 0 42 42" class="donut" role="img" [attr.aria-label]="inventory().total + ' ' + ('REPORTS.CONTAINERS_LOWER' | translate)">
                 <circle cx="21" cy="21" r="15.9" class="donut-track" />
                 @for (s of invDonut(); track s.label) {
                   @if (s.dash > 0) {
@@ -136,13 +138,13 @@ const EXEC_DB_STYLES = `
               </svg>
               <div class="donut-center">
                 <span class="donut-value">{{ inventory().total | number }}</span>
-                <span class="donut-label">Containers</span>
+                <span class="donut-label">{{ 'COMMON.CONTAINERS' | translate }}</span>
               </div>
               @if (invHovered(); as h) {
                 <div class="chart-tip" style="left: 50%; top: 0; transform: translate(-50%, -105%)">
-                  <b>{{ h.label }}</b>
-                  <span><i [style.background]="h.color"></i>Containers <b>{{ h.value | number }}</b></span>
-                  <span>Share <b>{{ h.pct }}%</b></span>
+                  <b>{{ cargoKey(h.label) | translate }}</b>
+                  <span><i [style.background]="h.color"></i>{{ 'COMMON.CONTAINERS' | translate }} <b>{{ h.value | number }}</b></span>
+                  <span>{{ 'REPORTS.SHARE' | translate }} <b>{{ h.pct }}%</b></span>
                 </div>
               }
             </div>
@@ -150,7 +152,7 @@ const EXEC_DB_STYLES = `
               @for (s of invDonut(); track s.label) {
                 <li class="legend-row" (mouseenter)="invHover.set(s.label)" (mouseleave)="invHover.set('')">
                   <span class="legend-dot" [style.background]="s.color"></span>
-                  <span class="legend-name">{{ s.label }}</span>
+                  <span class="legend-name">{{ cargoKey(s.label) | translate }}</span>
                   <span class="legend-val">{{ s.value | number }}</span>
                 </li>
               }
@@ -159,7 +161,7 @@ const EXEC_DB_STYLES = `
         </div>
         <div class="rp-card">
           <div class="rp-card-head">
-            <h3 class="rp-card-title">Yard Occupancy</h3>
+            <h3 class="rp-card-title">{{ 'REPORTS.YARD_OCCUPANCY' | translate }}</h3>
           </div>
           <rp-donut [slices]="yardOccupancy().slices" [center]="yardOccupancy().center" [caption]="yardOccupancy().caption" [legend]="false" />
           <p class="mt-2 text-center text-xs font-bold" style="color: #0f9d58">{{ yardOccupancy().footer }}</p>
@@ -170,6 +172,7 @@ const EXEC_DB_STYLES = `
 })
 export class ExecutiveComponent implements OnInit, OnDestroy {
   public readonly data = inject(ReportsDataService);
+  private readonly i18n = inject(LocalizationService);
   private readonly http = inject(HttpClient, { optional: true });
   private readonly apiUrlService = inject(ApiUrlService, { optional: true });
   private readonly inventoryApi = inject(InventoryApiService, { optional: true });
@@ -300,11 +303,11 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
         totalSlots,
         totalBlocks,
         center: pctText,
-        caption: `${n(occupied)} / ${n(totalSlots)} slots`,
-        footer: totalBlocks > 0 ? `${n(available)} available · ${totalBlocks} blocks` : `${n(available)} slots available`,
+        caption: `${n(occupied)} / ${n(totalSlots)} ${this.i18n.translate('REPORTS.SLOTS_LOWER')}`,
+        footer: totalBlocks > 0 ? `${n(available)} ${this.i18n.translate('REPORTS.AVAILABLE_LOWER')} · ${totalBlocks} ${this.i18n.translate('REPORTS.BLOCKS_LOWER')}` : `${n(available)} ${this.i18n.translate('REPORTS.SLOTS_AVAILABLE_LOWER')}`,
         slices: [
-          { label: 'Occupied', value: occupied, color: C.blue },
-          { label: 'Free', value: available, color: '#d5dde8' },
+          { label: this.i18n.translate('YARD_MAP.OCCUPIED'), value: occupied, color: C.blue },
+          { label: this.i18n.translate('REPORTS.FREE'), value: available, color: '#d5dde8' },
         ],
       };
     }
@@ -316,11 +319,11 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
       totalSlots: 0,
       totalBlocks: 0,
       center: '0%',
-      caption: '0 / 0 slots',
-      footer: '0 slots available',
+      caption: `0 / 0 ${this.i18n.translate('REPORTS.SLOTS_LOWER')}`,
+      footer: `0 ${this.i18n.translate('REPORTS.SLOTS_AVAILABLE_LOWER')}`,
       slices: [
-        { label: 'Occupied', value: 0, color: C.blue },
-        { label: 'Free', value: 1, color: '#d5dde8' },
+        { label: this.i18n.translate('YARD_MAP.OCCUPIED'), value: 0, color: C.blue },
+        { label: this.i18n.translate('REPORTS.FREE'), value: 1, color: '#d5dde8' },
       ],
     };
   });
@@ -354,12 +357,12 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
 
     // Gate On-Site and Avg Dwell Time come from GET /inventory/dwell/summary.
     return [
-      { label: 'Total Containers', value: n(totalContainers), icon: 'inventory_2', tone: 'blue', delta: '↑ 1.2% vs last month', demo: !hasTotalCount && !hasTotalIn && !hasTotalOut && !d.totalContainers() },
-      { label: 'Gate In', value: n(gateIn), icon: 'login', tone: 'green', delta: '↑ 1.5%', demo: !live && !hasTotalIn },
-      { label: 'Gate Out', value: n(gateOut), icon: 'logout', tone: 'amber', delta: '↓ 1.2%', deltaTone: 'bad', demo: !live && !hasTotalOut },
-      { label: 'Gate On-Site', value: ds.inYard !== null ? n(ds.inYard) : '—', icon: 'local_shipping', tone: 'sky', delta: '' },
-      { label: 'Avg Dwell Time', value: ds.avgDwellValue ?? '—', unit: ds.avgDwellValue !== null ? ds.avgDwellUnit : '', icon: 'schedule', tone: 'gray', delta: '' },
-      { label: 'Active Alerts', value: n(activeAlerts), icon: 'warning_amber', tone: 'red', delta: '↑ 21%', deltaTone: 'bad', demo: !hasAlerts && !d.activeAlerts() },
+      { label: this.i18n.translate('REPORTS.KPI_TOTAL_CONTAINERS'), value: n(totalContainers), icon: 'inventory_2', tone: 'blue', delta: `↑ 1.2% ${this.i18n.translate('REPORTS.VS_LAST_MONTH')}`, demo: !hasTotalCount && !hasTotalIn && !hasTotalOut && !d.totalContainers() },
+      { label: this.i18n.translate('REPORTS.GATE_IN'), value: n(gateIn), icon: 'login', tone: 'green', delta: '↑ 1.5%', demo: !live && !hasTotalIn },
+      { label: this.i18n.translate('REPORTS.GATE_OUT'), value: n(gateOut), icon: 'logout', tone: 'amber', delta: '↓ 1.2%', deltaTone: 'bad', demo: !live && !hasTotalOut },
+      { label: this.i18n.translate('REPORTS.KPI_GATE_ON_SITE'), value: ds.inYard !== null ? n(ds.inYard) : '—', icon: 'local_shipping', tone: 'sky', delta: '' },
+      { label: this.i18n.translate('REPORTS.KPI_AVG_DWELL_TIME'), value: ds.avgDwellValue ?? '—', unit: ds.avgDwellValue !== null ? ds.avgDwellUnit : '', icon: 'schedule', tone: 'gray', delta: '' },
+      { label: this.i18n.translate('REPORTS.KPI_ACTIVE_ALERTS'), value: n(activeAlerts), icon: 'warning_amber', tone: 'red', delta: '↑ 21%', deltaTone: 'bad', demo: !hasAlerts && !d.activeAlerts() },
     ];
   });
 
@@ -373,13 +376,17 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
     return {
       labels,
       bars: [
-        { name: 'Gate In', color: C.blue, data: gin },
-        { name: 'Gate Out', color: C.green, data: gout },
-        { name: 'Containers', color: C.amber, data: other },
+        { name: this.i18n.translate('REPORTS.GATE_IN'), color: C.blue, data: gin },
+        { name: this.i18n.translate('REPORTS.GATE_OUT'), color: C.green, data: gout },
+        { name: this.i18n.translate('COMMON.CONTAINERS'), color: C.amber, data: other },
       ],
-      lines: [{ name: 'Total', color: C.orange, data: gin.map((v, i) => v + gout[i] + other[i]) }],
+      lines: [{ name: this.i18n.translate('COMMON.TOTAL'), color: C.orange, data: gin.map((v, i) => v + gout[i] + other[i]) }],
     };
   });
+
+  public cargoKey(label: string): string {
+    return label === 'Import' ? 'REPORTS.CARGO_IMPORT' : label === 'Export' ? 'REPORTS.CARGO_EXPORT' : label === 'Empty' ? 'REPORTS.CARGO_EMPTY' : label;
+  }
 
   /** Yard Inventory donut in the main Dashboard's colours (Import green, Export blue, Empty grey). */
   public readonly invHover = signal('');
@@ -442,17 +449,18 @@ export class ExecutiveComponent implements OnInit, OnDestroy {
 
   public export(format: RpExportFormat = 'csv'): void {
     const t = this.trend();
+    const title = this.i18n.translate('REPORTS.EXEC_TITLE');
     const sections = [
       kpiSection(this.kpis()),
-      seriesSection('Container Movement Trend (per day)', t.labels, [...t.bars, ...t.lines]),
-      sliceSection('Yard Inventory', this.inventory().slices),
-      sliceSection('Yard Occupancy', this.yardOccupancy().slices),
+      seriesSection(this.i18n.translate('REPORTS.CONTAINER_MOVEMENT_TREND_PER_DAY'), t.labels, [...t.bars, ...t.lines]),
+      sliceSection(this.i18n.translate('REPORTS.YARD_INVENTORY'), this.inventory().slices),
+      sliceSection(this.i18n.translate('REPORTS.YARD_OCCUPANCY'), this.yardOccupancy().slices),
     ];
 
     if (format === 'excel') {
-      downloadExcel('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.window().label, sections);
+      downloadExcel('executive-kpi-dashboard', title, this.data.window().label, sections);
     } else {
-      downloadCsv('executive-kpi-dashboard', 'Executive KPI Dashboard', this.data.window().label, sections);
+      downloadCsv('executive-kpi-dashboard', title, this.data.window().label, sections);
     }
   }
 }

@@ -28,12 +28,13 @@ import { EXCEPTION_TABS, ExceptionTab, GateIssue, inboundIssues, outboundIssues 
 import { ManualGateEntryComponent } from './components/manual-gate-entry/manual-gate-entry.component';
 import { NonErpContainerComponent } from './components/non-erp-container/non-erp-container.component';
 import { GateEventService } from 'shared/services/gate-event.service';
-import { AuthService } from 'core/auth/auth.service';
+import { LocalizationService } from 'core/services/localization.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { DashboardService } from 'app/features/dashboard/services/dashboard.service';
 import { apiError } from 'app/features/tasks/task-store';
 import { environment } from 'environment/environment';
 import { SortHeaderComponent } from 'shared/components/atoms/sort-header/sort-header.component';
-import { SortValue, sortRows } from 'shared/utils/table-sort.util';
+import { SortValue, sortRows } from 'shared/utility/table-sort.util';
 import {
   GateEventDetailDto,
   GateEventCaptureRequest,
@@ -53,7 +54,7 @@ import {
   rangeEndMs,
   rangeStartMs,
   ALL_EVENTS_FROM,
-} from 'shared/utils/date-filter.util';
+} from 'shared/utility/date-filter.util';
 
 export type GateDirection = 'IN' | 'OUT';
 export type EventStatus = 'Verified' | 'Review';
@@ -175,6 +176,7 @@ export class GateEventsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router, { optional: true });
   private readonly locationSvc = inject(Location);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly gateMode = signal<'all' | 'in' | 'out'>('all');
   public readonly selectedKpiFilter = signal<string>('All');
@@ -197,44 +199,44 @@ export class GateEventsComponent implements OnInit {
   public readonly rangeTo = signal<string>('');
   public readonly sortBy = signal<string>('date-desc');
 
-  public readonly sortOptions = [
-    { label: 'Date: newest first', value: 'date-desc' },
-    { label: 'Date: oldest first', value: 'date-asc' },
-    { label: 'Container No: A–Z', value: 'container-asc' },
-    { label: 'Container No: Z–A', value: 'container-desc' },
-    { label: 'Direction / Cycle', value: 'direction' },
-    { label: 'Size', value: 'size' },
-    { label: 'Status', value: 'status' },
-  ];
+  public readonly sortOptions = computed(() => [
+    { label: this.i18n.translate('GATE_EVENTS.SORT_DATE_DESC'), value: 'date-desc' },
+    { label: this.i18n.translate('GATE_EVENTS.SORT_DATE_ASC'), value: 'date-asc' },
+    { label: this.i18n.translate('GATE_EVENTS.SORT_CONTAINER_ASC'), value: 'container-asc' },
+    { label: this.i18n.translate('GATE_EVENTS.SORT_CONTAINER_DESC'), value: 'container-desc' },
+    { label: this.i18n.translate('GATE_EVENTS.SORT_DIR_CYCLE'), value: 'direction' },
+    { label: this.i18n.translate('FILTER.SIZE'), value: 'size' },
+    { label: this.i18n.translate('COMMON.STATUS'), value: 'status' },
+  ]);
 
   public readonly filterFields = computed<FilterField[]>(() => {
     // Direction is a filter only on the "All" tab; Gate In / Gate Out tabs already fix it.
     const onAllTab = this.gateMode() === 'all';
     const fields: FilterField[] = [
-      { key: 'date', label: 'Date', type: 'date' },
-      { key: 'range', label: 'Date range', type: 'daterange' },
-      { key: 'timeRange', label: 'Time range', type: 'timerange' },
-      { key: 'containerNo', label: 'Container No', type: 'text', placeholder: 'e.g. MSCU1234567' },
+      { key: 'date', label: this.i18n.translate('GATE_EVENTS.FILTER_DATE'), type: 'date' },
+      { key: 'range', label: this.i18n.translate('FILTER.DATE_RANGE'), type: 'daterange' },
+      { key: 'timeRange', label: this.i18n.translate('GATE_EVENTS.TIME_RANGE'), type: 'timerange' },
+      { key: 'containerNo', label: this.i18n.translate('GATE_EVENTS.COL_CONTAINER'), type: 'text', placeholder: 'e.g. MSCU1234567' },
       ...(onAllTab ? [{
         key: 'direction',
-        label: 'Direction / Cycle',
+        label: this.i18n.translate('GATE_EVENTS.SORT_DIR_CYCLE'),
         type: 'select',
         options: [
-          { label: 'All directions', value: 'All' },
-          { label: 'Gate In', value: 'IN' },
-          { label: 'Gate Out', value: 'OUT' },
+          { label: this.i18n.translate('GATE_EVENTS.ALL_DIRECTIONS'), value: 'All' },
+          { label: this.i18n.translate('NAV.GATE_IN'), value: 'IN' },
+          { label: this.i18n.translate('NAV.GATE_OUT'), value: 'OUT' },
         ],
       } as FilterField] : []),
-      { key: 'size', label: 'Size', type: 'select', options: [{ label: 'All sizes', value: 'All' }, ...SIZE_OPTIONS.map((x) => ({ label: x, value: x }))] },
-      { key: 'confidence', label: 'Confidence', type: 'select', options: this.confidenceOptions },
+      { key: 'size', label: this.i18n.translate('FILTER.SIZE'), type: 'select', options: [{ label: this.i18n.translate('GATE_EVENTS.ALL_SIZES'), value: 'All' }, ...SIZE_OPTIONS.map((x) => ({ label: x, value: x }))] },
+      { key: 'confidence', label: this.i18n.translate('GATE_EVENTS.COL_CONFIDENCE'), type: 'select', options: this.confidenceOptions() },
       {
         key: 'status',
-        label: 'Status',
+        label: this.i18n.translate('COMMON.STATUS'),
         type: 'select',
         options: [
-          { label: 'All statuses', value: 'All' },
-          { label: 'Verified', value: 'Verified' },
-          { label: 'In Review', value: 'Review' },
+          { label: this.i18n.translate('COMMON.ALL_STATUSES'), value: 'All' },
+          { label: this.i18n.translate('GATE_EVENTS.STATUS_VERIFIED'), value: 'Verified' },
+          { label: this.i18n.translate('GATE_EVENTS.IN_REVIEW'), value: 'Review' },
         ],
       },
     ];
@@ -315,12 +317,12 @@ export class GateEventsComponent implements OnInit {
     { value: 'GATE-03', label: 'GATE-03' },
   ];
 
-  public readonly confidenceOptions = [
-    { value: 'All', label: 'All Confidence' },
-    { value: 'High', label: 'High (≥ 95%)' },
-    { value: 'Medium', label: 'Medium (90% - 94%)' },
-    { value: 'Low', label: 'Low (< 90%)' },
-  ];
+  public readonly confidenceOptions = computed(() => [
+    { value: 'All', label: this.i18n.translate('GATE_EVENTS.ALL_CONFIDENCE') },
+    { value: 'High', label: this.i18n.translate('GATE_EVENTS.CONF_HIGH') },
+    { value: 'Medium', label: this.i18n.translate('GATE_EVENTS.CONF_MEDIUM') },
+    { value: 'Low', label: this.i18n.translate('GATE_EVENTS.CONF_LOW') },
+  ]);
 
   public readonly pageSizeOptions = [
     { value: 10, label: '10 per page' },
@@ -1434,11 +1436,11 @@ export class GateEventsComponent implements OnInit {
     const rows = this.filterRows(this.events(), true);
     const count = (s: QueueStatus) => (paged === null ? rows.filter((r) => queueStatus(r) === s).length : null);
     return [
-      { id: 'all' as QueueTab, label: 'All', count: paged ?? rows.length, demo: false },
-      { id: 'queued' as QueueTab, label: 'Queued', count: 0, demo: true },
-      { id: 'processing' as QueueTab, label: 'Processing', count: count('Processed'), demo: false },
-      { id: 'review' as QueueTab, label: 'OCR Review', count: count('OCR Review'), demo: false },
-      { id: 'exceptions' as QueueTab, label: 'Exceptions', count: count('Exception'), demo: false },
+      { id: 'all' as QueueTab, label: 'COMMON.ALL', count: paged ?? rows.length, demo: false },
+      { id: 'queued' as QueueTab, label: 'GATE_EVENTS.TAB_QUEUED', count: 0, demo: true },
+      { id: 'processing' as QueueTab, label: 'GATE_EVENTS.TAB_PROCESSING', count: count('Processed'), demo: false },
+      { id: 'review' as QueueTab, label: 'GATE_EVENTS.TAB_OCR_REVIEW', count: count('OCR Review'), demo: false },
+      { id: 'exceptions' as QueueTab, label: 'TASKS.EXCEPTIONS', count: count('Exception'), demo: false },
     ];
   });
 
@@ -1468,11 +1470,11 @@ export class GateEventsComponent implements OnInit {
     const rows = this.filterRows(this.events(), true);
     const total = paged ?? rows.length;
     return [
-      { id: 'all', label: 'All', count: total, demo: false },
-      { id: 'ready', label: 'Ready', count: 0, demo: true },
-      { id: 'progress', label: 'In Progress', count: 0, demo: true },
-      { id: 'completed', label: 'Completed', count: total, demo: false },
-      { id: 'review', label: 'OCR Review', count: paged === null ? rows.filter((e) => queueStatus(e) === 'OCR Review').length : null, demo: false },
+      { id: 'all', label: 'COMMON.ALL', count: total, demo: false },
+      { id: 'ready', label: 'GATE_EVENTS.TAB_READY', count: 0, demo: true },
+      { id: 'progress', label: 'STATUS.IN_PROGRESS', count: 0, demo: true },
+      { id: 'completed', label: 'STATUS.COMPLETED', count: total, demo: false },
+      { id: 'review', label: 'GATE_EVENTS.TAB_OCR_REVIEW', count: paged === null ? rows.filter((e) => queueStatus(e) === 'OCR Review').length : null, demo: false },
     ];
   });
 
@@ -2000,7 +2002,7 @@ export class GateEventsComponent implements OnInit {
 
     // Server-paged: only this page is loaded, so fetch every matching visit for "All data".
     if (scope === 'all' && !hasSelection && this.serverTotal() !== null) {
-      this.showToast('Preparing export of all matching gate events...');
+      this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_PREPARING_EXPORT'));
       this.fetchAllVisits(this.visitQuery()).subscribe(({ items }) => {
         const rows = uniqueVisits(items).flatMap((v) => this.mapVisitToGateEventItems(v, this.gateMode()));
         this.downloadCsv(this.filterRows(rows), false, 0);
@@ -2042,7 +2044,11 @@ export class GateEventsComponent implements OnInit {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    this.showToast(hasSelection ? `Exported ${selectedCount} selected gate events.` : 'Exporting gate activity report to CSV.');
+    this.showToast(
+      hasSelection
+        ? this.i18n.translate('GATE_EVENTS.TOAST_EXPORTED_SELECTED', { count: selectedCount })
+        : this.i18n.translate('GATE_EVENTS.TOAST_EXPORTING_CSV'),
+    );
   }
 
   public approveSingleEvent(event: GateEventItem): void {
@@ -2050,7 +2056,7 @@ export class GateEventsComponent implements OnInit {
       list.map((item) => (item.id === event.id ? { ...item, status: 'Verified' as EventStatus } : item)),
     );
     this.selectedEventForDetails.update((curr) => (curr ? { ...curr, status: 'Verified' } : null));
-    this.showToast(`Event ${event.containerNo} marked as Verified.`);
+    this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_VERIFIED', { containerNo: event.containerNo }));
   }
 
   public flagForInspection(event: GateEventItem): void {
@@ -2060,7 +2066,7 @@ export class GateEventsComponent implements OnInit {
       ),
     );
     this.selectedEventForDetails.update((curr) => (curr ? { ...curr, damageFlag: true, status: 'Review' } : null));
-    this.showToast(`Container ${event.containerNo} flagged for Physical Damage Inspection.`);
+    this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_FLAGGED_INSPECTION', { containerNo: event.containerNo }));
   }
 
   public getEventDetail(event: GateEventItem) {
@@ -2139,7 +2145,7 @@ export class GateEventsComponent implements OnInit {
       void navigator.clipboard.writeText(idStr);
     }
     this.copyFeedback.set(true);
-    this.showToast(`Event ID ${idStr} copied to clipboard`);
+    this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_COPIED_ID', { id: idStr }));
     setTimeout(() => this.copyFeedback.set(false), 2500);
   }
 
@@ -2168,11 +2174,11 @@ export class GateEventsComponent implements OnInit {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.showToast(`Exported ${detail.eventId} details as JSON`);
+    this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_EXPORTED_JSON', { id: detail.eventId }));
   }
 
   public reRunOcrForEvent(event: GateEventItem): void {
-    this.showToast(`Neural OCR re-processed: 98% confidence verified for ${event.containerNo}`);
+    this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_OCR_RERUN', { containerNo: event.containerNo }));
   }
 
   public markExceptionForEvent(event: GateEventItem): void {
@@ -2206,7 +2212,7 @@ export class GateEventsComponent implements OnInit {
 
   public handleGateInSave(data: any): void {
     this.closeGateInModal();
-    this.showToast('Manual Gate Entry recorded successfully.');
+    this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_MANUAL_RECORDED'));
 
     const captureReq: GateEventCaptureRequest = {
       visitId: data?.visitId || `VISIT-${Date.now()}`,
@@ -2269,7 +2275,7 @@ export class GateEventsComponent implements OnInit {
         this.photosLoadingId.set(null);
         const photos = (visit ? this.mapVisitToGateEventItems(visit, this.gateMode())[0]?.photos : undefined) ?? [];
         if (!photos.length) {
-          this.showToast('No photos are available for this record.');
+          this.showToast(this.i18n.translate('GATE_EVENTS.TOAST_NO_PHOTOS'));
           return;
         }
         this.openRowLightbox(photos, 0, e.containerNo || e.truckNo);

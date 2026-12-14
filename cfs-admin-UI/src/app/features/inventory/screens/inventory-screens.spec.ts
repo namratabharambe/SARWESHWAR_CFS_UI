@@ -5,7 +5,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { InventoryService } from 'shared/services/inventory.service';
 import { advancedIsEmpty, EMPTY_ADVANCED, hasHold, matchesAdvanced, statusOf } from 'shared/types/inventory/inventory-view';
 import { demoContainers } from 'shared/types/inventory/inventory-demo';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { InventoryStoreService } from '../inventory-store.service';
 
 /** Signs in with the given role (holds can be created / released by a CustomOfficer only). */

@@ -1,0 +1,146 @@
+<app-sa-page-header
+  [crumbs]="['NAV.HOME' | translate, 'SUPER_ADMIN.ADMINISTRATION' | translate, 'NAV.USERS' | translate]"
+  [title]="'USERS.USER_MANAGEMENT' | translate"
+  [subtitle]="'SUPER_ADMIN.USER_MGMT_SUB' | translate">
+  <button type="button" class="btn" (click)="form.set({ user: null, mode: 'create' })"><span class="material-icons">person_add</span>{{ 'SUPER_ADMIN.CREATE_USER' | translate }}</button>
+  <button type="button" class="btn btn--primary" (click)="form.set({ user: null, mode: 'invite' })"><span class="material-icons">mail</span>{{ 'USERS.INVITE_USER' | translate }}</button>
+</app-sa-page-header>
+
+<section class="cards" [attr.aria-label]="'SUPER_ADMIN.USER_SUMMARY' | translate">
+  <app-sa-stat-card [label]="'SUPER_ADMIN.TOTAL_USERS' | translate" [value]="counts().total.toLocaleString()" icon="group" tone="blue" [sub]="'SUPER_ADMIN.ILLUSTRATIVE_DATA' | translate" subTone="neutral" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.ACTIVE_USERS' | translate" [value]="counts().active.toLocaleString()" icon="how_to_reg" tone="green" [sub]="'SUPER_ADMIN.CAN_SIGN_IN' | translate" subTone="neutral" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.INACTIVE_USERS' | translate" [value]="counts().inactive.toLocaleString()" icon="pause_circle" tone="orange" [sub]="'SUPER_ADMIN.DEACTIVATED' | translate" subTone="neutral" />
+  <app-sa-stat-card [label]="'SUPER_ADMIN.LOCKED_USERS' | translate" [value]="counts().locked.toLocaleString()" icon="lock" tone="red" [sub]="'SUPER_ADMIN.NEED_UNLOCK' | translate" subTone="neutral" />
+</section>
+
+<div class="toolbar" role="search">
+  <label class="search">
+    <span class="material-icons-outlined">search</span>
+    <input type="search" [value]="search()" (input)="setSearch($any($event.target).value)" [placeholder]="'USERS.SEARCH_PLACEHOLDER' | translate" [attr.aria-label]="'SUPER_ADMIN.SEARCH_USERS' | translate" />
+    <button type="button" class="clr" (click)="setSearch('')" [attr.aria-label]="'COMMON.CLEAR_SEARCH' | translate"><span class="material-icons">close</span></button>
+  </label>
+  <label class="select">
+    <select (change)="setRole($any($event.target).value)" [attr.aria-label]="'USERS.FILTER_BY_ROLE' | translate">
+      <option value="" [selected]="!role()">{{ 'SUPER_ADMIN.ALL_ROLES' | translate }}</option>
+      @for (r of roles(); track r) { <option [value]="r" [selected]="r === role()">{{ r }}</option> }
+    </select>
+  </label>
+  <label class="select">
+    <select (change)="setTenant($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_TENANT' | translate">
+      <option value="" [selected]="!tenant()">{{ 'SUPER_ADMIN.ALL_TENANTS' | translate }}</option>
+      @for (t of tenants(); track t) { <option [value]="t" [selected]="t === tenant()">{{ t }}</option> }
+    </select>
+  </label>
+  <label class="select">
+    <select (change)="setSite($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_SITE' | translate">
+      <option value="" [selected]="!site()">{{ 'SUPER_ADMIN.ALL_SITES' | translate }}</option>
+      @for (s of siteFilterOptions(); track s) { <option [value]="s" [selected]="s === site()">{{ s }}</option> }
+    </select>
+  </label>
+  <label class="select">
+    <select (change)="setStatus($any($event.target).value)" [attr.aria-label]="'SUPER_ADMIN.FILTER_BY_STATUS' | translate">
+      <option value="" [selected]="!status()">{{ 'COMMON.ALL_STATUSES' | translate }}</option>
+      @for (s of statuses; track s) { <option [value]="s" [selected]="s === status()">{{ statusKey(s) | translate }}</option> }
+    </select>
+  </label>
+  <button type="button" class="reset" (click)="reset()" [disabled]="!hasFilters()" [title]="'COMMON.RESET_FILTERS' | translate" [attr.aria-label]="'COMMON.RESET_FILTERS' | translate"><span class="material-icons">restart_alt</span></button>
+</div>
+
+@if (selected().size) {
+  <div class="bulk" role="region" [attr.aria-label]="'SUPER_ADMIN.BULK_ACTIONS' | translate">
+    <strong>{{ 'SUPER_ADMIN.N_SELECTED' | translate:{ count: selected().size } }}</strong>
+    <button type="button" class="btn btn--sm" (click)="askBulk(true)"><span class="material-icons">check_circle</span>{{ 'COMMON.ACTIVATE' | translate }}</button>
+    <button type="button" class="btn btn--sm btn--danger" (click)="askBulk(false)"><span class="material-icons">block</span>{{ 'COMMON.DEACTIVATE' | translate }}</button>
+    <button type="button" class="link" (click)="clearSelection()">{{ 'SUPER_ADMIN.CLEAR_SELECTION' | translate }}</button>
+  </div>
+}
+
+<div class="layout">
+  <section class="panel">
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="chk">
+              <input type="checkbox" [attr.aria-label]="'SUPER_ADMIN.SELECT_ALL_ON_PAGE' | translate"
+                [checked]="rows().length > 0 && selectedOnPage() === rows().length"
+                [indeterminate]="selectedOnPage() > 0 && selectedOnPage() < rows().length"
+                (change)="toggleAllOnPage($any($event.target).checked)" />
+            </th>
+            <th>{{ 'USERS.USER' | translate }}</th><th>{{ 'USERS.USERNAME' | translate }}</th><th>{{ 'COMMON.EMAIL' | translate }}</th><th>{{ 'USERS.ROLE' | translate }}</th><th>{{ 'SUPER_ADMIN.TENANT' | translate }}</th><th>{{ 'SUPER_ADMIN.ASSIGNED_SITE' | translate }}</th><th>{{ 'COMMON.STATUS' | translate }}</th><th>{{ 'USERS.LAST_LOGIN' | translate }}</th><th class="act">{{ 'COMMON.ACTIONS' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of rows(); track u.id) {
+            <tr [class.is-sel]="detailId() === u.id" (click)="openDetail(u)">
+              <td class="chk" (click)="$event.stopPropagation()">
+                <input type="checkbox" [checked]="selected().has(u.id)" (change)="toggleRow(u.id)" [attr.aria-label]="'SUPER_ADMIN.SELECT_ENTITY' | translate:{ name: u.name }" />
+              </td>
+              <td>
+                <div class="who">
+                  <app-sa-avatar [name]="u.name" />
+                  <button type="button" class="name" (click)="openDetail(u); $event.stopPropagation()">{{ u.name }}</button>
+                </div>
+              </td>
+              <td class="muted">{{ u.username || '—' }}</td>
+              <td class="muted">{{ u.email }}</td>
+              <td><span class="role role--{{ u.role.toLowerCase().replace(' ', '-') }}">{{ u.role }}</span></td>
+              <td>@if (u.tenant === 'Platform') { {{ u.tenant }} } @else { <span class="tn"><app-sa-tenant-logo [name]="u.tenant" [size]="22" />{{ u.tenant }}</span> }</td>
+              <td>{{ u.sites[0] }}@if (u.sites.length > 1) { <span class="more">+{{ u.sites.length - 1 }}</span> }</td>
+              <td><app-sa-status-badge [label]="statusKey(u.status) | translate" [tone]="tone[u.status]" /></td>
+              <td class="muted">{{ u.lastLogin ?? ('SUPER_ADMIN.NEVER' | translate) }}</td>
+              <td class="act" (click)="$event.stopPropagation()">
+                <button type="button" class="dots" (click)="openMenu($event, u)" aria-haspopup="menu"
+                  [attr.aria-expanded]="menu()?.user?.id === u.id" [attr.aria-label]="'SUPER_ADMIN.ACTIONS_FOR' | translate:{ name: u.name }">
+                  <span class="material-icons">more_vert</span>
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="10" class="empty">{{ 'SUPER_ADMIN.NO_USERS_MATCH' | translate }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-sa-pager [page]="currentPage()" [pageCount]="pageCount()" [size]="pageSize()" [sizes]="pageSizes" [text]="rangeText()"
+      (pageChange)="page.set($event)" (sizeChange)="setPageSize($event)" />
+  </section>
+
+  @if (detail(); as d) {
+    <app-sa-drawer [label]="'USERS.USER_DETAILS' | translate" (closed)="detailId.set(null)">
+        <app-sa-user-drawer [user]="d" [(tab)]="tab" (closed)="detailId.set(null)" (action)="act($event, d)" />
+    </app-sa-drawer>
+  }
+</div>
+
+@if (menu(); as m) {
+  <div class="menu" role="menu" [style.top.px]="m.top" [style.right.px]="m.right" (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem" (click)="openDetail(m.user)"><span class="material-icons-outlined">visibility</span>{{ 'COMMON.VIEW_DETAILS' | translate }}</button>
+    <button type="button" role="menuitem" (click)="act('edit', m.user)"><span class="material-icons-outlined">edit</span>{{ 'USERS.EDIT_USER' | translate }}</button>
+    <button type="button" role="menuitem" (click)="act('reset', m.user)"><span class="material-icons-outlined">lock_reset</span>{{ 'SUPER_ADMIN.RESET_PASSWORD' | translate }}</button>
+    @if (m.user.status === 'Invited') {
+      <button type="button" role="menuitem" (click)="act('resend', m.user)"><span class="material-icons-outlined">forward_to_inbox</span>{{ 'SUPER_ADMIN.RESEND_INVITATION' | translate }}</button>
+    }
+    @if (m.user.status === 'Locked') {
+      <button type="button" role="menuitem" (click)="act('unlock', m.user)"><span class="material-icons-outlined">lock_open</span>{{ 'SUPER_ADMIN.UNLOCK_ACCOUNT' | translate }}</button>
+    }
+    @if (m.user.status === 'Inactive') {
+      <button type="button" role="menuitem" (click)="act('activate', m.user)"><span class="material-icons-outlined">check_circle</span>{{ 'COMMON.ACTIVATE' | translate }}</button>
+    } @else if (m.user.status !== 'Invited') {
+      <button type="button" role="menuitem" class="danger" (click)="act('deactivate', m.user)"><span class="material-icons-outlined">block</span>{{ 'COMMON.DEACTIVATE' | translate }}</button>
+    }
+  </div>
+}
+
+@if (form(); as f) {
+  <app-sa-user-form [user]="f.user" [initialMode]="f.mode ?? 'invite'" [existingEmails]="existingEmails()" [roleOptions]="roles()" [tenantOptions]="tenants()" [siteMap]="tenantSites()" [live]="live" (saved)="save($event)" (closed)="form.set(null)" />
+}
+
+@if (resetFor(); as r) {
+  <app-sa-reset-password [user]="r" (confirmed)="confirmReset()" (closed)="resetFor.set(null)" />
+}
+
+@if (confirmCopy(); as c) {
+  <app-sa-confirm [title]="c.title" [message]="c.message" [confirmLabel]="c.label" [danger]="c.danger"
+    (confirmed)="confirmPending()" (cancelled)="pending.set(null)" />
+}

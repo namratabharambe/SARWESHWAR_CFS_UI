@@ -1,5 +1,5 @@
 <div class="camera-thumbnails-row">
-  @for (photo of visiblePhotos(); track $index) {
+  @for (photo of visiblePhotos(); track (photo.tag + '-' + $index)) {
     <div
       class="camera-photo-thumb"
       [class.clickable]="interactive()"

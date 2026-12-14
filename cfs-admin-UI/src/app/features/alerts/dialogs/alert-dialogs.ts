@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 
 export type AlertDialogKind = 'ack' | 'snooze' | 'resolve' | 'alarmTest' | 'resend' | 'assign';
 
@@ -50,7 +52,7 @@ const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text
 @Component({
   selector: 'app-alert-dialogs',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (svc.toast()) {
@@ -63,8 +65,8 @@ const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text
       <div class="pointer-events-none fixed z-[1000] w-64 rounded-xl bg-[#0f2851] p-3 text-xs text-white shadow-2xl" [style.left.px]="p.x" [style.top.px]="p.y">
         <div class="flex items-center gap-1.5 text-sm font-extrabold"><span class="text-amber-300">⚠</span>{{ p.title }}</div>
         <div class="mt-1 text-slate-200">{{ p.text }}</div>
-        <div class="text-slate-300">Location: {{ p.location }}</div>
-        <div class="mt-1 font-bold text-amber-300">View Detail</div>
+        <div class="text-slate-300">{{ 'COMMON.LOCATION' | translate }}: {{ p.location }}</div>
+        <div class="mt-1 font-bold text-amber-300">{{ 'ALERTS.VIEW_DETAIL' | translate }}</div>
       </div>
     }
 
@@ -73,68 +75,68 @@ const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text
         <div [class]="card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
           @switch (d.kind) {
             @case ('ack') {
-              <h2 [class]="h">Acknowledge Alert?</h2>
-              <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">This will mark the alert as acknowledged.</p>
+              <h2 [class]="h">{{ 'ALERTS.DIALOG_ACK_TITLE' | translate }}</h2>
+              <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ 'ALERTS.DIALOG_ACK_DESC' | translate }}</p>
               <div class="mt-4 flex gap-3">
-                <button [class]="cancel" (click)="svc.close()">Cancel</button>
-                <button [class]="ok + 'bg-blue-600 text-white hover:bg-blue-700'" (click)="confirm('Alert acknowledged.')">Acknowledge</button>
+                <button [class]="cancel" (click)="svc.close()">{{ 'COMMON.CANCEL' | translate }}</button>
+                <button [class]="ok + 'bg-blue-600 text-white hover:bg-blue-700'" (click)="confirm(i18n.translate('ALERTS.TOAST_ACKNOWLEDGED'))">{{ 'ALERTS.ACKNOWLEDGE' | translate }}</button>
               </div>
             }
             @case ('snooze') {
-              <h2 [class]="h">Snooze Alert</h2>
+              <h2 [class]="h">{{ 'ALERTS.DIALOG_SNOOZE_TITLE' | translate }}</h2>
               <div class="mt-3 flex justify-center">
-                <select [class]="field + ' !w-auto'" [(ngModel)]="minutes" aria-label="Snooze duration">
-                  @for (m of snoozeOptions; track m) {<option [ngValue]="m">{{ m }} minutes</option>}
+                <select [class]="field + ' !w-auto'" [(ngModel)]="minutes" [attr.aria-label]="'ALERTS.SNOOZE_DURATION' | translate">
+                  @for (m of snoozeOptions; track m) {<option [ngValue]="m">{{ m }} {{ 'ALERTS.MINUTES_LOWER' | translate }}</option>}
                 </select>
               </div>
-              <p class="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">Set snoozing duration for temporary suppression of alert sound</p>
+              <p class="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">{{ 'ALERTS.DIALOG_SNOOZE_DESC' | translate }}</p>
               <div class="mt-4 flex gap-3">
-                <button [class]="cancel" (click)="svc.close()">Cancel</button>
-                <button [class]="ok + 'bg-amber-400 text-slate-900 hover:bg-amber-500'" (click)="confirm('Alert snoozed for ' + minutes + ' minutes.', '' + minutes)">Snooze</button>
+                <button [class]="cancel" (click)="svc.close()">{{ 'COMMON.CANCEL' | translate }}</button>
+                <button [class]="ok + 'bg-amber-400 text-slate-900 hover:bg-amber-500'" (click)="confirm(i18n.translate('ALERTS.TOAST_SNOOZED_PREFIX') + ' ' + minutes + ' ' + i18n.translate('ALERTS.MINUTES_LOWER') + '.', '' + minutes)">{{ 'ALERTS.SNOOZE' | translate }}</button>
               </div>
             }
             @case ('resolve') {
-              <h2 [class]="h">Resolve Incident?</h2>
-              <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Mark this incident as resolved. Add optional notes below:</p>
-              <textarea [class]="field + ' mt-3'" rows="3" placeholder="[Add resolve notes/actions]" [(ngModel)]="notes"></textarea>
+              <h2 [class]="h">{{ 'ALERTS.DIALOG_RESOLVE_TITLE' | translate }}</h2>
+              <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ 'ALERTS.DIALOG_RESOLVE_DESC' | translate }}</p>
+              <textarea [class]="field + ' mt-3'" rows="3" [placeholder]="'ALERTS.RESOLVE_NOTES_PLACEHOLDER' | translate" [(ngModel)]="notes"></textarea>
               <div class="mt-4 flex gap-3">
-                <button [class]="cancel" (click)="svc.close()">Cancel</button>
-                <button [class]="ok + 'bg-emerald-600 text-white hover:bg-emerald-700'" (click)="confirm('Marked as resolved.', notes)">Resolve</button>
+                <button [class]="cancel" (click)="svc.close()">{{ 'COMMON.CANCEL' | translate }}</button>
+                <button [class]="ok + 'bg-emerald-600 text-white hover:bg-emerald-700'" (click)="confirm(i18n.translate('ALERTS.TOAST_RESOLVED'), notes)">{{ 'ALERTS.RESOLVE' | translate }}</button>
               </div>
             }
             @case ('alarmTest') {
-              <h2 [class]="h">Alarm Test</h2>
+              <h2 [class]="h">{{ 'ALERTS.DIALOG_ALARM_TEST_TITLE' | translate }}</h2>
               <div class="mt-3 flex items-center gap-4">
                 <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-rose-100 text-3xl dark:bg-rose-950/40">🚨</span>
-                <div><div class="text-base font-extrabold text-slate-900 dark:text-white">Test Alarm System</div>
-                  <div class="text-sm text-slate-600 dark:text-slate-300">This will trigger a short test of the sirens and strobe lights.</div></div>
+                <div><div class="text-base font-extrabold text-slate-900 dark:text-white">{{ 'ALERTS.TEST_ALARM_SYSTEM' | translate }}</div>
+                  <div class="text-sm text-slate-600 dark:text-slate-300">{{ 'ALERTS.DIALOG_ALARM_TEST_DESC' | translate }}</div></div>
               </div>
               <div class="mt-4 flex gap-3">
-                <button [class]="cancel" (click)="svc.close()">Cancel</button>
-                <button [class]="ok + 'bg-amber-400 text-slate-900 hover:bg-amber-500'" (click)="confirm('Alarm test started: sirens and strobe lights on for 5 seconds.')">Run Test</button>
+                <button [class]="cancel" (click)="svc.close()">{{ 'COMMON.CANCEL' | translate }}</button>
+                <button [class]="ok + 'bg-amber-400 text-slate-900 hover:bg-amber-500'" (click)="confirm(i18n.translate('ALERTS.TOAST_ALARM_STARTED'))">{{ 'ALERTS.RUN_TEST' | translate }}</button>
               </div>
             }
             @case ('resend') {
-              <h2 [class]="h">Resend Notification</h2>
+              <h2 [class]="h">{{ 'ALERTS.DIALOG_RESEND_TITLE' | translate }}</h2>
               <div class="mt-3 flex items-start gap-3">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600 dark:bg-blue-950/40">✈</span>
-                <div><div class="text-sm font-bold text-slate-900 dark:text-white">Resend notification?</div>
-                  <div class="text-sm text-slate-600 dark:text-slate-300">Send alert again to selected recipients.</div></div>
+                <div><div class="text-sm font-bold text-slate-900 dark:text-white">{{ 'ALERTS.RESEND_QUESTION' | translate }}</div>
+                  <div class="text-sm text-slate-600 dark:text-slate-300">{{ 'ALERTS.DIALOG_RESEND_DESC' | translate }}</div></div>
               </div>
               <div class="mt-4 flex gap-3">
-                <button [class]="cancel" (click)="svc.close()">Cancel</button>
-                <button [class]="ok + 'bg-blue-600 text-white hover:bg-blue-700'" (click)="confirm('Notification resent to recipients.')">Resend</button>
+                <button [class]="cancel" (click)="svc.close()">{{ 'COMMON.CANCEL' | translate }}</button>
+                <button [class]="ok + 'bg-blue-600 text-white hover:bg-blue-700'" (click)="confirm(i18n.translate('ALERTS.TOAST_RESENT'))">{{ 'ALERTS.RESEND' | translate }}</button>
               </div>
             }
             @case ('assign') {
-              <h2 [class]="h">Assign Incident</h2>
-              <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Assign incident to team/user</p>
-              <select [class]="field + ' mt-3'" [(ngModel)]="assignee" aria-label="Assign to">
-                @for (a of assignees; track a) {<option [ngValue]="a">{{ a }}</option>}
+              <h2 [class]="h">{{ 'ALERTS.DIALOG_ASSIGN_TITLE' | translate }}</h2>
+              <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ 'ALERTS.DIALOG_ASSIGN_DESC' | translate }}</p>
+              <select [class]="field + ' mt-3'" [(ngModel)]="assignee" [attr.aria-label]="'ALERTS.ASSIGN_TO' | translate">
+                @for (a of assignees; track a) {<option [ngValue]="a">{{ a | translate }}</option>}
               </select>
               <div class="mt-4 flex gap-3">
-                <button [class]="cancel" (click)="svc.close()">Cancel</button>
-                <button [class]="ok + 'bg-blue-600 text-white hover:bg-blue-700'" (click)="confirm('Assigned to ' + assignee + '.', assignee)">Assign</button>
+                <button [class]="cancel" (click)="svc.close()">{{ 'COMMON.CANCEL' | translate }}</button>
+                <button [class]="ok + 'bg-blue-600 text-white hover:bg-blue-700'" (click)="confirm(i18n.translate('ALERTS.TOAST_ASSIGNED_PREFIX') + ' ' + i18n.translate(assignee) + '.', i18n.translate(assignee))">{{ 'TASKS.ASSIGN' | translate }}</button>
               </div>
             }
           }
@@ -145,16 +147,17 @@ const FIELD = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text
 })
 export class AlertDialogsComponent {
   protected readonly svc = inject(AlertDialogs);
+  protected readonly i18n = inject(LocalizationService);
   protected readonly card = CARD;
   protected readonly h = H;
   protected readonly cancel = CANCEL;
   protected readonly ok = OK;
   protected readonly field = FIELD;
   protected readonly snoozeOptions = [5, 15, 30, 60];
-  protected readonly assignees = ['Security Team', 'Gate Operations', 'Yard Supervisor', 'IT Support', 'Site Admin'];
+  protected readonly assignees = ['ALERTS.TEAM_SECURITY', 'ALERTS.TEAM_GATE_OPS', 'ALERTS.TEAM_YARD_SUPERVISOR', 'ALERTS.TEAM_IT_SUPPORT', 'ALERTS.TEAM_SITE_ADMIN'];
   protected minutes = 15;
   protected notes = '';
-  protected assignee = 'Security Team';
+  protected assignee = 'ALERTS.TEAM_SECURITY';
 
   protected confirm(message: string, value = ''): void {
     const d = this.svc.dialog();

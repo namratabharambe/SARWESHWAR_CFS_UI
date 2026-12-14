@@ -1,5 +1,5 @@
 import { AddInventoryFormData, ContainerFullEmpty, ContainerYardStatus } from 'shared/types/inventory/inventory.interface';
-import { SheetSpec, writeXlsx } from 'shared/utils/xlsx';
+import { SheetSpec, writeXlsx } from 'shared/utility/xlsx';
 
 /** Size / type values offered in the template and the Add Container form. */
 export const SIZE_TYPES = ["20' GP", "40' GP", "40' HC", "45' HC", "20' OT", "40' Reefer"];

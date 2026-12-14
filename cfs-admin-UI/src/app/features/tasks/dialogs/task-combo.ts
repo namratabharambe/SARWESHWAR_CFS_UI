@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { TranslatePipe } from 'shared/pipes';
 
 export interface ComboOption {
   value: string;
@@ -14,14 +15,14 @@ export interface ComboOption {
 @Component({
   selector: 'app-combo',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: block; }'],
   template: `
     <div class="relative">
       <input type="text" autocomplete="off" [class]="inputClass() + ' !pr-8'" [placeholder]="placeholder()" [ngModel]="value()"
         (ngModelChange)="valueChange.emit($event); open.set(true)" (focus)="open.set(true)" (blur)="open.set(false)" (keydown.escape)="open.set(false)" [attr.aria-label]="placeholder()" />
-      <button type="button" tabindex="-1" aria-label="Show choices" (mousedown)="toggle($event)"
+      <button type="button" tabindex="-1" [attr.aria-label]="'TASKS.SHOW_CHOICES' | translate" (mousedown)="toggle($event)"
         class="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-slate-500">
         <span class="material-icons text-xl">expand_more</span>
       </button>
@@ -34,7 +35,7 @@ export interface ComboOption {
               </button>
             </li>
           } @empty {
-            <li class="px-3 py-2 text-xs text-slate-500">No match: the text you typed will be used.</li>
+            <li class="px-3 py-2 text-xs text-slate-500">{{ 'TASKS.NO_MATCH_TYPED' | translate }}</li>
           }
           @if (createLabel()) {
             <li role="option" class="mt-1 border-t border-slate-200 dark:border-slate-700">

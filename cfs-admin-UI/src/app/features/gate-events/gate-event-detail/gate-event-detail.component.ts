@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import type { GateEventItem } from '../gate-events.component';
 
 export interface GateEventDetailData {
@@ -76,12 +78,13 @@ export interface GateEventDetailData {
 @Component({
   selector: 'app-gate-event-detail',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslatePipe],
   templateUrl: './gate-event-detail.component.html',
   styleUrls: ['./gate-event-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GateEventDetailComponent {
+  private readonly i18n = inject(LocalizationService);
   /** The selected gate event record */
   public readonly event = input.required<GateEventItem>();
 
@@ -129,7 +132,7 @@ export class GateEventDetailComponent {
       void navigator.clipboard.writeText(idStr);
     }
     this.copyFeedback.set(true);
-    this.toast.emit(`Event ID ${idStr} copied to clipboard`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.COPIED_EVENT_ID', { id: idStr }));
     setTimeout(() => this.copyFeedback.set(false), 2500);
   }
 
@@ -159,7 +162,7 @@ export class GateEventDetailComponent {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.toast.emit(`Exported ${det.eventId} details as JSON`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.EXPORTED_JSON', { id: det.eventId }));
   }
 
   public exportEventCsv(): void {
@@ -211,7 +214,7 @@ export class GateEventDetailComponent {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.toast.emit(`Exported ${det.eventId} details as CSV`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.EXPORTED_CSV', { id: det.eventId }));
   }
 
   public openLightbox(title: string, url: string, e?: MouseEvent): void {
@@ -223,11 +226,12 @@ export class GateEventDetailComponent {
     this.activeLightboxPhoto.set(null);
   }
 
-  public copyText(text: string, label: string = 'Text'): void {
+  public copyText(text: string, labelKey: string = 'COMMON.TEXT'): void {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(text);
     }
-    this.toast.emit(`${label} "${text}" copied to clipboard`);
+    const label = this.i18n.translate(labelKey);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.COPIED_VALUE_TO_CLIPBOARD', { label, text }));
   }
 
   public buildEventDetail(event: GateEventItem): GateEventDetailData {

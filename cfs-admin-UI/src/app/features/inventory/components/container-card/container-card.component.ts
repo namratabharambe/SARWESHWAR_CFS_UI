@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input } from '@angular/core';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { conditionOf, fmtDateTime, hasHold, isGateOut, locationCode, statusOf } from 'shared/types/inventory/inventory-view';
 import { InventoryStoreService } from '../../inventory-store.service';
@@ -55,6 +57,7 @@ export function printElement(el: HTMLElement, title: string): void {
 @Component({
   selector: 'app-container-card',
   standalone: true,
+  imports: [TranslatePipe],
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [CARD_CSS],
@@ -62,7 +65,7 @@ export function printElement(el: HTMLElement, title: string): void {
     <article class="cc" aria-label="Container card">
       <header class="cc-head">
         <span class="cc-brand">Prosper <b>SmartYard</b></span>
-        <span class="cc-doc">CONTAINER CARD</span>
+        <span class="cc-doc">{{ 'INVENTORY.CONTAINER_CARD_UPPER' | translate }}</span>
       </header>
       <div class="cc-id">
         <div>
@@ -81,12 +84,13 @@ export function printElement(el: HTMLElement, title: string): void {
           </div>
         }
       </section>
-      <footer class="cc-foot"><span>Printed {{ printedAt }}</span><span>{{ c().containerNo }}</span></footer>
+      <footer class="cc-foot"><span>{{ 'INVENTORY.PRINTED' | translate }} {{ printedAt }}</span><span>{{ c().containerNo }}</span></footer>
     </article>
   `,
 })
 export class ContainerCardComponent {
   private readonly store = inject(InventoryStoreService);
+  private readonly i18n = inject(LocalizationService);
   public readonly c = input.required<ContainerInventoryItem>();
   public readonly printedAt = fmtDateTime(new Date().toISOString());
 
@@ -104,16 +108,34 @@ export class ContainerCardComponent {
     const kg = (n?: number | string) => (n ? `${Number(n).toLocaleString('en-US')} kg` : '—');
     const cond = conditionOf(c) + (c.warningText ? ` (${c.warningText})` : '');
     return [
-      { title: 'Container', rows: [['ISO Code', c.isoCode ?? '—'], ['Seal No.', c.sealNo ?? '—'], ['Tare Weight', kg(c.tareWeight)], ['Gross Weight', kg(c.grossWeightKg)], ['Condition', cond]] },
-      { title: 'Shipment', rows: [['Shipping Line', c.line || '—'], ['Customer / CHA', c.customerName ?? '—'], ['Booking No.', c.bookingNo ?? '—'], ['BOE / BL No.', c.blNumber ?? '—'], ['Cargo', c.cargoDescription ?? '—']] },
       {
-        title: 'Yard & Gate',
+        title: this.i18n.translate('INVENTORY.CONTAINER'),
         rows: [
-          ['Yard Slot', slot || 'Not placed'],
-          ['Gate In', fmtDateTime(c.arrivalDate)],
-          ['Gate Out', out ? fmtDateTime(c.lastUpdated) : '—'],
-          ['Dwell', `${c.daysInYard} day${c.daysInYard === 1 ? '' : 's'}`],
-          ['Hold', holds.length ? holds.map((h) => h.type).join(', ') : hasHold(c) ? c.holds : 'None'],
+          [this.i18n.translate('GATE_EVENTS.ISO_CODE'), c.isoCode ?? '—'],
+          [this.i18n.translate('INVENTORY.SEAL_NO'), c.sealNo ?? '—'],
+          [this.i18n.translate('GATE_EVENTS.TARE_WEIGHT'), kg(c.tareWeight)],
+          [this.i18n.translate('INVENTORY.GROSS_WEIGHT'), kg(c.grossWeightKg)],
+          [this.i18n.translate('GATE_EVENTS.CONDITION'), cond],
+        ],
+      },
+      {
+        title: this.i18n.translate('INVENTORY.SHIPMENT'),
+        rows: [
+          [this.i18n.translate('FILTER.LINE'), c.line || '—'],
+          [this.i18n.translate('INVENTORY.CUSTOMER_CHA'), c.customerName ?? '—'],
+          [this.i18n.translate('INVENTORY.BOOKING_NO'), c.bookingNo ?? '—'],
+          [this.i18n.translate('INVENTORY.BOE_BL_NO'), c.blNumber ?? '—'],
+          [this.i18n.translate('INVENTORY.CARGO'), c.cargoDescription ?? '—'],
+        ],
+      },
+      {
+        title: this.i18n.translate('INVENTORY.YARD_GATE'),
+        rows: [
+          [this.i18n.translate('INVENTORY.YARD_SLOT'), slot || this.i18n.translate('INVENTORY.NOT_PLACED')],
+          [this.i18n.translate('TABLE.GATE_IN'), fmtDateTime(c.arrivalDate)],
+          [this.i18n.translate('INVENTORY.GATE_OUT'), out ? fmtDateTime(c.lastUpdated) : '—'],
+          [this.i18n.translate('INVENTORY.DWELL'), `${c.daysInYard} ${this.i18n.translate(c.daysInYard === 1 ? 'INVENTORY.DAY' : 'INVENTORY.DAYS')}`],
+          [this.i18n.translate('INVENTORY.HOLD'), holds.length ? holds.map((h) => h.type).join(', ') : hasHold(c) ? c.holds : this.i18n.translate('COMMON.NONE')],
         ],
       },
     ];

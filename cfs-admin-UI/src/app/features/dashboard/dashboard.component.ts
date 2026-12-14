@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DashboardService } from './services/dashboard.service';
-import { AuthService, ContextClient } from 'core/auth/auth.service';
-import { AdminRepository, matchIds } from 'core/data/admin.repository';
+import { AuthService, ContextClient } from 'core/services/auth/auth.service';
+import { AdminRepository, matchIds } from 'core/services/admin.repository';
 import { InventoryService } from 'shared/services/inventory.service';
 import { Site } from 'shared/types/admin/admin.interface';
 import { KpiMetricCardComponent } from './components/kpi-metric-card/kpi-metric-card.component';
@@ -15,6 +15,8 @@ import { DEMO_TASK_SUMMARY } from './dashboard-demo.data';
 import { RouterLink } from '@angular/router';
 import { CustomsHold, CustomsHoldService } from '../customs/customs-hold.service';
 import { fmtWhen, heldFor } from '../customs/customs-holds.component';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'core/services/localization.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -28,6 +30,7 @@ import { fmtWhen, heldFor } from '../customs/customs-holds.component';
     GatePerformanceComponent,
     DateRangePresetPickerComponent,
     RouterLink,
+    TranslatePipe,
   ],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
@@ -36,16 +39,17 @@ import { fmtWhen, heldFor } from '../customs/customs-holds.component';
 export class DashboardComponent {
   public readonly dashboardService = inject(DashboardService);
   public readonly auth = inject(AuthService);
+  private readonly i18n = inject(LocalizationService);
 
   // ---- Customs officers: quick links by the date picker, hold summary (in place of Gate Summary) and the hold list
   // (in place of Yard Map (Live)).
   private readonly customsHolds = inject(CustomsHoldService);
   public readonly customsLinks = [
-    { to: '/customs-holds', query: { new: 1 }, label: 'Create Hold', icon: 'lock', primary: true },
-    { to: '/customs-holds', query: null, label: 'Customs Holds', icon: 'gpp_maybe', primary: false },
-    { to: '/inventory', query: null, label: 'Inventory', icon: 'inventory_2', primary: false },
-    { to: '/inventory/dwell', query: null, label: 'Dwell', icon: 'hourglass_bottom', primary: false },
-    { to: '/gate-events', query: null, label: 'Gate Events', icon: 'sensor_occupied', primary: false },
+    { to: '/customs-holds', query: { new: 1 }, label: 'CUSTOMS.CREATE_HOLD', icon: 'lock', primary: true },
+    { to: '/customs-holds', query: null, label: 'NAV.CUSTOMS_HOLDS', icon: 'gpp_maybe', primary: false },
+    { to: '/inventory', query: null, label: 'NAV.INVENTORY', icon: 'inventory_2', primary: false },
+    { to: '/inventory/dwell', query: null, label: 'DASHBOARD.DWELL', icon: 'hourglass_bottom', primary: false },
+    { to: '/gate-events', query: null, label: 'NAV.GATE_EVENTS', icon: 'sensor_occupied', primary: false },
   ];
   /** Hold counts from GET /inventory/holds/summary. */
   public readonly holdSummary = computed(() => {
@@ -53,9 +57,9 @@ export class DashboardComponent {
     return {
       onHold: k?.onHold ?? 0,
       rows: [
-        { key: 'over', label: 'Held over 48h', icon: 'schedule', count: k?.heldOver48h ?? 0 },
-        { key: 'today', label: 'Held today', icon: 'lock', count: k?.heldToday ?? 0 },
-        { key: 'released', label: 'Released today', icon: 'lock_open', count: k?.releasedToday ?? 0 },
+        { key: 'over', label: 'CUSTOMS.KPI_HELD_OVER_48H', icon: 'schedule', count: k?.heldOver48h ?? 0 },
+        { key: 'today', label: 'DASHBOARD.HELD_TODAY', icon: 'lock', count: k?.heldToday ?? 0 },
+        { key: 'released', label: 'DASHBOARD.RELEASED_TODAY', icon: 'lock_open', count: k?.releasedToday ?? 0 },
       ],
     };
   });
@@ -111,15 +115,15 @@ export class DashboardComponent {
     const g24 = this.dashboardService.gate24();
     if (g24) {
       return [
-        { key: 'in', label: 'IN', count: g24.gateIn, avg: avg.in, unit: avg.unit },
-        { key: 'out', label: 'OUT', count: g24.gateOut, avg: avg.out, unit: avg.unit },
+        { key: 'in', label: this.i18n.translate('DASHBOARD.GATE_IN_CHIP'), count: g24.gateIn, avg: avg.in, unit: avg.unit },
+        { key: 'out', label: this.i18n.translate('DASHBOARD.GATE_OUT_CHIP'), count: g24.gateOut, avg: avg.out, unit: avg.unit },
       ];
     }
     // The selected range's counts once GET /gate/counts/series is loaded; else the all-time GET /gate/counts.
     const c = this.dashboardService.gateSeries() ? null : this.dashboardService.gateCounts();
     return [
-      { key: 'in', label: 'IN', count: c?.totalGateIn ?? this.dashboardService.rangeGateIn(), avg: avg.in, unit: avg.unit },
-      { key: 'out', label: 'OUT', count: c?.totalGateOut ?? this.dashboardService.rangeGateOut(), avg: avg.out, unit: avg.unit },
+      { key: 'in', label: this.i18n.translate('DASHBOARD.GATE_IN_CHIP'), count: c?.totalGateIn ?? this.dashboardService.rangeGateIn(), avg: avg.in, unit: avg.unit },
+      { key: 'out', label: this.i18n.translate('DASHBOARD.GATE_OUT_CHIP'), count: c?.totalGateOut ?? this.dashboardService.rangeGateOut(), avg: avg.out, unit: avg.unit },
     ];
   });
   public readonly gateTotal = computed(() => {
@@ -223,7 +227,7 @@ export class DashboardComponent {
 
   private finishContextSwitch(clientId: string, siteId: string): void {
     this.switchingContext.set(false);
-    this.showContextToast('Context updated');
+    this.showContextToast(this.i18n.translate('SHELL.CONTEXT_UPDATED'));
     this.repository.loadAll(clientId, siteId);
     this.dashboardService.loadGateActivities(siteId, clientId);
   }

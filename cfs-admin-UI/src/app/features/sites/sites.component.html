@@ -16,7 +16,7 @@
         <app-back-button fallback="/admin" />
         <span class="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:border-blue-800/60 dark:bg-blue-950/60 dark:text-blue-300">
           <span class="h-1.5 w-1.5 rounded-full bg-blue-500"></span>
-          ADMIN MODULE
+          {{ 'ADMIN.MODULE_BADGE' | translate }}
         </span>
         <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white lg:text-3xl">
           {{ 'SITES.TITLE' | translate }}
@@ -86,10 +86,10 @@
           'COMMON.STATUS' | translate
         }}</label>
         <app-dropdown
-          [options]="statusFilterOptions"
+          [options]="statusFilterOptions()"
           [value]="statusFilter()"
           (valueChange)="statusFilter.set($event)"
-          placeholder="All Statuses" />
+          [placeholder]="'COMMON.ALL_STATUSES' | translate" />
       </div>
     </div>
 
@@ -211,7 +211,7 @@
     [totalItems]="filteredSites().length"
     [currentPage]="currentPage()"
     [pageSize]="pageSize()"
-    itemLabel="sites"
+    [itemLabel]="'SITES.ITEM_LABEL' | translate"
     (pageChange)="setPage($event)"
     (pageSizeChange)="setPageSize($event)" />
 </div>

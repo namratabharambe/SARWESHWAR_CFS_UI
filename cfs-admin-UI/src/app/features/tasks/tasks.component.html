@@ -81,16 +81,14 @@
     <div
       (click)="selectKpiCard('All')"
       class="kpi-card group cursor-pointer rounded-[14px] p-3.5 transition-all flex flex-col justify-between"
-      [ngClass]="{
-        'ring-2 ring-blue-500 shadow-md': taskService.kpiFilter() === 'All',
-      }">
+      [class]="taskService.kpiFilter() === 'All' ? 'ring-2 ring-blue-500 shadow-md' : ''">
       <div class="flex items-center gap-2.5 min-w-0">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
           <span class="material-icons-outlined text-lg">assignment</span>
         </div>
         <div class="overflow-hidden min-w-0">
-          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">All Task</span>
+          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">{{ 'TASKS.ALL_TASK' | translate }}</span>
           <span class="text-xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ taskService.kpiMetrics().allTasks }}
           </span>
@@ -106,16 +104,14 @@
     <div
       (click)="selectKpiCard('Pickup')"
       class="kpi-card group cursor-pointer rounded-[14px] p-3.5 transition-all flex flex-col justify-between"
-      [ngClass]="{
-        'ring-2 ring-indigo-500 shadow-md': taskService.kpiFilter() === 'Pickup',
-      }">
+      [class]="taskService.kpiFilter() === 'Pickup' ? 'ring-2 ring-indigo-500 shadow-md' : ''">
       <div class="flex items-center gap-2.5 min-w-0">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
           <span class="material-icons-outlined text-lg">local_shipping</span>
         </div>
         <div class="overflow-hidden min-w-0">
-          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">Pickup Task</span>
+          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">{{ 'TASKS.PICKUP_TASK' | translate }}</span>
           <span class="text-xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ taskService.kpiMetrics().pickupTasks }}
           </span>
@@ -131,16 +127,14 @@
     <div
       (click)="selectKpiCard('Drop')"
       class="kpi-card group cursor-pointer rounded-[14px] p-3.5 transition-all flex flex-col justify-between"
-      [ngClass]="{
-        'ring-2 ring-amber-500 shadow-md': taskService.kpiFilter() === 'Drop',
-      }">
+      [class]="taskService.kpiFilter() === 'Drop' ? 'ring-2 ring-amber-500 shadow-md' : ''">
       <div class="flex items-center gap-2.5 min-w-0">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
           <span class="material-icons-outlined text-lg">inventory_2</span>
         </div>
         <div class="overflow-hidden min-w-0">
-          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">Drop Task</span>
+          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">{{ 'TASKS.DROP_TASK' | translate }}</span>
           <span class="text-xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ taskService.kpiMetrics().dropTasks }}
           </span>
@@ -156,16 +150,14 @@
     <div
       (click)="selectKpiCard('Completed')"
       class="kpi-card group cursor-pointer rounded-[14px] p-3.5 transition-all flex flex-col justify-between"
-      [ngClass]="{
-        'ring-2 ring-emerald-500 shadow-md': taskService.kpiFilter() === 'Completed',
-      }">
+      [class]="taskService.kpiFilter() === 'Completed' ? 'ring-2 ring-emerald-500 shadow-md' : ''">
       <div class="flex items-center gap-2.5 min-w-0">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
           <span class="material-icons-outlined text-lg">check_circle</span>
         </div>
         <div class="overflow-hidden min-w-0">
-          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">Completed</span>
+          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">{{ 'TASKS.STATUS_COMPLETED' | translate }}</span>
           <span class="text-xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ taskService.kpiMetrics().completedCount }}
           </span>
@@ -181,16 +173,14 @@
     <div
       (click)="selectKpiCard('Exception')"
       class="kpi-card group cursor-pointer rounded-[14px] p-3.5 transition-all flex flex-col justify-between"
-      [ngClass]="{
-        'ring-2 ring-rose-500 shadow-md': taskService.kpiFilter() === 'Exception',
-      }">
+      [class]="taskService.kpiFilter() === 'Exception' ? 'ring-2 ring-rose-500 shadow-md' : ''">
       <div class="flex items-center gap-2.5 min-w-0">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
           <span class="material-icons-outlined text-lg">warning</span>
         </div>
         <div class="overflow-hidden min-w-0">
-          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">Exception</span>
+          <span class="block truncate text-xs font-bold text-slate-500 dark:text-slate-400">{{ 'TASKS.STATUS_EXCEPTION' | translate }}</span>
           <span class="text-xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ taskService.kpiMetrics().exceptionsCount }}
           </span>
@@ -213,7 +203,7 @@
           type="text"
           [value]="taskService.searchQuery()"
           (input)="taskService.setSearchQuery($any($event.target).value)"
-          placeholder="Search tasks by number, container, operator, booking..."
+          [placeholder]="'TASKS.SEARCH_PLACEHOLDER' | translate"
           class="h-9 w-full rounded-xl border border-slate-200 bg-white/90 pl-9 pr-4 text-xs font-medium text-slate-900 placeholder-slate-400 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500" />
       </div>
 
@@ -223,28 +213,28 @@
           <!-- Status Filter -->
           <div class="w-36">
             <app-dropdown
-              [options]="statusOptions"
+              [options]="statusOptions()"
               [value]="taskService.statusFilter()"
               (valueChange)="taskService.setStatusFilter($event)"
-              placeholder="All Statuses" />
+              [placeholder]="'TASKS.ALL_STATUSES' | translate" />
           </div>
 
           <!-- Task Type Filter -->
           <div class="w-36">
             <app-dropdown
-              [options]="typeOptions"
+              [options]="typeOptions()"
               [value]="taskService.typeFilter()"
               (valueChange)="taskService.setTypeFilter($event)"
-              placeholder="All Types" />
+              [placeholder]="'TASKS.ALL_TYPES' | translate" />
           </div>
 
           <!-- Equipment Filter -->
           <div class="w-40">
             <app-dropdown
-              [options]="equipmentOptions"
+              [options]="equipmentOptions()"
               [value]="taskService.equipmentFilter()"
               (valueChange)="taskService.setEquipmentFilter($event)"
-              placeholder="All Equipment"
+              [placeholder]="'TASKS.ALL_EQUIPMENT' | translate"
               [searchable]="true" />
           </div>
 
@@ -253,7 +243,7 @@
             <app-date-picker
               [value]="taskService.dateFilter()"
               (valueChange)="taskService.setDateFilter($event)"
-              placeholder="All Dates" />
+              [placeholder]="'TASKS.ALL_DATES' | translate" />
           </div>
 
           <!-- Clear Button -->
@@ -273,22 +263,22 @@
             type="button"
             (click)="isFilterVisible.set(false)"
             class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer"
-            title="Cancel / Close filters">
+            [title]="'TASKS.CLOSE_FILTERS' | translate">
             <span class="material-icons text-base">close</span>
           </button>
         } @else {
           <!-- Active Filter Pill if filters are engaged -->
           @if (activeFilterCount() > 0) {
             <span class="rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-              {{ activeFilterCount() }} active
+              {{ 'TASKS.ACTIVE_COUNT' | translate:{ count: activeFilterCount() } }}
             </span>
             <button
               type="button"
               (click)="resetAllFilters()"
               class="flex h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 cursor-pointer"
-              title="Clear active filters">
+              [title]="'FILTER.CLEAR_ALL' | translate">
               <span class="material-icons text-sm">refresh</span>
-              <span>Clear</span>
+              <span>{{ 'COMMON.CLEAR' | translate }}</span>
             </button>
           }
 
@@ -298,7 +288,7 @@
             (click)="isFilterVisible.set(true)"
             class="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
             <span class="material-icons-outlined text-sm text-blue-600">tune</span>
-            <span>Filters</span>
+            <span>{{ 'COMMON.FILTERS' | translate }}</span>
             <span class="material-icons text-sm text-slate-400">expand_more</span>
           </button>
         }
@@ -310,18 +300,20 @@
   @if (taskService.viewMode() === 'queue') {
     <!-- Queue / Kanban Mode -->
     <section class="tasks-content-section">
-      <app-task-queue-view
-        [tasks]="taskService.filteredTasks()"
-        [selectedTaskId]="taskService.selectedTask()?.id || null"
-        (taskSelected)="taskService.selectTask($event)"
-        (statusChanged)="taskService.updateTaskStatus($event.id, $event.status)" />
+      @defer (when taskService.viewMode() === 'queue') {
+        <app-task-queue-view
+          [tasks]="taskService.filteredTasks()"
+          [selectedTaskId]="taskService.selectedTask()?.id || null"
+          (taskSelected)="taskService.selectTask($event)"
+          (statusChanged)="taskService.updateTaskStatus($event.id, $event.status)" />
+      }
     </section>
   } @else {
     <!-- Split Table Layout (Table on left, Details on right) -->
     <section class="tasks-content-section grid grid-cols-1 gap-5 lg:grid-cols-12">
       <!-- Main Tasks Data Table Container -->
       <div
-        [ngClass]="
+        [class]="
           taskService.isDetailDrawerOpen() && taskService.selectedTask()
             ? 'xl:col-span-8 lg:col-span-8'
             : 'lg:col-span-12'
@@ -361,12 +353,12 @@
                       (change)="toggleSelectAll($event)"
                       class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800" />
                   </th>
-                  <th class="px-4 py-3.5 whitespace-nowrap">Event Type</th>
+                  <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TASKS.EVENT_TYPE' | translate }}</th>
                   <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.TYPE' | translate }}</th>
                   <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.CONTAINER_NO' | translate }}</th>
                   <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.SIZE_TYPE' | translate }}</th>
-                  <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.LOCATION' | translate }} (From)</th>
-                  <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.LOCATION' | translate }} (To)</th>
+                  <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TASKS.LOCATION_FROM' | translate }}</th>
+                  <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TASKS.LOCATION_TO' | translate }}</th>
                   <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.EQUIPMENT' | translate }}</th>
                   <th class="px-4 py-3.5 whitespace-nowrap">{{ 'TABLE.STATUS' | translate }}</th>
                 </tr>
@@ -385,9 +377,11 @@
                   <tr
                     (click)="taskService.selectTask(task)"
                     class="h-14 cursor-pointer transition-colors duration-150 hover:bg-[#F4F9FF] dark:hover:bg-blue-950/20"
-                    [ngClass]="{
-                      'bg-[#EEF5FE] dark:bg-blue-950/40 border-l-4 border-l-[#2196F3] font-medium': taskService.selectedTask()?.id === task.id,
-                    }">
+                    [class.bg-[#EEF5FE]]="taskService.selectedTask()?.id === task.id"
+                    [class.dark:bg-blue-950/40]="taskService.selectedTask()?.id === task.id"
+                    [class.border-l-4]="taskService.selectedTask()?.id === task.id"
+                    [class.border-l-[#2196F3]]="taskService.selectedTask()?.id === task.id"
+                    [class.font-medium]="taskService.selectedTask()?.id === task.id">
                     <!-- Selection Checkbox -->
                     <td class="px-4 py-3 text-center" (click)="$event.stopPropagation()">
                       <input
@@ -407,19 +401,23 @@
                     <td class="whitespace-nowrap px-4 py-3">
                       <span
                         class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold"
-                        [ngClass]="{
-                          'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300':
-                            task.taskType === 'Pickup',
-                          'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300':
-                            task.taskType === 'Drop' || task.taskType === 'Inspection',
-                          'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300': task.taskType === 'Import',
-                          'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300': task.taskType === 'Export',
-                          'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300': task.taskType === 'Yard Move',
-                          'bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300':
-                            task.taskType === 'Stack',
-                          'bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300':
-                            task.taskType === 'Gate Out',
-                        }">
+                        [class]="
+                          task.taskType === 'Pickup'
+                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
+                            : task.taskType === 'Drop' || task.taskType === 'Inspection'
+                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                              : task.taskType === 'Import'
+                                ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                                : task.taskType === 'Export'
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : task.taskType === 'Yard Move'
+                                    ? 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+                                    : task.taskType === 'Stack'
+                                      ? 'bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
+                                      : task.taskType === 'Gate Out'
+                                        ? 'bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300'
+                                        : ''
+                        ">
                         <span class="material-icons-outlined text-xs">
                           {{
                             task.taskType === 'Pickup'
@@ -439,7 +437,7 @@
                                           : 'verified'
                           }}
                         </span>
-                        <span>{{ task.taskType }}</span>
+                        <span>{{ taskTypeKey(task.taskType) | translate }}</span>
                       </span>
                     </td>
 
@@ -481,21 +479,22 @@
                     <td class="whitespace-nowrap px-4 py-3">
                       <span
                         class="inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-bold"
-                        [ngClass]="{
-                          'border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300':
-                            task.status === 'In Progress',
-                          'border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300':
-                            task.status === 'Assigned',
-                          'border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300':
-                            task.status === 'Awaiting Confirmation',
-                          'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-300':
-                            task.status === 'New',
-                          'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300':
-                            task.status === 'Completed',
-                          'border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300':
-                            task.status === 'Exception',
-                        }">
-                        {{ task.status }}
+                        [class]="
+                          task.status === 'In Progress'
+                            ? 'border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                            : task.status === 'Assigned'
+                              ? 'border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                              : task.status === 'Awaiting Confirmation'
+                                ? 'border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                : task.status === 'New'
+                                  ? 'border border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
+                                  : task.status === 'Completed'
+                                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : task.status === 'Exception'
+                                      ? 'border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                                      : ''
+                        ">
+                        {{ taskStatusKey(task.status) | translate }}
                       </span>
                     </td>
                   </tr>
@@ -509,7 +508,7 @@
             [totalItems]="taskService.filteredTasks().length"
             [currentPage]="taskService.currentPage()"
             [pageSize]="taskService.pageSize()"
-            itemLabel="tasks"
+            [itemLabel]="'TASKS.ITEMS_LABEL' | translate"
             (pageChange)="taskService.setPage($event)"
             (pageSizeChange)="taskService.setPageSize($event)" />
         </div>
@@ -518,10 +517,12 @@
       <!-- Right Side Task Details Drawer -->
       @if (taskService.isDetailDrawerOpen() && taskService.selectedTask()) {
         <div class="xl:col-span-4 lg:col-span-4">
-          <app-task-detail-panel
-            [task]="taskService.selectedTask()"
-            (statusChange)="taskService.updateTaskStatus($event.id, $event.status)"
-            (closePanel)="taskService.isDetailDrawerOpen.set(false)" />
+          @defer (when taskService.isDetailDrawerOpen() && !!taskService.selectedTask()) {
+            <app-task-detail-panel
+              [task]="taskService.selectedTask()"
+              (statusChange)="taskService.updateTaskStatus($event.id, $event.status)"
+              (closePanel)="taskService.isDetailDrawerOpen.set(false)" />
+          }
         </div>
       }
     </section>

@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePickerComponent } from 'shared/components/molecules/date-picker/date-picker.component';
 import { DropdownComponent, DropdownOption } from 'shared/components/molecules/dropdown/dropdown.component';
+import { LocalizationService } from 'core/services/localization.service';
 import { TranslatePipe } from 'shared/pipes';
 
 export interface GateInTableItem {
@@ -59,6 +60,7 @@ export interface GateInFormData {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ManualGateEntryComponent {
+  private readonly i18n = inject(LocalizationService);
   public readonly isOpen = input<boolean>(false);
   public readonly close = output<void>();
   public readonly save = output<GateInFormData[]>();
@@ -111,45 +113,45 @@ export class ManualGateEntryComponent {
     { value: '22U1', label: '22U1' },
   ];
 
-  public readonly sizeOptions: DropdownOption[] = [
-    { value: '20', label: '20 FT' },
-    { value: '40', label: '40 FT' },
-    { value: '45', label: '45 FT' },
-  ];
+  public readonly sizeOptions = computed<DropdownOption[]>(() => [
+    { value: '20', label: this.i18n.translate('GATE_EVENTS.SIZE_20FT') },
+    { value: '40', label: this.i18n.translate('GATE_EVENTS.SIZE_40FT') },
+    { value: '45', label: this.i18n.translate('GATE_EVENTS.SIZE_45FT') },
+  ]);
 
-  public readonly typeOptions: DropdownOption[] = [
-    { value: 'Dry', label: 'Dry' },
-    { value: 'Reefer', label: 'Reefer' },
-    { value: 'Flat Rack', label: 'Flat Rack' },
-    { value: 'Open Top', label: 'Open Top' },
-    { value: 'Tank', label: 'Tank' },
-  ];
+  public readonly typeOptions = computed<DropdownOption[]>(() => [
+    { value: 'Dry', label: this.i18n.translate('GATE_EVENTS.TYPE_DRY') },
+    { value: 'Reefer', label: this.i18n.translate('GATE_EVENTS.TYPE_REEFER') },
+    { value: 'Flat Rack', label: this.i18n.translate('GATE_EVENTS.TYPE_FLAT_RACK') },
+    { value: 'Open Top', label: this.i18n.translate('GATE_EVENTS.TYPE_OPEN_TOP') },
+    { value: 'Tank', label: this.i18n.translate('GATE_EVENTS.TYPE_TANK') },
+  ]);
 
-  public readonly cargoTypeOptions: DropdownOption[] = [
-    { value: 'General', label: 'General Cargo' },
-    { value: 'Hazardous', label: 'Hazardous' },
-    { value: 'Perishable', label: 'Perishable' },
-    { value: 'Refrigerated', label: 'Refrigerated' },
-  ];
+  public readonly cargoTypeOptions = computed<DropdownOption[]>(() => [
+    { value: 'General', label: this.i18n.translate('GATE_EVENTS.CARGO_GENERAL') },
+    { value: 'Hazardous', label: this.i18n.translate('GATE_EVENTS.CARGO_HAZARDOUS') },
+    { value: 'Perishable', label: this.i18n.translate('GATE_EVENTS.CARGO_PERISHABLE') },
+    { value: 'Refrigerated', label: this.i18n.translate('GATE_EVENTS.CARGO_REFRIGERATED') },
+  ]);
 
-  public readonly joTypeOptions: DropdownOption[] = [
-    { value: 'Air Import', label: 'Air Import' },
-    { value: 'Sea Import', label: 'Sea Import' },
-    { value: 'Direct Gate In', label: 'Direct Gate In' },
-    { value: 'CFS Bonded', label: 'CFS Bonded' },
-  ];
+  public readonly joTypeOptions = computed<DropdownOption[]>(() => [
+    { value: 'Air Import', label: this.i18n.translate('GATE_EVENTS.JO_AIR_IMPORT') },
+    { value: 'Sea Import', label: this.i18n.translate('GATE_EVENTS.JO_SEA_IMPORT') },
+    { value: 'Direct Gate In', label: this.i18n.translate('GATE_EVENTS.JO_DIRECT_GATE_IN') },
+    { value: 'CFS Bonded', label: this.i18n.translate('GATE_EVENTS.JO_CFS_BONDED') },
+  ]);
 
   public readonly fclLclOptions: DropdownOption[] = [
     { value: 'FCL', label: 'FCL' },
     { value: 'LCL', label: 'LCL' },
   ];
 
-  public readonly scanTypeOptions: DropdownOption[] = [
-    { value: 'Normal Scan', label: 'Normal Scan' },
-    { value: 'X-Ray Scan', label: 'X-Ray Scan' },
-    { value: 'Physical', label: 'Physical Inspection' },
-    { value: 'Gamma', label: 'Gamma Ray' },
-  ];
+  public readonly scanTypeOptions = computed<DropdownOption[]>(() => [
+    { value: 'Normal Scan', label: this.i18n.translate('GATE_EVENTS.SCAN_NORMAL') },
+    { value: 'X-Ray Scan', label: this.i18n.translate('GATE_EVENTS.SCAN_XRAY') },
+    { value: 'Physical', label: this.i18n.translate('GATE_EVENTS.SCAN_PHYSICAL') },
+    { value: 'Gamma', label: this.i18n.translate('GATE_EVENTS.SCAN_GAMMA') },
+  ]);
 
   public readonly portNameOptions: DropdownOption[] = [
     { value: 'BMCT', label: 'BMCT' },
@@ -166,11 +168,11 @@ export class ManualGateEntryComponent {
     { value: 'D DOCK', label: 'D DOCK' },
   ];
 
-  public readonly conditionOptions: DropdownOption[] = [
-    { value: 'Sound', label: 'Sound' },
-    { value: 'Damaged', label: 'Damaged' },
-    { value: 'Pending Inspection', label: 'Pending Inspection' },
-  ];
+  public readonly conditionOptions = computed<DropdownOption[]>(() => [
+    { value: 'Sound', label: this.i18n.translate('STATUS.SOUND') },
+    { value: 'Damaged', label: this.i18n.translate('STATUS.DAMAGED') },
+    { value: 'Pending Inspection', label: this.i18n.translate('GATE_EVENTS.COND_PENDING_INSPECTION') },
+  ]);
 
   // Validation feedback
   public readonly errorMessage = signal<string>('');
@@ -190,11 +192,11 @@ export class ManualGateEntryComponent {
   public addItemToTable(): void {
     const cNo = this.containerNo().trim().toUpperCase();
     if (!cNo) {
-      this.errorMessage.set('Container No is required to add an entry.');
+      this.errorMessage.set(this.i18n.translate('GATE_EVENTS.ERR_CONTAINER_NO_REQUIRED'));
       return;
     }
     if (!this.isoCode()) {
-      this.errorMessage.set('ISO Code is required.');
+      this.errorMessage.set(this.i18n.translate('GATE_EVENTS.ERR_ISO_CODE_REQUIRED'));
       return;
     }
 
@@ -277,7 +279,7 @@ export class ManualGateEntryComponent {
   public submitForm(): void {
     if (this.tableItems().length === 0) {
       if (!this.containerNo().trim()) {
-        this.errorMessage.set('Please enter a Container No or add items to the table before saving.');
+        this.errorMessage.set(this.i18n.translate('GATE_EVENTS.ERR_SUBMIT_EMPTY'));
         return;
       }
       this.addItemToTable();

@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { BulkAddResult, InventoryService } from 'shared/services/inventory.service';
-import { readCsv, readXlsx } from 'shared/utils/xlsx';
+import { readCsv, readXlsx } from 'shared/utility/xlsx';
 import { buildTemplate, ParsedRow, parseContainerRows } from '../../bulk/container-template';
 
 /**
@@ -10,6 +12,7 @@ import { buildTemplate, ParsedRow, parseContainerRows } from '../../bulk/contain
 @Component({
   selector: 'app-bulk-upload-modal',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isOpen()) {
@@ -20,11 +23,11 @@ import { buildTemplate, ParsedRow, parseContainerRows } from '../../bulk/contain
             <div class="flex items-center gap-2.5">
               <span class="material-icons rounded-xl bg-blue-50 p-2 text-lg text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">upload_file</span>
               <div>
-                <h3 id="bulk-title" class="text-base font-bold text-slate-900 dark:text-white">Bulk upload containers</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Download the Excel template, fill one container per row, then upload it.</p>
+                <h3 id="bulk-title" class="text-base font-bold text-slate-900 dark:text-white">{{ 'INVENTORY.BULK_UPLOAD_TITLE' | translate }}</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'INVENTORY.BULK_UPLOAD_SUBTITLE' | translate }}</p>
               </div>
             </div>
-            <button type="button" (click)="closeModal()" [disabled]="busy()" aria-label="Close"
+            <button type="button" (click)="closeModal()" [disabled]="busy()" [attr.aria-label]="'COMMON.CLOSE' | translate"
               class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed dark:hover:bg-slate-800">
               <span class="material-icons text-base">close</span>
             </button>
@@ -34,21 +37,21 @@ import { buildTemplate, ParsedRow, parseContainerRows } from '../../bulk/contain
             <!-- Step 1 and 2 -->
             <div class="grid gap-3 sm:grid-cols-2">
               <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Step 1</p>
-                <p class="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">Download the template</p>
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Excel file with the inventory columns, drop-downs for Size/Type, Full/Empty and Yard Status, and an Instructions sheet.</p>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ 'INVENTORY.STEP_1' | translate }}</p>
+                <p class="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{{ 'INVENTORY.DOWNLOAD_TEMPLATE_TITLE' | translate }}</p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ 'INVENTORY.DOWNLOAD_TEMPLATE_DESC' | translate }}</p>
                 <button type="button" (click)="downloadTemplate()"
                   class="mt-3 flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-500 bg-white px-3.5 py-2 text-xs font-bold text-blue-600 transition hover:bg-blue-50 dark:bg-transparent dark:text-blue-400 dark:hover:bg-blue-950/40">
-                  <span class="material-icons text-base">download</span> Download template
+                  <span class="material-icons text-base">download</span> {{ 'INVENTORY.DOWNLOAD_TEMPLATE' | translate }}
                 </button>
               </div>
               <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Step 2</p>
-                <p class="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">Upload the filled file</p>
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Excel (.xlsx) or CSV. Rows are checked before anything is added.</p>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ 'INVENTORY.STEP_2' | translate }}</p>
+                <p class="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{{ 'INVENTORY.UPLOAD_FILLED_TITLE' | translate }}</p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ 'INVENTORY.UPLOAD_FILLED_DESC' | translate }}</p>
                 <label class="mt-3 flex w-fit cursor-pointer items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-white transition hover:bg-brand-dark"
                   [class.pointer-events-none]="busy()" [class.opacity-60]="busy()">
-                  <span class="material-icons text-base">upload</span> Upload Excel
+                  <span class="material-icons text-base">upload</span> {{ 'INVENTORY.UPLOAD_EXCEL' | translate }}
                   <input type="file" class="hidden" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="onFile($event)" data-file />
                 </label>
                 @if (fileName()) {
@@ -66,21 +69,21 @@ import { buildTemplate, ParsedRow, parseContainerRows } from '../../bulk/contain
             <!-- Step 3: preview and results -->
             @if (rows().length) {
               <div class="flex flex-wrap items-center gap-2 text-xs font-bold" data-summary>
-                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700 dark:bg-slate-800 dark:text-slate-200">{{ rows().length }} rows</span>
-                <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{{ ready().length }} ready</span>
+                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700 dark:bg-slate-800 dark:text-slate-200">{{ 'INVENTORY.N_ROWS' | translate:{ count: rows().length } }}</span>
+                <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{{ 'INVENTORY.N_READY' | translate:{ count: ready().length } }}</span>
                 @if (invalid().length) {
-                  <span class="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{{ invalid().length }} with problems (skipped)</span>
+                  <span class="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{{ 'INVENTORY.N_PROBLEMS' | translate:{ count: invalid().length } }}</span>
                 }
                 @if (results().size) {
-                  <span class="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">{{ addedCount() }} added · {{ failedCount() }} failed</span>
+                  <span class="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">{{ 'INVENTORY.ADDED_FAILED' | translate:{ added: addedCount(), failed: failedCount() } }}</span>
                 }
               </div>
               <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                 <table class="w-full border-collapse text-left text-xs">
                   <thead class="bg-[#f4f7fb] font-bold text-slate-700 dark:bg-[#17233d] dark:text-slate-200">
                     <tr>
-                      <th class="px-3 py-2">Row</th><th class="px-3 py-2">Container No</th><th class="px-3 py-2">Size/Type</th><th class="px-3 py-2">Line</th>
-                      <th class="px-3 py-2">Full/Empty</th><th class="px-3 py-2">Location</th><th class="px-3 py-2">Result</th>
+                      <th class="px-3 py-2">{{ 'FILTER.ROW' | translate }}</th><th class="px-3 py-2">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }}</th><th class="px-3 py-2">{{ 'INVENTORY.SIZE_TYPE_COMPACT' | translate }}</th><th class="px-3 py-2">{{ 'INVENTORY.LINE_SHORT' | translate }}</th>
+                      <th class="px-3 py-2">{{ 'INVENTORY.FULL_EMPTY' | translate }}</th><th class="px-3 py-2">{{ 'TABLE.LOCATION' | translate }}</th><th class="px-3 py-2">{{ 'INVENTORY.RESULT' | translate }}</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -97,12 +100,12 @@ import { buildTemplate, ParsedRow, parseContainerRows } from '../../bulk/contain
                             <span class="font-semibold text-rose-600 dark:text-rose-400">{{ r.errors.join('; ') }}</span>
                           } @else if (results().get(r.containerNo); as res) {
                             @if (res.ok) {
-                              <span class="inline-flex items-center gap-1 font-bold text-emerald-600"><span class="material-icons text-sm">check_circle</span> Added</span>
+                              <span class="inline-flex items-center gap-1 font-bold text-emerald-600"><span class="material-icons text-sm">check_circle</span> {{ 'INVENTORY.ADDED' | translate }}</span>
                             } @else {
-                              <span class="font-semibold text-rose-600 dark:text-rose-400">Failed: {{ res.error }}</span>
+                              <span class="font-semibold text-rose-600 dark:text-rose-400">{{ 'INVENTORY.FAILED_PREFIX' | translate }}: {{ res.error }}</span>
                             }
                           } @else {
-                            <span class="font-semibold text-slate-500">{{ busy() ? 'Adding…' : 'Ready' }}</span>
+                            <span class="font-semibold text-slate-500">{{ (busy() ? 'INVENTORY.ADDING' : 'STATUS.READY') | translate }}</span>
                           }
                         </td>
                       </tr>
@@ -116,17 +119,17 @@ import { buildTemplate, ParsedRow, parseContainerRows } from '../../bulk/contain
           <!-- Footer -->
           <div class="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
             <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              @if (busy()) { Adding {{ results().size }} of {{ ready().length }}… }
+              @if (busy()) { {{ 'INVENTORY.ADDING_OF' | translate:{ current: results().size, total: ready().length } }} }
             </span>
             <div class="flex gap-2">
               <button type="button" (click)="closeModal()" [disabled]="busy()"
                 class="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                {{ done() ? 'Close' : 'Cancel' }}
+                {{ (done() ? 'COMMON.CLOSE' : 'COMMON.CANCEL') | translate }}
               </button>
               @if (!done()) {
                 <button type="button" (click)="addAll()" [disabled]="busy() || !ready().length" data-add
                   class="cursor-pointer rounded-xl bg-brand px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50">
-                  {{ busy() ? 'Adding…' : 'Add ' + ready().length + ' container' + (ready().length === 1 ? '' : 's') }}
+                  {{ busy() ? ('INVENTORY.ADDING' | translate) : ('INVENTORY.ADD_N_CONTAINERS' | translate:{ count: ready().length }) }}
                 </button>
               }
             </div>
@@ -140,6 +143,7 @@ export class BulkUploadModalComponent {
   public readonly isOpen = input(false);
   public readonly close = output<void>();
   private readonly inventory = inject(InventoryService);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly fileName = signal('');
   public readonly fileError = signal('');
@@ -183,10 +187,10 @@ export class BulkUploadModalComponent {
       const isCsv = /\.csv$/i.test(file.name) || file.type === 'text/csv';
       const sheet = isCsv ? readCsv(await file.text()) : await readXlsx(new Uint8Array(await file.arrayBuffer()));
       const rows = parseContainerRows(sheet);
-      if (!rows.length) this.fileError.set('The file has no containers. Fill the Containers sheet from row 2.');
+      if (!rows.length) this.fileError.set(this.i18n.translate('INVENTORY.BULK_EMPTY_FILE'));
       this.rows.set(rows);
     } catch (e: any) {
-      this.fileError.set(e?.message || 'The file could not be read. Please use the downloaded template.');
+      this.fileError.set(e?.message || this.i18n.translate('INVENTORY.BULK_READ_ERROR'));
     }
   }
 

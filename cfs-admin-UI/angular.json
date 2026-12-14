@@ -26,6 +26,7 @@
               { "glob": "**/*", "input": "src/assets", "output": "assets" }
             ],
             "styles": ["src/styles.scss"],
+            "allowedCommonJsDependencies": ["leaflet", "leaflet-rotate"],
             "outputPath": { "base": "dist", "browser": "" }
           },
           "configurations": {

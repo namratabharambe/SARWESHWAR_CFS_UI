@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
-import { Observable, concat, finalize, from, map, mergeMap, of, shareReplay, switchMap, tap, toArray } from 'rxjs';
+import { Observable, concat, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 import { environment } from 'environment/environment';
+import { ServerStateClient, executeServerMutation } from 'shared/server-state';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
 import { fmtDateTime } from 'shared/types/inventory/inventory-view';
 
@@ -144,6 +145,7 @@ export function toInventoryItem(r: any): ContainerInventoryItem {
 @Injectable({ providedIn: 'root' })
 export class InventoryApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverState = inject(ServerStateClient, { optional: true }) ?? new ServerStateClient();
   private readonly base = `${String((environment as any).inventoryApiBaseUrl || 'https://api.smartyard.prosperinfotech.com/inventory/api/v1').replace(/\/+$/, '')}/inventory`;
 
   private params(q: Record<string, unknown> = {}): HttpParams {
@@ -157,31 +159,10 @@ export class InventoryApiService {
     return `${this.base}/containers/${encodeURIComponent(no)}`;
   }
 
-  private readonly inFlightContainers = new Map<string, Observable<any[]>>();
-  private readonly cachedContainers = new Map<string, { data: any[]; expiresAt: number }>();
-  private readonly inFlightSummary = new Map<string, Observable<any>>();
-  private readonly cachedSummary = new Map<string, { data: any; expiresAt: number }>();
-  private readonly inFlightDwellSummary = new Map<string, Observable<any>>();
-  private readonly cachedDwellSummary = new Map<string, { data: any; expiresAt: number }>();
-
   // 1. Overview & lookups
   public summary(from?: string, to?: string): Observable<any> {
-    const key = `${from || ''}_${to || ''}`;
-    const cached = this.cachedSummary.get(key);
-    if (cached && cached.expiresAt > Date.now()) {
-      return of(cached.data);
-    }
-    const inFlight = this.inFlightSummary.get(key);
-    if (inFlight) {
-      return inFlight;
-    }
-    const obs = this.http.get(`${this.base}/summary`, { params: this.params({ from, to }) }).pipe(
-      tap((data) => this.cachedSummary.set(key, { data, expiresAt: Date.now() + 20_000 })),
-      finalize(() => this.inFlightSummary.delete(key)),
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
-    this.inFlightSummary.set(key, obs);
-    return obs;
+    const key = `inventory:summary:${from || ''}_${to || ''}`;
+    return this.serverState.query(key, () => this.http.get(`${this.base}/summary`, { params: this.params({ from, to }) }), { ttlMs: 20_000 });
   }
   /**
    * GET /inventory/summary/by-line: containers per shipping line and size, counted by the server (any yard size).
@@ -201,10 +182,10 @@ export class InventoryApiService {
 
   /** GET /inventory/counts: totalContainers, byCargo and byType ({ items: [{ type, count, percentage }] }). */
   public counts(): Observable<any> {
-    return this.http.get(`${this.base}/counts`);
+    return this.serverState.query('inventory:counts', () => this.http.get(`${this.base}/counts`), { ttlMs: 20_000 });
   }
   public lookups(): Observable<any> {
-    return this.http.get(`${this.base}/lookups`);
+    return this.serverState.query('inventory:lookups', () => this.http.get(`${this.base}/lookups`), { ttlMs: 60_000 });
   }
 
   // 2. Containers
@@ -231,55 +212,45 @@ export class InventoryApiService {
   }
   /** Every page of /containers (the server caps pageSize at 200). Emits page 1 immediately for instant visuals, then full list. */
   public allContainers(q: ContainerQuery = {}): Observable<any[]> {
-    const key = JSON.stringify(q);
-    const cached = this.cachedContainers.get(key);
-    if (cached && cached.expiresAt > Date.now()) {
-      return of(cached.data);
-    }
-    const inFlight = this.inFlightContainers.get(key);
-    if (inFlight) {
-      return inFlight;
-    }
-
+    const key = `inventory:containers:${JSON.stringify(q)}`;
     const pageSize = 200;
     // The response carries `items` and `total` (no page number), so the page count comes from the first page.
-    const obs = this.containers({ ...q, page: 1, pageSize }).pipe(
-      switchMap((first: any) => {
-        const rows = rowsOf(first);
-        const pages = Math.ceil(Number(pick(first, 'totalCount', 'total') ?? rows.length) / pageSize);
-        if (!rows.length || pages <= 1) return of(rows);
-        const rest$ = from(Array.from({ length: pages - 1 }, (_, i) => i + 2)).pipe(
-          mergeMap((p) => this.containers({ ...q, page: p, pageSize }).pipe(map((r) => ({ p, rows: rowsOf(r) }))), 4),
-          toArray(),
-          map((more) => rows.concat(...more.sort((a, b) => a.p - b.p).map((m) => m.rows))),
-        );
-        // Emit page 1 rows immediately for instant UI display, then full list when completed
-        return concat(of(rows), rest$);
-      }),
-      tap((data) => this.cachedContainers.set(key, { data, expiresAt: Date.now() + 20_000 })),
-      finalize(() => this.inFlightContainers.delete(key)),
-      shareReplay({ bufferSize: 1, refCount: true }),
+    return this.serverState.query(
+      key,
+      () =>
+        this.containers({ ...q, page: 1, pageSize }).pipe(
+          switchMap((first: any) => {
+            const rows = rowsOf(first);
+            const pages = Math.ceil(Number(pick(first, 'totalCount', 'total') ?? rows.length) / pageSize);
+            if (!rows.length || pages <= 1) return of(rows);
+            const rest$ = from(Array.from({ length: pages - 1 }, (_, i) => i + 2)).pipe(
+              mergeMap((p) => this.containers({ ...q, page: p, pageSize }).pipe(map((r) => ({ p, rows: rowsOf(r) }))), 4),
+              toArray(),
+              map((more) => rows.concat(...more.sort((a, b) => a.p - b.p).map((m) => m.rows))),
+            );
+            // Emit page 1 rows immediately for instant UI display, then full list when completed
+            return concat(of(rows), rest$);
+          }),
+        ),
+      { ttlMs: 20_000 },
     );
-
-    this.inFlightContainers.set(key, obs);
-    return obs;
   }
   public containerDetail(no: string): Observable<any> {
     return this.http.get(this.container(no));
   }
   public addContainer(body: Record<string, unknown>): Observable<any> {
-    return this.http.post(`${this.base}/containers`, body);
+    return executeServerMutation(this.serverState, this.http.post(`${this.base}/containers`, body), { invalidatePrefixes: ['inventory:'] });
   }
   /** POST /inventory/containers/bulk: up to 500 containers in one request; 200 with a result per row (rowNo, ok, error). */
   public addContainersBulk(body: { fileName?: string; items: Record<string, unknown>[] }): Observable<any> {
-    return this.http.post(`${this.base}/containers/bulk`, body);
+    return executeServerMutation(this.serverState, this.http.post(`${this.base}/containers/bulk`, body), { invalidatePrefixes: ['inventory:'] });
   }
   /** PUT /inventory/containers/{no}: edit a container's basic data; a new containerNo renames it everywhere (atomic). */
   public updateContainer(no: string, body: Record<string, unknown>): Observable<any> {
-    return this.http.put(this.container(no), body);
+    return executeServerMutation(this.serverState, this.http.put(this.container(no), body), { invalidatePrefixes: ['inventory:'] });
   }
   public star(no: string, starred: boolean): Observable<any> {
-    return this.http.put(`${this.container(no)}/star`, { starred });
+    return executeServerMutation(this.serverState, this.http.put(`${this.container(no)}/star`, { starred }), { invalidatePrefixes: ['inventory:'] });
   }
   public exportCsv(q: ContainerQuery = {}): Observable<Blob> {
     return this.http.get(`${this.base}/containers/export`, { params: this.params({ ...q }), responseType: 'blob' });
@@ -290,7 +261,7 @@ export class InventoryApiService {
     return this.http.get(`${this.container(no)}/movements`);
   }
   public move(no: string, body: { toBlock: string; toRow: string; toBay: string; toTier: string; reason?: string; operator?: string; equipment?: string }): Observable<any> {
-    return this.http.post(`${this.container(no)}/moves`, body);
+    return executeServerMutation(this.serverState, this.http.post(`${this.container(no)}/moves`, body), { invalidatePrefixes: ['inventory:'] });
   }
 
   // 4. Holds
@@ -298,20 +269,30 @@ export class InventoryApiService {
   public listHolds(q: { status?: string; search?: string; type?: string; from?: string; to?: string; page?: number; pageSize?: number; sort?: string } = {}): Observable<any> {
     return this.http.get(`${this.base}/holds`, { params: this.params({ ...q }) });
   }
-  /** On hold / held over 48h / held today / released today, and on-hold counts by type. */
+  /**
+   * GET /inventory/holds/summary: on hold / held over 48h / held today / released today, and on-hold counts by type.
+   */
   public holdsSummary(tz?: string): Observable<any> {
-    return this.http.get(`${this.base}/holds/summary`, { params: this.params({ tz }) });
+    return this.serverState.query(
+      `inventory:holdsSummary:${tz ?? ''}`,
+      () => this.http.get(`${this.base}/holds/summary`, { params: this.params({ tz }) }),
+      { ttlMs: 0 },
+    );
   }
   /** One container's holds, active and released. */
   public holds(no: string): Observable<any> {
     return this.http.get(`${this.container(no)}/holds`);
   }
   public createHold(no: string, body: { ref: string; type: string; reason: string; remarks?: string; material?: string; notes?: string }): Observable<any> {
-    return this.http.post(`${this.container(no)}/holds`, body);
+    return executeServerMutation(this.serverState, this.http.post(`${this.container(no)}/holds`, body), { invalidatePrefixes: ['inventory:'] });
   }
   /** Releases a hold by its id or its reference (HOLD20261208-001). */
   public releaseHold(holdId: string, note?: string): Observable<any> {
-    return this.http.post(`${this.base}/holds/${encodeURIComponent(holdId)}/release`, note ? { note, remarks: note } : {});
+    return executeServerMutation(
+      this.serverState,
+      this.http.post(`${this.base}/holds/${encodeURIComponent(holdId)}/release`, note ? { note, remarks: note } : {}),
+      { invalidatePrefixes: ['inventory:'] },
+    );
   }
 
   // 5. Dwell analytics
@@ -322,28 +303,18 @@ export class InventoryApiService {
   public yardSummary(at?: string, tz = 'Asia/Kolkata'): Observable<any> {
     let params = new HttpParams().set('tz', tz);
     if (at) params = params.set('at', at);
-    return this.http.get(`${this.base}/yard/summary`, { params });
+    return this.serverState.query(
+      `inventory:yardSummary:${tz}|${at ?? ''}`,
+      () => this.http.get(`${this.base}/yard/summary`, { params }),
+      { ttlMs: 15_000 },
+    );
   }
   public dwellSummary(tierDays: number[] = [3, 7, 15, 30], from?: string, to?: string): Observable<any> {
-    const key = `${tierDays.join(',')}|${from ?? ''}|${to ?? ''}`;
-    const cached = this.cachedDwellSummary.get(key);
-    if (cached && cached.expiresAt > Date.now()) {
-      return of(cached.data);
-    }
-    const inFlight = this.inFlightDwellSummary.get(key);
-    if (inFlight) {
-      return inFlight;
-    }
+    const key = `inventory:dwellSummary:${tierDays.join(',')}|${from ?? ''}|${to ?? ''}`;
     let params = this.tiers(tierDays);
     if (from) params = params.set('from', from);
     if (to) params = params.set('to', to);
-    const obs = this.http.get(`${this.base}/dwell/summary`, { params }).pipe(
-      tap((data) => this.cachedDwellSummary.set(key, { data, expiresAt: Date.now() + 20_000 })),
-      finalize(() => this.inFlightDwellSummary.delete(key)),
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
-    this.inFlightDwellSummary.set(key, obs);
-    return obs;
+    return this.serverState.query(key, () => this.http.get(`${this.base}/dwell/summary`, { params }), { ttlMs: 20_000 });
   }
   private tiers(days: number[]): HttpParams {
     return days.reduce((p, d) => p.append('tierDays', d), new HttpParams());

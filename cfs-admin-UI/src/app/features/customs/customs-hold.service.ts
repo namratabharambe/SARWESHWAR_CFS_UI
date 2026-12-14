@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, from, map, mergeMap, of, shareReplay, switchMap, tap, throwError, toArray } from 'rxjs';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { InventoryApiService, pick, rowsOf } from 'shared/services/inventory-api.service';
 import { EMPTY_ADVANCED, recordsParams } from 'shared/types/inventory/inventory-view';
 

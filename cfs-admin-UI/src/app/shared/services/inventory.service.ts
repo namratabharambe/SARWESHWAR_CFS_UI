@@ -13,11 +13,11 @@ import {
 } from 'shared/types/inventory/inventory.interface';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, pagedTotal, pick, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { DEMO_PREFIX, demoContainers } from 'shared/types/inventory/inventory-demo';
 import { AdvancedQuery, EMPTY_ADVANCED, conditionOf, hasHold, lifecycleOf, locationCode, matchesAdvanced, matchesQuick, NO_QUICK, oneRowPerStay, QuickFilters, rangeBound, recordsParams, sizeLabel, statusMatches, typeLabel } from 'shared/types/inventory/inventory-view';
-import { SortValue, sortRows } from 'shared/utils/table-sort.util';
-import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
+import { SortValue, sortRows } from 'shared/utility/table-sort.util';
+import { DWELL_BUCKETS } from 'shared/utility/dwell-tiers';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
 import {
   isCreatedToday,
@@ -30,7 +30,7 @@ import {
   uniqueVisits,
   rangeEndMs,
   rangeStartMs,
-} from 'shared/utils/date-filter.util';
+} from 'shared/utility/date-filter.util';
 
 /** Off while the backend holds test data: the page shows sample containers (ids start with DEMO-) instead of live ones. */
 const LIVE_DATA_ENABLED = true;

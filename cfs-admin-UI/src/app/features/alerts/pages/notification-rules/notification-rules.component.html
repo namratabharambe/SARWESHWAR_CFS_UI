@@ -10,7 +10,7 @@
   <!-- Page Header -->
   <div>
     <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-      Notification Rules Configuration
+      {{ 'ALERTS.NOTIFICATION_RULES_TITLE' | translate }}
     </h1>
 
     <!-- Sub-navigation Tabs -->
@@ -25,7 +25,7 @@
           [class.border-b-2]="activeTab() === tab"
           [class.border-blue-600]="activeTab() === tab"
         >
-          {{ tab }}
+          {{ tabKey(tab) ? (tabKey(tab) | translate) : tab }}
         </button>
       }
     </div>
@@ -36,7 +36,7 @@
     <!-- Card Header with Enabled Toggle -->
     <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
       <h2 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
-        Create / Edit Notification Rule
+        {{ 'ALERTS.CREATE_EDIT_RULE' | translate }}
       </h2>
 
       <!-- Enabled Toggle -->
@@ -48,7 +48,7 @@
           class="sr-only peer"
         />
         <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500 relative"></div>
-        <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Enabled</span>
+        <span class="text-xs font-bold text-slate-700 dark:text-slate-300">{{ 'COMMON.ENABLED' | translate }}</span>
       </label>
     </div>
 
@@ -57,14 +57,14 @@
       <!-- Rule Name -->
       <div class="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 items-center">
         <label class="md:col-span-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-          Rule Name
+          {{ 'ALERTS.RULE_NAME' | translate }}
         </label>
         <div class="md:col-span-10">
           <input
             type="text"
             [ngModel]="ruleName()"
             (ngModelChange)="ruleName.set($event)"
-            placeholder="Enter rule name"
+            [placeholder]="'ALERTS.ENTER_RULE_NAME' | translate"
             class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
           />
         </div>
@@ -73,14 +73,14 @@
       <!-- Description -->
       <div class="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 items-center">
         <label class="md:col-span-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-          Description
+          {{ 'COMMON.DESCRIPTION' | translate }}
         </label>
         <div class="md:col-span-10">
           <input
             type="text"
             [ngModel]="description()"
             (ngModelChange)="description.set($event)"
-            placeholder="Enter description"
+            [placeholder]="'ALERTS.ENTER_DESCRIPTION' | translate"
             class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
           />
         </div>
@@ -90,13 +90,13 @@
     <!-- Section: Event Trigger -->
     <div class="space-y-2.5 pt-2">
       <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-        Event Trigger
+        {{ 'ALERTS.EVENT_TRIGGER' | translate }}
       </h3>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- Module -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Module</label>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{{ 'ALERTS.COL_MODULE' | translate }}</label>
           <div class="relative">
             <select
               [ngModel]="selectedModule()"
@@ -117,7 +117,7 @@
 
         <!-- Event Type -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Event Type</label>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{{ 'ALERTS.EVENT_TYPE' | translate }}</label>
           <div class="relative">
             <select
               [ngModel]="selectedEventType()"
@@ -138,7 +138,7 @@
 
         <!-- Severity -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Severity</label>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{{ 'ALERTS.COL_SEVERITY' | translate }}</label>
           <div class="relative">
             <select
               [ngModel]="selectedSeverity()"
@@ -146,7 +146,7 @@
               class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-red-600 dark:text-red-400 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
             >
               @for (s of severityOptions; track s) {
-                <option [value]="s">{{ s }}</option>
+                <option [value]="s">{{ optionKey(s) ? (optionKey(s) | translate) : s }}</option>
               }
             </select>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
@@ -159,7 +159,7 @@
 
         <!-- Condition -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Condition (Optional)</label>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">{{ 'ALERTS.CONDITION_OPTIONAL' | translate }}</label>
           <div class="relative">
             <select
               [ngModel]="selectedCondition()"
@@ -167,7 +167,7 @@
               class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
             >
               @for (c of conditionOptions; track c) {
-                <option [value]="c">{{ c }}</option>
+                <option [value]="c">{{ optionKey(c) ? (optionKey(c) | translate) : c }}</option>
               }
             </select>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
@@ -183,7 +183,7 @@
     <!-- Section: Notification Channels -->
     <div class="space-y-2.5 pt-2">
       <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-        Notification Channels
+        {{ 'ALERTS.NOTIFICATION_CHANNELS' | translate }}
       </h3>
 
       <div class="flex flex-wrap items-center gap-6 text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -194,7 +194,7 @@
             (change)="channelInApp.set(!channelInApp())"
             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
           />
-          <span>In-App</span>
+          <span>{{ 'ALERTS.CHANNEL_IN_APP' | translate }}</span>
         </label>
 
         <label class="inline-flex items-center gap-2 cursor-pointer">
@@ -204,7 +204,7 @@
             (change)="channelEmail.set(!channelEmail())"
             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
           />
-          <span>Email</span>
+          <span>{{ 'COMMON.EMAIL' | translate }}</span>
         </label>
 
         <label class="inline-flex items-center gap-2 cursor-pointer">
@@ -214,7 +214,7 @@
             (change)="channelSms.set(!channelSms())"
             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
           />
-          <span>SMS</span>
+          <span>{{ 'ALERTS.CHANNEL_SMS' | translate }}</span>
         </label>
 
         <label class="inline-flex items-center gap-2 cursor-pointer">
@@ -224,7 +224,7 @@
             (change)="channelWhatsApp.set(!channelWhatsApp())"
             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
           />
-          <span>WhatsApp</span>
+          <span>{{ 'ALERTS.CHANNEL_WHATSAPP' | translate }}</span>
         </label>
 
         <label class="inline-flex items-center gap-2 cursor-pointer">
@@ -234,7 +234,7 @@
             (change)="channelTeams.set(!channelTeams())"
             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
           />
-          <span>Teams</span>
+          <span>{{ 'ALERTS.CHANNEL_TEAMS' | translate }}</span>
         </label>
       </div>
     </div>
@@ -242,7 +242,7 @@
     <!-- Section: Recipients -->
     <div class="space-y-2.5 pt-2">
       <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-        Recipients
+        {{ 'ALERTS.TAB_RECIPIENTS' | translate }}
       </h3>
 
       <div class="flex flex-wrap items-center gap-2.5">
@@ -271,7 +271,7 @@
           class="inline-flex items-center gap-1 border border-blue-500 text-blue-600 dark:text-blue-400 px-3 py-1 rounded-lg text-xs font-bold hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer transition"
         >
           <span>+</span>
-          <span>Add Recipient</span>
+          <span>{{ 'ALERTS.ADD_RECIPIENT' | translate }}</span>
         </button>
       </div>
     </div>
@@ -279,17 +279,17 @@
     <!-- Section: Escalation Matrix -->
     <div class="space-y-2.5 pt-2">
       <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-        Escalation Matrix
+        {{ 'ALERTS.ESCALATION_MATRIX' | translate }}
       </h3>
 
       <div class="border border-slate-200 dark:border-slate-750 rounded-xl overflow-hidden">
         <table class="w-full text-left border-collapse text-xs">
           <thead>
             <tr class="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-extrabold">
-              <th class="py-2.5 px-4 w-20">Level</th>
-              <th class="py-2.5 px-4">Role / Team</th>
-              <th class="py-2.5 px-4">Delay</th>
-              <th class="py-2.5 px-4">Channel</th>
+              <th class="py-2.5 px-4 w-20">{{ 'ALERTS.COL_LEVEL' | translate }}</th>
+              <th class="py-2.5 px-4">{{ 'ALERTS.COL_ROLE_TEAM' | translate }}</th>
+              <th class="py-2.5 px-4">{{ 'ALERTS.COL_DELAY' | translate }}</th>
+              <th class="py-2.5 px-4">{{ 'ALERTS.COL_CHANNEL' | translate }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-800 dark:text-slate-200">
@@ -342,7 +342,7 @@
     <div class="space-y-3 pt-2">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-          Quiet Hours
+          {{ 'ALERTS.TAB_QUIET_HOURS' | translate }}
         </h3>
 
         <!-- Quiet Hours Toggle -->
@@ -371,7 +371,7 @@
           </span>
         </div>
 
-        <span class="text-slate-500">to</span>
+        <span class="text-slate-500">{{ 'COMMON.TO_LOWER' | translate }}</span>
 
         <!-- To Time -->
         <div class="relative w-32">
@@ -393,7 +393,7 @@
             (change)="useBusinessHoursOnly.set(!useBusinessHoursOnly())"
             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
           />
-          <span class="text-slate-600 dark:text-slate-400">Use business hours only</span>
+          <span class="text-slate-600 dark:text-slate-400">{{ 'ALERTS.USE_BUSINESS_HOURS' | translate }}</span>
         </label>
       </div>
     </div>
@@ -402,7 +402,7 @@
     <div class="space-y-3 pt-2">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-          Repeat Reminders
+          {{ 'ALERTS.REPEAT_REMINDERS' | translate }}
         </h3>
 
         <!-- Repeat Reminders Toggle -->
@@ -425,7 +425,7 @@
             (change)="repeatEveryChecked.set(!repeatEveryChecked())"
             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
           />
-          <span>Repeat every</span>
+          <span>{{ 'ALERTS.REPEAT_EVERY' | translate }}</span>
         </label>
 
         <input
@@ -435,9 +435,9 @@
           class="w-20 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-center text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
 
-        <span class="text-slate-600 dark:text-slate-400">minutes</span>
+        <span class="text-slate-600 dark:text-slate-400">{{ 'ALERTS.MINUTES_LOWER' | translate }}</span>
 
-        <span class="text-slate-600 dark:text-slate-400 ml-6">up to</span>
+        <span class="text-slate-600 dark:text-slate-400 ml-6">{{ 'ALERTS.UP_TO' | translate }}</span>
 
         <input
           type="number"
@@ -446,7 +446,7 @@
           class="w-24 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-center text-xs font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
 
-        <span class="text-slate-600 dark:text-slate-400">times</span>
+        <span class="text-slate-600 dark:text-slate-400">{{ 'ALERTS.TIMES_LOWER' | translate }}</span>
       </div>
     </div>
 
@@ -457,7 +457,7 @@
         (click)="backToDashboard()"
         class="w-full sm:w-auto px-8 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-extrabold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition"
       >
-        Cancel
+        {{ 'COMMON.CANCEL' | translate }}
       </button>
 
       <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
@@ -466,7 +466,7 @@
           (click)="testRule()"
           class="w-full sm:w-auto px-8 py-2.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-extrabold text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer transition"
         >
-          Test Rule
+          {{ 'ALERTS.TEST_RULE' | translate }}
         </button>
 
         <button
@@ -474,7 +474,7 @@
           (click)="saveRule()"
           class="w-full sm:w-auto px-12 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 dark:bg-amber-400 dark:hover:bg-amber-500 text-slate-900 font-extrabold text-xs shadow-sm cursor-pointer transition"
         >
-          Save Rule
+          {{ 'ALERTS.SAVE_RULE' | translate }}
         </button>
       </div>
     </div>

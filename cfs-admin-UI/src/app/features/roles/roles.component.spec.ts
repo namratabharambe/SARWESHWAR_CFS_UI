@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RolesComponent } from './roles.component';
-import { AdminRepository } from 'core/data/admin.repository';
+import { AdminRepository } from 'core/services/admin.repository';
 import { MockAdminRepository } from 'shared/utility/test-mocks';
 
 describe('RolesComponent', () => {

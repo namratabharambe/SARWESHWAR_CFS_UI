@@ -39,11 +39,11 @@
   <div class="flex flex-col items-center gap-3 rounded-[14px] border border-slate-200 bg-white px-6 py-14 text-center dark:border-slate-800 dark:bg-[#111a2e]" role="status">
     @if (detailState() === 'loading') {
     <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
-    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading {{ gateMode() === 'out' ? 'departure' : 'arrival' }} details…</span>
+    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ (gateMode() === 'out' ? 'GATE_EVENTS.LOADING_DEPARTURE_DETAILS' : 'GATE_EVENTS.LOADING_ARRIVAL_DETAILS') | translate }}</span>
     } @else {
-    <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ gateMode() === 'out' ? 'Departure event not found' : 'Select event from Truck Queue' }}</strong>
+    <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ (gateMode() === 'out' ? 'GATE_EVENTS.DEPARTURE_NOT_FOUND' : 'GATE_EVENTS.SELECT_FROM_TRUCK_QUEUE') | translate }}</strong>
     <button type="button" (click)="closeDetails()"
-      class="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">← Back to {{ gateMode() === 'out' ? 'Departure Requests' : 'Truck Queue' }}</button>
+      class="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">← {{ (gateMode() === 'out' ? 'GATE_EVENTS.BACK_TO_DEPARTURE_REQS' : 'GATE_EVENTS.BACK_TO_TRUCK_QUEUE') | translate }}</button>
     }
   </div>
   } @else {
@@ -55,13 +55,13 @@
   @if (gateMode() === 'all') {
   <!-- 4 KPI Metrics Cards Grid with Click-to-Filter (Works like Tasks) -->
   <section class="kpi-metrics-grid grid grid-cols-2 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
-    aria-label="Gate KPI Summary">
+    [attr.aria-label]="'GATE_EVENTS.KPI_SUMMARY_ARIA' | translate">
     <!-- Card 1: Total Gate In (All mode) OR Today Gate In / Out (Gate In / Gate Out mode): todayGateIn / todayGateOut -->
-    @let card1Key = gateMode() === 'all' ? 'Total Gate In' : (gateMode() === 'out' ? 'Today Gate Out' : 'Today Gate In');
+    @let card1Key = gateMode() === 'all' ? 'GATE_EVENTS.TOTAL_GATE_IN' : (gateMode() === 'out' ? 'GATE_EVENTS.TODAY_GATE_OUT' : 'GATE_EVENTS.TODAY_GATE_IN');
     <div class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
       <div class="flex items-center gap-3">
         <div class="kpi-icon-wrapper flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-          [ngClass]="gateMode() === 'out' ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400' : 'bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400'">
+          [class]="gateMode() === 'out' ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400' : 'bg-blue-50 text-brand dark:bg-blue-950/60 dark:text-blue-400'">
           @if (gateMode() === 'out') {
           <!-- Departure Symbol -->
           <svg class="kpi-svg h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -82,7 +82,7 @@
         </div>
         <div class="kpi-content overflow-hidden">
           <span class="kpi-label block truncate text-xs font-bold text-slate-500 dark:text-slate-400">
-            {{ card1Key }}{{ card1Key.startsWith('Total') ? ' (24 Hrs)' : '' }}
+            {{ card1Key | translate }}{{ gateMode() === 'all' ? (' ' + ('GATE_EVENTS.HOURS_24_SUFFIX' | translate)) : '' }}
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ (gateMode() === 'all' ? metrics().totalCheckin : (gateMode() === 'out' ? metrics().todayDepartures :
@@ -93,12 +93,12 @@
     </div>
 
     <!-- Card 2: Total Gate Out (All or Out mode) OR Total Gate In (Gate In mode) -->
-    @let card2Key = gateMode() === 'in' ? 'Total Gate In' : 'Total Gate Out';
+    @let card2Key = gateMode() === 'in' ? 'GATE_EVENTS.TOTAL_GATE_IN' : 'GATE_EVENTS.TOTAL_GATE_OUT';
     <div class="kpi-card flex flex-col justify-between rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white p-4 shadow-xs transition-all dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
       <div class="flex items-center gap-3">
         <div class="kpi-icon-wrapper flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-          [ngClass]="card2Key === 'Total Gate Out' ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400' : 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400'">
-          @if (card2Key === 'Total Gate Out') {
+          [class]="gateMode() !== 'in' ? 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400' : 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400'">
+          @if (gateMode() !== 'in') {
           <svg class="kpi-svg h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -114,10 +114,10 @@
         </div>
         <div class="kpi-content overflow-hidden">
           <span class="kpi-label block truncate text-xs font-bold text-slate-500 dark:text-slate-400">
-            {{ card2Key }} (24 Hrs)
+            {{ card2Key | translate }} {{ 'GATE_EVENTS.HOURS_24_SUFFIX' | translate }}
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
-            {{ (card2Key === 'Total Gate Out' ? metrics().totalCheckout : metrics().totalCheckin) }}
+            {{ (gateMode() !== 'in' ? metrics().totalCheckout : metrics().totalCheckin) }}
           </strong>
         </div>
       </div>
@@ -135,7 +135,7 @@
         </div>
         <div class="kpi-content overflow-hidden">
           <span class="kpi-label block truncate text-xs font-bold text-slate-500 dark:text-slate-400">
-            OCR Verified
+            {{ 'GATE_EVENTS.OCR_VERIFIED' | translate }}
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ metrics().ocrVerified }}
@@ -156,7 +156,7 @@
         </div>
         <div class="kpi-content overflow-hidden">
           <span class="kpi-label block truncate text-xs font-bold text-slate-500 dark:text-slate-400">
-            In Review
+            {{ 'GATE_EVENTS.IN_REVIEW' | translate }}
           </span>
           <strong class="kpi-value text-2xl font-black tracking-tight text-[#0f2851] dark:text-white leading-tight">
             {{ metrics().pendingReview }}
@@ -173,14 +173,14 @@
   <div
     class="gate-events-card rounded-[14px] border border-[rgba(0,105,188,0.12)] bg-white shadow-xs overflow-hidden dark:border-[rgba(148,163,184,0.14)] dark:bg-[#111a2e]">
     @if (isLoading()) {
-    <div class="h-0.5 w-full overflow-hidden bg-brand/15" role="progressbar" aria-label="Loading gate events">
+    <div class="h-0.5 w-full overflow-hidden bg-brand/15" role="progressbar" [attr.aria-label]="'GATE_EVENTS.LOADING_GATE_EVENTS' | translate">
       <div class="gate-loading-bar h-full w-1/3 bg-brand"></div>
     </div>
     }
     <!-- Status tabs: Truck Queue (board M09 screen 2) / Departure Requests (screen 8) -->
     @if (sectionTabs().length) {
     <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 pt-3 pb-3 dark:border-slate-800" role="tablist"
-      [attr.aria-label]="gateMode() === 'out' ? 'Departure request status' : 'Truck queue status'">
+      [attr.aria-label]="(gateMode() === 'out' ? 'GATE_EVENTS.DEPARTURE_STATUS_ARIA' : 'GATE_EVENTS.TRUCK_QUEUE_STATUS_ARIA') | translate">
       @for (t of sectionTabs(); track t.id) {
       <button type="button" role="tab" [attr.aria-selected]="activeSectionTab() === t.id" (click)="setSectionTab(t.id)"
         class="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
@@ -188,10 +188,10 @@
         [class.bg-slate-100]="activeSectionTab() !== t.id" [class.text-slate-600]="activeSectionTab() !== t.id"
         [class.hover:bg-slate-200]="activeSectionTab() !== t.id"
         [class.dark:bg-slate-800]="activeSectionTab() !== t.id" [class.dark:text-slate-300]="activeSectionTab() !== t.id">
-        <span>{{ t.label }} ({{ t.count ?? '—' }})</span>
+        <span>{{ t.label | translate }} ({{ t.count ?? '—' }})</span>
         @if (t.demo) {
         <span class="rounded-full border border-dashed border-current px-1.5 text-[9px] font-extrabold uppercase opacity-80"
-          title="Live data for this status is not available yet">Demo</span>
+          [title]="'GATE_EVENTS.DEMO_STATUS_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span>
         }
       </button>
       }
@@ -234,38 +234,38 @@
           [class.border-slate-200]="!showFilters() && activeFilterCount() === 0"
           [class.text-slate-600]="!showFilters() && activeFilterCount() === 0">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" /></svg>
-          <span>Filters</span>
+          <span>{{ 'GATE_EVENTS.FILTERS' | translate }}</span>
           @if (activeFilterCount() > 0) {
           <span class="rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{{ activeFilterCount() }}</span>
           }
           <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showFilters()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
         </button>
         @if (activeFilterCount() > 0) {
-        <button type="button" (click)="resetFilters()" title="Clear all filters" aria-label="Clear all filters"
+        <button type="button" (click)="resetFilters()" [title]="'FILTER.CLEAR' | translate" [attr.aria-label]="'FILTER.CLEAR' | translate"
           class="flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-          <span>Clear</span>
+          <span>{{ 'COMMON.CLEAR' | translate }}</span>
         </button>
         }
         <!-- Export with scope menu -->
         <div class="relative">
           <button type="button"
             class="btn-export-main flex h-9 items-center gap-2 rounded-xl bg-brand-accent px-4 text-xs font-bold text-brand-navy shadow-xs transition-all hover:bg-brand-accent-dark active:scale-95 cursor-pointer"
-            (click)="showExportMenu.update(v => !v)" aria-haspopup="menu" [attr.aria-expanded]="showExportMenu()" title="Export gate events as CSV">
+            (click)="showExportMenu.update(v => !v)" aria-haspopup="menu" [attr.aria-expanded]="showExportMenu()" [title]="'GATE_EVENTS.EXPORT_CSV_TITLE' | translate">
             <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd"
                 d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z"
                 clip-rule="evenodd" />
             </svg>
-            <span>Export</span>
+            <span>{{ 'GATE_EVENTS.EXPORT' | translate }}</span>
             <svg class="h-3 w-3 transition-transform" [class.rotate-180]="showExportMenu()" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z" /></svg>
           </button>
           @if (showExportMenu()) {
           <div role="menu" class="absolute right-0 z-50 mt-1.5 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
             <button type="button" role="menuitem" (click)="exportData('page')"
-              class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">Current page</button>
+              class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">{{ 'GATE_EVENTS.CURRENT_PAGE' | translate }}</button>
             <button type="button" role="menuitem" (click)="exportData('all')"
-              class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">All data</button>
+              class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">{{ 'GATE_EVENTS.ALL_DATA' | translate }}</button>
           </div>
           }
         </div>
@@ -277,15 +277,15 @@
     <div class="border-b border-slate-100 bg-slate-50/60 px-4 py-4 dark:border-slate-800 dark:bg-[#0f172a]">
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Sort by</label>
-          <app-dropdown [options]="sortOptions" [value]="draftSort()" (valueChange)="draftSort.set($event)" [fullWidth]="true" size="sm" />
+          <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ 'COMMON.SORT_BY' | translate }}</label>
+          <app-dropdown [options]="sortOptions()" [value]="draftSort()" (valueChange)="draftSort.set($event)" [fullWidth]="true" size="sm" />
         </div>
         @for (f of filterFields(); track f.key) {
         <div>
           <label class="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ f.label }}</label>
           @switch (f.type) {
             @case ('date') {
-            <app-date-picker [value]="draft()[f.key] || ''" (valueChange)="setDraft(f.key, $event)" placeholder="Select date" />
+            <app-date-picker [value]="draft()[f.key] || ''" (valueChange)="setDraft(f.key, $event)" [placeholder]="'GATE_EVENTS.SELECT_DATE' | translate" />
             }
             @case ('timerange') {
             <!-- Time range, separate from the dates -->
@@ -311,9 +311,9 @@
       </div>
       <div class="mt-4 flex justify-end gap-2">
         <button type="button" (click)="resetFilters()"
-          class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Reset</button>
+          class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">{{ 'COMMON.RESET' | translate }}</button>
         <button type="button" (click)="applyDraft()"
-          class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">Apply</button>
+          class="h-9 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark cursor-pointer">{{ 'COMMON.APPLY' | translate }}</button>
       </div>
     </div>
     }
@@ -325,13 +325,13 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="px-3 py-3.5 whitespace-nowrap">Date / Time</th>
-            <th class="px-3 py-3.5">Container / Truck No.</th>
-            <th class="px-3 py-3.5">Issue Type</th>
-            <th class="px-3 py-3.5">Confidence</th>
-            <th class="px-3 py-3.5">Status</th>
-            <th class="px-3 py-3.5">Photos</th>
-            <th class="px-3 py-3.5">Actions</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">{{ 'GATE_EVENTS.DATE_TIME' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_CONTAINER_TRUCK' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_ISSUE_TYPE' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_CONFIDENCE' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_STATUS' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_PHOTOS_SHORT' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'COMMON.ACTIONS' | translate }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -340,7 +340,7 @@
             <td colspan="7" class="p-10 text-center">
               <div class="flex flex-col items-center justify-center gap-3" role="status">
                 <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Checking {{ gateMode() === 'out' ? 'departures' : 'arrivals' }} for exceptions…</span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ (gateMode() === 'out' ? 'GATE_EVENTS.CHECKING_OUT_EXCEPTIONS' : 'GATE_EVENTS.CHECKING_IN_EXCEPTIONS') | translate }}</span>
               </div>
             </td>
           </tr>
@@ -398,16 +398,16 @@
               <div role="menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left"
                 class="fixed z-50 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
                 <button type="button" role="menuitem" (click)="viewDetails(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">View Details</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'GATE_EVENTS.VIEW_DETAILS' | translate }}</button>
                 <button type="button" role="menuitem" (click)="openReview(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Review &amp; Correction</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'GATE_EVENTS.MENU_REVIEW_CORRECTION' | translate }}</button>
                 @if (canHold() && r.e.containerNo) {
                 <button type="button" role="menuitem" data-gate-hold (click)="putOnHold(r.e.containerNo)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer dark:text-rose-300 dark:hover:bg-rose-950/40">Create Hold</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer dark:text-rose-300 dark:hover:bg-rose-950/40">{{ 'CUSTOMS.CREATE_HOLD' | translate }}</button>
                 }
                 @if (r.e.direction !== 'OUT') {
                 <button type="button" role="menuitem" (click)="createTask(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Create Task</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'TASKS.CREATE_TASK' | translate }}</button>
                 }
               </div>
               }
@@ -419,9 +419,9 @@
             <td colspan="7" class="p-8 text-center">
               <div class="flex flex-col items-center justify-center gap-2">
                 <span class="text-3xl">✅</span>
-                <strong class="text-sm font-semibold text-slate-900 dark:text-white">No exceptions in this view</strong>
+                <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'GATE_EVENTS.NO_EXCEPTIONS_TITLE' | translate }}</strong>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                  {{ exceptionTabIsDemo() ? 'This check is not available yet.' : 'Try another tab or adjust the filters.' }}
+                  {{ (exceptionTabIsDemo() ? 'GATE_EVENTS.CHECK_NOT_AVAILABLE' : 'GATE_EVENTS.TRY_ANOTHER_TAB') | translate }}
                 </p>
               </div>
             </td>
@@ -438,16 +438,16 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="px-3 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">Date / Time</app-sort-header></th>
-            <th class="px-3 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">Container No.</app-sort-header></th>
-            <th class="px-3 py-3.5">Truck No.</th>
-            <th class="px-3 py-3.5 whitespace-nowrap">Size</th>
-            <th class="px-3 py-3.5 whitespace-nowrap">Booking No. <span class="demo-col" title="Sample values: live data is not available yet">Demo</span></th>
-            <th class="px-3 py-3.5 whitespace-nowrap">Docs <span class="demo-col" title="Sample values: live data is not available yet">Demo</span></th>
-            <th class="px-3 py-3.5">Confidence</th>
-            <th class="px-3 py-3.5">Status</th>
-            <th class="px-3 py-3.5">Photos</th>
-            <th class="px-3 py-3.5">Actions</th>
+            <th class="px-3 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">{{ 'GATE_EVENTS.DATE_TIME' | translate }}</app-sort-header></th>
+            <th class="px-3 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">{{ 'TABLE.CONTAINER_NO' | translate }}</app-sort-header></th>
+            <th class="px-3 py-3.5">{{ 'TABLE.TRUCK_NO' | translate }}</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">{{ 'FILTER.SIZE' | translate }}</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">{{ 'TASKS.BOOKING_NO' | translate }} <span class="demo-col" [title]="'DASHBOARD.DEMO_METRIC_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span></th>
+            <th class="px-3 py-3.5 whitespace-nowrap">{{ 'GATE_EVENTS.COL_DOCS' | translate }} <span class="demo-col" [title]="'DASHBOARD.DEMO_METRIC_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span></th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_CONFIDENCE' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_STATUS' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_PHOTOS_SHORT' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'COMMON.ACTIONS' | translate }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -456,7 +456,7 @@
             <td colspan="10" class="p-10 text-center">
               <div class="flex flex-col items-center justify-center gap-3" role="status">
                 <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading truck queue…</span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ 'GATE_EVENTS.LOADING_TRUCK_QUEUE' | translate }}</span>
               </div>
             </td>
           </tr>
@@ -530,16 +530,16 @@
               <div role="menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left"
                 class="fixed z-50 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
                 <button type="button" role="menuitem" (click)="viewDetails(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">View Details</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'GATE_EVENTS.VIEW_DETAILS' | translate }}</button>
                 <button type="button" role="menuitem" (click)="openReview(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Review &amp; Correction</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'GATE_EVENTS.MENU_REVIEW_CORRECTION' | translate }}</button>
                 @if (canHold() && r.e.containerNo) {
                 <button type="button" role="menuitem" data-gate-hold (click)="putOnHold(r.e.containerNo)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer dark:text-rose-300 dark:hover:bg-rose-950/40">Create Hold</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer dark:text-rose-300 dark:hover:bg-rose-950/40">{{ 'CUSTOMS.CREATE_HOLD' | translate }}</button>
                 }
                 @if (r.e.direction !== 'OUT') {
                 <button type="button" role="menuitem" (click)="createTask(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Create Task</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'TASKS.CREATE_TASK' | translate }}</button>
                 }
               </div>
               }
@@ -551,9 +551,9 @@
             <td colspan="10" class="p-8 text-center">
               <div class="flex flex-col items-center justify-center gap-2">
                 <span class="text-3xl">🔍</span>
-                <strong class="text-sm font-semibold text-slate-900 dark:text-white">No trucks in this view</strong>
+                <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'GATE_EVENTS.NO_TRUCKS_TITLE' | translate }}</strong>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                  {{ queueTab() === 'queued' || queueTab() === 'processing' ? 'Queue status is not available yet.' : 'Try another tab or adjust the filters.' }}
+                  {{ (queueTab() === 'queued' || queueTab() === 'processing' ? 'GATE_EVENTS.QUEUE_NOT_AVAILABLE' : 'GATE_EVENTS.TRY_ANOTHER_TAB') | translate }}
                 </p>
               </div>
             </td>
@@ -570,15 +570,15 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="px-3 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">Date / Time</app-sort-header></th>
-            <th class="px-3 py-3.5 whitespace-nowrap">Task ID <span class="demo-col" title="Sample values: live data is not available yet">Demo</span></th>
-            <th class="px-3 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">Container No.</app-sort-header></th>
-            <th class="px-3 py-3.5">Truck No.</th>
-            <th class="px-3 py-3.5 whitespace-nowrap">Gate Pass <span class="demo-col" title="Sample values: live data is not available yet">Demo</span></th>
-            <th class="px-3 py-3.5">Confidence</th>
-            <th class="px-3 py-3.5">Status</th>
-            <th class="px-3 py-3.5">Photos</th>
-            <th class="px-3 py-3.5">Actions</th>
+            <th class="px-3 py-3.5 whitespace-nowrap"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">{{ 'GATE_EVENTS.DATE_TIME' | translate }}</app-sort-header></th>
+            <th class="px-3 py-3.5 whitespace-nowrap">{{ 'GATE_EVENTS.COL_TASK_ID' | translate }} <span class="demo-col" [title]="'DASHBOARD.DEMO_METRIC_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span></th>
+            <th class="px-3 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">{{ 'TABLE.CONTAINER_NO' | translate }}</app-sort-header></th>
+            <th class="px-3 py-3.5">{{ 'TABLE.TRUCK_NO' | translate }}</th>
+            <th class="px-3 py-3.5 whitespace-nowrap">{{ 'SHELL.TAB_GATE_PASS' | translate }} <span class="demo-col" [title]="'DASHBOARD.DEMO_METRIC_TITLE' | translate">{{ 'DASHBOARD.DEMO' | translate }}</span></th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_CONFIDENCE' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_STATUS' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'GATE_EVENTS.COL_PHOTOS_SHORT' | translate }}</th>
+            <th class="px-3 py-3.5">{{ 'COMMON.ACTIONS' | translate }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -587,7 +587,7 @@
             <td colspan="9" class="p-10 text-center">
               <div class="flex flex-col items-center justify-center gap-3" role="status">
                 <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading departure requests…</span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ 'GATE_EVENTS.LOADING_DEPARTURE_REQS' | translate }}</span>
               </div>
             </td>
           </tr>
@@ -645,16 +645,16 @@
               <div role="menu" [style.top.px]="menuPos().top" [style.left.px]="menuPos().left"
                 class="fixed z-50 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-700 dark:bg-[#111a2e]">
                 <button type="button" role="menuitem" (click)="viewDetails(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">View Details</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'GATE_EVENTS.VIEW_DETAILS' | translate }}</button>
                 <button type="button" role="menuitem" (click)="openReview(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Review &amp; Correction</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'GATE_EVENTS.MENU_REVIEW_CORRECTION' | translate }}</button>
                 @if (canHold() && r.e.containerNo) {
                 <button type="button" role="menuitem" data-gate-hold (click)="putOnHold(r.e.containerNo)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer dark:text-rose-300 dark:hover:bg-rose-950/40">Create Hold</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer dark:text-rose-300 dark:hover:bg-rose-950/40">{{ 'CUSTOMS.CREATE_HOLD' | translate }}</button>
                 }
                 @if (r.e.direction !== 'OUT') {
                 <button type="button" role="menuitem" (click)="createTask(r.e)"
-                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">Create Task</button>
+                  class="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:text-slate-200 dark:hover:bg-slate-800">{{ 'TASKS.CREATE_TASK' | translate }}</button>
                 }
               </div>
               }
@@ -666,9 +666,9 @@
             <td colspan="9" class="p-8 text-center">
               <div class="flex flex-col items-center justify-center gap-2">
                 <span class="text-3xl">🔍</span>
-                <strong class="text-sm font-semibold text-slate-900 dark:text-white">No departures in this view</strong>
+                <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'GATE_EVENTS.NO_DEPARTURES_TITLE' | translate }}</strong>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                  {{ departureTab() === 'ready' || departureTab() === 'progress' ? 'Departure requests are not available yet.' : 'Try another tab or adjust the filters.' }}
+                  {{ (departureTab() === 'ready' || departureTab() === 'progress' ? 'GATE_EVENTS.DEPARTURES_NOT_AVAILABLE' : 'GATE_EVENTS.TRY_ANOTHER_TAB') | translate }}
                 </p>
               </div>
             </td>
@@ -685,17 +685,17 @@
         <thead
           class="border-b border-slate-200/80 bg-[#f8fafc] text-[11px] font-bold uppercase tracking-wider text-[#0f2851] dark:border-slate-800 dark:bg-[#0f172a] dark:text-slate-300">
           <tr>
-            <th class="col-time px-4 py-3.5"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">Created Date / Time</app-sort-header></th>
-            <th class="col-cycle px-4 py-3.5">Cycle</th>
-            <th class="col-direction px-4 py-3.5">Direction</th>
+            <th class="col-time px-4 py-3.5"><app-sort-header col="date" firstDir="desc" [sort]="sortBy()" (sortChange)="setSort($event)">{{ 'GATE_EVENTS.CREATED_DATE_TIME' | translate }}</app-sort-header></th>
+            <th class="col-cycle px-4 py-3.5">{{ 'GATE_EVENTS.COL_CYCLE' | translate }}</th>
+            <th class="col-direction px-4 py-3.5">{{ 'GATE_EVENTS.FILTER_DIRECTION' | translate }}</th>
             <th class="col-truck px-4 py-3.5">{{ 'GATE_EVENTS.COL_TRUCK' | translate }}</th>
             <th class="col-container px-4 py-3.5"><app-sort-header col="container" [sort]="sortBy()" (sortChange)="setSort($event)">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }}</app-sort-header></th>
-            <th class="col-size px-4 py-3.5 whitespace-nowrap">Size</th>
+            <th class="col-size px-4 py-3.5 whitespace-nowrap">{{ 'FILTER.SIZE' | translate }}</th>
             <th class="col-ocr px-4 py-3.5">{{ 'GATE_EVENTS.COL_OCR_RESULT' | translate }}</th>
             <th class="col-confidence px-4 py-3.5">{{ 'GATE_EVENTS.COL_CONFIDENCE' | translate }}</th>
             <th class="col-status px-4 py-3.5">{{ 'GATE_EVENTS.COL_STATUS' | translate }}</th>
             <th class="col-damage px-4 py-3.5">{{ 'GATE_EVENTS.COL_DAMAGE' | translate }}</th>
-            <th class="col-photos px-4 py-3.5">Photos</th>
+            <th class="col-photos px-4 py-3.5">{{ 'GATE_EVENTS.COL_PHOTOS_SHORT' | translate }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -704,7 +704,7 @@
             <td colspan="11" class="p-10 text-center">
               <div class="flex flex-col items-center justify-center gap-3" role="status">
                 <span class="h-8 w-8 animate-spin rounded-full border-[3px] border-brand/20 border-t-brand"></span>
-                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading gate events…</span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">{{ 'GATE_EVENTS.LOADING_GATE_EVENTS' | translate }}…</span>
               </div>
             </td>
           </tr>
@@ -743,7 +743,7 @@
                     clip-rule="evenodd" />
                   }
                 </svg>
-                {{ event.direction === 'IN' ? 'Gate In' : 'Gate Out' }}
+                {{ (event.direction === 'IN' ? 'NAV.GATE_IN' : 'NAV.GATE_OUT') | translate }}
               </span>
             </td>
 
@@ -851,7 +851,7 @@
                 [class.bg-slate-100]="!event.damageFlag" [class.text-slate-600]="!event.damageFlag"
                 [class.bg-rose-100]="event.damageFlag" [class.text-rose-800]="event.damageFlag" [class.border]="true"
                 [class.border-rose-200]="event.damageFlag">
-                {{ event.damageFlag ? 'Yes' : 'No' }}
+                {{ (event.damageFlag ? 'COMMON.YES' : 'COMMON.NO') | translate }}
               </span>
             </td>
 
@@ -886,10 +886,9 @@
             <td colspan="11" class="empty-state-cell p-8 text-center">
               <div class="empty-message-box flex flex-col items-center justify-center gap-2">
                 <span class="empty-icon text-3xl">🔍</span>
-                <strong class="text-sm font-semibold text-slate-900 dark:text-white">No gate events match your filter
-                  criteria</strong>
+                <strong class="text-sm font-semibold text-slate-900 dark:text-white">{{ 'GATE_EVENTS.EMPTY_TITLE' | translate }}</strong>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                  Try adjusting the cycle or search term to see records.
+                  {{ 'GATE_EVENTS.EMPTY_DESC' | translate }}
                 </p>
               </div>
             </td>
@@ -904,15 +903,17 @@
 
     <!-- Pagination Footer -->
     <app-pagination [totalItems]="totalItems()" [shownTotal]="view === 'exceptions' ? null : allEventsTotal()" [currentPage]="displayPage()" [pageSize]="pageSize()"
-      [pageSizeOptions]="[10, 15, 25, 50, 100]" itemLabel="events" (pageChange)="setPage($event)"
+      [pageSizeOptions]="[10, 15, 25, 50, 100]" [itemLabel]="'GATE_EVENTS.ITEM_LABEL' | translate" (pageChange)="setPage($event)"
       (pageSizeChange)="onPageSizeChange($event)" />
   </div>
   }
 
   <!-- Image gallery: previous / next / close / full size -->
   @if (activeLightboxGallery(); as gallery) {
-  <app-image-viewer [photos]="gallery.photos" [startIndex]="gallery.currentIndex" [title]="gallery.eventTitle || ''"
-    (closed)="closeLightbox()" />
+    @defer (when !!activeLightboxGallery()) {
+      <app-image-viewer [photos]="gallery.photos" [startIndex]="gallery.currentIndex" [title]="gallery.eventTitle || ''"
+        (closed)="closeLightbox()" />
+    }
   }
 
   <!-- Manual Gate Entry Modal -->

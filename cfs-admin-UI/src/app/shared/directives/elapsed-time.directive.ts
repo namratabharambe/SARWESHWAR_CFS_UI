@@ -1,4 +1,4 @@
-import { Directive, effect, ElementRef, inject, input, OnDestroy, signal } from '@angular/core';
+import { Directive, effect, ElementRef, inject, input, NgZone, OnDestroy, signal } from '@angular/core';
 
 @Directive({
   selector: '[appElapsedTime]',
@@ -8,6 +8,7 @@ export class ElapsedTimeDirective implements OnDestroy {
   public readonly appElapsedTime = input<Date | string | number | null>(null);
 
   private readonly elementRef = inject(ElementRef<HTMLElement>);
+  private readonly ngZone = inject(NgZone);
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private readonly elapsedText = signal<string>('-');
 
@@ -30,7 +31,12 @@ export class ElapsedTimeDirective implements OnDestroy {
 
   private startInterval(dateValue: Date | string | number | null): void {
     if (!dateValue) return;
-    this.intervalId = setInterval(() => this.updateElapsedTime(dateValue), 60000);
+    this.ngZone.runOutsideAngular(() => {
+      this.intervalId = setInterval(() => {
+        this.updateElapsedTime(dateValue);
+        this.elementRef.nativeElement.textContent = this.elapsedText();
+      }, 60000);
+    });
   }
 
   private clearInterval(): void {

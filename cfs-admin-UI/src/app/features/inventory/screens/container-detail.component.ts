@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MoveContainerModalComponent } from '../components/move-container-modal/move-container-modal.component';
-import { RpPageComponent } from 'shared/components/rp/rp-page.component';
+import { RpPageComponent } from 'shared/components/organisms/rp/rp-page.component';
 import { InventoryService } from 'shared/services/inventory.service';
 import { InventoryApiService, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
 import { ContainerInventoryItem } from 'shared/types/inventory/inventory.interface';
@@ -69,7 +71,7 @@ export function editRouteMissing(err: any): boolean {
 @Component({
   selector: 'app-container-detail',
   standalone: true,
-  imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent, ContainerCardComponent, ContainerFormComponent],
+  imports: [FormsModule, RpPageComponent, InventoryDialogsComponent, MoveContainerModalComponent, ContainerCardComponent, ContainerFormComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown.escape)': 'closeLightbox()',
@@ -97,32 +99,32 @@ export function editRouteMissing(err: any): boolean {
   ],
   template: `
     @if (c(); as c) {
-      <rp-page [title]="c.containerNo" [heading]="true" backLink="/inventory" backLabel="Back to inventory">
+      <rp-page [title]="c.containerNo" [heading]="true" backLink="/inventory" [backLabel]="'INVENTORY.BACK_TO_INVENTORY' | translate">
         <ng-container filters>
           @if (activeHolds().length) {
-            <span class="hold-pill" data-hold-pill title="This container is on hold"><span class="material-icons text-[14px]">lock</span>{{ holdLabel() }}</span>
+            <span class="hold-pill" data-hold-pill [title]="'INVENTORY.CONTAINER_ON_HOLD_TITLE' | translate"><span class="material-icons text-[14px]">lock</span>{{ holdLabel() }}</span>
           }
           <span class="rp-pill blue">{{ c.sizeType }}</span>
           <span [class]="'rp-pill ' + (status() === 'Gate-Out' ? 'gray' : 'green')">{{ status() }}</span>
           <span [class]="'rp-pill ' + yardPill().tone">{{ yardPill().text }}</span>
           @if (store.canManageHolds()) {
-            <button type="button" data-top-create-hold class="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-sm ring-2 ring-red-600/20 transition-all hover:bg-red-700 active:scale-95 cursor-pointer" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons text-base">lock</span>Create Hold</button>
+            <button type="button" data-top-create-hold class="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-4 text-xs font-bold text-white shadow-sm ring-2 ring-red-600/20 transition-all hover:bg-red-700 active:scale-95 cursor-pointer" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons text-base">lock</span>{{ 'CUSTOMS.CREATE_HOLD' | translate }}</button>
           }
-          <button type="button" class="rp-btn" (click)="openEdit()" data-edit><span class="material-icons-outlined">edit</span>Edit Container</button>
-          <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'printCard', c })"><span class="material-icons-outlined">print</span>Print Container Card</button>
-          <button type="button" class="rp-btn" (click)="createTask(c.containerNo)"><span class="material-icons-outlined">add_task</span>Create Task</button>
+          <button type="button" class="rp-btn" (click)="openEdit()" data-edit><span class="material-icons-outlined">edit</span>{{ 'INVENTORY.EDIT_CONTAINER' | translate }}</button>
+          <button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'printCard', c })"><span class="material-icons-outlined">print</span>{{ 'INVENTORY.PRINT_CONTAINER_CARD' | translate }}</button>
+          <button type="button" class="rp-btn" (click)="createTask(c.containerNo)"><span class="material-icons-outlined">add_task</span>{{ 'TASKS.CREATE_TASK' | translate }}</button>
           <div class="relative">
-            <button type="button" class="rp-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">More Actions<span class="material-icons-outlined">expand_more</span></button>
+            <button type="button" class="rp-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">{{ 'INVENTORY.MORE_ACTIONS' | translate }}<span class="material-icons-outlined">expand_more</span></button>
             @if (menu()) {
               <ul class="absolute right-0 top-full z-30 mt-1 w-52 rounded-xl border p-1 shadow-xl" style="background: var(--rp-surface); border-color: var(--rp-line)" (click)="menu.set(false)">
-                <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="move(c)">Move Container</button></li>
-                <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="store.requestDispatch(c)">Dispatch (Gate Out)</button></li>
+                <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="move(c)">{{ 'INVENTORY.MOVE_CONTAINER' | translate }}</button></li>
+                <li><button type="button" class="rp-btn w-full !justify-start !border-0" (click)="store.requestDispatch(c)">{{ 'INVENTORY.DISPATCH_GATE_OUT' | translate }}</button></li>
               </ul>
             }
           </div>
         </ng-container>
 
-        @if (store.isDemo()) {<div><span class="rp-demo">Sample container data</span></div>}
+        @if (store.isDemo()) {<div><span class="rp-demo">{{ 'INVENTORY.SAMPLE_CONTAINER_DATA' | translate }}</span></div>}
 
         <!-- On hold: a red banner first, so it cannot be missed -->
         @if (activeHolds().length) {
@@ -131,24 +133,24 @@ export function editRouteMissing(err: any): boolean {
               <span class="hold-banner-icon"><span class="material-icons text-2xl">lock</span></span>
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-black uppercase tracking-wide">{{ holdLabel() }}</p>
-                <p class="text-xs font-semibold opacity-90">This container is on hold. Moving it and gating it out are blocked until the hold is released{{ store.canManageHolds() ? '' : ' by a customs officer' }}.</p>
+                <p class="text-xs font-semibold opacity-90">{{ (store.canManageHolds() ? 'INVENTORY.HOLD_BANNER_OFFICER' : 'INVENTORY.HOLD_BANNER_USER') | translate }}</p>
                 <div class="mt-2 flex flex-col gap-2">
                   @for (h of activeHolds(); track h.ref) {
                     <div class="hold-banner-row" data-hold-banner-row>
                       <span class="font-mono font-bold">{{ h.ref }}</span>
                       <span class="hold-banner-type">{{ h.type }}</span>
-                      <span><b>Reason:</b> {{ h.reason }}</span>
-                      @if (h.material) {<span><b>Material:</b> {{ h.material }}</span>}
-                      @if (h.remarks) {<span><b>Notes:</b> {{ h.remarks }}</span>}
-                      <span class="opacity-80">Held by {{ h.createdBy }} on {{ h.createdOn }}</span>
+                      <span><b>{{ 'CUSTOMS.REASON' | translate }}:</b> {{ h.reason }}</span>
+                      @if (h.material) {<span><b>{{ 'INVENTORY.MATERIAL' | translate }}:</b> {{ h.material }}</span>}
+                      @if (h.remarks) {<span><b>{{ 'INVENTORY.NOTES' | translate }}:</b> {{ h.remarks }}</span>}
+                      <span class="opacity-80">{{ 'INVENTORY.HELD_BY_ON' | translate:{ by: h.createdBy, on: h.createdOn } }}</span>
                     </div>
                   }
                 </div>
               </div>
               <div class="flex shrink-0 flex-wrap gap-2">
-                <button type="button" class="hold-banner-btn" (click)="tab.set('Holds')">View Holds</button>
+                <button type="button" class="hold-banner-btn" (click)="tab.set('Holds')">{{ 'INVENTORY.VIEW_HOLDS' | translate }}</button>
                 @if (activeHolds().length === 1 && store.canManageHolds()) {
-                  <button type="button" class="hold-banner-btn solid" data-banner-release (click)="store.dialog.set({ kind: 'releaseHold', c, hold: activeHolds()[0] })"><span class="material-icons text-sm">lock_open</span>Release</button>
+                  <button type="button" class="hold-banner-btn solid" data-banner-release (click)="store.dialog.set({ kind: 'releaseHold', c, hold: activeHolds()[0] })"><span class="material-icons text-sm">lock_open</span>{{ 'CUSTOMS.RELEASE' | translate }}</button>
                 }
               </div>
             </div>
@@ -158,21 +160,21 @@ export function editRouteMissing(err: any): boolean {
           <div class="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status" data-edit-notice>
             <span class="material-icons-outlined text-base">info</span>
             <span class="flex-1">{{ editNotice() }}</span>
-            <button type="button" class="cursor-pointer" (click)="editNotice.set('')" aria-label="Dismiss"><span class="material-icons-outlined text-base">close</span></button>
+            <button type="button" class="cursor-pointer" (click)="editNotice.set('')" [attr.aria-label]="'INVENTORY.DISMISS' | translate"><span class="material-icons-outlined text-base">close</span></button>
           </div>
         }
 
         <section class="rp-card">
           <dl class="grid grid-cols-2 gap-4 md:grid-cols-6">
             @for (k of summary(); track k[0]) {
-              <div><dt class="text-[11px] font-semibold" style="color: var(--rp-muted)">{{ k[0] }}@if (demoLabels.has(k[0])) {<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span>}</dt><dd class="font-bold">{{ k[1] }}</dd></div>
+              <div><dt class="text-[11px] font-semibold" style="color: var(--rp-muted)">{{ k[0] }}</dt><dd class="font-bold">{{ k[1] }}</dd></div>
             }
           </dl>
         </section>
 
         <div class="rp-tabs" role="tablist">
           @for (t of tabs; track t) {
-            <button type="button" role="tab" [class.on]="tab() === t" (click)="tab.set(t)">{{ t }}@if (t === 'Holds') { ({{ holds().length }})}</button>
+            <button type="button" role="tab" [class.on]="tab() === t" (click)="tab.set(t)">{{ tabKey(t) | translate }}@if (t === 'Holds') { ({{ holds().length }})}</button>
           }
         </div>
 
@@ -181,36 +183,36 @@ export function editRouteMissing(err: any): boolean {
             <section class="rp-grid" style="--cols: 3">
               <div class="rp-card">
                 <div class="mb-2 flex items-center justify-between gap-2">
-                  <h3 class="rp-card-title">Container Information</h3>
-                  <button type="button" class="rp-btn !px-2.5 !py-1 text-[11px]" (click)="openEdit()" title="Edit container no., ISO code, size and basic data"><span class="material-icons-outlined">edit</span>Edit</button>
+                  <h3 class="rp-card-title">{{ 'INVENTORY.CONTAINER_INFORMATION' | translate }}</h3>
+                  <button type="button" class="rp-btn !px-2.5 !py-1 text-[11px]" (click)="openEdit()" [title]="'INVENTORY.EDIT_CONTAINER_TOOLTIP' | translate"><span class="material-icons-outlined">edit</span>{{ 'COMMON.EDIT' | translate }}</button>
                 </div>
                 <dl class="grid gap-1.5" style="grid-template-columns: auto 1fr">
-                  @for (r of info(); track r[0]) {<dt style="color: var(--rp-muted)">{{ r[0] }}@if (demoLabels.has(r[0])) {<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span>}</dt><dd class="font-bold">{{ r[1] }}</dd>}
+                  @for (r of info(); track r[0]) {<dt style="color: var(--rp-muted)">{{ r[0] }}@if (r[2]) {<span class="rp-demo ml-1" [title]="'INVENTORY.DEMO_TOOLTIP' | translate">{{ 'INVENTORY.DEMO' | translate }}</span>}</dt><dd class="font-bold">{{ r[1] }}</dd>}
                 </dl>
               </div>
               <div class="rp-card">
-                <h3 class="rp-card-title mb-2">Current Location</h3>
+                <h3 class="rp-card-title mb-2">{{ 'TABLE.CURRENT_LOCATION' | translate }}</h3>
                 <dl class="grid gap-1.5" style="grid-template-columns: auto 1fr">
-                  <dt style="color: var(--rp-muted)">Yard Block</dt><dd class="font-bold">{{ slot() }}</dd>
-                  <dt style="color: var(--rp-muted)">Block / Row / Bay / Tier</dt><dd class="font-bold">{{ slotParts() }}</dd>
-                  <dt style="color: var(--rp-muted)">Zone<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().zone }}</dd>
-                  <dt style="color: var(--rp-muted)">Temperature<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().temperature }}</dd>
-                  <dt style="color: var(--rp-muted)">Power Connected<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().power }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'FILTER.BLOCK' | translate }}</dt><dd class="font-bold">{{ slot() }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.BLOCK_ROW_BAY_TIER' | translate }}</dt><dd class="font-bold">{{ slotParts() }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.ZONE' | translate }}<span class="rp-demo ml-1" [title]="'INVENTORY.DEMO_TOOLTIP' | translate">{{ 'INVENTORY.DEMO' | translate }}</span></dt><dd class="font-bold">{{ profile().zone }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.TEMPERATURE' | translate }}<span class="rp-demo ml-1" [title]="'INVENTORY.DEMO_TOOLTIP' | translate">{{ 'INVENTORY.DEMO' | translate }}</span></dt><dd class="font-bold">{{ profile().temperature }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.POWER_CONNECTED' | translate }}<span class="rp-demo ml-1" [title]="'INVENTORY.DEMO_TOOLTIP' | translate">{{ 'INVENTORY.DEMO' | translate }}</span></dt><dd class="font-bold">{{ profile().power }}</dd>
                 </dl>
               </div>
               <div class="rp-card">
-                <h3 class="rp-card-title mb-2">Status & Condition</h3>
+                <h3 class="rp-card-title mb-2">{{ 'INVENTORY.STATUS_CONDITION' | translate }}</h3>
                 <dl class="grid gap-1.5" style="grid-template-columns: auto 1fr">
-                  <dt style="color: var(--rp-muted)">Status</dt><dd><span [class]="'rp-pill ' + yardPill().tone">{{ yardPill().text }}</span></dd>
-                  <dt style="color: var(--rp-muted)">Condition</dt><dd><span [class]="'rp-pill ' + (condition() === 'Good' ? 'green' : 'red')">{{ condition() }}</span></dd>
-                  <dt style="color: var(--rp-muted)">Hold Status</dt><dd><span [class]="'rp-pill ' + (activeHolds().length ? 'red' : 'green')">{{ activeHolds().length ? activeHolds().length + ' Active' : 'No Hold' }}</span></dd>
-                  <dt style="color: var(--rp-muted)">Hazardous<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">No</dd>
-                  <dt style="color: var(--rp-muted)">Reefer<span class="rp-demo ml-1" title="Sample value: the gate data has no such field yet">Demo</span></dt><dd class="font-bold">{{ profile().power === 'Yes' ? 'Yes' : 'No' }}</dd>
-                  <dt style="color: var(--rp-muted)">Last Move</dt><dd class="font-bold">{{ c.lastUpdated }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'COMMON.STATUS' | translate }}</dt><dd><span [class]="'rp-pill ' + yardPill().tone">{{ yardPill().text }}</span></dd>
+                  <dt style="color: var(--rp-muted)">{{ 'GATE_EVENTS.CONDITION' | translate }}</dt><dd><span [class]="'rp-pill ' + (condition() === 'Good' ? 'green' : 'red')">{{ condition() }}</span></dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.HOLD_STATUS' | translate }}</dt><dd><span [class]="'rp-pill ' + (activeHolds().length ? 'red' : 'green')">{{ activeHolds().length ? ('INVENTORY.N_ACTIVE' | translate:{ count: activeHolds().length }) : ('INVENTORY.NO_HOLD' | translate) }}</span></dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.HAZARDOUS' | translate }}<span class="rp-demo ml-1" [title]="'INVENTORY.DEMO_TOOLTIP' | translate">{{ 'INVENTORY.DEMO' | translate }}</span></dt><dd class="font-bold">{{ 'COMMON.NO' | translate }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.REEFER' | translate }}<span class="rp-demo ml-1" [title]="'INVENTORY.DEMO_TOOLTIP' | translate">{{ 'INVENTORY.DEMO' | translate }}</span></dt><dd class="font-bold">{{ (profile().power === 'Yes' ? 'COMMON.YES' : 'COMMON.NO') | translate }}</dd>
+                  <dt style="color: var(--rp-muted)">{{ 'INVENTORY.LAST_MOVE' | translate }}</dt><dd class="font-bold">{{ c.lastUpdated }}</dd>
                 </dl>
-                <h4 class="mt-4 text-xs font-extrabold">Quick Links</h4>
+                <h4 class="mt-4 text-xs font-extrabold">{{ 'INVENTORY.QUICK_LINKS' | translate }}</h4>
                 <div class="mt-2 flex flex-col gap-2">
-                  @if (store.canManageHolds()) {<button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add_circle_outline</span>Create Hold</button>}
+                  @if (store.canManageHolds()) {<button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add_circle_outline</span>{{ 'CUSTOMS.CREATE_HOLD' | translate }}</button>}
                 </div>
               </div>
             </section>
@@ -219,8 +221,8 @@ export function editRouteMissing(err: any): boolean {
           @case ('Container Card') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Container Card</h3>
-                <button type="button" class="rp-btn accent" (click)="printCard(cardHost)"><span class="material-icons-outlined">print</span>Print Card</button>
+                <h3 class="rp-card-title">{{ 'INVENTORY.TAB_CONTAINER_CARD' | translate }}</h3>
+                <button type="button" class="rp-btn accent" (click)="printCard(cardHost)"><span class="material-icons-outlined">print</span>{{ 'INVENTORY.PRINT_CARD' | translate }}</button>
               </div>
               <div #cardHost><app-container-card [c]="c" /></div>
             </section>
@@ -229,20 +231,20 @@ export function editRouteMissing(err: any): boolean {
           @case ('Movement History') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Movement History</h3>
+                <h3 class="rp-card-title">{{ 'INVENTORY.TAB_MOVEMENT_HISTORY' | translate }}</h3>
                 <div class="flex items-center gap-2">
                   @if (!detailed()) {
                     <div class="rp-tabs" style="border: 0">
-                      <button type="button" [class.on]="moveView() === 'timeline'" (click)="moveView.set('timeline')">Timeline View</button>
-                      <button type="button" [class.on]="moveView() === 'grid'" (click)="moveView.set('grid')">Grid View</button>
+                      <button type="button" [class.on]="moveView() === 'timeline'" (click)="moveView.set('timeline')">{{ 'INVENTORY.TIMELINE_VIEW' | translate }}</button>
+                      <button type="button" [class.on]="moveView() === 'grid'" (click)="moveView.set('grid')">{{ 'INVENTORY.GRID_VIEW' | translate }}</button>
                     </div>
                   }
-                  <button type="button" class="rp-btn accent" (click)="detailed.set(!detailed())">{{ detailed() ? '< Summary' : 'More Details >' }}</button>
+                  <button type="button" class="rp-btn accent" (click)="detailed.set(!detailed())">{{ (detailed() ? 'INVENTORY.LESS_SUMMARY' : 'INVENTORY.MORE_DETAILS') | translate }}</button>
                 </div>
               </div>
 
               @if (!steps()[0].done && !steps()[4].done) {
-                <p class="py-6 text-center text-xs" style="color: var(--rp-muted)">{{ dwell.ready() ? 'No gate events were found for this container.' : 'Loading gate events…' }}</p>
+                <p class="py-6 text-center text-xs" style="color: var(--rp-muted)">{{ (dwell.ready() ? 'INVENTORY.NO_GATE_EVENTS_FOUND' : 'INVENTORY.LOADING_GATE_EVENTS') | translate }}</p>
               }
               @if (detailed()) {
                 <div class="flex flex-col gap-3">
@@ -253,8 +255,8 @@ export function editRouteMissing(err: any): boolean {
                         <span style="color: var(--rp-muted)">{{ s.at }}</span>
                       </header>
                       <dl class="mt-2 grid gap-1.5" style="grid-template-columns: 130px 1fr">
-                        <dt style="color: var(--rp-muted)">Location</dt><dd>{{ s.location }}</dd>
-                        <dt style="color: var(--rp-muted)">Operator</dt><dd>{{ s.operator }}</dd>
+                        <dt style="color: var(--rp-muted)">{{ 'TABLE.LOCATION' | translate }}</dt><dd>{{ s.location }}</dd>
+                        <dt style="color: var(--rp-muted)">{{ 'INVENTORY.OPERATOR' | translate }}</dt><dd>{{ s.operator }}</dd>
                         @for (d of s.details; track d[0]) {<dt style="color: var(--rp-muted)">{{ d[0] }}</dt><dd>{{ d[1] }}</dd>}
                       </dl>
                     </article>
@@ -268,7 +270,7 @@ export function editRouteMissing(err: any): boolean {
                       <span class="z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-black text-white" [style.background]="tone[s.tone]">{{ s.seq }}</span>
                       <div class="min-w-0 flex-1">
                         <div class="text-[11px]" style="color: var(--rp-muted)">{{ s.at }}</div>
-                        <div class="flex flex-wrap items-center justify-between gap-2"><b [style.color]="s.done ? '' : 'var(--rp-muted)'">{{ s.title }}@if (s.demo) {<span class="rp-demo ml-1" title="The gate does not record this yet">Demo</span>}</b>@if (s.badge) {<span class="rp-pill" [class.red]="s.tone === 'red'" [class.green]="s.tone !== 'red'">{{ s.badge }}</span>}</div>
+                        <div class="flex flex-wrap items-center justify-between gap-2"><b [style.color]="s.done ? '' : 'var(--rp-muted)'">{{ s.title }}@if (s.demo) {<span class="rp-demo ml-1" [title]="'INVENTORY.GATE_NO_RECORD' | translate">{{ 'INVENTORY.DEMO' | translate }}</span>}</b>@if (s.badge) {<span class="rp-pill" [class.red]="s.tone === 'red'" [class.green]="s.tone !== 'red'">{{ s.badge }}</span>}</div>
                         <div>{{ s.line1 }}</div>
                         <div style="color: var(--rp-muted)">{{ s.line2 }}</div>
                       </div>
@@ -278,7 +280,7 @@ export function editRouteMissing(err: any): boolean {
               } @else {
                 <div class="rp-table-wrap">
                   <table class="rp-table">
-                    <thead><tr><th>Seq / Timestamp</th><th>Milestone / Action Stage</th><th>Location & Transition</th><th>Operator, Task & Verification</th></tr></thead>
+                    <thead><tr><th>{{ 'INVENTORY.SEQ_TIMESTAMP' | translate }}</th><th>{{ 'INVENTORY.MILESTONE_STAGE' | translate }}</th><th>{{ 'INVENTORY.LOCATION_TRANSITION' | translate }}</th><th>{{ 'INVENTORY.OPERATOR_TASK_VERIF' | translate }}</th></tr></thead>
                     <tbody>
                       @for (s of steps(); track s.seq + s.title) {
                         <tr><td><b>{{ s.seq }}.</b> {{ s.at }}</td><td class="font-bold">{{ s.title }}</td><td>{{ s.location }}</td><td>{{ s.operator }} · {{ s.details[0][1] }}</td></tr>
@@ -293,37 +295,37 @@ export function editRouteMissing(err: any): boolean {
           @case ('Documents') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Container Documents <span class="rp-demo" title="Documents are not stored by the backend yet">Demo</span></h3>
+                <h3 class="rp-card-title">{{ 'INVENTORY.CONTAINER_DOCUMENTS' | translate }} <span class="rp-demo" [title]="'INVENTORY.DOCS_NOT_STORED' | translate">{{ 'INVENTORY.DEMO' | translate }}</span></h3>
                 <div class="flex items-center gap-2">
-                  <select class="rp-select" aria-label="Document type" [ngModel]="uploadType()" (ngModelChange)="uploadType.set($event)">@for (t of docTypes; track t) {<option>{{ t }}</option>}</select>
-                  <label class="rp-btn primary cursor-pointer"><span class="material-icons-outlined">upload</span>Upload Document<input type="file" class="sr-only" accept=".pdf,image/*" (change)="upload($event)" /></label>
+                  <select class="rp-select" [attr.aria-label]="'INVENTORY.DOCUMENT_TYPE' | translate" [ngModel]="uploadType()" (ngModelChange)="uploadType.set($event)">@for (t of docTypes; track t) {<option>{{ t }}</option>}</select>
+                  <label class="rp-btn primary cursor-pointer"><span class="material-icons-outlined">upload</span>{{ 'INVENTORY.UPLOAD_DOCUMENT' | translate }}<input type="file" class="sr-only" accept=".pdf,image/*" (change)="upload($event)" /></label>
                 </div>
               </div>
               <div class="rp-table-wrap">
                 <table class="rp-table">
-                  <thead><tr><th>Document Type</th><th>File Name</th><th>Date</th><th class="ctr">Actions</th></tr></thead>
+                  <thead><tr><th>{{ 'INVENTORY.DOCUMENT_TYPE' | translate }}</th><th>{{ 'INVENTORY.FILE_NAME' | translate }}</th><th>{{ 'COMMON.DATE' | translate }}</th><th class="ctr">{{ 'COMMON.ACTIONS' | translate }}</th></tr></thead>
                   <tbody>
                     @for (d of docs(); track d.id) {
                       <tr>
                         <td><span class="material-icons-outlined align-middle text-base" style="color: var(--rp-accent)">description</span> {{ d.type }}</td><td class="font-mono">{{ d.file }}</td><td>{{ d.date }}</td>
                         <td class="ctr">
-                          <button type="button" class="rp-icon-btn" title="Preview" (click)="preview(d)"><span class="material-icons-outlined">visibility</span></button>
-                          <button type="button" class="rp-icon-btn" title="Download" (click)="download(d)"><span class="material-icons-outlined">download</span></button>
+                          <button type="button" class="rp-icon-btn" [title]="'INVENTORY.PREVIEW' | translate" (click)="preview(d)"><span class="material-icons-outlined">visibility</span></button>
+                          <button type="button" class="rp-icon-btn" [title]="'COMMON.DOWNLOAD' | translate" (click)="download(d)"><span class="material-icons-outlined">download</span></button>
                         </td>
                       </tr>
                     } @empty {
-                      <tr><td colspan="4" class="ctr">No documents attached.</td></tr>
+                      <tr><td colspan="4" class="ctr">{{ 'INVENTORY.NO_DOCS_ATTACHED' | translate }}</td></tr>
                     }
                   </tbody>
                 </table>
               </div>
-              @if (!store.hasBoe(c)) {<p class="mt-3 text-xs font-bold" style="color: #d93025">Mandatory BOE is missing for this container.</p>}
+              @if (!store.hasBoe(c)) {<p class="mt-3 text-xs font-bold" style="color: #d93025">{{ 'INVENTORY.BOE_MISSING_WARNING' | translate }}</p>}
             </section>
           }
 
           @case ('Customs / CHA') {
             <section class="rp-card">
-              <h3 class="rp-card-title mb-2">Customs & CHA @if (!liveCustoms()) {<span class="rp-demo">Demo</span>}</h3>
+              <h3 class="rp-card-title mb-2">{{ 'INVENTORY.CUSTOMS_CHA_TITLE' | translate }} @if (!liveCustoms()) {<span class="rp-demo">{{ 'INVENTORY.DEMO' | translate }}</span>}</h3>
               <dl class="grid gap-2" style="grid-template-columns: 180px 1fr">
                 @for (r of customs(); track r[0]) {<dt style="color: var(--rp-muted)">{{ r[0] }}</dt><dd class="font-bold">{{ r[1] }}</dd>}
               </dl>
@@ -333,56 +335,56 @@ export function editRouteMissing(err: any): boolean {
           @case ('Holds') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Holds ({{ holds().length }})</h3>
-                @if (store.canManageHolds()) {<button type="button" class="rp-btn accent" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add</span>Create Hold</button>}
+                <h3 class="rp-card-title">{{ 'INVENTORY.TAB_HOLDS' | translate }} ({{ holds().length }})</h3>
+                @if (store.canManageHolds()) {<button type="button" class="rp-btn accent" (click)="store.dialog.set({ kind: 'createHold', c })"><span class="material-icons-outlined">add</span>{{ 'CUSTOMS.CREATE_HOLD' | translate }}</button>}
               </div>
               <div class="flex flex-col gap-3">
                 @for (h of holds(); track h.ref) {
                   <article class="rounded-xl border p-3" style="border-color: var(--rp-line)">
                     <header class="flex items-center justify-between gap-2">
                       <div class="flex items-center gap-2"><span [class]="'rp-pill ' + (h.type.startsWith('Damage') ? 'amber' : 'red')">{{ h.type }}</span><span [class]="'rp-pill ' + (h.status === 'Active' ? 'red' : 'green')">{{ h.status }}</span></div>
-                      @if (h.status === 'Active' && store.canManageHolds()) {<button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'releaseHold', c, hold: h })">Release</button>}
+                      @if (h.status === 'Active' && store.canManageHolds()) {<button type="button" class="rp-btn" (click)="store.dialog.set({ kind: 'releaseHold', c, hold: h })">{{ 'CUSTOMS.RELEASE' | translate }}</button>}
                     </header>
                     <dl class="mt-2 grid gap-1" style="grid-template-columns: 110px 1fr">
-                      <dt style="color: var(--rp-muted)">Hold Ref</dt><dd class="font-mono">{{ h.ref }}</dd>
-                      <dt style="color: var(--rp-muted)">Reason</dt><dd>{{ h.reason }}</dd>
-                      @if (h.material) {<dt style="color: var(--rp-muted)">Material</dt><dd>{{ h.material }}</dd>}
-                      @if (h.remarks) {<dt style="color: var(--rp-muted)">Notes</dt><dd>{{ h.remarks }}</dd>}
-                      <dt style="color: var(--rp-muted)">Created By</dt><dd>{{ h.createdBy }}</dd>
-                      <dt style="color: var(--rp-muted)">Created On</dt><dd>{{ h.createdOn }}</dd>
-                      @if (h.releasedOn) {<dt style="color: var(--rp-muted)">Released On</dt><dd>{{ h.releasedOn }}</dd>}
-                      @if (h.releasedBy) {<dt style="color: var(--rp-muted)">Released By</dt><dd>{{ h.releasedBy }}</dd>}
-                      @if (h.releaseNote) {<dt style="color: var(--rp-muted)">Release Note</dt><dd>{{ h.releaseNote }}</dd>}
+                      <dt style="color: var(--rp-muted)">{{ 'INVENTORY.HOLD_REF' | translate }}</dt><dd class="font-mono">{{ h.ref }}</dd>
+                      <dt style="color: var(--rp-muted)">{{ 'CUSTOMS.REASON' | translate }}</dt><dd>{{ h.reason }}</dd>
+                      @if (h.material) {<dt style="color: var(--rp-muted)">{{ 'INVENTORY.MATERIAL' | translate }}</dt><dd>{{ h.material }}</dd>}
+                      @if (h.remarks) {<dt style="color: var(--rp-muted)">{{ 'INVENTORY.NOTES' | translate }}</dt><dd>{{ h.remarks }}</dd>}
+                      <dt style="color: var(--rp-muted)">{{ 'INVENTORY.CREATED_BY' | translate }}</dt><dd>{{ h.createdBy }}</dd>
+                      <dt style="color: var(--rp-muted)">{{ 'INVENTORY.CREATED_ON' | translate }}</dt><dd>{{ h.createdOn }}</dd>
+                      @if (h.releasedOn) {<dt style="color: var(--rp-muted)">{{ 'INVENTORY.RELEASED_ON' | translate }}</dt><dd>{{ h.releasedOn }}</dd>}
+                      @if (h.releasedBy) {<dt style="color: var(--rp-muted)">{{ 'INVENTORY.RELEASED_BY' | translate }}</dt><dd>{{ h.releasedBy }}</dd>}
+                      @if (h.releaseNote) {<dt style="color: var(--rp-muted)">{{ 'CUSTOMS.RELEASE_NOTE' | translate }}</dt><dd>{{ h.releaseNote }}</dd>}
                     </dl>
                   </article>
                 } @empty {
-                  <p style="color: var(--rp-muted)">No holds on this container.</p>
+                  <p style="color: var(--rp-muted)">{{ 'INVENTORY.NO_HOLDS_CONTAINER' | translate }}</p>
                 }
               </div>
-              <p class="mt-3 text-xs" style="color: var(--rp-muted)">An active hold blocks yard-to-gate dispatch and shows the Move Restriction Warning if movement is attempted.</p>
+              <p class="mt-3 text-xs" style="color: var(--rp-muted)">{{ 'INVENTORY.ACTIVE_HOLD_BLOCKS_NOTE' | translate }}</p>
             </section>
           }
 
           @case ('Photos') {
             <section class="rp-card">
               <div class="rp-card-head">
-                <h3 class="rp-card-title">Photos & Condition Inspection</h3>
+                <h3 class="rp-card-title">{{ 'INVENTORY.PHOTOS_INSPECTION' | translate }}</h3>
                 <div class="flex items-center gap-3">
-                  @if (photos().length) {<span class="text-[10px] font-medium text-slate-400">Click photo for full preview</span>}
-                  <span class="rp-pill" [class.red]="condition() !== 'Good'" [class.green]="condition() === 'Good'" title="As reported at the gate">Condition: {{ condition() }}</span>
+                  @if (photos().length) {<span class="text-[10px] font-medium text-slate-400">{{ 'GATE_EVENTS.CLICK_PREVIEW' | translate }}</span>}
+                  <span class="rp-pill" [class.red]="condition() !== 'Good'" [class.green]="condition() === 'Good'" [title]="'INVENTORY.REPORTED_AT_GATE' | translate">{{ 'GATE_EVENTS.CONDITION' | translate }}: {{ condition() }}</span>
                 </div>
               </div>
               @if (photosState() === 'loading') {
-                <p class="py-8 text-center text-xs" style="color: var(--rp-muted)">Loading photos…</p>
+                <p class="py-8 text-center text-xs" style="color: var(--rp-muted)">{{ 'INVENTORY.LOADING_PHOTOS' | translate }}</p>
               } @else if (!photos().length) {
-                <p class="py-8 text-center text-xs" style="color: var(--rp-muted)">No photos are available for this container.</p>
+                <p class="py-8 text-center text-xs" style="color: var(--rp-muted)">{{ 'INVENTORY.NO_PHOTOS_CONTAINER' | translate }}</p>
               } @else {
                 <div class="rp-tabs mb-3">
                   @for (g of photoGroups(); track g.name) {<button type="button" [class.on]="photoGroup() === g.name" (click)="photoGroup.set(g.name); photoIdx.set(0)">{{ g.name }} ({{ g.count }})</button>}
                 </div>
                 <div class="grid gap-3 md:grid-cols-[2fr_1fr]">
                   @if (photo(); as p) {
-                    <button type="button" class="group relative flex h-64 cursor-pointer items-end overflow-hidden rounded-xl bg-slate-900 text-left" [attr.aria-label]="'Open full preview: ' + p.label" (click)="openLightbox(p)">
+                    <button type="button" class="group relative flex h-64 cursor-pointer items-end overflow-hidden rounded-xl bg-slate-900 text-left" [attr.aria-label]="('INVENTORY.OPEN_FULL_PREVIEW' | translate) + ': ' + p.label" (click)="openLightbox(p)">
                       <img [src]="p.url" [alt]="p.label" class="absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
                       <span class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100"></span>
                       <span class="relative m-3 rounded bg-black/60 px-2 py-1 text-xs font-bold text-white">{{ p.at }}{{ p.at ? ' · ' : '' }}{{ p.label }}</span>
@@ -390,7 +392,7 @@ export function editRouteMissing(err: any): boolean {
                   }
                   <div class="grid grid-cols-2 content-start gap-2">
                     @for (p of shownPhotos(); track p.url; let i = $index) {
-                      <button type="button" class="relative h-[76px] overflow-hidden rounded-lg border" [style.border-color]="photoIdx() === i ? 'var(--rp-accent)' : 'var(--rp-line)'" [attr.aria-label]="'Open full preview: ' + p.label" (click)="photoIdx.set(i); openLightbox(p)">
+                      <button type="button" class="relative h-[76px] overflow-hidden rounded-lg border" [style.border-color]="photoIdx() === i ? 'var(--rp-accent)' : 'var(--rp-line)'" [attr.aria-label]="('INVENTORY.OPEN_FULL_PREVIEW' | translate) + ': ' + p.label" (click)="photoIdx.set(i); openLightbox(p)">
                         <img [src]="p.url" [alt]="p.label" class="h-full w-full cursor-pointer object-cover transition-transform duration-300 hover:scale-105" loading="lazy" />
                       </button>
                     }
@@ -406,25 +408,25 @@ export function editRouteMissing(err: any): boolean {
                   <div class="lightbox-header flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4 py-3 backdrop-blur-sm">
                     <div class="flex items-center gap-2">
                       <h3 class="text-sm font-bold text-white">{{ lb.title }}</h3>
-                      <span class="text-[10px] text-slate-400">• High Resolution</span>
+                      <span class="text-[10px] text-slate-400">• {{ 'GATE_EVENTS.HIGH_RESOLUTION' | translate }}</span>
                       @if (lb.total > 1) {<span class="lightbox-count rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-300">{{ lb.index + 1 }} / {{ lb.total }}</span>}
                     </div>
                     <div class="flex items-center gap-2">
                       <a [href]="lb.url" target="_blank" download
                         class="flex h-7 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
-                        title="Open full size"><span>Full Size</span></a>
+                        [title]="'GATE_EVENTS.OPEN_FULL_SIZE' | translate"><span>{{ 'GATE_EVENTS.FULL_SIZE' | translate }}</span></a>
                       <button type="button"
                         class="btn-close-lightbox flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-slate-400 transition-colors hover:bg-slate-700 hover:text-white"
-                        (click)="closeLightbox()" title="Close (Esc)">✕</button>
+                        (click)="closeLightbox()" [title]="'GATE_EVENTS.CLOSE_ESC' | translate">✕</button>
                     </div>
                   </div>
                   <div class="lightbox-body relative flex min-h-[300px] items-center justify-center overflow-auto bg-slate-950 p-3">
                     <img [src]="lb.url" [alt]="lb.title" class="lightbox-img max-h-[75vh] w-auto max-w-full rounded-xl object-contain shadow-2xl" />
                     @if (lb.total > 1) {
                       <button type="button" class="lightbox-prev absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-700 bg-slate-900/80 text-2xl leading-none text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-slate-700"
-                        (click)="stepLightbox(-1)" title="Previous photo (←)" aria-label="Previous photo">‹</button>
+                        (click)="stepLightbox(-1)" [title]="'INVENTORY.PREV_PHOTO' | translate" [attr.aria-label]="'INVENTORY.PREV_PHOTO_LABEL' | translate">‹</button>
                       <button type="button" class="lightbox-next absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-700 bg-slate-900/80 text-2xl leading-none text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-slate-700"
-                        (click)="stepLightbox(1)" title="Next photo (→)" aria-label="Next photo">›</button>
+                        (click)="stepLightbox(1)" [title]="'INVENTORY.NEXT_PHOTO' | translate" [attr.aria-label]="'INVENTORY.NEXT_PHOTO_LABEL' | translate">›</button>
                     }
                   </div>
                 </div>
@@ -434,8 +436,8 @@ export function editRouteMissing(err: any): boolean {
 
           @case ('Alerts') {
             <section class="rp-card">
-              <h3 class="rp-card-title mb-2">Alerts @if (!liveAlerts()) {<span class="rp-demo">Demo</span>}</h3>
-              <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>When</th><th>Level</th><th>Alert</th></tr></thead><tbody>
+              <h3 class="rp-card-title mb-2">{{ 'NAV.ALERTS' | translate }} @if (!liveAlerts()) {<span class="rp-demo">{{ 'INVENTORY.DEMO' | translate }}</span>}</h3>
+              <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>{{ 'INVENTORY.WHEN' | translate }}</th><th>{{ 'INVENTORY.LEVEL' | translate }}</th><th>{{ 'INVENTORY.ALERT' | translate }}</th></tr></thead><tbody>
                 @for (a of alerts(); track $index) {<tr><td>{{ a.when }}</td><td><span [class]="'rp-pill ' + (a.level === 'High' ? 'red' : 'amber')">{{ a.level }}</span></td><td>{{ a.text }}</td></tr>}
               </tbody></table></div>
             </section>
@@ -443,8 +445,8 @@ export function editRouteMissing(err: any): boolean {
 
           @case ('Audit Trail') {
             <section class="rp-card">
-              <h3 class="rp-card-title mb-2">Audit Trail @if (!liveAudit()) {<span class="rp-demo">Demo</span>}</h3>
-              <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>When</th><th>User / System</th><th>Action</th></tr></thead><tbody>
+              <h3 class="rp-card-title mb-2">{{ 'INVENTORY.TAB_AUDIT_TRAIL' | translate }} @if (!liveAudit()) {<span class="rp-demo">{{ 'INVENTORY.DEMO' | translate }}</span>}</h3>
+              <div class="rp-table-wrap"><table class="rp-table"><thead><tr><th>{{ 'INVENTORY.WHEN' | translate }}</th><th>{{ 'INVENTORY.USER_SYSTEM' | translate }}</th><th>{{ 'TABLE.ACTION' | translate }}</th></tr></thead><tbody>
                 @for (a of audit(); track $index) {<tr><td>{{ a.when }}</td><td>{{ a.who }}</td><td>{{ a.what }}</td></tr>}
               </tbody></table></div>
             </section>
@@ -452,12 +454,12 @@ export function editRouteMissing(err: any): boolean {
         }
       </rp-page>
     } @else if (quickLoading()) {
-      <rp-page [title]="no()" [heading]="true" backLink="/inventory" backLabel="Back to inventory">
-        <div class="rp-card">Loading container {{ no() }}…</div>
+      <rp-page [title]="no()" [heading]="true" backLink="/inventory" [backLabel]="'INVENTORY.BACK_TO_INVENTORY' | translate">
+        <div class="rp-card">{{ 'INVENTORY.LOADING_CONTAINER' | translate:{ container: no() } }}</div>
       </rp-page>
     } @else {
-      <rp-page title="Container not found" [heading]="true" backLink="/inventory" backLabel="Back to inventory">
-        <div class="rp-card">No container matches “{{ no() }}”. It may not be loaded yet, or it has left the inventory.</div>
+      <rp-page [title]="'INVENTORY.CONTAINER_NOT_FOUND' | translate" [heading]="true" backLink="/inventory" [backLabel]="'INVENTORY.BACK_TO_INVENTORY' | translate">
+        <div class="rp-card">{{ 'INVENTORY.CONTAINER_NOT_FOUND_BODY' | translate:{ container: no() } }}</div>
       </rp-page>
     }
 
@@ -472,18 +474,18 @@ export function editRouteMissing(err: any): boolean {
             <div class="flex items-center gap-3">
               <span class="material-icons-outlined rounded-xl bg-blue-50 p-2 text-xl text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">edit</span>
               <div>
-                <h2 id="edit-title" class="text-lg font-bold text-[#0f2851] dark:text-white">Edit container</h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Correct the container no., ISO code, size and basic data. Location changes use Move Container.</p>
+                <h2 id="edit-title" class="text-lg font-bold text-[#0f2851] dark:text-white">{{ 'INVENTORY.EDIT_CONTAINER' | translate }}</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'INVENTORY.EDIT_CONTAINER_DESC' | translate }}</p>
               </div>
             </div>
-            <button type="button" (click)="closeEdit()" aria-label="Close" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="material-icons-outlined text-lg">close</span></button>
+            <button type="button" (click)="closeEdit()" [attr.aria-label]="'COMMON.CLOSE' | translate" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><span class="material-icons-outlined text-lg">close</span></button>
           </div>
           <div class="flex-1 overflow-y-auto px-6 py-5">
             <app-container-form mode="edit" [initial]="editInitial()" [error]="editError()" (submitted)="saveEdit($event)" (invalid)="editError.set($event)" />
           </div>
           <div class="flex items-center justify-end gap-2.5 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
-            <button type="button" class="rp-btn" (click)="closeEdit()" [disabled]="editSaving()">Cancel</button>
-            <button type="button" class="rp-btn accent" (click)="editForm()?.submit()" [disabled]="editSaving()" data-edit-save>{{ editSaving() ? 'Saving…' : 'Save changes' }}</button>
+            <button type="button" class="rp-btn" (click)="closeEdit()" [disabled]="editSaving()">{{ 'COMMON.CANCEL' | translate }}</button>
+            <button type="button" class="rp-btn accent" (click)="editForm()?.submit()" [disabled]="editSaving()" data-edit-save>{{ (editSaving() ? 'INVENTORY.SAVING' : 'COMMON.SAVE_CHANGES') | translate }}</button>
           </div>
         </div>
       </div>
@@ -495,8 +497,24 @@ export class ContainerDetailComponent {
   public readonly inventory = inject(InventoryService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly tabs = TABS;
+  public tabKey(t: Tab): string {
+    return (
+      {
+        Overview: 'INVENTORY.TAB_OVERVIEW',
+        'Container Card': 'INVENTORY.TAB_CONTAINER_CARD',
+        'Movement History': 'INVENTORY.TAB_MOVEMENT_HISTORY',
+        Documents: 'INVENTORY.TAB_DOCUMENTS',
+        'Customs / CHA': 'INVENTORY.TAB_CUSTOMS_CHA',
+        Holds: 'INVENTORY.TAB_HOLDS',
+        Photos: 'INVENTORY.TAB_PHOTOS',
+        Alerts: 'INVENTORY.TAB_ALERTS',
+        'Audit Trail': 'INVENTORY.TAB_AUDIT_TRAIL',
+      } satisfies Record<Tab, string>
+    )[t];
+  }
   public readonly tone = TONE;
   public readonly docTypes = DOC_TYPES;
 
@@ -590,7 +608,7 @@ export class ContainerDetailComponent {
         this.editSaving.set(false);
         this.editOpen.set(false);
         this.edited.update((e) => ({ ...e, ...changes }));
-        this.editNotice.set(renamed ? `Saved. Container ${was} is now ${data.containerNo}.` : 'Container details saved.');
+        this.editNotice.set(renamed ? this.i18n.translate('INVENTORY.SAVED_RENAMED', { was, container: data.containerNo }) : this.i18n.translate('INVENTORY.CONTAINER_SAVED'));
         if (renamed) {
           this.no.set(data.containerNo);
           void this.router.navigate(['/inventory/container', data.containerNo], { replaceUrl: true });
@@ -603,7 +621,7 @@ export class ContainerDetailComponent {
         if (editRouteMissing(err)) {
           this.editOpen.set(false);
           this.edited.update((e) => ({ ...e, ...changes }));
-          this.editNotice.set('Shown on this page only, not saved: the backend API for editing containers (PUT /inventory/containers/{no}) is not available yet. The change is lost when the page reloads.');
+          this.editNotice.set(this.i18n.translate('INVENTORY.EDIT_LOCAL_ONLY'));
           return;
         }
         this.editError.set(saveError(err, 'edit'));
@@ -620,7 +638,11 @@ export class ContainerDetailComponent {
   /** Yard status pill: Gate Out, Overstay (yardStatus from the inventory API) or In Yard. */
   public readonly yardPill = computed(() => {
     const l = lifecycleOf(this.c()!);
-    return l === 'Gate Out' ? { text: 'Gate Out', tone: 'gray' } : l === 'Overstay' ? { text: 'Overstay', tone: 'red' } : { text: 'In Yard', tone: 'green' };
+    return l === 'Gate Out'
+      ? { text: this.i18n.translate('INVENTORY.GATE_OUT'), tone: 'gray' }
+      : l === 'Overstay'
+        ? { text: this.i18n.translate('STATUS.OVERSTAY'), tone: 'red' }
+        : { text: this.i18n.translate('STATUS.IN_YARD'), tone: 'green' };
   });
   public readonly condition = computed(() => conditionOf(this.c()!));
   public readonly slot = computed(() => locationCode(this.c()!));
@@ -634,9 +656,9 @@ export class ContainerDetailComponent {
   public readonly activeHolds = computed(() => this.holds().filter((h) => h.status === 'Active'));
   /** "CUSTOMS HOLD" when a customs hold is active, else the hold type (or "ON HOLD" for several kinds). */
   public readonly holdLabel = computed(() => {
-    const types = [...new Set(this.activeHolds().map((h) => h.type || 'Hold'))];
-    if (types.some((t) => /custom/i.test(t))) return 'Customs Hold';
-    return types.length === 1 ? types[0] : 'On Hold';
+    const types = [...new Set(this.activeHolds().map((h) => h.type || this.i18n.translate('INVENTORY.HOLD')))];
+    if (types.some((t) => /custom/i.test(t))) return this.i18n.translate('CUSTOMS.TYPE_CUSTOMS');
+    return types.length === 1 ? types[0] : this.i18n.translate('STATUS.ON_HOLD');
   });
   public readonly docs = computed(() => this.store.docsFor(this.c()!));
   public readonly dwell = inject(InventoryDwellService);
@@ -764,17 +786,30 @@ export class ContainerDetailComponent {
 
   public readonly summary = computed<[string, string][]>(() => {
     const c = this.c()!;
-    return [['Shipping Line', c.line], ['Customer / CHA', c.customerName ?? '—'], ['Booking No.', c.bookingNo ?? '—'], ['BOE No.', c.blNumber ?? '—'], ['Gate In', this.gateInTime()], ['Dwell Days', `${c.daysInYard}`]];
+    return [
+      [this.i18n.translate('FILTER.LINE'), c.line],
+      [this.i18n.translate('INVENTORY.CUSTOMER_CHA'), c.customerName ?? '—'],
+      [this.i18n.translate('INVENTORY.BOOKING_NO'), c.bookingNo ?? '—'],
+      [this.i18n.translate('INVENTORY.BOE_NO'), c.blNumber ?? '—'],
+      [this.i18n.translate('TABLE.GATE_IN'), this.gateInTime()],
+      [this.i18n.translate('INVENTORY.DWELL_DAYS'), `${c.daysInYard}`],
+    ];
   });
-  public readonly info = computed<[string, string][]>(() => {
+  public readonly info = computed<[string, string, boolean?][]>(() => {
     const c = this.c()!;
     const p = this.profile();
     return [
-      ['Container No.', c.containerNo], ['Size / Type', c.sizeType], ['ISO Code', c.isoCode ?? '—'], ['Seal No.', c.sealNo ?? '—'],
-      ['Tare Weight', c.tareWeight ? (/^[\d.]+$/.test(c.tareWeight) ? `${Number(c.tareWeight).toLocaleString('en-US')} kg` : c.tareWeight) : '—'], ['Gate Location', c.gateLocation ?? '—'],
-      ['Max Gross', `${p.maxGross.toLocaleString('en-US')} kg`], ['Payload', `${p.payload.toLocaleString('en-US')} kg`], ['Manufacture Date', p.manufactured],
+      [this.i18n.translate('TABLE.CONTAINER_NO'), c.containerNo],
+      [this.i18n.translate('GATE_EVENTS.COL_SIZE_TYPE'), c.sizeType],
+      [this.i18n.translate('GATE_EVENTS.ISO_CODE'), c.isoCode ?? '—'],
+      [this.i18n.translate('INVENTORY.SEAL_NO'), c.sealNo ?? '—'],
+      [this.i18n.translate('GATE_EVENTS.TARE_WEIGHT'), c.tareWeight ? (/^[\d.]+$/.test(c.tareWeight) ? `${Number(c.tareWeight).toLocaleString('en-US')} kg` : c.tareWeight) : '—'],
+      [this.i18n.translate('INVENTORY.GATE_LOCATION'), c.gateLocation ?? '—'],
+      [this.i18n.translate('INVENTORY.MAX_GROSS'), `${p.maxGross.toLocaleString('en-US')} kg`, true],
+      [this.i18n.translate('INVENTORY.PAYLOAD'), `${p.payload.toLocaleString('en-US')} kg`, true],
+      [this.i18n.translate('INVENTORY.MANUFACTURE_DATE'), p.manufactured, true],
       // Container Details (same as the Inventory list): — when the API has none
-      ...(['Container Type', 'Movement', 'Special Handling'].map((l) => [l === 'Movement' ? 'Movement Category' : l, c.details?.find((d) => d.label === l)?.value || '—']) as [string, string][]),
+      ...(['Container Type', 'Movement', 'Special Handling'].map((l) => [l === 'Movement' ? this.i18n.translate('INVENTORY.MOVEMENT_CATEGORY') : l === 'Container Type' ? this.i18n.translate('INVENTORY.CONTAINER_TYPE') : this.i18n.translate('INVENTORY.SPECIAL_HANDLING'), c.details?.find((d) => d.label === l)?.value || '—']) as [string, string][]),
     ];
   });
 
@@ -792,12 +827,12 @@ export class ContainerDetailComponent {
   public preview(d: DocItem): void {
     if (d.remote) return this.store.openRemoteDoc(d, false);
     if (d.url) window.open(d.url, '_blank', 'noopener');
-    else this.store.say(`Preview of ${d.file} is not available for sample documents.`);
+    else this.store.say(this.i18n.translate('INVENTORY.PREVIEW_SAMPLE_UNAVAILABLE', { file: d.file }));
   }
 
   public download(d: DocItem): void {
     if (d.remote) return this.store.openRemoteDoc(d, true);
-    if (!d.url) return this.store.say(`${d.file} is a sample document: nothing to download.`);
+    if (!d.url) return this.store.say(this.i18n.translate('INVENTORY.DOWNLOAD_SAMPLE_UNAVAILABLE', { file: d.file }));
     const a = document.createElement('a');
     a.href = d.url;
     a.download = d.file;

@@ -1,4 +1,4 @@
-import { parseAnyDate } from 'shared/utils/date-filter.util';
+import { parseAnyDate } from 'shared/utility/date-filter.util';
 import { ContainerInventoryItem } from './inventory.interface';
 
 /** Pill shown in the Status column of the Master Terminal View (Screen 01). */

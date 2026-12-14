@@ -12,6 +12,8 @@ import { FormsModule } from '@angular/forms';
 import { LocationMasterRecord } from './location-master.models';
 import { LocationEditComponent } from '../location-edit/location-edit.component';
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 import { dropSlots, slotUsage, SLOT_TIERS, tierName, YardMapService } from '../../yard-map.service';
 import { ParkingSlot } from '../../yard-map.models';
 
@@ -94,6 +96,7 @@ function mapParkingSlotToLocationRecord(slot: ParkingSlot, names: Set<string> = 
     FormsModule,
     LocationEditComponent,
     PaginationComponent,
+    TranslatePipe,
   ],
   templateUrl: './location-master.component.html',
   styleUrls: ['./location-master.component.scss'],
@@ -104,6 +107,7 @@ export class LocationMasterComponent {
   public readonly viewOnMap = output<LocationMasterRecord>();
 
   private readonly yardService = inject(YardMapService);
+  private readonly i18n = inject(LocalizationService);
 
   // View state: 'list' (Location Master Table) | 'edit' (Location Create / Edit)
   public readonly activeView = signal<'list' | 'edit'>('list');
@@ -407,9 +411,21 @@ export class LocationMasterComponent {
 
     this.showToast(
       hasSelection
-        ? `Exported ${selected.size} selected location records.`
-        : `Exported ${data.length} location records (${scope === 'page' ? 'current page' : 'all data'}) to CSV.`
+        ? this.i18n.translate('YARD.EXPORTED_SELECTED_LOCATIONS', { count: selected.size })
+        : this.i18n.translate('YARD.EXPORTED_LOCATIONS_CSV', {
+            count: data.length,
+            scope: this.i18n.translate(scope === 'page' ? 'COMMON.CURRENT_PAGE' : 'COMMON.ALL_DATA'),
+          })
     );
+  }
+
+  public locationStatusKey(status: string): string {
+    switch (status) {
+      case 'All': return 'COMMON.ALL';
+      case 'Occupied': return 'YARD.OCCUPIED';
+      case 'Partially Occupied': return 'YARD.PARTIALLY_OCCUPIED';
+      default: return 'YARD.AVAILABLE';
+    }
   }
 
   public showToast(msg: string): void {

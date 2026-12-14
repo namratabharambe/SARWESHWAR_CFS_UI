@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { AuthService } from 'core/auth/auth.service';
+import { LocalizationService } from 'core/services/localization.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
@@ -19,7 +20,7 @@ import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown
 import { FilterApplyEvent, FilterField, FilterValues } from 'shared/components/molecules/filter-panel/filter-panel.component';
 import { TranslatePipe } from 'shared/pipes';
 import { SortHeaderComponent } from 'shared/components/atoms/sort-header/sort-header.component';
-import { DWELL_BUCKETS } from 'shared/utils/dwell-tiers';
+import { DWELL_BUCKETS } from 'shared/utility/dwell-tiers';
 
 @Component({
   selector: 'app-inventory',
@@ -48,6 +49,7 @@ export class InventoryComponent {
   public readonly auth = inject(AuthService);
   public readonly store = inject(InventoryStoreService);
   private readonly router = inject(Router);
+  private readonly i18n = inject(LocalizationService);
 
   // Row helpers for the Screen 01 columns
   public readonly statusOf = statusOf;
@@ -129,15 +131,31 @@ export class InventoryComponent {
     const uniq = (f: (c: ContainerInventoryItem) => string | undefined, extra: string[]) =>
       ['All', ...[...new Set([...list.map(f), ...extra].filter((v): v is string => !!v && v !== '-'))].sort()];
     return [
-      { key: 'status' as const, label: 'Status', options: ['All', 'In Yard', 'Overstay', 'Gate Out'] }, // Status filter: In Yard, Overstay, Gate Out only
-      { key: 'cargo' as const, label: 'By Cargo', options: ['All', 'Import', 'Export', 'Empty', 'Hazardous'] },
-      { key: 'size' as const, label: 'Size', options: ['All', '20', '40', '45'] },
-      { key: 'type' as const, label: 'Type', options: ['All', 'Dry', 'HC', 'Reefer', 'Tank'] },
-      { key: 'line' as const, label: 'Shipping Line', options: uniq((c) => c.line, lookups.lines) },
-      { key: 'block' as const, label: 'Yard Block', options: uniq((c) => c.block, lookups.blocks) },
-      { key: 'hold' as const, label: 'Hold Status', options: ['All', 'Yes', 'No'] },
+      { key: 'status' as const, label: this.i18n.translate('COMMON.STATUS'), options: ['All', 'In Yard', 'Overstay', 'Gate Out'] }, // Status filter: In Yard, Overstay, Gate Out only
+      { key: 'cargo' as const, label: this.i18n.translate('INVENTORY.BY_CARGO'), options: ['All', 'Import', 'Export', 'Empty', 'Hazardous'] },
+      { key: 'size' as const, label: this.i18n.translate('FILTER.SIZE'), options: ['All', '20', '40', '45'] },
+      { key: 'type' as const, label: this.i18n.translate('FILTER.TYPE'), options: ['All', 'Dry', 'HC', 'Reefer', 'Tank'] },
+      { key: 'line' as const, label: this.i18n.translate('FILTER.LINE'), options: uniq((c) => c.line, lookups.lines) },
+      { key: 'block' as const, label: this.i18n.translate('FILTER.BLOCK'), options: uniq((c) => c.block, lookups.blocks) },
+      { key: 'hold' as const, label: this.i18n.translate('INVENTORY.HOLD_STATUS'), options: ['All', 'Yes', 'No'] },
     ];
   });
+
+  public translateOption(value: string): string {
+    const map: Record<string, string> = {
+      All: 'COMMON.ALL',
+      Yes: 'COMMON.YES',
+      No: 'COMMON.NO',
+      'In Yard': 'STATUS.IN_YARD',
+      Overstay: 'INVENTORY.OVERSTAY',
+      'Gate Out': 'INVENTORY.GATE_OUT',
+      Import: 'INVENTORY.IMPORT',
+      Export: 'INVENTORY.EXPORT',
+      Empty: 'INVENTORY.EMPTY',
+      Hazardous: 'INVENTORY.HAZARDOUS',
+    };
+    return map[value] ? this.i18n.translate(map[value]) : value;
+  }
 
   /** Quick Search dropdown: up to six matches by container, booking or BOE once two characters are typed. */
   public readonly suggestions = computed(() => {
@@ -220,38 +238,38 @@ export class InventoryComponent {
     this.inventoryService.selectKpiCard(kpi);
   }
 
-  public readonly sortOptions = [
-    { label: 'Date: newest first', value: 'date-desc' },
-    { label: 'Date: oldest first', value: 'date-asc' },
-    { label: 'Container No: A–Z', value: 'container-asc' },
-    { label: 'Container No: Z–A', value: 'container-desc' },
-    { label: 'Size', value: 'size' },
-    { label: 'Location', value: 'location' },
-  ];
+  public readonly sortOptions = computed(() => [
+    { label: this.i18n.translate('INVENTORY.SORT_DATE_DESC'), value: 'date-desc' },
+    { label: this.i18n.translate('INVENTORY.SORT_DATE_ASC'), value: 'date-asc' },
+    { label: this.i18n.translate('INVENTORY.SORT_CONTAINER_ASC'), value: 'container-asc' },
+    { label: this.i18n.translate('INVENTORY.SORT_CONTAINER_DESC'), value: 'container-desc' },
+    { label: this.i18n.translate('FILTER.SIZE'), value: 'size' },
+    { label: this.i18n.translate('TABLE.LOCATION'), value: 'location' },
+  ]);
 
   /** Panel fields, in the order the old quick-filter bar showed them, then container no, location and dates. */
   public readonly filterFields = computed<FilterField[]>(() => [
-    ...this.quickFilters().map((f) => ({ key: 'q_' + f.key, label: f.label, type: 'select' as const, options: f.options.map((o) => ({ label: o, value: o })) })),
-    { key: 'containerNo', label: 'Container No', type: 'text', placeholder: 'e.g. MSCU1234567' },
+    ...this.quickFilters().map((f) => ({ key: 'q_' + f.key, label: f.label, type: 'select' as const, options: f.options.map((o) => ({ label: this.translateOption(o), value: o })) })),
+    { key: 'containerNo', label: this.i18n.translate('TABLE.CONTAINER_NO'), type: 'text', placeholder: this.i18n.translate('INVENTORY.CONTAINER_EXAMPLE') },
     {
       key: 'location',
-      label: 'Location',
+      label: this.i18n.translate('TABLE.LOCATION'),
       type: 'select',
       options: [
-        { label: 'All locations', value: 'All' },
-        { label: 'In Yard', value: 'In Yard' },
-        { label: 'Gate Out', value: 'Gate Out' },
+        { label: this.i18n.translate('INVENTORY.ALL_LOCATIONS'), value: 'All' },
+        { label: this.i18n.translate('STATUS.IN_YARD'), value: 'In Yard' },
+        { label: this.i18n.translate('INVENTORY.GATE_OUT'), value: 'Gate Out' },
       ],
     },
     {
       key: 'dwell',
-      label: 'Dwell (Days)',
+      label: this.i18n.translate('INVENTORY.DWELL_DAYS'),
       type: 'select',
-      options: [{ label: 'All', value: 'All' }, ...DWELL_BUCKETS.map((b) => ({ label: `${b.label} days`, value: b.label }))],
+      options: [{ label: this.i18n.translate('COMMON.ALL'), value: 'All' }, ...DWELL_BUCKETS.map((b) => ({ label: this.i18n.translate('INVENTORY.N_DAYS_RANGE', { range: b.label }), value: b.label }))],
     },
-    { key: 'date', label: 'Date', type: 'date' },
-    { key: 'range', label: 'Date range', type: 'daterange' },
-    { key: 'time', label: 'Time range', type: 'timerange' },
+    { key: 'date', label: this.i18n.translate('COMMON.DATE'), type: 'date' },
+    { key: 'range', label: this.i18n.translate('INVENTORY.DATE_RANGE'), type: 'daterange' },
+    { key: 'time', label: this.i18n.translate('INVENTORY.TIME_RANGE'), type: 'timerange' },
   ]);
 
   public readonly filterValues = computed<FilterValues>(() => {
@@ -380,7 +398,7 @@ export class InventoryComponent {
       inv.loadOverview();
       inv.loadPage(true);
     } else inv.loadLiveGateData(inv.activeGateMode());
-    this.inventoryService.showToast('Live container inventory refreshed.');
+    this.inventoryService.showToast(this.i18n.translate('INVENTORY.LIVE_REFRESHED'));
   }
 
   /** A column header was clicked: every matching container is sorted by it (see InventoryService.sortsAll), from page 1. */

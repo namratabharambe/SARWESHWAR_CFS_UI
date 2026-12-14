@@ -2,18 +2,21 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { NotificationSeverity, SystemNotification } from './notification-inbox.models';
 
 @Component({
   selector: 'app-notification-inbox',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   templateUrl: './notification-inbox.component.html',
   styleUrls: ['./notification-inbox.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotificationInboxComponent {
   private readonly router = inject(Router);
+  private readonly i18n = inject(LocalizationService);
 
   // User Profile
   public readonly userName = signal<string>('John Doe');
@@ -259,7 +262,11 @@ export class NotificationInboxComponent {
 
   public markAllRead(): void {
     this.notifications.update((items) => items.map((n) => ({ ...n, read: true })));
-    this.showToast('All notifications marked as read.');
+    this.showToast(this.i18n.translate('ALERTS.ALL_NOTIFS_READ'));
+  }
+
+  public optionKey(value: string): string {
+    return value === 'All Types' ? 'ALERTS.OPT_ALL_TYPES' : '';
   }
 
   public toggleRead(item: SystemNotification): void {

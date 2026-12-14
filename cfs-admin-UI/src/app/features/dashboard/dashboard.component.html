@@ -3,7 +3,7 @@
   <!-- Header: title + breadcrumb, date range on the right -->
   <header class="flex flex-wrap items-start justify-between gap-3 min-w-0">
     <div class="min-w-0">
-      <h1 class="dashboard-title">Dashboard</h1>
+      <h1 class="dashboard-title">{{ 'NAV.DASHBOARD' | translate }}</h1>
     </div>
     <div class="flex flex-wrap items-center justify-end gap-2">
       <!-- Customs officers: quick links, in line with the date picker -->
@@ -12,7 +12,7 @@
           <a [routerLink]="l.to" [queryParams]="l.query" data-customs-link
             class="flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold shadow-xs transition-all active:scale-95"
             [class]="l.primary ? 'border-transparent bg-red-600 text-white ring-2 ring-red-600/20 hover:bg-red-700' : 'border-slate-200 bg-white text-brand-navy hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111a2e] dark:text-white'">
-            <span class="material-icons-outlined text-base">{{ l.icon }}</span>{{ l.label }}
+            <span class="material-icons-outlined text-base">{{ l.icon }}</span>{{ l.label | translate }}
           </a>
         }
       }
@@ -22,7 +22,7 @@
   </header>
 
   <!-- Row 1: six KPI tiles -->
-  <section class="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[900px]:grid-cols-6 min-w-0" aria-label="Key metrics">
+  <section class="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[900px]:grid-cols-6 min-w-0" [attr.aria-label]="'DASHBOARD.KEY_METRICS_ARIA' | translate">
     @for (metric of dashboardService.kpiMetrics(); track metric.id) {
       <app-kpi-metric-card [metric]="metric" class="dashboard-kpi-card" />
     }
@@ -40,22 +40,22 @@
     <div class="dashboard-panel min-w-0" data-customs-summary>
       <div class="dashboard-card flex h-full flex-col p-4">
         <div class="mb-3 flex items-baseline justify-between gap-2">
-          <h3 class="card-title">Customs Hold Summary</h3>
-          <a routerLink="/customs-holds" class="card-link">View all</a>
+          <h3 class="card-title">{{ 'DASHBOARD.CUSTOMS_HOLD_SUMMARY' | translate }}</h3>
+          <a routerLink="/customs-holds" class="card-link">{{ 'COMMON.VIEW_ALL' | translate }}</a>
         </div>
         <div class="flex flex-1 flex-col justify-center divide-y divide-[var(--db-line)]">
           <div class="flex items-center gap-2.5 pb-3 hold-on">
             <span class="gate-icon" aria-hidden="true"><span class="material-icons-outlined text-xl">lock</span></span>
             <div class="flex min-w-0 flex-col">
               <span class="gate-count" data-hold-count>{{ holdSummary().onHold }}</span>
-              <span class="gate-sub truncate">Containers on hold</span>
+              <span class="gate-sub truncate">{{ 'DASHBOARD.CONTAINERS_ON_HOLD' | translate }}</span>
             </div>
-            <span class="gate-chip ml-auto !self-center">On Hold</span>
+            <span class="gate-chip ml-auto !self-center">{{ 'CUSTOMS.KPI_ON_HOLD' | translate }}</span>
           </div>
           @for (r of holdSummary().rows; track r.key) {
             <div class="flex items-center gap-2.5 py-2.5 last:pb-0" [class]="'hold-' + r.key">
               <span class="material-icons-outlined text-lg hold-ic">{{ r.icon }}</span>
-              <span class="gate-sub flex-1 !text-xs font-semibold">{{ r.label }}</span>
+              <span class="gate-sub flex-1 !text-xs font-semibold">{{ r.label | translate }}</span>
               <b class="text-base" style="color: var(--db-text)">{{ r.count }}</b>
             </div>
           }
@@ -66,8 +66,8 @@
     <div class="dashboard-panel min-w-0">
       <div class="dashboard-card flex h-full flex-col p-4">
         <div class="mb-3 flex items-baseline justify-between gap-2">
-          <h3 class="card-title">Gate Summary</h3>
-          <a routerLink="/gate-events" class="gate-sub whitespace-nowrap hover:underline">Total <b class="text-base" style="color: var(--db-text)">{{ gateTotal().toLocaleString('en-US') }}</b></a>
+          <h3 class="card-title">{{ 'DASHBOARD.GATE_SUMMARY' | translate }}</h3>
+          <a routerLink="/gate-events" class="gate-sub whitespace-nowrap hover:underline">{{ 'COMMON.TOTAL' | translate }} <b class="text-base" style="color: var(--db-text)">{{ gateTotal().toLocaleString('en-US') }}</b></a>
         </div>
         <!-- Gate In on top, a line, then Gate Out: each on one row -->
         <div class="flex flex-1 flex-col justify-center divide-y divide-[var(--db-line)]">
@@ -78,11 +78,11 @@
               </span>
               <div class="flex min-w-0 flex-col">
                 <span class="gate-count">{{ g.count }}</span>
-                <span class="gate-sub truncate">{{ dashboardService.gateCounts() && !dashboardService.gateSeries() ? 'Total' : dashboardService.rangeLabel() }}</span>
+                <span class="gate-sub truncate">{{ dashboardService.gateCounts() && !dashboardService.gateSeries() ? ('COMMON.TOTAL' | translate) : dashboardService.rangeLabel() }}</span>
               </div>
               <div class="ml-auto flex flex-col items-end gap-1">
                 <span class="gate-chip !self-end">{{ g.label }}</span>
-                <span class="gate-sub whitespace-nowrap">Avg <b style="color: var(--db-text)">{{ g.avg }} / {{ g.unit }}</b></span>
+                <span class="gate-sub whitespace-nowrap">{{ 'DASHBOARD.AVG' | translate }} <b style="color: var(--db-text)">{{ g.avg }} / {{ g.unit }}</b></span>
               </div>
             </div>
           }
@@ -103,8 +103,8 @@
     <div class="dashboard-panel min-w-0" data-customs-list>
       <div class="dashboard-card flex h-full flex-col p-4">
         <div class="mb-2 flex items-center justify-between gap-2">
-          <h3 class="card-title truncate">Customs Hold Containers</h3>
-          <a routerLink="/customs-holds" class="card-link">View all</a>
+          <h3 class="card-title truncate">{{ 'DASHBOARD.CUSTOMS_HOLD_CONTAINERS' | translate }}</h3>
+          <a routerLink="/customs-holds" class="card-link">{{ 'COMMON.VIEW_ALL' | translate }}</a>
         </div>
         <ul class="flex flex-1 flex-col divide-y divide-[var(--db-line)]">
           @for (h of holdList(); track (h.id || h.ref || h.containerNo + '|' + h.type)) {
@@ -113,18 +113,18 @@
                 <a class="font-mono text-xs font-bold hover:underline" style="color: var(--db-accent)" [routerLink]="['/inventory/container', h.containerNo]">{{ h.containerNo }}</a>
                 <span class="whitespace-nowrap rounded-md bg-rose-50 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">{{ heldFor(h.createdAt) }}</span>
               </div>
-              <p class="text-[10.5px]" style="color: var(--db-muted)">since {{ holdWhen(h.createdAt) }}</p>
+              <p class="text-[10.5px]" style="color: var(--db-muted)">{{ 'DASHBOARD.SINCE' | translate }} {{ holdWhen(h.createdAt) }}</p>
             </li>
           } @empty {
             <li class="flex flex-1 flex-col items-center justify-center py-6 text-center">
               <span class="material-icons-outlined text-3xl" style="color: var(--db-muted)">gpp_good</span>
-              <span class="gate-sub mt-1">No containers on hold</span>
+              <span class="gate-sub mt-1">{{ 'CUSTOMS.EMPTY_ACTIVE' | translate }}</span>
             </li>
           }
         </ul>
         @if (holdMore()) {
           <a routerLink="/customs-holds" data-customs-more class="mt-2 flex h-8 items-center justify-center gap-1 rounded-lg border text-xs font-bold hover:opacity-80" style="border-color: var(--db-line); color: var(--db-accent)">
-            +{{ holdMore() }} more <span class="material-icons text-sm">chevron_right</span>
+            +{{ holdMore() }} {{ 'DASHBOARD.MORE' | translate }} <span class="material-icons text-sm">chevron_right</span>
           </a>
         }
       </div>

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { InventoryService } from 'shared/services/inventory.service';
 import { demoContainers } from 'shared/types/inventory/inventory-demo';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 
 /** Signs in with the given role (holds can be created / released by a CustomOfficer only). */
 const signInAs = (role: string) => {

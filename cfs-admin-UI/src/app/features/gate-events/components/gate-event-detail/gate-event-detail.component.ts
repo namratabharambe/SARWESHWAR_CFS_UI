@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { GateCameraPhoto } from 'shared/components/molecules/gate-photo-strip/gate-photo-strip.component';
 import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
 import { CommonModule } from '@angular/common';
+import { LocalizationService } from 'core/services/localization.service';
 import { TranslatePipe } from 'shared/pipes';
 import type { GateEventItem, GateContainerRecord } from '../../gate-events.component';
 
@@ -109,12 +110,13 @@ export interface GateEventDetailData {
 @Component({
   selector: 'app-gate-event-detail',
   standalone: true,
-  imports: [CommonModule, ImageViewerComponent],
+  imports: [CommonModule, ImageViewerComponent, TranslatePipe],
   templateUrl: './gate-event-detail.component.html',
   styleUrls: ['./gate-event-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GateEventDetailComponent {
+  private readonly i18n = inject(LocalizationService);
   /** The selected gate event record */
   public readonly event = input.required<GateEventItem>();
 
@@ -199,15 +201,16 @@ export class GateEventDetailComponent {
       void navigator.clipboard.writeText(idStr);
     }
     this.copyFeedback.set(true);
-    this.toast.emit(`Event ID ${idStr} copied to clipboard`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.COPIED_EVENT_ID', { id: idStr }));
     setTimeout(() => this.copyFeedback.set(false), 2500);
   }
 
-  public copyText(text: string, label: string): void {
+  public copyText(text: string, labelKey: string): void {
     if (typeof navigator !== 'undefined' && navigator.clipboard && text) {
       void navigator.clipboard.writeText(text);
     }
-    this.toast.emit(`${label} copied to clipboard`);
+    const label = this.i18n.translate(labelKey);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.COPIED_TO_CLIPBOARD', { label }));
   }
 
   public toggleExportDropdown(): void {
@@ -236,7 +239,7 @@ export class GateEventDetailComponent {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.toast.emit(`Exported ${det.eventId} details as JSON`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.EXPORTED_JSON', { id: det.eventId }));
   }
 
   public exportEventCsv(): void {
@@ -289,7 +292,7 @@ export class GateEventDetailComponent {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.toast.emit(`Exported ${det.eventId} details as CSV`);
+    this.toast.emit(this.i18n.translate('GATE_EVENTS.EXPORTED_CSV', { id: det.eventId }));
   }
 
   /** Captured photos in the shape the shared image viewer expects. */

@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SitesComponent } from './sites.component';
-import { AdminRepository } from 'core/data/admin.repository';
-import { AuthService } from 'core/auth/auth.service';
+import { AdminRepository } from 'core/services/admin.repository';
+import { AuthService } from 'core/services/auth/auth.service';
 import { MockAdminRepository, MockAuthService } from 'shared/utility/test-mocks';
 
 describe('SitesComponent', () => {

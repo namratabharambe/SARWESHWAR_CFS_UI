@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { TaskNotifier } from './task-notifier';
 import { TaskRealtimeEvents, TaskStatusNotification } from './task-realtime-events';

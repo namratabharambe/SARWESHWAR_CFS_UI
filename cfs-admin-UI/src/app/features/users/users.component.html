@@ -16,7 +16,7 @@
         <app-back-button fallback="/admin" />
         <span class="inline-flex items-center gap-1.5 rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:border-teal-800/60 dark:bg-teal-950/60 dark:text-teal-300">
           <span class="h-1.5 w-1.5 rounded-full bg-teal-500"></span>
-          ADMIN MODULE
+          {{ 'ADMIN.MODULE_BADGE' | translate }}
         </span>
         <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white lg:text-3xl">
           {{ 'USERS.TITLE' | translate }}
@@ -86,10 +86,10 @@
           'COMMON.STATUS' | translate
         }}</label>
         <app-dropdown
-          [options]="statusFilterOptions"
+          [options]="statusFilterOptions()"
           [value]="statusFilter()"
           (valueChange)="statusFilter.set($event)"
-          placeholder="All Statuses" />
+          [placeholder]="'COMMON.ALL_STATUSES' | translate" />
       </div>
     </div>
 
@@ -153,7 +153,7 @@
               <span
                 class="client-badge inline-flex rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                 [class.is-global]="getUserClientName(user) === 'Global / Enterprise'">
-                {{ getUserClientName(user) }}
+                {{ getUserClientName(user) === 'Global / Enterprise' ? ('USERS.GLOBAL_ENTERPRISE' | translate) : getUserClientName(user) }}
               </span>
             </td>
             <td class="cell-sites px-4 py-3.5">
@@ -163,7 +163,7 @@
                     class="tag-pill inline-flex rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     [class.tag-all-sites]="siteName === 'All Sites'"
                     [class.tag-site]="siteName !== 'All Sites'">
-                    {{ siteName }}
+                    {{ siteName === 'All Sites' ? ('NAV.ALL_SITES' | translate) : siteName }}
                   </span>
                 }
               </div>
@@ -277,7 +277,7 @@
                 {{ 'USERS.PANEL_PROFILE' | translate }}
               </h3>
               <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                Account identity, credentials & client affiliation
+                {{ 'USERS.PANEL_PROFILE_DESC' | translate }}
               </p>
             </div>
           </div>
@@ -337,7 +337,7 @@
                     id="user-password-input"
                     [type]="showPassword() ? 'text' : 'password'"
                     [formControl]="form.controls.password"
-                    placeholder="Min 6 chars (e.g. Prosper@123)"
+                    [placeholder]="'USERS.PASSWORD_PLACEHOLDER' | translate"
                     autocomplete="new-password"
                     class="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-900 transition-all duration-150 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                     [class.border-red-500]="form.controls.password.touched && form.controls.password.invalid"
@@ -346,7 +346,7 @@
                     type="button"
                     class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
                     (click)="togglePasswordVisibility()"
-                    title="Toggle password visibility">
+                    [title]="'USERS.TOGGLE_PASSWORD' | translate">
                     <span class="text-xs">{{ showPassword() ? '👁‍🗨' : '👁' }}</span>
                   </button>
                 </div>
@@ -378,7 +378,7 @@
                 [label]="'USERS.FIELD_STATUS' | translate"
                 type="select"
                 [control]="form.controls.status"
-                [options]="statusOptions"
+                [options]="statusOptions()"
                 icon="⚡" />
             </div>
           </div>
@@ -403,7 +403,7 @@
                   @if (siteRoles().length > 0) {
                     <span
                       class="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950/80 dark:text-blue-300">
-                      {{ siteRoles().length }} {{ siteRoles().length === 1 ? 'site' : 'sites' }}
+                      {{ siteRoles().length }} {{ (siteRoles().length === 1 ? 'USERS.SITE_SINGULAR' : 'USERS.SITE_PLURAL') | translate }}
                     </span>
                   }
                 </div>
@@ -444,7 +444,7 @@
             <input
               type="text"
               class="pl-8.5 h-9 w-full rounded-xl border border-slate-200 bg-white pr-7 text-xs text-slate-800 placeholder-slate-400 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:placeholder-slate-500"
-              placeholder="Filter terminal sites by name or code..."
+              [placeholder]="'USERS.FILTER_SITES_PLACEHOLDER' | translate"
               [value]="siteFilterQuery()"
               (input)="siteFilterQuery.set($any($event.target).value)" />
             @if (siteFilterQuery()) {
@@ -464,7 +464,7 @@
                 <button
                   type="button"
                   class="site-chip active:scale-98 group relative flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-xs font-medium transition-all"
-                  [ngClass]="
+                  [class]="
                     isSiteSelected(site.id)
                       ? 'shadow-xs border-blue-500/80 bg-blue-50/90 text-blue-900 ring-1 ring-blue-500/30 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-100'
                       : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -473,7 +473,7 @@
                   <div class="flex min-w-0 items-center gap-2">
                     <span
                       class="flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold transition-colors"
-                      [ngClass]="
+                      [class]="
                         isSiteSelected(site.id)
                           ? 'border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-500'
                           : 'border-slate-300 bg-white text-transparent group-hover:border-slate-400 dark:border-slate-600 dark:bg-slate-800'
@@ -485,7 +485,7 @@
                   @if (site.code) {
                     <span
                       class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium"
-                      [ngClass]="
+                      [class]="
                         isSiteSelected(site.id)
                           ? 'bg-blue-200/70 text-blue-800 dark:bg-blue-900/70 dark:text-blue-200'
                           : 'bg-slate-100 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400'
@@ -527,7 +527,7 @@
                       [options]="roleOptions()"
                       size="sm"
                       [fullWidth]="true"
-                      placeholder="Role" />
+                      [placeholder]="'USERS.ROLE_PLACEHOLDER' | translate" />
                   </div>
                 </div>
               </div>
@@ -562,7 +562,7 @@
                           [options]="roleOptions()"
                           size="sm"
                           [fullWidth]="true"
-                          placeholder="Select role" />
+                          [placeholder]="'USERS.SELECT_ROLE' | translate" />
                       </div>
 
                       <button
@@ -602,7 +602,7 @@
                   [options]="roleOptions()"
                   size="sm"
                   [fullWidth]="true"
-                  placeholder="Select global role" />
+                  [placeholder]="'USERS.SELECT_GLOBAL_ROLE' | translate" />
               </div>
             </div>
           }

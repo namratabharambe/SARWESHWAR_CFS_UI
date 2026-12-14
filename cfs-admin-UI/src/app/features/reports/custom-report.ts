@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { InventoryApiService, rowsOf, toInventoryItem } from 'shared/services/inventory-api.service';
-import { isVisitDeparture, parseAnyDate } from 'shared/utils/date-filter.util';
+import { isVisitDeparture, parseAnyDate } from 'shared/utility/date-filter.util';
 import { TaskApi } from 'app/features/tasks/task-api';
 import { typeName } from 'app/features/tasks/task-models';
 import { mapYardEvent } from 'app/features/tasks/pages/yard-events/yard-events.component';

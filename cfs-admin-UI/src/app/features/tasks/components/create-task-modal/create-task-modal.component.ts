@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LocalizationService } from 'app/core/services/localization.service';
 import { DropdownComponent, DropdownOption } from 'shared/components/molecules/dropdown/dropdown.component';
 import { TranslatePipe } from 'shared/pipes';
 import { CreateTaskFormData, TaskPriority, TaskType } from 'shared/types/task/task.interface';
@@ -14,6 +15,7 @@ import { CreateTaskFormData, TaskPriority, TaskType } from 'shared/types/task/ta
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CreateTaskModalComponent {
+  private readonly i18n = inject(LocalizationService);
   public readonly isOpen = input<boolean>(false);
   public readonly close = output<void>();
   public readonly taskCreated = output<CreateTaskFormData>();
@@ -38,67 +40,67 @@ export class CreateTaskModalComponent {
   // Form validation error signal
   public readonly errorMessage = signal<string>('');
 
-  public readonly taskTypes: { type: TaskType; icon: string; label: string }[] = [
-    { type: 'Pickup', icon: 'local_shipping', label: 'Pickup' },
-    { type: 'Drop', icon: 'inventory_2', label: 'Drop' },
-  ];
+  public readonly taskTypes = computed<{ type: TaskType; icon: string; label: string }[]>(() => [
+    { type: 'Pickup', icon: 'local_shipping', label: this.i18n.translate('TASKS.TYPE_PICKUP') },
+    { type: 'Drop', icon: 'inventory_2', label: this.i18n.translate('TASKS.TYPE_DROP') },
+  ]);
 
-  public readonly sizeOptions = [
-    { value: "20' GP", label: "20' General Purpose (20' GP)" },
-    { value: "40' GP", label: "40' General Purpose (40' GP)" },
-    { value: "40' HC", label: "40' High Cube (40' HC)" },
-    { value: "45' HC", label: "45' High Cube (45' HC)" },
-    { value: "20' OT", label: "20' Open Top" },
-    { value: "40' RF", label: "40' Reefer (Temperature Controlled)" },
-  ];
+  public readonly sizeOptions = computed(() => [
+    { value: "20' GP", label: this.i18n.translate('TASKS.SIZE_20_GP') },
+    { value: "40' GP", label: this.i18n.translate('TASKS.SIZE_40_GP') },
+    { value: "40' HC", label: this.i18n.translate('TASKS.SIZE_40_HC') },
+    { value: "45' HC", label: this.i18n.translate('TASKS.SIZE_45_HC') },
+    { value: "20' OT", label: this.i18n.translate('TASKS.SIZE_20_OT') },
+    { value: "40' RF", label: this.i18n.translate('TASKS.SIZE_40_RF') },
+  ]);
 
-  public readonly locationOptions = [
-    { value: 'GATE-01', label: 'GATE-01 (Main Inbound Gate)' },
-    { value: 'GATE-02', label: 'GATE-02 (Outbound Gate 2)' },
-    { value: 'GATE-03', label: 'GATE-03 (Express Gate 3)' },
-    { value: 'BLOCK A / 02-05', label: 'BLOCK A / 02-05 (Yard Block A)' },
-    { value: 'BLOCK B / 06-03', label: 'BLOCK B / 06-03 (Yard Block B)' },
-    { value: 'BLOCK C / 04-02', label: 'BLOCK C / 04-02 (Yard Block C)' },
-    { value: 'BLOCK D / 01-04', label: 'BLOCK D / 01-04 (Holding Yard D)' },
-    { value: 'BLOCK E / 03-06', label: 'BLOCK E / 03-06 (Heavy Staging E)' },
-    { value: 'BLOCK F / 01-01', label: 'BLOCK F / 01-01 (Block F)' },
-    { value: 'INSPECT-BAY-1', label: 'INSPECT-BAY-1 (Customs Examination)' },
-    { value: 'RAIL-SIDING-01', label: 'RAIL-SIDING-01 (Rail Logistics)' },
-  ];
+  public readonly locationOptions = computed(() => [
+    { value: 'GATE-01', label: this.i18n.translate('TASKS.LOC_GATE_01') },
+    { value: 'GATE-02', label: this.i18n.translate('TASKS.LOC_GATE_02') },
+    { value: 'GATE-03', label: this.i18n.translate('TASKS.LOC_GATE_03') },
+    { value: 'BLOCK A / 02-05', label: this.i18n.translate('TASKS.LOC_BLOCK_A') },
+    { value: 'BLOCK B / 06-03', label: this.i18n.translate('TASKS.LOC_BLOCK_B') },
+    { value: 'BLOCK C / 04-02', label: this.i18n.translate('TASKS.LOC_BLOCK_C') },
+    { value: 'BLOCK D / 01-04', label: this.i18n.translate('TASKS.LOC_BLOCK_D') },
+    { value: 'BLOCK E / 03-06', label: this.i18n.translate('TASKS.LOC_BLOCK_E') },
+    { value: 'BLOCK F / 01-01', label: this.i18n.translate('TASKS.LOC_BLOCK_F') },
+    { value: 'INSPECT-BAY-1', label: this.i18n.translate('TASKS.LOC_INSPECT_BAY_1') },
+    { value: 'RAIL-SIDING-01', label: this.i18n.translate('TASKS.LOC_RAIL_SIDING_01') },
+  ]);
 
-  public readonly equipmentOptions = [
-    { value: 'RS-07', label: 'RS-07 (Reach Stacker - Heavy 45T)' },
-    { value: 'RS-05', label: 'RS-05 (Reach Stacker)' },
-    { value: 'RS-01', label: 'RS-01 (Reach Stacker)' },
-    { value: 'RTG-01', label: 'RTG-01 (Rubber Tired Gantry 01)' },
-    { value: 'RTG-02', label: 'RTG-02 (Rubber Tired Gantry 02)' },
-    { value: 'RTG-03', label: 'RTG-03 (Rubber Tired Gantry 03)' },
-    { value: 'FLT-01', label: 'FLT-01 (Heavy Forklift 01)' },
-    { value: 'FLT-02', label: 'FLT-02 (Heavy Forklift 02)' },
-  ];
+  public readonly equipmentOptions = computed(() => [
+    { value: 'RS-07', label: this.i18n.translate('TASKS.EQ_OPT_RS07') },
+    { value: 'RS-05', label: this.i18n.translate('TASKS.EQ_OPT_RS05') },
+    { value: 'RS-01', label: this.i18n.translate('TASKS.EQ_OPT_RS01') },
+    { value: 'RTG-01', label: this.i18n.translate('TASKS.EQ_OPT_RTG01') },
+    { value: 'RTG-02', label: this.i18n.translate('TASKS.EQ_OPT_RTG02') },
+    { value: 'RTG-03', label: this.i18n.translate('TASKS.EQ_OPT_RTG03') },
+    { value: 'FLT-01', label: this.i18n.translate('TASKS.EQ_OPT_FLT01') },
+    { value: 'FLT-02', label: this.i18n.translate('TASKS.EQ_OPT_FLT02') },
+  ]);
 
-  public readonly operatorOptions = [
-    { value: 'Ramesh Kumar', label: 'Ramesh Kumar (Lead Operator - Shift A)' },
-    { value: 'Suresh Patel', label: 'Suresh Patel (RTG Senior Specialist)' },
-    { value: 'Vikram Singh', label: 'Vikram Singh (Equipment Operator)' },
-    { value: 'Anil Deshmukh', label: 'Anil Deshmukh (Yard Master)' },
-    { value: 'Deepak Sharma', label: 'Deepak Sharma (Reach Stacker Driver)' },
-  ];
+  public readonly operatorOptions = computed(() => [
+    { value: 'Ramesh Kumar', label: this.i18n.translate('TASKS.OP_RAMESH') },
+    { value: 'Suresh Patel', label: this.i18n.translate('TASKS.OP_SURESH') },
+    { value: 'Vikram Singh', label: this.i18n.translate('TASKS.OP_VIKRAM') },
+    { value: 'Anil Deshmukh', label: this.i18n.translate('TASKS.OP_ANIL') },
+    { value: 'Deepak Sharma', label: this.i18n.translate('TASKS.OP_DEEPAK') },
+  ]);
 
-  public readonly priorityOptions: DropdownOption[] = [
-    { value: 'Critical', label: '⚡ Critical / Expedited' },
-    { value: 'High', label: '🔴 High Priority' },
-    { value: 'Medium', label: '🟠 Medium Priority' },
-    { value: 'Low', label: '🟢 Low Priority' },
-  ];
+  public readonly priorityOptions = computed<DropdownOption[]>(() => [
+    { value: 'Critical', label: this.i18n.translate('TASKS.PRIO_OPT_CRITICAL') },
+    { value: 'High', label: this.i18n.translate('TASKS.PRIO_OPT_HIGH') },
+    { value: 'Medium', label: this.i18n.translate('TASKS.PRIO_OPT_MEDIUM') },
+    { value: 'Low', label: this.i18n.translate('TASKS.PRIO_OPT_LOW') },
+  ]);
 
-  public readonly slaOptions: DropdownOption[] = [
-    { value: 15, label: '15 Minutes (Urgent)' },
-    { value: 30, label: '30 Minutes' },
-    { value: 45, label: '45 Minutes (Standard)' },
-    { value: 60, label: '60 Minutes' },
-    { value: 90, label: '90 Minutes' },
-  ];
+  public readonly slaOptions = computed<DropdownOption[]>(() => [
+    { value: 15, label: this.i18n.translate('TASKS.SLA_15_URGENT') },
+    { value: 30, label: this.i18n.translate('TASKS.SLA_MINUTES', { min: 30 }) },
+    { value: 45, label: this.i18n.translate('TASKS.SLA_45_STANDARD') },
+    { value: 60, label: this.i18n.translate('TASKS.SLA_MINUTES', { min: 60 }) },
+    { value: 90, label: this.i18n.translate('TASKS.SLA_MINUTES', { min: 90 }) },
+  ]);
 
   public selectTaskType(type: TaskType): void {
     this.selectedTaskType.set(type);
@@ -140,12 +142,12 @@ export class CreateTaskModalComponent {
   public submitTask(): void {
     const cNo = this.containerNo().trim().toUpperCase();
     if (!cNo) {
-      this.errorMessage.set('Container Number is required.');
+      this.errorMessage.set(this.i18n.translate('TASKS.CONTAINER_NO_REQUIRED'));
       return;
     }
 
     if (this.fromLocation() === this.toLocation()) {
-      this.errorMessage.set('Origin and Destination locations must be different.');
+      this.errorMessage.set(this.i18n.translate('TASKS.ORIGIN_DEST_DIFFERENT'));
       return;
     }
 

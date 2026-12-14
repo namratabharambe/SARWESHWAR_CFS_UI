@@ -17,11 +17,11 @@
     <div class="flex items-center gap-3">
       <button type="button" (click)="onCancel()"
         class="btn-cancel flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition shadow-2xs cursor-pointer"
-        title="Back to Location Master">
+        [title]="'YARD.BACK_TO_LOCATION_MASTER' | translate">
         <span class="material-icons text-base">arrow_back</span>
       </button>
       <h2 class="text-xl md:text-2xl font-black text-[#071330] dark:text-white tracking-tight">
-        Location Create / Edit
+        {{ 'YARD.LOCATION_CREATE_EDIT' | translate }}
       </h2>
     </div>
   </div>
@@ -33,13 +33,13 @@
       <!-- Section: Location Details -->
       <div class="flex flex-col gap-3">
         <h3 class="text-sm font-black text-slate-900 dark:text-white">
-          Location Details
+          {{ 'YARD.LOCATION_DETAILS' | translate }}
         </h3>
 
         <!-- Location ID -->
         <div class="grid grid-cols-3 items-center gap-2">
           <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Location ID <span class="text-rose-500 font-bold">*</span>
+            {{ 'YARD.LOCATION_ID' | translate }} <span class="text-rose-500 font-bold">*</span>
           </label>
           <div class="col-span-2">
             <input type="text" list="locationIdSuggestions" [ngModel]="locationId()"
@@ -47,7 +47,7 @@
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
             <datalist id="locationIdSuggestions">
               @for (loc of availableLocations; track loc.id) {
-              <option [value]="loc.location">{{ loc.location }} (Block {{ loc.block }}, Area: {{ loc.area }}m²)</option>
+              <option [value]="loc.location">{{ loc.location }} ({{ 'YARD.BLOCK' | translate }} {{ loc.block }}, {{ 'YARD.AREA' | translate }}: {{ loc.area }}m²)</option>
               }
             </datalist>
           </div>
@@ -56,7 +56,7 @@
         <!-- Block -->
         <div class="grid grid-cols-3 items-center gap-2">
           <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Block <span class="text-rose-500 font-bold">*</span>
+            {{ 'YARD.BLOCK' | translate }} <span class="text-rose-500 font-bold">*</span>
           </label>
           <div class="col-span-2 relative">
             <select [ngModel]="block()" (ngModelChange)="block.set($event)"
@@ -73,13 +73,13 @@
         <!-- Bay & Row -->
         <div class="grid grid-cols-3 items-center gap-2">
           <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Bay <span class="text-rose-500 font-bold">*</span>
+            {{ 'YARD.BAY' | translate }} <span class="text-rose-500 font-bold">*</span>
           </label>
           <div class="col-span-2 flex items-center gap-2">
             <input type="text" [ngModel]="bay()" (ngModelChange)="bay.set($event)"
               class="w-20 rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
             <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-1">
-              Row <span class="text-rose-500 font-bold">*</span>
+              {{ 'YARD.ROW' | translate }} <span class="text-rose-500 font-bold">*</span>
             </span>
             <input type="text" [ngModel]="row()" (ngModelChange)="row.set($event)"
               class="flex-1 rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
@@ -89,7 +89,7 @@
         <!-- Tier -->
         <div class="grid grid-cols-3 items-center gap-2">
           <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Tier <span class="text-rose-500 font-bold">*</span>
+            {{ 'YARD.TIER' | translate }} <span class="text-rose-500 font-bold">*</span>
           </label>
           <div class="col-span-2">
             <input type="text" [ngModel]="tier()" (ngModelChange)="tier.set($event)"
@@ -100,7 +100,7 @@
         <!-- Slot Type -->
         <div class="grid grid-cols-3 items-center gap-2">
           <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Slot Type <span class="text-rose-500 font-bold">*</span>
+            {{ 'YARD.SLOT_TYPE' | translate }} <span class="text-rose-500 font-bold">*</span>
           </label>
           <div class="col-span-2 relative">
             <select [ngModel]="slotType()" (ngModelChange)="slotType.set($event)"
@@ -117,7 +117,7 @@
         <!-- Capacity -->
         <div class="grid grid-cols-3 items-center gap-2">
           <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-            Capacity <span class="text-rose-500 font-bold">*</span>
+            {{ 'YARD.CAPACITY' | translate }} <span class="text-rose-500 font-bold">*</span>
           </label>
           <div class="col-span-2 relative">
             <select [ngModel]="capacity()" (ngModelChange)="capacity.set($event)"
@@ -133,7 +133,7 @@
 
         <!-- Reefer Support & Hazard Support Toggles -->
         <div class="grid grid-cols-3 items-center gap-2 pt-1">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Reefer Support</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.REEFER_SUPPORT' | translate }}</label>
           <div class="col-span-2 flex items-center justify-between">
             <!-- Reefer Toggle Switch -->
             <button type="button" (click)="reeferSupport.set(!reeferSupport())"
@@ -145,7 +145,7 @@
             </button>
 
             <!-- Hazard Support -->
-            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-4">Hazard Support</span>
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 ml-4">{{ 'YARD.HAZARD_SUPPORT' | translate }}</span>
             <button type="button" (click)="hazardSupport.set(!hazardSupport())"
               class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
               [class.bg-blue-600]="hazardSupport()" [class.bg-slate-300]="!hazardSupport()">
@@ -158,7 +158,7 @@
 
         <!-- Max Tier -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Max Tier</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.MAX_TIER' | translate }}</label>
           <div class="col-span-2">
             <input type="number" [ngModel]="maxTier()" (ngModelChange)="maxTier.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
@@ -167,7 +167,7 @@
 
         <!-- Lane Restriction -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Lane Restriction</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.LANE_RESTRICTION' | translate }}</label>
           <div class="col-span-2 relative">
             <select [ngModel]="laneRestriction()" (ngModelChange)="laneRestriction.set($event)"
               class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100 cursor-pointer">
@@ -182,7 +182,7 @@
 
         <!-- Size Compatibility -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Size Compatibility</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.SIZE_COMPATIBILITY' | translate }}</label>
           <div class="col-span-2 flex items-center gap-4">
             <label
               class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
@@ -207,12 +207,12 @@
 
         <!-- Status -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Status</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'COMMON.STATUS' | translate }}</label>
           <div class="col-span-2 relative">
             <select [ngModel]="status()" (ngModelChange)="status.set($event)"
               class="w-full appearance-none rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-7 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100 cursor-pointer">
-              <option value="Available">🟢 Available</option>
-              <option value="Occupied">🔴 Occupied</option>
+              <option value="Available">🟢 {{ 'YARD.AVAILABLE' | translate }}</option>
+              <option value="Occupied">🔴 {{ 'YARD.OCCUPIED' | translate }}</option>
             </select>
             <span
               class="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-base text-slate-400">expand_more</span>
@@ -223,12 +223,12 @@
       <!-- Section: Adjacency Information -->
       <div class="flex flex-col gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
         <h3 class="text-sm font-black text-slate-900 dark:text-white">
-          Adjacency Information
+          {{ 'YARD.ADJACENCY_INFO' | translate }}
         </h3>
 
         <!-- Adjacent North -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent North</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.ADJACENT_NORTH' | translate }}</label>
           <div class="col-span-2 relative">
             <input type="text" [ngModel]="adjacentNorth()" (ngModelChange)="adjacentNorth.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
@@ -239,7 +239,7 @@
 
         <!-- Adjacent South -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent South</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.ADJACENT_SOUTH' | translate }}</label>
           <div class="col-span-2 relative">
             <input type="text" [ngModel]="adjacentSouth()" (ngModelChange)="adjacentSouth.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
@@ -250,7 +250,7 @@
 
         <!-- Adjacent East -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent East</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.ADJACENT_EAST' | translate }}</label>
           <div class="col-span-2 relative">
             <input type="text" [ngModel]="adjacentEast()" (ngModelChange)="adjacentEast.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
@@ -261,7 +261,7 @@
 
         <!-- Adjacent West -->
         <div class="grid grid-cols-3 items-center gap-2">
-          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Adjacent West</label>
+          <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ 'YARD.ADJACENT_WEST' | translate }}</label>
           <div class="col-span-2 relative">
             <input type="text" [ngModel]="adjacentWest()" (ngModelChange)="adjacentWest.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
@@ -279,7 +279,7 @@
         <button type="button" (click)="activeTab.set('polygon')"
           class="relative text-xs font-bold transition-colors cursor-pointer"
           [class.text-blue-600]="activeTab() === 'polygon'" [class.text-slate-500]="activeTab() !== 'polygon'">
-          <span>Polygon & GPS</span>
+          <span>{{ 'YARD.POLYGON_AND_GPS' | translate }}</span>
           @if (activeTab() === 'polygon') {
           <span class="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-blue-600 rounded-full"></span>
           }
@@ -287,7 +287,7 @@
         <button type="button" (click)="activeTab.set('additional')"
           class="relative text-xs font-bold transition-colors cursor-pointer"
           [class.text-blue-600]="activeTab() === 'additional'" [class.text-slate-500]="activeTab() !== 'additional'">
-          <span>Additional Info</span>
+          <span>{{ 'YARD.ADDITIONAL_INFO' | translate }}</span>
           @if (activeTab() === 'additional') {
           <span class="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-blue-600 rounded-full"></span>
           }
@@ -309,7 +309,7 @@
           <div
             class="absolute top-2.5 left-1/2 -translate-x-1/2 z-[400] flex items-center gap-1.5 rounded-full bg-emerald-600/95 px-3 py-1 text-[11px] font-bold text-white shadow-lg backdrop-blur-xs animate-pulse select-none">
             <span class="material-icons text-xs">edit_location</span>
-            <span>Click satellite map to place corners ({{ tempDrawPoints().length }} placed)</span>
+            <span>{{ 'YARD.CLICK_SATELLITE_PLACE_CORNERS' | translate:{ count: tempDrawPoints().length } }}</span>
           </div>
           }
 
@@ -318,17 +318,17 @@
             class="yard-zoom-widget absolute left-2.5 top-2.5 z-[400] flex flex-col items-center gap-0.5 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-md backdrop-blur-xs dark:border-slate-700 dark:bg-slate-900/95">
             <button type="button" (click)="zoomIn()"
               class="yard-zoom-btn flex h-6 w-6 items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer"
-              title="Zoom In">
+              [title]="'YARD.ZOOM_IN' | translate">
               <span class="material-icons text-sm font-bold">add</span>
             </button>
             <button type="button" (click)="zoomOut()"
               class="yard-zoom-btn flex h-6 w-6 items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer"
-              title="Zoom Out">
+              [title]="'YARD.ZOOM_OUT' | translate">
               <span class="material-icons text-sm font-bold">remove</span>
             </button>
             <button type="button" (click)="recenterMap()"
               class="yard-zoom-btn flex h-6 w-6 items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer border-t border-slate-200/60 dark:border-slate-700/60 pt-0.5"
-              title="Recenter on Location">
+              [title]="'YARD.RECENTER_LOCATION' | translate">
               <span class="material-icons text-sm">my_location</span>
             </button>
           </div>
@@ -339,19 +339,19 @@
             <button type="button" (click)="startDrawing()"
               class="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 transition cursor-pointer">
               <span class="material-icons text-sm text-blue-600">edit</span>
-              <span>Draw Polygon</span>
+              <span>{{ 'YARD.DRAW_POLYGON' | translate }}</span>
             </button>
             } @else {
             <div class="flex items-center gap-1.5">
               <button type="button" (click)="cancelDrawing()"
                 class="btn-cancel flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-md dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 cursor-pointer">
                 <span class="material-icons text-xs text-rose-500">close</span>
-                <span>Cancel</span>
+                <span>{{ 'COMMON.CANCEL' | translate }}</span>
               </button>
               <button type="button" (click)="finishDrawing()"
                 class="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-md hover:bg-emerald-700 cursor-pointer">
                 <span class="material-icons text-xs">check</span>
-                <span>Done ({{ tempDrawPoints().length }})</span>
+                <span>{{ 'COMMON.DONE' | translate }} ({{ tempDrawPoints().length }})</span>
               </button>
             </div>
             }
@@ -362,13 +362,13 @@
         <div class="md:col-span-5 flex flex-col gap-2.5">
           <div class="flex items-center justify-between">
             <h4 class="text-xs font-black text-slate-900 dark:text-white">
-              Vertices (GPS Coordinates)
+              {{ 'YARD.VERTICES_GPS_COORDS' | translate }}
             </h4>
             <button type="button" (click)="addVertex()"
               class="flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
-              title="Add a vertex point">
+              [title]="'YARD.ADD_VERTEX_TITLE' | translate">
               <span class="material-icons text-xs">add</span>
-              <span>Add Point</span>
+              <span>{{ 'YARD.ADD_POINT' | translate }}</span>
             </button>
           </div>
 
@@ -383,7 +383,7 @@
                 (ngModelChange)="updateVertexCoord(v.id, v.lat, $event)"
                 class="w-24 rounded-lg border border-slate-200 bg-white py-1 px-2 text-xs font-mono font-medium text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200" />
               <button type="button" (click)="removeVertex(v.id)"
-                class="text-slate-400 hover:text-rose-600 transition p-1 cursor-pointer" title="Delete Vertex">
+                class="text-slate-400 hover:text-rose-600 transition p-1 cursor-pointer" [title]="'YARD.DELETE_VERTEX' | translate">
                 <span class="material-icons text-sm">delete_outline</span>
               </button>
             </div>
@@ -394,7 +394,7 @@
           <button type="button" (click)="startDrawing()"
             class="mt-1 flex items-center justify-center gap-1.5 w-full rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-200 cursor-pointer">
             <span class="material-icons text-sm text-blue-600">draw</span>
-            <span>Draw / Redraw Polygon on Map</span>
+            <span>{{ 'YARD.DRAW_REDRAW_POLYGON' | translate }}</span>
           </button>
         </div>
       </div>
@@ -402,34 +402,34 @@
       <!-- Section: GPS Metadata -->
       <div class="flex flex-col gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
         <h4 class="text-xs font-black text-slate-900 dark:text-white">
-          GPS Metadata
+          {{ 'YARD.GPS_METADATA' | translate }}
         </h4>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Center Latitude -->
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Center Latitude</label>
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">{{ 'YARD.CENTER_LATITUDE' | translate }}</label>
             <input type="number" [ngModel]="centerLat()" (ngModelChange)="centerLat.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
           </div>
 
           <!-- Center Longitude -->
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Center Longitude</label>
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">{{ 'YARD.CENTER_LONGITUDE' | translate }}</label>
             <input type="number" [ngModel]="centerLng()" (ngModelChange)="centerLng.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
           </div>
 
           <!-- Area (m²) -->
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Area (m²)</label>
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">{{ 'YARD.AREA_M2' | translate }}</label>
             <input type="number" [ngModel]="area()" (ngModelChange)="area.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
           </div>
 
           <!-- Elevation (m) -->
           <div class="flex flex-col gap-1">
-            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Elevation (m)</label>
+            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">{{ 'YARD.ELEVATION_M' | translate }}</label>
             <input type="number" [ngModel]="elevation()" (ngModelChange)="elevation.set($event)"
               class="w-full rounded-xl border border-slate-200 bg-white py-1.5 px-3 text-xs font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-[#111a2e] dark:text-slate-100" />
           </div>
@@ -439,10 +439,9 @@
       <!-- Tab Content: Additional Info -->
       <div
         class="flex flex-col gap-3 py-6 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
-        <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200">Terminal Operational Notes</h4>
+        <h4 class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ 'YARD.TERMINAL_OPERATIONAL_NOTES' | translate }}</h4>
         <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-          Location assigned under CFS Primary Marshaling zone. Designed for high-frequency reach stacker and
-          rubber-tired gantry (RTG) operations with standard ISO container clearance.
+          {{ 'YARD.TERMINAL_OPERATIONAL_NOTES_BODY' | translate }}
         </p>
       </div>
       }
@@ -451,11 +450,11 @@
       <div class="flex items-center justify-end gap-3 mt-auto pt-6">
         <button type="button" (click)="onCancel()"
           class="btn-cancel rounded-xl border border-slate-200 bg-white px-6 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer">
-          Cancel
+          {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button type="button" (click)="onRequestApproval()"
           class="rounded-xl bg-brand hover:bg-brand-dark px-6 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer">
-          Request Approval
+          {{ 'YARD.REQUEST_APPROVAL' | translate }}
         </button>
       </div>
     </div>

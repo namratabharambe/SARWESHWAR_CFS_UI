@@ -1,18 +1,18 @@
 <div class="dashboard-card flex h-full flex-col p-4">
   <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-    <h3 class="card-title">Container Movement Trend</h3>
+    <h3 class="card-title">{{ 'DASHBOARD.CONTAINER_MOVEMENT_TREND' | translate }}</h3>
     <div class="flex items-center gap-3 text-[11px] font-semibold" style="color: var(--db-text-2)">
-      <span class="legend"><i class="sq" style="background: var(--db-series-in)"></i>Gate In</span>
-      <span class="legend"><i class="sq" style="background: var(--db-series-out)"></i>Gate Out</span>
+      <span class="legend"><i class="sq" style="background: var(--db-series-in)"></i>{{ 'NAV.GATE_IN' | translate }}</span>
+      <span class="legend"><i class="sq" style="background: var(--db-series-out)"></i>{{ 'NAV.GATE_OUT' | translate }}</span>
       @if (showInYard()) {
-        <span class="legend"><i class="ln" style="background: var(--db-series-yard)"></i>In Yard</span>
+        <span class="legend"><i class="ln" style="background: var(--db-series-yard)"></i>{{ 'STATUS.IN_YARD' | translate }}</span>
       }
     </div>
   </div>
 
   <div class="flex min-h-[200px] flex-1 flex-col pt-2">
     <div class="relative flex min-h-0 flex-1 gap-2">
-      <div class="axis-y" title="Containers">
+      <div class="axis-y" [title]="'SHELL.TAB_CONTAINERS' | translate">
         @for (t of axis().ticks; track t) { <span>{{ t }}</span> }
       </div>
 
@@ -39,10 +39,10 @@
             }
             <div class="tip" [class.tip-left]="b.x > 70" [class.tip-right]="b.x < 30">
               <b>{{ b.label }}</b>
-              <span><i style="background: var(--db-series-in)"></i>Gate In <b>{{ b.inCount }}</b></span>
-              <span><i style="background: var(--db-series-out)"></i>Gate Out <b>{{ b.outCount }}</b></span>
+              <span><i style="background: var(--db-series-in)"></i>{{ 'NAV.GATE_IN' | translate }} <b>{{ b.inCount }}</b></span>
+              <span><i style="background: var(--db-series-out)"></i>{{ 'NAV.GATE_OUT' | translate }} <b>{{ b.outCount }}</b></span>
               @if (b.inYard !== null) {
-                <span><i style="background: var(--db-series-yard)"></i>In Yard <b>{{ b.inYard }}</b></span>
+                <span><i style="background: var(--db-series-yard)"></i>{{ 'STATUS.IN_YARD' | translate }} <b>{{ b.inYard }}</b></span>
               }
             </div>
           </div>
@@ -50,7 +50,7 @@
 
         @if (!hasData()) {
           <div class="absolute inset-0 flex items-center justify-center text-xs" style="color: var(--db-muted)">
-            No gate movements in this range
+            {{ 'DASHBOARD.NO_GATE_MOVEMENTS' | translate }}
           </div>
         }
       </div>

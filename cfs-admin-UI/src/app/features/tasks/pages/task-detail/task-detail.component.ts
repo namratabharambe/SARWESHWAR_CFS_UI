@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { forkJoin, map } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { TaskNotifier, ToastKind } from '../../task-notifier';
-import { TierElevationComponent } from 'app/features/yard-map/Components/tier-elevation.component';
+import { TierElevationComponent } from 'app/features/yard-map/components/tier-elevation.component';
 import { BackLinkComponent } from '../../dialogs/task-header';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -15,7 +15,9 @@ import { AuditEntry, TaskApi } from '../../task-api';
 import { ContainerSearch } from '../../container-search';
 import { TaskPrefs } from '../../task-prefs';
 import { ComboComponent } from '../../dialogs/task-combo';
-import { dropSlots, slotLabel } from '../../../yard-map/yard-map.service';
+import { dropSlots, slotLabel } from 'app/features/yard-map/yard-map.service';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 type StepState = 'done' | 'active' | 'pending';
 
@@ -36,7 +38,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
 @Component({
   selector: 'app-task-detail',
   standalone: true,
-  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent, NewOperatorComponent, TierElevationComponent],
+  imports: [TaskHistoryListComponent, BackLinkComponent, FormsModule, RouterLink, CancelDialogComponent, OptimizeDialogComponent, HoldDialogComponent, ComboComponent, NewOperatorComponent, TierElevationComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -60,36 +62,36 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
         <div class="panel !p-5">
           <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-              <h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">Task {{ t.id }}</h1>
-              <span class="chip bg-sky-100 text-sky-800">{{ t.status }}</span>
+              <h1 class="text-2xl font-black leading-tight tracking-tight text-[#0f2851] dark:text-white">{{ 'TASKS.TASK_PREFIX' | translate }} {{ t.id }}</h1>
+              <span class="chip bg-sky-100 text-sky-800">{{ statusKey(t.status) | translate }}</span>
             </div>
             <div class="flex items-center gap-2">
               @if (editing()) {
-                <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="editing.set(false)" title="Discard changes" aria-label="Discard changes"><span class="material-icons text-xl">close</span></button>
-                <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700" (click)="saveEdit(t)" title="Save changes" aria-label="Save changes"><span class="material-icons text-xl">check</span></button>
+                <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="editing.set(false)" [title]="'COMMON.DISCARD_CHANGES' | translate" [attr.aria-label]="'COMMON.DISCARD_CHANGES' | translate"><span class="material-icons text-xl">close</span></button>
+                <button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700" (click)="saveEdit(t)" [title]="'COMMON.SAVE_CHANGES' | translate" [attr.aria-label]="'COMMON.SAVE_CHANGES' | translate"><span class="material-icons text-xl">check</span></button>
               } @else {
-                @if (d('edit')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="startEdit(t)" title="Edit" aria-label="Edit"><span class="material-icons text-xl">edit</span></button>}
+                @if (d('edit')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="startEdit(t)" [title]="'COMMON.EDIT' | translate" [attr.aria-label]="'COMMON.EDIT' | translate"><span class="material-icons text-xl">edit</span></button>}
               }
-              @if (d('optimize')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-blue-600 bg-blue-600 text-white hover:bg-blue-700" (click)="dlg.set('optimize')" title="Optimize again" aria-label="Optimize again"><span class="material-icons text-xl">auto_fix_high</span></button>}
-              @if (d('historyBtn')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="tab.set('history')" title="Task history" aria-label="Task history"><span class="material-icons text-xl">history</span></button>}
-              @if (d('cancel')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-red-300 text-red-600 hover:bg-red-50" [disabled]="t.status === 'Completed'" (click)="dlg.set('cancel')" title="Cancel task" aria-label="Cancel task"><span class="material-icons text-xl">cancel</span></button>}
+              @if (d('optimize')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-blue-600 bg-blue-600 text-white hover:bg-blue-700" (click)="dlg.set('optimize')" [title]="'TASKS.OPTIMIZE_AGAIN' | translate" [attr.aria-label]="'TASKS.OPTIMIZE_AGAIN' | translate"><span class="material-icons text-xl">auto_fix_high</span></button>}
+              @if (d('historyBtn')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="tab.set('history')" [title]="'TASKS.TASK_HISTORY' | translate" [attr.aria-label]="'TASKS.TASK_HISTORY' | translate"><span class="material-icons text-xl">history</span></button>}
+              @if (d('cancel')) {<button class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40 border-red-300 text-red-600 hover:bg-red-50" [disabled]="t.status === 'Completed'" (click)="dlg.set('cancel')" [title]="'TASKS.CANCEL_TASK' | translate" [attr.aria-label]="'TASKS.CANCEL_TASK' | translate"><span class="material-icons text-xl">cancel</span></button>}
             </div>
           </header>
 
           <div class="mb-4 flex gap-6 border-b border-slate-200 text-sm font-semibold dark:border-slate-700">
             <button type="button" class="-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-1 pb-2 transition" (click)="tab.set('details')"
               [class]="tab() === 'details' ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">
-              <span class="material-icons text-lg">info</span>Details</button>
+              <span class="material-icons text-lg">info</span>{{ 'COMMON.DETAILS' | translate }}</button>
             @if (d('historyTab')) {
             <button type="button" class="-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-1 pb-2 transition" (click)="tab.set('history')"
               [class]="tab() === 'history' ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">
-              <span class="material-icons text-lg">history</span>History
+              <span class="material-icons text-lg">history</span>{{ 'COMMON.HISTORY' | translate }}
               <span class="rounded-full bg-slate-200 px-1.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ historyCount() }}</span></button>
             }
             @if (d('stackTab')) {
             <button type="button" class="-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-1 pb-2 transition" (click)="tab.set('stack')"
               [class]="tab() === 'stack' ? 'border-blue-600 text-blue-700 dark:text-sky-400' : 'border-transparent text-slate-600 hover:text-blue-700 dark:text-slate-300'">
-              <span class="material-icons text-lg">view_in_ar</span>Stack Details</button>
+              <span class="material-icons text-lg">view_in_ar</span>{{ 'TASKS.STACK_DETAILS' | translate }}</button>
             }
           </div>
 
@@ -102,12 +104,12 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
             <app-task-history-list [container]="t.container" (loaded)="historyCount.set($event)" />
             @if (d('audit')) {
             <section class="panel mt-4">
-              <h2 class="h">Audit Trail</h2>
+              <h2 class="h">{{ 'CONTAINER.TAB_AUDIT_TRAIL' | translate }}</h2>
               @for (a of audit(); track $index) {
                 <div class="flex flex-wrap items-center gap-x-3 border-b border-slate-200 py-2 text-sm last:border-0 dark:border-slate-700">
                   <span class="w-40 shrink-0 text-slate-500">{{ fullDate(a.at) }}</span><b>{{ a.action }}</b><span class="text-slate-500">{{ a.by }}</span><span class="flex-1">{{ a.detail }}</span>
                 </div>
-              } @empty {<p class="py-4 text-center text-sm text-slate-500">{{ auditError() || 'No audit entries.' }}</p>}
+              } @empty {<p class="py-4 text-center text-sm text-slate-500">{{ auditError() || ('TASKS.NO_AUDIT_ENTRIES' | translate) }}</p>}
             </section>
             }
           </div>
@@ -115,64 +117,64 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <!-- Basic information -->
             <section class="panel lg:row-span-2">
-              <h2 class="h">Basic Information</h2>
+              <h2 class="h">{{ 'COMMON.BASIC_INFORMATION' | translate }}</h2>
               @if (prefs.shows('columns', 'type')) {
-              <div class="row"><span>Task Type</span><b class="font-normal">{{ typeName(t.type) }} Move</b></div>
+              <div class="row"><span>{{ 'TASKS.TASK_TYPE' | translate }}</span><b class="font-normal">{{ 'TASKS.TYPE_MOVE_LABEL' | translate:{ type: typeName(t.type) } }}</b></div>
               }
               @if (editing() || prefs.shows('columns', 'priority')) {
-              <div class="row"><span>Priority</span>
+              <div class="row"><span>{{ 'COMMON.PRIORITY' | translate }}</span>
                 @if (editing()) {
-                  <select class="ctl w-32" [(ngModel)]="editPriority">@for (p of priorities; track p) {<option>{{ p }}</option>}</select>
+                  <select class="ctl w-32" [(ngModel)]="editPriority">@for (p of priorities; track p) {<option [value]="p">{{ priorityKey(p) | translate }}</option>}</select>
                 } @else {
-                  <span class="chip w-fit border" [class]="pCls[t.priority]">{{ t.priority }}</span>
+                  <span class="chip w-fit border" [class]="pCls[t.priority]">{{ priorityKey(t.priority) | translate }}</span>
                 }</div>
               }
               @if (editing() || prefs.shows('columns', 'status')) {
-              <div class="row"><span>Status</span>
+              <div class="row"><span>{{ 'COMMON.STATUS' | translate }}</span>
                 @if (editing()) {
-                  <select class="ctl w-40" [(ngModel)]="editStatus" aria-label="Status">@for (s of editStatuses; track s) {<option>{{ s }}</option>}</select>
+                  <select class="ctl w-40" [(ngModel)]="editStatus" [attr.aria-label]="'COMMON.STATUS' | translate">@for (s of editStatuses; track s) {<option [value]="s">{{ statusKey(s) | translate }}</option>}</select>
                 } @else {
-                  <span class="chip w-fit bg-sky-100 text-sky-800">{{ t.status }}</span>
+                  <span class="chip w-fit bg-sky-100 text-sky-800">{{ statusKey(t.status) | translate }}</span>
                 }</div>
               }
               @if (prefs.shows('columns', 'container')) {
-              <div class="row"><span>Container No.</span><span>{{ t.container }} ({{ cInfo() }})</span></div>
+              <div class="row"><span>{{ 'TABLE.CONTAINER_NO' | translate }}</span><span>{{ t.container }} ({{ cInfo() }})</span></div>
               }
               @if (prefs.shows('columns', 'source')) {
-              <div class="row"><span>Location Slot</span><span>{{ slot(t.source, t.containerSize) }} ({{ detail(t.source, t.containerSize) }})</span></div>
+              <div class="row"><span>{{ 'TASKS.LOCATION_SLOT' | translate }}</span><span>{{ slot(t.source, t.containerSize) }} ({{ detail(t.source, t.containerSize) }})</span></div>
               }
               @if (prefs.shows('columns', 'dest')) {
-              <div class="row"><span>Destination</span><span>{{ slot(t.dest, t.containerSize) }} ({{ detail(t.dest, t.containerSize) }})</span></div>
+              <div class="row"><span>{{ 'TASKS.DESTINATION' | translate }}</span><span>{{ slot(t.dest, t.containerSize) }} ({{ detail(t.dest, t.containerSize) }})</span></div>
               }
               @if (prefs.shows('columns', 'equipment')) {
-              <div class="row"><span>Assigned Equipment</span><span>{{ equip(t.equipment) }}</span></div>
+              <div class="row"><span>{{ 'TASKS.ASSIGNED_EQUIPMENT' | translate }}</span><span>{{ equip(t.equipment) }}</span></div>
               }
               @if (editing() || prefs.shows('columns', 'operator')) {
-              <div class="row"><span>Assigned Operator</span>
+              <div class="row"><span>{{ 'TASKS.ASSIGNED_OPERATOR' | translate }}</span>
                 @if (editing()) {
-                  <app-combo class="w-52" [value]="editOperator" (valueChange)="onEditOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
+                  <app-combo class="w-52" [value]="editOperator" (valueChange)="onEditOperator($event)" [options]="operatorOptions()" [placeholder]="'TASKS.TYPE_OR_SELECT_OPERATOR' | translate" [createLabel]="'TASKS.CREATE_NEW_OPERATOR_EL' | translate" (create)="newOperator()" inputClass="h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200" />
                 } @else {<span>{{ t.operator }}</span>}</div>
               }
               @if (prefs.shows('columns', 'due')) {
-              <div class="row"><span>ETA</span><span>{{ fullDate(t.due) }}{{ t.status === 'In Progress' ? ' (25 mins)' : '' }}</span></div>
+              <div class="row"><span>{{ 'TASKS.ETA' | translate }}</span><span>{{ fullDate(t.due) }}{{ t.status === 'In Progress' ? ' (' + ('TASKS.MINS_25' | translate) + ')' : '' }}</span></div>
               }
               @if (prefs.shows('columns', 'sla')) {
-              <div class="row"><span>SLA</span>
+              <div class="row"><span>{{ 'TABLE.SLA' | translate }}</span>
                 <span class="chip flex w-fit items-center gap-1" [class]="t.sla === 'Overdue' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800'">
-                  <span class="material-icons text-base">schedule</span>{{ t.sla === 'Overdue' ? 'Overdue' : 'On Time' }}</span></div>
+                  <span class="material-icons text-base">schedule</span>{{ (t.sla === 'Overdue' ? 'TASKS.OVERDUE' : 'TASKS.SLA_ON_TIME') | translate }}</span></div>
               }
               @if (prefs.shows('columns', 'created')) {
-              <div class="row"><span>Created</span><span>{{ fullDate(t.created) }}{{ createdBy() ? ' by ' + createdBy() : '' }}</span></div>
+              <div class="row"><span>{{ 'COMMON.CREATED' | translate }}</span><span>{{ fullDate(t.created) }}{{ createdBy() ? ' ' + ('COMMON.BY_LOWER' | translate) + ' ' + createdBy() : '' }}</span></div>
               }
               @if (prefs.shows('columns', 'updated')) {
-              <div class="row"><span>Last Updated</span><span>{{ fullDate(t.updated ?? t.created) }}</span></div>
+              <div class="row"><span>{{ 'COMMON.LAST_UPDATED' | translate }}</span><span>{{ fullDate(t.updated ?? t.created) }}</span></div>
               }
             </section>
 
             <!-- Steps -->
             @if (d('steps')) {
             <section class="panel">
-              <h2 class="h">Task Steps</h2>
+              <h2 class="h">{{ 'TASKS.TASK_STEPS' | translate }}</h2>
               <ol class="space-y-2">
                 @for (s of steps(); track s.n) {
                   <li class="flex items-center gap-3">
@@ -182,9 +184,9 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                       [class]="s.state === 'done' ? 'border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30' : s.state === 'active' ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700'">
                       <span>{{ s.label }}</span>
                       <span class="flex items-center gap-1.5 text-xs">
-                        @if (s.state === 'done') {<span class="material-icons text-base text-emerald-600">check_circle</span>Completed {{ s.at }}}
-                        @else if (s.state === 'active') {<span class="h-3 w-3 rounded-full bg-blue-600"></span><span>In Progress</span>}
-                        @else {<span class="h-3 w-3 rounded-full border border-slate-400"></span>Pending}
+                        @if (s.state === 'done') {<span class="material-icons text-base text-emerald-600">check_circle</span>{{ 'TASKS.STATUS_COMPLETED' | translate }} {{ s.at }}}
+                        @else if (s.state === 'active') {<span class="h-3 w-3 rounded-full bg-blue-600"></span><span>{{ 'TASKS.STATUS_IN_PROGRESS' | translate }}</span>}
+                        @else {<span class="h-3 w-3 rounded-full border border-slate-400"></span>{{ 'COMMON.PENDING' | translate }}}
                       </span>
                     </div>
                   </li>
@@ -196,7 +198,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
             <!-- Dependencies -->
             @if (d('dependencies')) {
             <section class="panel">
-              <h2 class="h">Dependencies</h2>
+              <h2 class="h">{{ 'TASKS.DEPENDENCIES' | translate }}</h2>
               @if (chain().length) {
                 <ol>
                   @for (s of chain(); track s.t.id; let last = $last) {
@@ -207,20 +209,20 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
                       </div>
                       <div class="mb-2.5 flex-1 rounded-lg border px-3 py-2 text-sm" [class]="s.t.id === id ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/30' : 'border-slate-200 dark:border-slate-700'">
                         <div class="flex items-center justify-between gap-2">
-                          @if (s.t.id === id) {<b [class]="s.main ? 'text-violet-600' : 'text-amber-600'">{{ s.main ? 'Main' : 'Sub' }} <span class="text-xs font-semibold text-blue-700">(this task)</span></b>}
-                          @else {<a [routerLink]="['/tasks', s.t.id]" class="font-bold hover:underline" [class]="s.main ? 'text-violet-600' : 'text-amber-600'">{{ s.main ? 'Main' : 'Sub' }}</a>}
-                          <span class="chip !py-0 text-xs" [class]="s.t.status === 'Completed' ? 'bg-emerald-100 text-emerald-800' : s.t.status === 'Waiting' ? 'bg-slate-200 text-slate-600' : 'bg-sky-100 text-sky-800'">{{ s.t.status === 'Waiting' ? 'Pending' : s.t.status }}</span>
+                          @if (s.t.id === id) {<b [class]="s.main ? 'text-violet-600' : 'text-amber-600'">{{ (s.main ? 'TASKS.MAIN' : 'TASKS.SUB') | translate }} <span class="text-xs font-semibold text-blue-700">({{ 'TASKS.THIS_TASK' | translate }})</span></b>}
+                          @else {<a [routerLink]="['/tasks', s.t.id]" class="font-bold hover:underline" [class]="s.main ? 'text-violet-600' : 'text-amber-600'">{{ (s.main ? 'TASKS.MAIN' : 'TASKS.SUB') | translate }}</a>}
+                          <span class="chip !py-0 text-xs" [class]="s.t.status === 'Completed' ? 'bg-emerald-100 text-emerald-800' : s.t.status === 'Waiting' ? 'bg-slate-200 text-slate-600' : 'bg-sky-100 text-sky-800'">{{ (s.t.status === 'Waiting' ? 'COMMON.PENDING' : statusKey(s.t.status)) | translate }}</span>
                         </div>
-                        <div class="text-slate-700 dark:text-slate-300">Move {{ s.t.container }} → {{ slot(s.t.dest, s.t.containerSize) }}</div>
+                        <div class="text-slate-700 dark:text-slate-300">{{ 'TASKS.MOVE_ARROW' | translate:{ no: s.t.container, dest: slot(s.t.dest, s.t.containerSize) } }}</div>
                         @if (!s.unlocked && s.t.status !== 'Completed') {
-                          <div class="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>{{ s.main ? 'Unlocks after the Sub tasks complete' : 'Unlocks after the Sub above completes' }}</div>
+                          <div class="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><span class="material-icons text-sm">lock</span>{{ (s.main ? 'TASKS.UNLOCKS_AFTER_SUBS' : 'TASKS.UNLOCKS_AFTER_SUB_ABOVE') | translate }}</div>
                         }
                       </div>
                     </li>
                   }
                 </ol>
               } @else {
-                <div class="py-8 text-center text-slate-500"><span class="material-icons-outlined text-4xl">link</span><p class="mt-1 text-sm">No blocking dependencies</p></div>
+                <div class="py-8 text-center text-slate-500"><span class="material-icons-outlined text-4xl">link</span><p class="mt-1 text-sm">{{ 'TASKS.NO_BLOCKING_DEPS' | translate }}</p></div>
               }
             </section>
             }
@@ -246,9 +248,9 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2
         }
       } @else {
         <div class="panel py-12 text-center">
-          @if (loading()) {<p class="text-slate-600 dark:text-slate-300">Loading task…</p>} @else {
-          <p class="text-slate-600 dark:text-slate-300">Task <b>{{ id }}</b> was not found.</p>
-          <a routerLink="/tasks/list" class="mt-2 inline-block font-semibold text-blue-700 hover:underline">Back to Task List</a>
+          @if (loading()) {<p class="text-slate-600 dark:text-slate-300">{{ 'TASKS.LOADING_TASK' | translate }}</p>} @else {
+          <p class="text-slate-600 dark:text-slate-300">{{ 'TASKS.TASK_NOT_FOUND_PREFIX' | translate }} <b>{{ id }}</b> {{ 'TASKS.WAS_NOT_FOUND' | translate }}</p>
+          <a routerLink="/tasks/list" class="mt-2 inline-block font-semibold text-blue-700 hover:underline">{{ 'TASKS.BACK_TO_TASK_LIST' | translate }}</a>
           }
         </div>
       }
@@ -261,6 +263,7 @@ export class TaskDetailComponent {
   readonly slot = slotLabel;
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
+  private readonly i18n = inject(LocalizationService);
   /** Task Settings > List columns: Basic Information shows only the fields switched on there. */
   readonly prefs = inject(TaskPrefs);
   private readonly router = inject(Router);
@@ -340,7 +343,7 @@ export class TaskDetailComponent {
       },
       error: () => this.loading.set(false),
     });
-    this.api.taskAudit(this.id).subscribe({ next: (a) => this.audit.set(a), error: (err) => this.auditError.set(apiError(err, 'The audit trail could not be loaded.')) });
+    this.api.taskAudit(this.id).subscribe({ next: (a) => this.audit.set(a), error: (err) => this.auditError.set(apiError(err, this.i18n.translate('TASKS.AUDIT_LOAD_FAILED'))) });
   }
   /** Linked tasks of this task's group (built automatically when a task needs dig-out moves), in execution order. */
   readonly chain = computed(() => {
@@ -381,9 +384,9 @@ export class TaskDetailComponent {
       : ['pending', 'pending', 'pending'];
     const at = (m: number) => time(t.created + m * 60000);
     return [
-      { n: 1, label: `Pick up container at ${slotLabel(t.source, t.containerSize)}`, state: st[0], at: at(150) },
-      { n: 2, label: `Move to destination ${slotLabel(t.dest, t.containerSize)}`, state: st[1], at: at(175) },
-      { n: 3, label: 'Drop and confirm', state: st[2], at: at(200) },
+      { n: 1, label: this.i18n.translate('TASKS.STEP_PICKUP_AT', { loc: slotLabel(t.source, t.containerSize) }), state: st[0], at: at(150) },
+      { n: 2, label: this.i18n.translate('TASKS.STEP_MOVE_TO_DEST', { loc: slotLabel(t.dest, t.containerSize) }), state: st[1], at: at(175) },
+      { n: 3, label: this.i18n.translate('TASKS.STEP_DROP_CONFIRM'), state: st[2], at: at(200) },
     ];
   });
 
@@ -417,7 +420,7 @@ export class TaskDetailComponent {
     const status = this.editStatus;
     const operatorChanged = !!this.editOperator && this.editOperator !== t.operator;
     if (status !== t.status && (status === 'Assigned' || status === 'In Progress' || (status === 'Completed' && t.operator === 'Unassigned')) && !this.editOperator) {
-      return void this.say(`Select an operator for a task that is ${status}.`, 'error');
+      return void this.say(this.i18n.translate('TASKS.SELECT_OPERATOR_FOR_STATUS', { status: this.i18n.translate(this.statusKey(status)) }), 'error');
     }
     if (this.editPriority !== t.priority) calls.push(this.store.update([t.id], { priority: this.editPriority }));
     if (status !== t.status) {
@@ -435,21 +438,46 @@ export class TaskDetailComponent {
     forkJoin(calls).subscribe({
       next: () => {
         this.editing.set(false);
-        this.say('Task updated');
+        this.say(this.i18n.translate('TASKS.TASK_UPDATED'));
         this.reload();
       },
-      error: (err) => this.say(apiError(err, 'The task could not be updated.'), 'error'),
+      error: (err) => this.say(apiError(err, this.i18n.translate('TASKS.TASK_UPDATE_FAILED')), 'error'),
     });
   }
   cancel(t: Task): void {
     this.dlg.set('');
     this.store.remove([t.id]).subscribe({
       next: () => {
-        this.notifier.show(`${t.id} cancelled and removed from the list`, 'warning');
+        this.notifier.show(this.i18n.translate('TASKS.TASK_ID_CANCELLED', { id: t.id }), 'warning');
         this.router.navigate(['/tasks/list']);
       },
-      error: (err) => this.say(apiError(err, 'The task could not be cancelled.'), 'error'),
+      error: (err) => this.say(apiError(err, this.i18n.translate('TASKS.TASK_CANCEL_FAILED')), 'error'),
     });
+  }
+
+  statusKey(status: string): string {
+    switch (status) {
+      case 'Unassigned': return 'TASKS.STATUS_UNASSIGNED';
+      case 'Assigned': return 'TASKS.STATUS_ASSIGNED';
+      case 'In Progress': return 'TASKS.STATUS_IN_PROGRESS';
+      case 'Arrived at Pickup': return 'TASKS.STATUS_ARRIVED_PICKUP';
+      case 'Pickup Done': return 'TASKS.STATUS_PICKUP_DONE';
+      case 'Waiting': return 'TASKS.STATUS_WAITING';
+      case 'On Hold': return 'TASKS.STATUS_ON_HOLD';
+      case 'Completed': return 'TASKS.STATUS_COMPLETED';
+      case 'Failed': return 'TASKS.STATUS_FAILED';
+      case 'Cancelled': return 'TASKS.STATUS_CANCELLED';
+      default: return status;
+    }
+  }
+
+  priorityKey(priority: string): string {
+    switch (priority) {
+      case 'High': return 'COMMON.HIGH';
+      case 'Medium': return 'COMMON.MEDIUM';
+      case 'Low': return 'COMMON.LOW';
+      default: return priority;
+    }
   }
   /** Optimize Again confirmed: a held container is blocked (Screen 11 Hold Blocked Warning), otherwise open the panel. */
   optimize(t: Task): void {

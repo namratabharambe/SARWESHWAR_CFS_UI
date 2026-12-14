@@ -11,13 +11,15 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import * as L from 'leaflet';
-import { YardMapService } from '../../../yard-map/yard-map.service';
-import { buildGateLayer } from '../../../yard-map/gate-layer';
-import { ParkingSlot } from '../../../yard-map/yard-map.models';
+import { YardMapService } from 'app/features/yard-map/yard-map.service';
+import { buildGateLayer } from 'app/features/yard-map/gate-layer';
+import { ParkingSlot } from 'app/features/yard-map/yard-map.models';
+import { TranslatePipe } from 'shared/pipes';
 
 @Component({
   selector: 'app-yard-overview',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './yard-overview.component.html',
   styleUrls: ['./yard-overview.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

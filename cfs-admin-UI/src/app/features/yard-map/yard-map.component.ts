@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  NgZone,
   OnDestroy,
   OnInit,
   ViewEncapsulation,
@@ -27,30 +28,32 @@ import {
   YardLabelZoomConfig,
   DEFAULT_YARD_LABEL_CONFIG,
 } from './yard-map.models';
-import { AuthService } from 'core/auth/auth.service';
-import { AdminRepository } from 'core/data/admin.repository';
+import { AuthService } from 'core/services/auth/auth.service';
+import { AdminRepository } from 'core/services/admin.repository';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import * as L from 'leaflet';
 import 'leaflet-rotate'; // adds map rotation (setBearing) to Leaflet; must load after leaflet
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { LocationMasterComponent } from './Components/location-master/location-master.component';
-import { LocationMasterRecord } from './Components/location-master/location-master.models';
-import { ZoneCategoryMasterComponent } from './Components/zone-category-master/zone-category-master.component';
-import { YardZoneRecord, zoneHasSlot, zoneOutlines } from './Components/zone-category-master/zone-category-master.models';
-import { ZoneStore } from './Components/zone-category-master/zone-store.service';
+import { LocationMasterComponent } from './components/location-master/location-master.component';
+import { LocationMasterRecord } from './components/location-master/location-master.models';
+import { ZoneCategoryMasterComponent } from './components/zone-category-master/zone-category-master.component';
+import { YardZoneRecord, zoneHasSlot, zoneOutlines } from './components/zone-category-master/zone-category-master.models';
+import { ZoneStore } from './components/zone-category-master/zone-store.service';
 
 /** Text from a user-typed field, safe inside map tooltip / label HTML. */
 const escHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-import { EquipmentMasterComponent } from './Components/equipment-master/equipment-master.component';
-import { EquipmentRecord } from './Components/equipment-master/equipment-master.models';
+import { EquipmentMasterComponent } from './components/equipment-master/equipment-master.component';
+import { EquipmentRecord } from './components/equipment-master/equipment-master.models';
 import {
   YardSettingsComponent,
   SettingsSection,
-} from './Components/yard-settings/yard-settings.component';
-import { UtilizationHeatmapComponent } from './Components/utilization-heatmap/utilization-heatmap.component';
-import { GateMasterComponent } from './Components/gate-master/gate-master.component';
-import { GateMasterRecord } from './Components/gate-master/gate-master.models';
+} from './components/yard-settings/yard-settings.component';
+import { UtilizationHeatmapComponent } from './components/utilization-heatmap/utilization-heatmap.component';
+import { GateMasterComponent } from './components/gate-master/gate-master.component';
+import { GateMasterRecord } from './components/gate-master/gate-master.models';
 
 type RotatableMap = L.Map & { setBearing(degrees: number): void; getBearing(): number };
 
@@ -81,6 +84,7 @@ export interface SearchHit { kind: 'container' | 'slot' | 'block' | 'drop'; no: 
   imports: [
     DecimalPipe,
     FormsModule,
+    TranslatePipe,
     LocationMasterComponent,
     ZoneCategoryMasterComponent,
     EquipmentMasterComponent,
@@ -95,7 +99,9 @@ export interface SearchHit { kind: 'container' | 'slot' | 'block' | 'drop'; no: 
 })
 export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   public readonly hostElement = inject(ElementRef);
+  private readonly ngZone = inject(NgZone);
   private readonly router = inject(Router);
+  private readonly i18n = inject(LocalizationService);
   private readonly route = inject(ActivatedRoute);
   public readonly yardService = inject(YardMapService);
   private readonly prefs = inject(YardPrefs);
@@ -125,13 +131,13 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   // Mockup Sub-Navigation Tabs
   public readonly activeTab = signal<string>('Yard Map Overview');
   public readonly tabsList = [
-    { id: 'Yard Map Overview', label: 'Yard Map Overview', icon: 'menu_book' },
-    { id: 'Location Master', label: 'Location Master', icon: 'crop_free' },
-    { id: 'Zone & Category', label: 'Zone & Category', icon: 'category' },
-    { id: 'Gate Master', label: 'Gate Master', icon: 'account_balance' },
-    { id: 'Equipment Master', label: 'Equipment Master', icon: 'local_shipping' },
-    { id: 'Utilization & Heatmap', label: 'Utilization & Heatmap', icon: 'whatshot' },
-    { id: 'Setting', label: 'Setting', icon: 'settings' },
+    { id: 'Yard Map Overview', label: 'YARD.TAB_OVERVIEW', icon: 'menu_book' },
+    { id: 'Location Master', label: 'YARD.TAB_LOCATION_MASTER', icon: 'crop_free' },
+    { id: 'Zone & Category', label: 'YARD.TAB_ZONE_CATEGORY', icon: 'category' },
+    { id: 'Gate Master', label: 'YARD.TAB_GATE_MASTER', icon: 'account_balance' },
+    { id: 'Equipment Master', label: 'YARD.TAB_EQUIPMENT_MASTER', icon: 'local_shipping' },
+    { id: 'Utilization & Heatmap', label: 'YARD.TAB_UTILIZATION_HEATMAP', icon: 'whatshot' },
+    { id: 'Setting', label: 'SHELL.SETTINGS', icon: 'settings' },
   ];
 
   // Mockup Controls Bar (Site, View, Search, Actions)
@@ -142,15 +148,15 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const sites = this.siteOptions();
     return sites.some((s) => s.id === sid) ? sid : (sites[0]?.id ?? '');
   });
-  public readonly siteSelection = computed(() => this.siteOptions().find((s) => s.id === this.selectedSiteId())?.name || 'Select Site');
+  public readonly siteSelection = computed(() => this.siteOptions().find((s) => s.id === this.selectedSiteId())?.name || this.i18n.translate('COMMON.SELECT_SITE'));
   public readonly siteDropdownOpen = signal<boolean>(false);
 
   public readonly viewDropdownOpen = signal<boolean>(false);
-  public readonly viewOptions = [
-    { id: 'google-satellite' as const, label: 'Satellite' },
-    { id: 'google-hybrid' as const, label: 'Hybrid' },
-    { id: 'google-street' as const, label: 'Street' },
-  ];
+  public readonly viewOptions = computed(() => [
+    { id: 'google-satellite' as const, label: this.i18n.translate('YARD.VIEW_SATELLITE') },
+    { id: 'google-hybrid' as const, label: this.i18n.translate('YARD.VIEW_HYBRID') },
+    { id: 'google-street' as const, label: this.i18n.translate('YARD.VIEW_STREET') },
+  ]);
 
   public readonly searchQuery = signal<string>('');
 
@@ -308,8 +314,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!slot) {
       return {
         tier: 1,
-        tierLabel: 'Tier 1 (Ground Slot)',
-        containerNumber: 'No Selection',
+        tierLabel: this.i18n.translate('YARD.TIER_1_GROUND'),
+        containerNumber: this.i18n.translate('YARD.NO_SELECTION'),
         cycle: 'N/A',
         isOccupied: false,
       };
@@ -321,20 +327,20 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const span = real.size === 40 ? ` • 40 ft across ${this.spanNames(slot.tiers, real, slot)}` : ' • 20 ft';
       return {
         tier,
-        tierLabel: tier === 0 ? 'Ground (G)' : `Tier ${tier}`,
+        tierLabel: tier === 0 ? this.i18n.translate('YARD.GROUND_G') : `${this.i18n.translate('FILTER.TIER')} ${tier}`,
         containerNumber: real.containerNo,
-        cycle: `${real.cycle || 'Yard'} • ${real.location}${span}`,
+        cycle: `${real.cycle || this.i18n.translate('YARD.YARD_CYCLE')} • ${real.location}${span}`,
         isOccupied: true,
         isoCode: real.size === 40 ? '40FT' : '20FT',
       };
     }
     if (slot.tiers?.length) {
-      return { tier, tierLabel: tier === 0 ? 'Ground (G)' : `Tier ${tier}`, containerNumber: 'Available / Vacant Level', cycle: 'No container at this tier', isOccupied: false };
+      return { tier, tierLabel: tier === 0 ? this.i18n.translate('YARD.GROUND_G') : `${this.i18n.translate('FILTER.TIER')} ${tier}`, containerNumber: this.i18n.translate('YARD.AVAILABLE_VACANT_LEVEL'), cycle: this.i18n.translate('YARD.NO_CONTAINER_TIER'), isOccupied: false };
     }
 
     const maxOccupiedTier = slot.status === 'occupied' ? (slot.tierLevel || 1) : 0;
     const isOccupied = tier >= 1 && tier <= maxOccupiedTier; // no per-tier data here: G is shown empty
-    const tierLabel = tier === 0 ? 'Ground (G)' : `Tier ${tier}`;
+    const tierLabel = tier === 0 ? this.i18n.translate('YARD.GROUND_G') : `${this.i18n.translate('FILTER.TIER')} ${tier}`;
 
     if (isOccupied) {
       const containerNo =
@@ -474,20 +480,20 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public readonly selectedLocationLabel = computed<string>(() => {
     const loc = this.draftLocation();
-    return loc ? `Location: ${loc}` : `All Locations (${this.allSlots().length})`;
+    return loc ? `${this.i18n.translate('TABLE.LOCATION')}: ${loc}` : this.i18n.translate('YARD.ALL_LOCATIONS_COUNT', { count: this.allSlots().length });
   });
 
   public readonly selectedContainerLabel = computed<string>(() => {
     const cont = this.draftContainerNo();
     if (cont) return cont;
     const count = this.containerOptions().length;
-    return count > 0 ? `All Containers (${count})` : 'No Containers (0)';
+    return count > 0 ? this.i18n.translate('YARD.ALL_CONTAINERS_COUNT', { count }) : this.i18n.translate('YARD.NO_CONTAINERS_ZERO');
   });
 
   public readonly selectedCycleLabel = computed<string>(() => {
     const cycleId = this.draftCycle();
     const found = this.cycleOptions().find((c) => c.id === cycleId);
-    return found ? found.name : 'All Operations Cycles';
+    return found ? (found.id === 'all' ? this.i18n.translate('YARD.ALL_CYCLES') : found.name) : this.i18n.translate('YARD.ALL_CYCLES');
   });
 
   // Filtered slots based on active dropdowns & search
@@ -794,97 +800,107 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const container = this.mapContainer()?.nativeElement;
     if (!container) return;
 
-    this.map = L.map(container, {
-      center: this.defaultCenter,
-      zoom: 19,
-      bearing: this.defaultBearing,
-      minZoom: 15,
-      maxZoom: 22,
-      zoomControl: false,
-      scrollWheelZoom: true,
-      // leaflet-rotate: our own buttons rotate the map; two-finger twist and Shift+drag also work
-      rotate: true,
-      rotateControl: false,
-      touchRotate: true,
-      // Slots are drawn well beyond the visible area, so panning / zooming / a rotated view does not show them
-      // popping in at the edges while Leaflet redraws (default padding is 0.1 = 10%).
-      renderer: L.svg({ padding: 1 }),
-    } as L.MapOptions);
-    this.map.on('rotate', () => {
-      this.bearing.set(Math.round((this.map as RotatableMap).getBearing()));
-      this.debouncedUpdateZoomLevelOfDetail(); // label angles follow the new view
-    });
-
-    this.setTileLayer('google-satellite');
-
-    this.polygonLayerGroup = L.layerGroup().addTo(this.map);
-    this.blockBadgeLayerGroup = L.layerGroup().addTo(this.map);
-    this.markerLayerGroup = L.layerGroup().addTo(this.map);
-    this.highlightCircleGroup = L.layerGroup().addTo(this.map);
-    this.zoneLabelLayer = L.layerGroup().addTo(this.map);
-
-    // Gate In / Gate Out from api/yard/geofences (shared helper, same look on every map); follows the Gate checkbox
-    this.yardService.loadGates().subscribe((gates) => {
-      if (!this.map) return;
-      this.gateLayer = buildGateLayer(this.map, gates, this.labelConfig.overviewMaxZoom);
-      this.syncGateLayer();
-    });
-
-    // Keep block cards visually proportional across zoom levels
-    // Runs every zoom animation frame: only the CSS variable here; the zoom number (a template signal) is set on zoomend,
-    // so the whole Yard Map template is not re-checked on every frame.
-    const updateCardScale = () => {
-      const z = this.map?.getZoom() ?? 19;
-      const scale = Math.max(0.70, Math.min(1.50, Math.pow(1.15, z - 19)));
-      const container = this.mapContainer()?.nativeElement;
-      if (container) {
-        container.style.setProperty('--block-card-scale', scale.toFixed(2));
-      }
-    };
-
-    updateCardScale();
-    this.initBlockBadges();
-
-    // Zoom and pan listeners for clean Dynamic Level of Detail (LOD) & card scale
-    this.map.on('zoom', updateCardScale);
-    this.map.on('zoomend moveend', () => {
-      updateCardScale();
-      this.currentZoomLevel.set(this.map?.getZoom() ?? 19);
-      this.debouncedUpdateZoomLevelOfDetail();
-    });
-
-    // Clicking map background resets any active block selection
-    this.map.on('click', () => {
-      if (this.selectedBlockCluster()) {
-        this.selectedBlockCluster.set(null);
-        this.renderGpsPolygons();
-        this.initBlockBadges();
-      }
-    });
-
-    // Mouse movement listener for live GPS coordinate telemetry
-    // At most once per frame (mousemove fires far more often), and only while the GPS card is open to show it.
-    let coordFrame = 0;
-    this.map.on('mousemove', (e: L.LeafletMouseEvent) => {
-      if (coordFrame || !this.gpsExpanded()) return;
-      coordFrame = requestAnimationFrame(() => {
-        coordFrame = 0;
-        this.liveCoordinates.set({ lat: e.latlng.lat, lng: e.latlng.lng });
+    this.ngZone.runOutsideAngular(() => {
+      this.map = L.map(container, {
+        center: this.defaultCenter,
+        zoom: 19,
+        bearing: this.defaultBearing,
+        minZoom: 15,
+        maxZoom: 22,
+        zoomControl: false,
+        scrollWheelZoom: true,
+        // leaflet-rotate: our own buttons rotate the map; two-finger twist and Shift+drag also work
+        rotate: true,
+        rotateControl: false,
+        touchRotate: true,
+        // Slots are drawn well beyond the visible area, so panning / zooming / a rotated view does not show them
+        // popping in at the edges while Leaflet redraws (default padding is 0.1 = 10%).
+        renderer: L.svg({ padding: 1 }),
+      } as L.MapOptions);
+      this.map.on('rotate', () => {
+        const nextBearing = Math.round((this.map as RotatableMap).getBearing());
+        if (nextBearing !== this.bearing()) {
+          this.ngZone.run(() => this.bearing.set(nextBearing));
+        }
+        this.debouncedUpdateZoomLevelOfDetail(); // label angles follow the new view
       });
+
+      this.setTileLayer('google-satellite');
+
+      this.polygonLayerGroup = L.layerGroup().addTo(this.map);
+      this.blockBadgeLayerGroup = L.layerGroup().addTo(this.map);
+      this.markerLayerGroup = L.layerGroup().addTo(this.map);
+      this.highlightCircleGroup = L.layerGroup().addTo(this.map);
+      this.zoneLabelLayer = L.layerGroup().addTo(this.map);
+
+      // Gate In / Gate Out from api/yard/geofences (shared helper, same look on every map); follows the Gate checkbox
+      this.yardService.loadGates().subscribe((gates) => {
+        if (!this.map) return;
+        this.gateLayer = buildGateLayer(this.map, gates, this.labelConfig.overviewMaxZoom);
+        this.syncGateLayer();
+      });
+
+      // Keep block cards visually proportional across zoom levels
+      // Runs every zoom animation frame: only the CSS variable here; the zoom number (a template signal) is set on zoomend,
+      // so the whole Yard Map template is not re-checked on every frame.
+      const updateCardScale = () => {
+        const z = this.map?.getZoom() ?? 19;
+        const scale = Math.max(0.70, Math.min(1.50, Math.pow(1.15, z - 19)));
+        const el = this.mapContainer()?.nativeElement;
+        if (el) {
+          el.style.setProperty('--block-card-scale', scale.toFixed(2));
+        }
+      };
+
+      updateCardScale();
+      this.initBlockBadges();
+
+      // Zoom and pan listeners for clean Dynamic Level of Detail (LOD) & card scale
+      this.map.on('zoom', updateCardScale);
+      this.map.on('zoomend moveend', () => {
+        updateCardScale();
+        const nextZoom = this.map?.getZoom() ?? 19;
+        if (nextZoom !== this.currentZoomLevel()) {
+          this.ngZone.run(() => this.currentZoomLevel.set(nextZoom));
+        }
+        this.debouncedUpdateZoomLevelOfDetail();
+      });
+
+      // Clicking map background resets any active block selection
+      this.map.on('click', () => {
+        if (this.selectedBlockCluster()) {
+          this.ngZone.run(() => {
+            this.selectedBlockCluster.set(null);
+            this.renderGpsPolygons();
+            this.initBlockBadges();
+          });
+        }
+      });
+
+      // Mouse movement listener for live GPS coordinate telemetry
+      // At most once per frame (mousemove fires far more often), and only while the GPS card is open to show it.
+      let coordFrame = 0;
+      this.map.on('mousemove', (e: L.LeafletMouseEvent) => {
+        if (coordFrame || !this.gpsExpanded()) return;
+        coordFrame = requestAnimationFrame(() => {
+          coordFrame = 0;
+          this.ngZone.run(() => this.liveCoordinates.set({ lat: e.latlng.lat, lng: e.latlng.lng }));
+        });
+      });
+
+      this.renderGpsPolygons();
+
+      // Default focus directly on Sarveshwar CFS core container stacks
+      this.map.setView(this.defaultCenter, 19);
+
+      setTimeout(() => {
+        this.map?.invalidateSize();
+      }, 100);
+
+      setTimeout(() => {
+        this.map?.invalidateSize();
+      }, 500);
     });
-
-    this.renderGpsPolygons();
-
-    // Default focus directly on Sarveshwar CFS core container stacks
-    this.map.setView(this.defaultCenter, 19);
-
-    setTimeout(() => {
-      this.map?.invalidateSize();
-    }, 100);
-
-    setTimeout(() => {
-      this.map?.invalidateSize();
-    }, 500);
   }
 
   @HostListener('window:resize')
@@ -1219,23 +1235,23 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
           <div class="cfs-tip-title" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;font-family:ui-monospace,monospace;color:#0f172a;">
             <span style="color:#0f172a;">📍 ${slot.name}</span>
             <span class="cfs-tip-pill ${isOccupied ? 'occ' : 'avail'}" style="font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:4px;text-transform:uppercase;letter-spacing:0.05em;${statusPillStyle}">
-              ${use.label}${use.used ? ` · ${use.used}/${SLOT_TIERS} tiers` : ''}
+              ${escHtml(use.label)}${use.used ? ` · ${use.used}/${SLOT_TIERS} ${escHtml(this.i18n.translate('YARD.TIERS_LOWER'))}` : ''}
             </span>
           </div>
           <div class="cfs-tip-coords" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;margin-top:2px;letter-spacing:0.02em;">
             🌐 ${slot.lat.toFixed(6)}° N, ${slot.lng.toFixed(6)}° E
           </div>
           <div class="cfs-tip-sub" style="font-size:11px;color:#475569;font-weight:600;">
-            ${slot.zoneLabel || (slot.block ? `Block ${slot.block}` : '')}
+            ${slot.zoneLabel || (slot.block ? `${escHtml(this.i18n.translate('YARD.BLOCK'))} ${slot.block}` : '')}
           </div>
           ${zone && showZones
-            ? `<div class="cfs-tip-zone" style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#0f172a;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${zone.colorHex || '#94a3b8'}"></span>Zone ${escHtml(zone.zoneId)} · ${escHtml(zone.zoneName)} · ${escHtml(zone.category)}</div>`
+            ? `<div class="cfs-tip-zone" style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#0f172a;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${zone.colorHex || '#94a3b8'}"></span>${escHtml(this.i18n.translate('YARD.ZONE_SINGLE'))} ${escHtml(zone.zoneId)} · ${escHtml(zone.zoneName)} · ${escHtml(zone.category)}</div>`
             : ''}
           ${slot.tiers?.length
             ? slot.tiers
                 .slice()
                 .sort((x, y) => y.tier - x.tier)
-                .map((x) => `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 T${tierName(x.tier)} · ${x.containerNo} · ${x.size} ft${x.size === 20 && slot.isoCode === '40FT' ? ' (' + x.location + ')' : ''}</div>`)
+                .map((x) => `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 T${tierName(x.tier)} · ${x.containerNo} · ${x.size} ${escHtml(this.i18n.translate('YARD.FT_LOWER'))}${x.size === 20 && slot.isoCode === '40FT' ? ' (' + x.location + ')' : ''}</div>`)
                 .join('')
             : slot.containerNumber
               ? `<div class="cfs-tip-cont" style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:2px 6px;border-radius:4px;margin-top:3px;display:inline-block;">📦 ${slot.containerNumber}</div>`
@@ -1250,15 +1266,15 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       );
 
       polygon.on('click', () => {
-        this.selectAndHighlightSlot(slot);
+        this.ngZone.run(() => this.selectAndHighlightSlot(slot));
       });
 
       polygon.on('mouseover', () => {
-        if (this.layerHover()) this.hoveredSlot.set(slot);
+        if (this.layerHover()) this.ngZone.run(() => this.hoveredSlot.set(slot));
       });
 
       polygon.on('mouseout', () => {
-        this.hoveredSlot.set(null);
+        if (this.hoveredSlot()) this.ngZone.run(() => this.hoveredSlot.set(null));
       });
 
       this.polygonLayerGroup.addLayer(polygon);
@@ -1295,8 +1311,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
           <span style="font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-weight:700;">${escHtml(zone.zoneName)}</span>
         </div>`;
       L.marker([lat, lng], { icon: L.divIcon({ className: 'cfs-zone-div-icon', html, iconSize: [0, 0], iconAnchor: [0, 0] }), zIndexOffset: 400, keyboard: false })
-        .bindTooltip(`${escHtml(zone.category)} · ${inZone.length} slots · blocks ${escHtml(zone.blocks.join(', '))}${zone.stacks?.length ? ' · stacks ' + escHtml(zone.stacks.join(', ')) : ''}`, { direction: 'top', offset: [0, -40] })
-        .on('click', () => this.openZoneOnMap(zone))
+        .bindTooltip(`${escHtml(zone.category)} · ${inZone.length} ${escHtml(this.i18n.translate('YARD.SLOTS_LOWER'))} · ${escHtml(this.i18n.translate('YARD.BLOCKS_LOWER'))} ${escHtml(zone.blocks.join(', '))}${zone.stacks?.length ? ' · ' + escHtml(this.i18n.translate('YARD.STACKS_LOWER')) + ' ' + escHtml(zone.stacks.join(', ')) : ''}`, { direction: 'top', offset: [0, -40] })
+        .on('click', () => this.ngZone.run(() => this.openZoneOnMap(zone)))
         .addTo(layer);
     }
   }
@@ -1501,7 +1517,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
       marker.on('click', (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e);
-        this.selectBlockCluster(cluster);
+        this.ngZone.run(() => this.selectBlockCluster(cluster));
       });
 
       this.blockBadgeLayerGroup.addLayer(marker);
@@ -1545,7 +1561,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
       const marker = L.marker([slot.lat, slot.lng], { icon, zIndexOffset: 3000 } as L.MarkerOptions);
       marker.on('click', () => {
-        this.selectAndHighlightSlot(slot);
+        this.ngZone.run(() => this.selectAndHighlightSlot(slot));
       });
 
       this.markerLayerGroup.addLayer(marker);
@@ -1848,7 +1864,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
       const allBounds = L.latLngBounds(all.map((s) => [s.lat, s.lng]));
       this.map.flyToBounds(allBounds, { padding: [30, 30], duration: 1.2 });
     }
-    this.triggerToast('All filters cleared. Whole yard map active.');
+    this.triggerToast(this.i18n.translate('YARD.ALL_FILTERS_CLEARED'));
   }
 
   // Automatically scrolls the viewport up to align tabs and map directly below sticky topbar
@@ -1872,7 +1888,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const tier = found.tiers?.find((t) => t.containerNo === no)?.tier;
     if (tier != null) this.selectedTier.set(tier);
     this.map?.flyTo([found.lat, found.lng], 20.5, { duration: 1.0 });
-    if (toast) this.triggerToast(`Container ${no} located at ${found.name}${tier != null ? ', tier ' + tierName(tier) : ''}`);
+    if (toast) this.triggerToast(this.i18n.translate('YARD.CONTAINER_LOCATED', { container: no, slot: found.name, tier: tier != null ? `, tier ${tierName(tier)}` : '' }));
     return true;
   }
 
@@ -1889,7 +1905,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   public selectTier(tier: number): void {
     this.selectedTier.set(tier);
-    this.triggerToast(`Viewing Level / Tier ${tier} specification`);
+    this.triggerToast(this.i18n.translate('YARD.VIEWING_TIER', { tier }));
   }
   /** Tier popup "View details": the container's inventory record. */
   public openInventory(no: string): void {
@@ -1997,8 +2013,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.triggerToast(
       matches.length
-        ? `Zone ${zone.zoneId} · ${zone.zoneName} (${matches.length} slots)`
-        : `Zone ${zone.zoneId} has no slots on the map (blocks ${zone.blocks.join(', ')}).`,
+        ? this.i18n.translate('YARD.ZONE_SLOTS_TOAST', { id: zone.zoneId, name: zone.zoneName, count: matches.length })
+        : this.i18n.translate('YARD.ZONE_NO_SLOTS_TOAST', { id: zone.zoneId, blocks: zone.blocks.join(', ') }),
     );
   }
 
@@ -2015,7 +2031,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
         this.map.flyTo([match.lat, match.lng], 20, { duration: 1 });
       }
     }
-    this.triggerToast(`Tracking Equipment: ${equip.equipmentId} (${equip.type} - ${equip.makeModel}) at ${equip.currentLocation}`);
+    this.triggerToast(this.i18n.translate('YARD.TRACKING_EQUIPMENT', { id: equip.equipmentId, type: equip.type, model: equip.makeModel, loc: equip.currentLocation }));
   }
 
   private gateLayer: L.LayerGroup | null = null;
@@ -2034,7 +2050,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.map && gate.lat && gate.lng) {
       this.map.flyTo([gate.lat, gate.lng], 19, { duration: 1.2 });
     }
-    this.triggerToast(`Navigating to ${gate.name} (${gate.gateId})`);
+    this.triggerToast(this.i18n.translate('YARD.NAVIGATING_GATE', { name: gate.name, id: gate.gateId }));
   }
 
   public triggerToast(msg: string): void {

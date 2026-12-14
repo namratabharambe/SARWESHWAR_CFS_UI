@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
-import { AdminRepository } from 'core/data/admin.repository';
-import { AuthService } from 'core/auth/auth.service';
+import { AdminRepository } from 'core/services/admin.repository';
+import { AuthService } from 'core/services/auth/auth.service';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 const FIELD = 'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-[#111a2e] dark:text-slate-200';
 const ROLE = 'Operator';
@@ -14,32 +16,32 @@ const ROLE = 'Operator';
 @Component({
   selector: 'app-new-operator',
   standalone: true,
-  imports: [ModalComponent, FormsModule],
+  imports: [ModalComponent, FormsModule, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal title="Create New Operator" icon="👷" size="sm" (closed)="closed.emit()">
+    <app-modal [title]="'TASKS.CREATE_NEW_OPERATOR' | translate" icon="👷" size="sm" (closed)="closed.emit()">
       <div class="space-y-3 text-sm">
         <div class="grid grid-cols-2 gap-3">
-          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">First Name *</span>
-            <input [class]="field" [(ngModel)]="firstName" maxlength="50" aria-label="First name" /></label>
-          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Last Name *</span>
-            <input [class]="field" [(ngModel)]="lastName" maxlength="50" aria-label="Last name" /></label>
+          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">{{ 'USERS.FIRST_NAME' | translate }} *</span>
+            <input [class]="field" [(ngModel)]="firstName" maxlength="50" [attr.aria-label]="'USERS.FIRST_NAME' | translate" /></label>
+          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">{{ 'USERS.LAST_NAME' | translate }} *</span>
+            <input [class]="field" [(ngModel)]="lastName" maxlength="50" [attr.aria-label]="'USERS.LAST_NAME' | translate" /></label>
         </div>
-        <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Email *</span>
-          <input [class]="field" type="email" [(ngModel)]="email" placeholder="name@company.com" aria-label="Email" /></label>
-        <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Mobile Number</span>
-          <input [class]="field" type="tel" [(ngModel)]="mobile" maxlength="15" aria-label="Mobile number" /></label>
+        <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">{{ 'COMMON.EMAIL' | translate }} *</span>
+          <input [class]="field" type="email" [(ngModel)]="email" placeholder="name@company.com" [attr.aria-label]="'COMMON.EMAIL' | translate" /></label>
+        <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">{{ 'USERS.MOBILE' | translate }}</span>
+          <input [class]="field" type="tel" [(ngModel)]="mobile" maxlength="15" [attr.aria-label]="'USERS.MOBILE' | translate" /></label>
         <div class="grid grid-cols-2 gap-3">
-          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Username</span>
-            <input [class]="field" [(ngModel)]="userName" placeholder="Email if empty" autocomplete="off" aria-label="Username" /></label>
-          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Password *</span>
-            <input [class]="field" type="password" [(ngModel)]="password" autocomplete="new-password" aria-label="Password" /></label>
+          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">{{ 'USERS.USERNAME' | translate }}</span>
+            <input [class]="field" [(ngModel)]="userName" [placeholder]="'TASKS.EMAIL_IF_EMPTY' | translate" autocomplete="off" [attr.aria-label]="'USERS.USERNAME' | translate" /></label>
+          <label class="block"><span class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">{{ 'AUTH.PASSWORD' | translate }} *</span>
+            <input [class]="field" type="password" [(ngModel)]="password" autocomplete="new-password" [attr.aria-label]="'AUTH.PASSWORD' | translate" /></label>
         </div>
-        <p class="text-xs text-slate-500">Role: <b>{{ role }}</b> at the current site. The operator also appears in Users.</p>
+        <p class="text-xs text-slate-500">{{ 'TASKS.OPERATOR_ROLE_NOTE' | translate:{ role: role } }}</p>
         @if (error()) {<p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-semibold text-red-700">{{ error() }}</p>}
         <div class="flex justify-end gap-2 pt-1">
-          <button type="button" class="h-10 cursor-pointer rounded-lg border border-slate-300 px-4 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="closed.emit()">Cancel</button>
-          <button type="button" class="h-10 cursor-pointer rounded-lg bg-amber-400 px-4 font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="saving()" (click)="save()">{{ saving() ? 'Saving…' : 'Create' }}</button>
+          <button type="button" class="h-10 cursor-pointer rounded-lg border border-slate-300 px-4 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800" (click)="closed.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
+          <button type="button" class="h-10 cursor-pointer rounded-lg bg-amber-400 px-4 font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50" [disabled]="saving()" (click)="save()">{{ (saving() ? 'COMMON.SAVING' : 'COMMON.CREATE') | translate }}</button>
         </div>
       </div>
     </app-modal>
@@ -48,6 +50,7 @@ const ROLE = 'Operator';
 export class NewOperatorComponent {
   private readonly repo = inject(AdminRepository);
   private readonly auth = inject(AuthService);
+  private readonly i18n = inject(LocalizationService);
   readonly field = FIELD;
   readonly role = ROLE;
   firstName = '';
@@ -66,10 +69,10 @@ export class NewOperatorComponent {
     const first = this.firstName.trim();
     const last = this.lastName.trim();
     const email = this.email.trim();
-    if (first.length < 2 || last.length < 2) return void this.error.set('Enter the first and last name (at least 2 letters each).');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void this.error.set('Enter a valid email address.');
-    if (this.mobile.trim() && !/^\+?\d{7,15}$/.test(this.mobile.trim())) return void this.error.set('Mobile number must be 7 to 15 digits.');
-    if (this.password.length < 6) return void this.error.set('Password must be at least 6 characters.');
+    if (first.length < 2 || last.length < 2) return void this.error.set(this.i18n.translate('TASKS.ERR_FIRST_LAST_NAME'));
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void this.error.set(this.i18n.translate('TASKS.ERR_VALID_EMAIL'));
+    if (this.mobile.trim() && !/^\+?\d{7,15}$/.test(this.mobile.trim())) return void this.error.set(this.i18n.translate('TASKS.ERR_MOBILE_DIGITS'));
+    if (this.password.length < 6) return void this.error.set(this.i18n.translate('TASKS.ERR_PASSWORD_MIN'));
     const siteId = this.auth.selectedSiteId();
     this.saving.set(true);
     this.error.set('');
@@ -96,7 +99,7 @@ export class NewOperatorComponent {
         },
         error: (err) => {
           this.saving.set(false);
-          this.error.set(this.repo.extractErrorMessage(err, 'The operator could not be created.'));
+          this.error.set(this.repo.extractErrorMessage(err, this.i18n.translate('TASKS.OPERATOR_CREATE_FAILED')));
         },
       });
   }

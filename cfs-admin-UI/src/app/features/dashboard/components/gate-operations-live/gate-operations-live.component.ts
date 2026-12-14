@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { RouterLink } from '@angular/router';
 import { GateLiveStageItem, GateTabInfo, NextTruckInfo } from 'shared/types/dashboard/dashboard.interface';
 import { GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
+import { TranslatePipe } from 'shared/pipes';
 
 @Component({
   selector: 'app-gate-operations-live',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './gate-operations-live.component.html',
   styleUrls: ['./gate-operations-live.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +39,7 @@ export class GateOperationsLiveComponent {
       return [
         {
           id: 'departure-out',
-          label: 'Departure',
+          label: 'GATE_EVENTS.COL_DEPARTURE',
           count: outTotal,
           percentage: 85,
           trendText: '10%',
@@ -48,7 +49,7 @@ export class GateOperationsLiveComponent {
         },
         {
           id: 'ocr-scan-out',
-          label: 'OCR Scan',
+          label: 'DASHBOARD.STAGE_OCR_SCAN',
           count: ocrOut,
           percentage: 75,
           trendText: '7%',
@@ -58,7 +59,7 @@ export class GateOperationsLiveComponent {
         },
         {
           id: 'verification-out',
-          label: 'Verification',
+          label: 'DASHBOARD.STAGE_VERIFICATION',
           count: ocrOut,
           percentage: 65,
           trendText: '4%',
@@ -74,7 +75,7 @@ export class GateOperationsLiveComponent {
     return [
       {
         id: 'arrived',
-        label: 'Arrived',
+        label: 'DASHBOARD.STAGE_ARRIVED',
         count: inTotal,
         percentage: 85,
         trendText: '12%',
@@ -84,7 +85,7 @@ export class GateOperationsLiveComponent {
       },
       {
         id: 'ocr-scan',
-        label: 'OCR Scan',
+        label: 'DASHBOARD.STAGE_OCR_SCAN',
         count: ocrIn,
         percentage: 75,
         trendText: '8%',
@@ -94,7 +95,7 @@ export class GateOperationsLiveComponent {
       },
       {
         id: 'verification',
-        label: 'Verification',
+        label: 'DASHBOARD.STAGE_VERIFICATION',
         count: ocrIn,
         percentage: 65,
         trendText: '5%',

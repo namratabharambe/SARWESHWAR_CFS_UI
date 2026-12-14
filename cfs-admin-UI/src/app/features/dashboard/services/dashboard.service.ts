@@ -19,10 +19,11 @@ import { DateRangeValue, presetRange } from 'shared/components/molecules/date-pi
 import { GateEventService } from 'shared/services/gate-event.service';
 import { TaskService } from 'shared/services/task.service';
 import { InventoryApiService, pick } from 'shared/services/inventory-api.service';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
+import { LocalizationService } from 'core/services/localization.service';
 import { AlertService } from 'shared/services/alert.service';
 import { VisitListItemDto, GateCountsResponse } from 'shared/types/gate-event/gate-event.interface';
-import { parseDwellSummary } from 'shared/utils/dwell-tiers';
+import { parseDwellSummary } from 'shared/utility/dwell-tiers';
 import {
   isCreatedToday,
   isVisitArrivalToday,
@@ -30,7 +31,7 @@ import {
   isVisitArrival,
   isVisitDeparture,
   parseAnyDate,
-} from 'shared/utils/date-filter.util';
+} from 'shared/utility/date-filter.util';
 
 export const DEFAULT_EXCEPTION_ALERTS: ExceptionAlertItem[] = [];
 
@@ -79,6 +80,7 @@ export class DashboardService {
   private readonly taskService = inject(TaskService, { optional: true });
   private readonly alertService = inject(AlertService, { optional: true });
   private readonly inventoryApi = inject(InventoryApiService, { optional: true });
+  private readonly i18n = inject(LocalizationService);
 
   /**
    * In-yard split from GET /inventory/summary `byCargo` (the same source as the Inventory page). The API only knows
@@ -325,14 +327,14 @@ export class DashboardService {
       // cards match the API; today (todayGateIn / todayGateOut) is on the second line. Without counts,
       // the loaded activity is used.
       live
-        ? { id: 'total-containers', label: 'Total Gate Events', value: fmt(rin + rout), trendText: this.rangeLabel(), iconType: 'containers', colorTheme: 'blue', route: '/gate-events' }
-        : { id: 'total-containers', label: 'Total Gate Events', value: fmt(api(c?.totalCount, c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.rangeGateIn() + this.rangeGateOut())), trendText: c?.todayGateIn != null || c?.todayGateOut != null ? `${fmt((c?.todayGateIn ?? 0) + (c?.todayGateOut ?? 0))} today` : 'Gate in + gate out', iconType: 'containers', colorTheme: 'blue', route: '/gate-events' },
-      { id: 'in-yard', label: 'In Yard', value: ys ? fmt(ys.inYard) : ds.inYard !== null ? fmt(ds.inYard) : '—', trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
-      { id: 'gate-in', label: 'Gate In', value: fmt(live ? rin : api(c?.totalGateIn, rin)), trendText: !live && c?.todayGateIn != null ? `${fmt(c.todayGateIn)} today` : gateIn.text, trendDirection: !live && c?.todayGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
-      { id: 'gate-out', label: 'Gate Out', value: fmt(live ? rout : api(c?.totalGateOut, rout)), trendText: !live && c?.todayGateOut != null ? `${fmt(c.todayGateOut)} today` : gateOut.text, trendDirection: !live && c?.todayGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
+        ? { id: 'total-containers', label: this.i18n.translate('DASHBOARD.TOTAL_GATE_EVENTS'), value: fmt(rin + rout), trendText: this.rangeLabel(), iconType: 'containers', colorTheme: 'blue', route: '/gate-events' }
+        : { id: 'total-containers', label: this.i18n.translate('DASHBOARD.TOTAL_GATE_EVENTS'), value: fmt(api(c?.totalCount, c?.totalGateIn != null || c?.totalGateOut != null ? (c?.totalGateIn ?? 0) + (c?.totalGateOut ?? 0) : this.rangeGateIn() + this.rangeGateOut())), trendText: c?.todayGateIn != null || c?.todayGateOut != null ? `${fmt((c?.todayGateIn ?? 0) + (c?.todayGateOut ?? 0))} today` : 'Gate in + gate out', iconType: 'containers', colorTheme: 'blue', route: '/gate-events' },
+      { id: 'in-yard', label: this.i18n.translate('STATUS.IN_YARD'), value: ys ? fmt(ys.inYard) : ds.inYard !== null ? fmt(ds.inYard) : '—', trendText: 'Gate In, no Gate Out yet', iconType: 'yard', colorTheme: 'green', route: '/inventory' },
+      { id: 'gate-in', label: this.i18n.translate('NAV.GATE_IN'), value: fmt(live ? rin : api(c?.totalGateIn, rin)), trendText: !live && c?.todayGateIn != null ? `${fmt(c.todayGateIn)} today` : gateIn.text, trendDirection: !live && c?.todayGateIn != null ? 'neutral' : gateIn.dir, iconType: 'truck-in', colorTheme: 'yellow', route: '/gate-events/in' },
+      { id: 'gate-out', label: this.i18n.translate('NAV.GATE_OUT'), value: fmt(live ? rout : api(c?.totalGateOut, rout)), trendText: !live && c?.todayGateOut != null ? `${fmt(c.todayGateOut)} today` : gateOut.text, trendDirection: !live && c?.todayGateOut != null ? 'neutral' : gateOut.dir, iconType: 'truck-out', colorTheme: 'sky', route: '/gate-events/out' },
       {
         id: 'avg-dwell',
-        label: 'Avg Dwell Time',
+        label: this.i18n.translate('DASHBOARD.AVG_DWELL_TIME'),
         value: ys?.avgDwell != null ? String(ys.avgDwell) : (ds.avgDwellValue ?? '—'),
         unit: ys?.avgDwell != null ? 'days' : ds.avgDwellValue !== null ? ds.avgDwellUnit : '',
         trendText: ys ? `${fmt(ys.inYard)} in yard` : ds.inYard !== null ? `${fmt(ds.inYard)} in yard` : '',
@@ -341,10 +343,10 @@ export class DashboardService {
         route: '/inventory',
       },
       typeof c?.activeAlert === 'number'
-        ? { id: 'alerts', label: 'Active Alerts', value: fmt(c.activeAlert), trendText: 'Open alerts', iconType: 'exception', colorTheme: 'red', route: '/alerts' }
+        ? { id: 'alerts', label: this.i18n.translate('DASHBOARD.ACTIVE_ALERTS'), value: fmt(c.activeAlert), trendText: 'Open alerts', iconType: 'exception', colorTheme: 'red', route: '/alerts' }
         : alerts > 0
-        ? { id: 'alerts', label: 'Active Alerts', value: fmt(alerts), trendText: 'Open alerts', iconType: 'exception', colorTheme: 'red', route: '/alerts' }
-        : { id: 'alerts', label: 'Active Alerts', value: fmt(DEMO_ACTIVE_ALERTS), trendText: '↓ 28% vs yesterday', trendDirection: 'positive', iconType: 'exception', colorTheme: 'red', route: '/alerts', demo: true },
+        ? { id: 'alerts', label: this.i18n.translate('DASHBOARD.ACTIVE_ALERTS'), value: fmt(alerts), trendText: 'Open alerts', iconType: 'exception', colorTheme: 'red', route: '/alerts' }
+        : { id: 'alerts', label: this.i18n.translate('DASHBOARD.ACTIVE_ALERTS'), value: fmt(DEMO_ACTIVE_ALERTS), trendText: '↓ 28% vs yesterday', trendDirection: 'positive', iconType: 'exception', colorTheme: 'red', route: '/alerts', demo: true },
     ];
   });
 

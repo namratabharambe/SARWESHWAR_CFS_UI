@@ -15,6 +15,8 @@ import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { YardMapService } from '../../yard-map.service';
 import { buildGateLayer } from '../../gate-layer';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 import {
   LocationMasterRecord,
   VertexCoordinate,
@@ -24,7 +26,7 @@ import {
 @Component({
   selector: 'app-location-edit',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, TranslatePipe],
   templateUrl: './location-edit.component.html',
   styleUrls: ['./location-edit.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +39,7 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
   public readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('locationLeafletMap');
   private map: L.Map | null = null;
   private readonly gates$ = inject(YardMapService).loadGates();
+  private readonly i18n = inject(LocalizationService);
   private polygonLayer: L.Polygon | null = null;
   private vertexMarkersLayer: L.LayerGroup | null = null;
 
@@ -529,7 +532,7 @@ export class LocationEditComponent implements AfterViewInit, OnDestroy {
       adjacentWest: this.adjacentWest(),
     };
 
-    this.toastMessage.set(`Approval requested for location ${updatedRecord.location}`);
+    this.toastMessage.set(this.i18n.translate('YARD.APPROVAL_REQUESTED', { location: updatedRecord.location }));
     setTimeout(() => {
       this.saved.emit(updatedRecord);
     }, 1200);

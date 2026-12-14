@@ -2,19 +2,19 @@
 <section class="flex flex-col gap-4 rounded-[14px] border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-[#111a2e]">
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3 min-w-0">
-      <button type="button" (click)="back.emit()" title="Back" aria-label="Back"
+      <button type="button" (click)="back.emit()" [title]="'COMMON.BACK' | translate" [attr.aria-label]="'COMMON.BACK' | translate"
         class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-brand hover:text-brand cursor-pointer dark:border-slate-700 dark:text-slate-300">←</button>
-      <h2 class="text-lg font-black text-[#0f2851] dark:text-white">Gate Camera Review &amp; Manual Correction</h2>
+      <h2 class="text-lg font-black text-[#0f2851] dark:text-white">{{ 'GATE_EVENTS.CAMERA_REVIEW_TITLE' | translate }}</h2>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <span class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">
-        {{ lane() }} · {{ direction() === 'out' ? 'Outbound' : 'Inbound' }}
+        {{ lane() }} · {{ (direction() === 'out' ? 'SHELL.TAB_OUTBOUND' : 'SHELL.TAB_INBOUND') | translate }}
       </span>
       <span class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">{{ capturedAt() }}</span>
       <button type="button" (click)="reset()" [disabled]="!changed()"
-        class="h-8 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">Reset</button>
+        class="h-8 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">{{ 'COMMON.RESET' | translate }}</button>
       <button type="submit" form="ocr-correction"
-        class="h-8 rounded-lg bg-brand-accent px-4 text-xs font-bold text-brand-navy hover:bg-brand-accent-dark cursor-pointer">Save Correction</button>
+        class="h-8 rounded-lg bg-brand-accent px-4 text-xs font-bold text-brand-navy hover:bg-brand-accent-dark cursor-pointer">{{ 'GATE_EVENTS.SAVE_CORRECTION' | translate }}</button>
     </div>
   </header>
 
@@ -49,21 +49,21 @@
         }
       </div>
       } @else {
-      <div class="flex aspect-[16/10] items-center justify-center rounded-xl bg-slate-50 text-xs text-slate-400 dark:bg-slate-800">No images captured</div>
+      <div class="flex aspect-[16/10] items-center justify-center rounded-xl bg-slate-50 text-xs text-slate-400 dark:bg-slate-800">{{ 'GATE_EVENTS.NO_IMAGES_CAPTURED' | translate }}</div>
       }
     </div>
 
     <!-- OCR & Manual Correction -->
     <form id="ocr-correction" class="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" (submit)="$event.preventDefault(); onSave()">
-      <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">OCR &amp; Manual Correction</h3>
+      <h3 class="text-sm font-bold text-[#0f2851] dark:text-white">{{ 'GATE_EVENTS.OCR_CORRECTION_HEADING' | translate }}</h3>
       @for (f of [
-        { key: 'container', label: 'Container No.', conf: conf().container },
-        { key: 'truck', label: 'Truck No.', conf: conf().truck },
-        { key: 'sizeType', label: 'Size / Type', conf: conf().size },
-        { key: 'seal', label: 'Seal No.', conf: conf().seal }
+        { key: 'container', label: 'TABLE.CONTAINER_NO', conf: conf().container },
+        { key: 'truck', label: 'TABLE.TRUCK_NO', conf: conf().truck },
+        { key: 'sizeType', label: 'GATE_EVENTS.COL_SIZE_TYPE', conf: conf().size },
+        { key: 'seal', label: 'GATE_EVENTS.SEAL_NO', conf: conf().seal }
       ]; track f.key) {
       <label class="grid grid-cols-[96px_1fr_52px] items-center gap-2 text-xs">
-        <span class="text-slate-500 dark:text-slate-400">{{ f.label }}</span>
+        <span class="text-slate-500 dark:text-slate-400">{{ f.label | translate }}</span>
         @if (f.key === 'sizeType') {
         <select [value]="form().sizeType" (change)="set('sizeType', $any($event.target).value)"
           class="h-9 rounded-lg border border-slate-200 bg-white px-2.5 font-mono font-semibold outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -71,13 +71,13 @@
         </select>
         } @else {
         <input type="text" [value]="$any(form())[f.key]" (input)="set($any(f.key), $any($event.target).value)"
-          [placeholder]="f.key === 'container' ? 'Not read' : ''"
+          [placeholder]="f.key === 'container' ? ('GATE_EVENTS.NOT_READ' | translate) : ''"
           class="h-9 rounded-lg border border-slate-200 bg-white px-2.5 font-mono font-semibold uppercase outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" />
         }
         @if (f.conf !== null) {
         <span class="rounded-md px-1.5 py-1 text-center text-[11px] font-bold" [class]="confClass(f.conf)">{{ f.conf }}%</span>
         } @else {
-        <span class="text-center text-[11px] text-slate-400" title="OCR confidence not available">—</span>
+        <span class="text-center text-[11px] text-slate-400" [title]="'GATE_EVENTS.CONF_UNAVAILABLE' | translate">—</span>
         }
       </label>
       }
@@ -85,12 +85,12 @@
       <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
         <input type="checkbox" [checked]="form().needsReview" (change)="set('needsReview', $any($event.target).checked)"
           class="h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand" />
-        Low Confidence – Needs Review
+        {{ 'GATE_EVENTS.LOW_CONF_NEEDS_REVIEW' | translate }}
       </label>
 
       <label class="flex flex-col gap-1 text-xs">
-        <span class="text-slate-500 dark:text-slate-400">Notes</span>
-        <textarea rows="3" placeholder="Add notes…" [value]="form().notes" (input)="set('notes', $any($event.target).value)"
+        <span class="text-slate-500 dark:text-slate-400">{{ 'CUSTOMS.NOTES_LABEL' | translate }}</span>
+        <textarea rows="3" [placeholder]="'GATE_EVENTS.ADD_NOTES_PLACEHOLDER' | translate" [value]="form().notes" (input)="set('notes', $any($event.target).value)"
           class="resize-none rounded-lg border border-slate-200 bg-white p-2.5 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"></textarea>
       </label>
 

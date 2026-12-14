@@ -19,7 +19,7 @@
             </svg>
           </span>
           <h2 class="text-xl sm:text-2xl font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
-            Dashboard
+            {{ 'ALERTS.DASHBOARD' | translate }}
           </h2>
         </div>
         <div class="flex-1 h-px bg-slate-200/90 dark:bg-slate-800"></div>
@@ -40,7 +40,7 @@
                 {{ kpis().critical }}
               </div>
               <div class="text-xs font-bold text-red-600 dark:text-red-400 mt-1">
-                Critical
+                {{ 'ALERTS.SEVERITY_CRITICAL' | translate }}
               </div>
               <div class="text-xs font-bold text-red-600 dark:text-red-400 mt-0.5 flex items-center gap-0.5">
                 {{ kpis().criticalTrend }}
@@ -64,7 +64,7 @@
                 {{ kpis().high }}
               </div>
               <div class="text-xs font-bold text-orange-600 dark:text-orange-400 mt-1">
-                High
+                {{ 'ALERTS.SEVERITY_HIGH' | translate }}
               </div>
               <div class="text-xs font-bold text-orange-600 dark:text-orange-400 mt-0.5 flex items-center gap-0.5">
                 {{ kpis().highTrend }}
@@ -90,7 +90,7 @@
                 {{ kpis().medium }}
               </div>
               <div class="text-xs font-bold text-amber-700 dark:text-amber-400 mt-1">
-                Medium
+                {{ 'ALERTS.SEVERITY_MEDIUM' | translate }}
               </div>
               <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-0.5">
                 {{ kpis().mediumTrend }}
@@ -114,7 +114,7 @@
                 {{ kpis().low }}
               </div>
               <div class="text-xs font-bold text-sky-700 dark:text-sky-400 mt-1">
-                Low
+                {{ 'ALERTS.SEVERITY_LOW' | translate }}
               </div>
               <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-0.5">
                 {{ kpis().lowTrend }}
@@ -141,7 +141,7 @@
                 {{ kpis().total | number }}
               </div>
               <div class="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1">
-                Total Alerts
+                {{ 'ALERTS.TOTAL_ALERTS' | translate }}
               </div>
               <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-0.5">
                 {{ kpis().totalTrend }}
@@ -162,14 +162,14 @@
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h2 class="text-base font-bold text-[#0d1e3a] dark:text-white">
-                By Source
+                {{ 'ALERTS.BY_SOURCE' | translate }}
               </h2>
               <button
                 type="button"
                 (click)="resetSourceFilter()"
                 class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
               >
-                Reset
+                {{ 'COMMON.RESET' | translate }}
               </button>
             </div>
 
@@ -177,9 +177,9 @@
               <!-- Donut SVG -->
               <div class="shrink-0 flex items-center justify-center">
                 <app-donut-chart
-                  [segments]="sourceSegments()"
+                  [segments]="translatedSourceSegments()"
                   centerValue="1,021"
-                  centerLabel="Alerts"
+                  [centerLabel]="'ALERTS.TITLE_ALERTS' | translate"
                   [size]="145"
                   [strokeWidth]="22"
                 />
@@ -191,7 +191,7 @@
                   <div class="flex items-center justify-between py-0.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded px-1 transition">
                     <div class="flex items-center gap-2 min-w-0">
                       <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.backgroundColor]="item.color"></span>
-                      <span class="font-medium text-slate-700 dark:text-slate-300 truncate">{{ item.label }}</span>
+                      <span class="font-medium text-slate-700 dark:text-slate-300 truncate">{{ item.label | translate }}</span>
                     </div>
                     <div class="flex items-center gap-4 text-slate-600 dark:text-slate-400 shrink-0">
                       <span class="text-slate-500 dark:text-slate-400">{{ item.percent }}%</span>
@@ -209,14 +209,14 @@
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h2 class="text-base font-bold text-[#0d1e3a] dark:text-white">
-                By Status
+                {{ 'ALERTS.BY_STATUS' | translate }}
               </h2>
               <button
                 type="button"
                 (click)="resetStatusFilter()"
                 class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
               >
-                Reset
+                {{ 'COMMON.RESET' | translate }}
               </button>
             </div>
 
@@ -224,9 +224,9 @@
               <!-- Donut SVG -->
               <div class="shrink-0 flex items-center justify-center">
                 <app-donut-chart
-                  [segments]="statusSegments()"
+                  [segments]="translatedStatusSegments()"
                   centerValue="1,021"
-                  centerLabel="Alerts"
+                  [centerLabel]="'ALERTS.TITLE_ALERTS' | translate"
                   [size]="145"
                   [strokeWidth]="22"
                 />
@@ -238,7 +238,7 @@
                   <div class="flex items-center justify-between py-0.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded px-1 transition">
                     <div class="flex items-center gap-2 min-w-0">
                       <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.backgroundColor]="item.color"></span>
-                      <span class="font-medium text-slate-700 dark:text-slate-300 truncate">{{ item.label }}</span>
+                      <span class="font-medium text-slate-700 dark:text-slate-300 truncate">{{ item.label | translate }}</span>
                     </div>
                     <div class="flex items-center gap-4 text-slate-600 dark:text-slate-400 shrink-0">
                       <span class="text-slate-500 dark:text-slate-400">{{ item.percent }}%</span>
@@ -256,14 +256,14 @@
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h2 class="text-base font-bold text-[#0d1e3a] dark:text-white">
-                SLA Compliance
+                {{ 'ALERTS.SLA_COMPLIANCE' | translate }}
               </h2>
               <button
                 type="button"
                 (click)="resetSlaFilter()"
                 class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
               >
-                Reset
+                {{ 'COMMON.RESET' | translate }}
               </button>
             </div>
 
@@ -271,9 +271,9 @@
               <!-- Donut SVG -->
               <div class="shrink-0 flex items-center justify-center">
                 <app-donut-chart
-                  [segments]="slaSegments()"
+                  [segments]="translatedSlaSegments()"
                   centerValue="78%"
-                  centerLabel="Within SLA"
+                  [centerLabel]="'ALERTS.WITHIN_SLA' | translate"
                   [size]="145"
                   [strokeWidth]="22"
                 />
@@ -285,7 +285,7 @@
                   <div class="flex items-center justify-between py-0.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded px-1 transition">
                     <div class="flex items-center gap-2 min-w-0">
                       <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.backgroundColor]="item.color"></span>
-                      <span class="font-medium text-slate-700 dark:text-slate-300 truncate">{{ item.label }}</span>
+                      <span class="font-medium text-slate-700 dark:text-slate-300 truncate">{{ item.label | translate }}</span>
                     </div>
                     <div class="flex items-center gap-4 text-slate-600 dark:text-slate-400 shrink-0">
                       <span class="font-bold text-[#0d1e3a] dark:text-white text-right">{{ item.percent }}%</span>

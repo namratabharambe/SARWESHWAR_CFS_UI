@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { ContainerAgingComponent } from '../container-aging/container-aging.component';
 import { DashboardService } from '../../services/dashboard.service';
+import { TranslatePipe } from 'shared/pipes';
 
 export interface InventorySlice {
   label: string;
@@ -20,7 +21,7 @@ export interface InventorySlice {
 @Component({
   selector: 'app-yard-capacity-utilization',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, ContainerAgingComponent],
+  imports: [DecimalPipe, RouterLink, ContainerAgingComponent, TranslatePipe],
   templateUrl: './yard-capacity-utilization.component.html',
   styleUrls: ['./yard-capacity-utilization.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,10 +42,10 @@ export class YardCapacityUtilizationComponent {
     const total = this.total() || 1;
     let offset = 0;
     const real = [
-      { label: 'Import', count: k.importCount, color: '#16aa69' },
-      { label: 'Export', count: k.exportCount, color: '#29a3e8' },
-      { label: 'Empty', count: k.emptyCount, color: '#94a3b8' },
-      { label: 'Hazardous', count: k.hazardousCount, color: '#d93025' },
+      { label: 'INVENTORY.IMPORT', count: k.importCount, color: '#16aa69' },
+      { label: 'INVENTORY.EXPORT', count: k.exportCount, color: '#29a3e8' },
+      { label: 'INVENTORY.EMPTY', count: k.emptyCount, color: '#94a3b8' },
+      { label: 'INVENTORY.HAZARDOUS', count: k.hazardousCount, color: '#d93025' },
     ].map((s) => {
       const dash = (s.count / total) * 100;
       const slice = { ...s, dash, offset: -offset };

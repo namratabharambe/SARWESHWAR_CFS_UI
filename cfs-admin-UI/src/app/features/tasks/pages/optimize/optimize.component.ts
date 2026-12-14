@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { TaskNotifier, ToastKind } from '../../task-notifier';
 import { PageHeaderComponent } from '../../dialogs/task-header';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { LocalizationService } from 'app/core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { TaskStore, apiError } from '../../task-store';
 import { Recommendation, TaskApi } from '../../task-api';
 
@@ -25,17 +27,21 @@ export const BASE: Factor[] = [
 ];
 
 /** A slot in the API's yardSlot order Block-Row-Bay-Tier: F-2-A-1 = Block F | Row 2 | Bay A | Tier 1 (tier optional). */
-export const slotDetail = (s: string) => {
+export const slotDetail = (s: string, i18n?: LocalizationService) => {
   const m = /^([A-Z0-9]+)-(\d+)-([A-Z])(?:-([A-Z0-9]+))?$/i.exec(s.trim());
   if (!m) return s;
   const [, block, row, bay, tier] = m;
-  return `Block ${block.toUpperCase()} | Row ${+row} | Bay ${bay.toUpperCase()}${tier ? ` | Tier ${tier.toUpperCase()}` : ''}`;
+  const b = i18n ? i18n.translate('TASKS.BLOCK_LABEL') : 'Block';
+  const r = i18n ? i18n.translate('TASKS.ROW_LABEL') : 'Row';
+  const ba = i18n ? i18n.translate('TASKS.BAY_LABEL') : 'Bay';
+  const t = i18n ? i18n.translate('TASKS.TIER_LABEL') : 'Tier';
+  return `${b} ${block.toUpperCase()} | ${r} ${+row} | ${ba} ${bay.toUpperCase()}${tier ? ` | ${t} ${tier.toUpperCase()}` : ''}`;
 };
 
 @Component({
   selector: 'app-optimize',
   standalone: true,
-  imports: [PageHeaderComponent, RouterLink],
+  imports: [PageHeaderComponent, RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -51,34 +57,34 @@ export const slotDetail = (s: string) => {
   ],
   template: `
     <div class="task-page flex flex-col gap-3">
-      <app-page-header title="Optimization Recommendation Panel" />
+      <app-page-header [title]="'TASKS.OPTIMIZE_TITLE' | translate" />
 
       <header class="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div class="mt-1 flex items-center gap-3 text-xl font-bold text-[#0f2851] dark:text-white">
-            Best Destination Slot <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-base">AI Recommended</span>
-            <a [routerLink]="['/tasks', id]" class="text-sm font-semibold text-blue-700 hover:underline">Task {{ id }}</a>
+            {{ 'TASKS.BEST_DEST_SLOT' | translate }} <span class="rounded-lg bg-amber-300 px-3 py-0.5 text-base">{{ 'TASKS.AI_RECOMMENDED' | translate }}</span>
+            <a [routerLink]="['/tasks', id]" class="text-sm font-semibold text-blue-700 hover:underline">{{ 'TASKS.TASK_PREFIX' | translate }} {{ id }}</a>
           </div>
         </div>
         <div class="flex gap-2">
           <button class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-            [disabled]="!task() || !slot() || task()!.dest === slot() || applying()" (click)="apply()">Apply to Task</button>
+            [disabled]="!task() || !slot() || task()!.dest === slot() || applying()" (click)="apply()">{{ 'TASKS.APPLY_TO_TASK' | translate }}</button>
           <button class="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60" [disabled]="running()" (click)="rerun()">
-            <span class="material-icons text-lg" [class.animate-spin]="running()">refresh</span> Re-run Optimization
+            <span class="material-icons text-lg" [class.animate-spin]="running()">refresh</span> {{ 'TASKS.RERUN_OPT' | translate }}
           </button>
         </div>
       </header>
 
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
         <section class="panel">
-          <h2 class="h">Location &amp; Suitability</h2>
-          <div class="text-sm text-slate-600 dark:text-slate-400">Location</div>
+          <h2 class="h">{{ 'TASKS.LOCATION_SUITABILITY' | translate }}</h2>
+          <div class="text-sm text-slate-600 dark:text-slate-400">{{ 'COMMON.LOCATION' | translate }}</div>
           <div class="text-3xl font-black text-slate-900 dark:text-white">{{ slot() || '—' }}</div>
           <div class="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <div class="flex items-center gap-3 border-b border-slate-200 pb-3 dark:border-slate-700">
               <span class="material-icons flex h-12 w-12 items-center justify-center rounded-full bg-sky-100 text-2xl text-amber-500">emoji_events</span>
               <div>
-                <div class="text-sm text-slate-700 dark:text-slate-300">Suitability Score</div>
+                <div class="text-sm text-slate-700 dark:text-slate-300">{{ 'TASKS.SUITABILITY_SCORE' | translate }}</div>
                 <div class="text-3xl font-black" [class]="total() >= 75 ? 'text-emerald-700' : 'text-amber-600'">{{ total() }}% <span class="text-2xl">{{ label() }}</span></div>
               </div>
             </div>
@@ -93,7 +99,7 @@ export const slotDetail = (s: string) => {
         </section>
 
         <section class="panel">
-          <h2 class="h border-b border-slate-200 pb-2 dark:border-slate-700">Scoring Breakdown</h2>
+          <h2 class="h border-b border-slate-200 pb-2 dark:border-slate-700">{{ 'TASKS.SCORING_BREAKDOWN' | translate }}</h2>
           @for (f of factors(); track f.label) {
             <div class="flex items-center gap-3 border-b border-slate-100 py-3 last:border-0 dark:border-slate-800">
               <span class="material-icons-outlined flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-xl text-emerald-700">{{ f.icon }}</span>
@@ -113,6 +119,7 @@ export class OptimizeComponent {
   private readonly notifier = inject(TaskNotifier);
   private readonly store = inject(TaskStore);
   private readonly api = inject(TaskApi);
+  private readonly i18n = inject(LocalizationService);
   readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   readonly task = computed(() => this.store.tasks().find((t) => t.id === this.id));
   readonly rowColors = ['#b45309', '#1d4ed8', '#b91c1c', '#0f766e', '#1d4ed8', '#7c2d12', '#1e3a8a', '#15803d', '#b91c1c', '#1d4ed8', '#9a3412', '#1e40af'];
@@ -120,7 +127,7 @@ export class OptimizeComponent {
   /** The recommendation behind the task's destination (GET /tasks/{id}/optimization), refreshed by Re-run. */
   readonly rec = signal<Recommendation | undefined>(undefined);
   readonly slot = computed(() => this.rec()?.suggested?.slot ?? this.task()?.dest ?? '');
-  readonly detail = computed(() => slotDetail(this.slot()));
+  readonly detail = computed(() => slotDetail(this.slot(), this.i18n));
   readonly tags = computed(() => this.rec()?.suggested?.tags ?? []);
   readonly factors = computed<Factor[]>(() =>
     (this.rec()?.suggested?.factors ?? []).map((f, i) => ({ icon: BASE[i]?.icon ?? 'tune', label: f.name, weight: f.weight, score: f.score, note: f.note })),
@@ -133,12 +140,12 @@ export class OptimizeComponent {
     const f = this.factors();
     return given || Math.round(f.reduce((s, x) => s + x.weight * x.score, 0) / (f.reduce((s, x) => s + x.weight, 0) || 1));
   });
-  readonly label = computed(() => this.rec()?.suggested?.label ?? (this.total() >= 90 ? 'Excellent' : this.total() >= 75 ? 'Good' : 'Fair'));
+  readonly label = computed(() => this.rec()?.suggested?.label ?? this.i18n.translate(this.total() >= 90 ? 'TASKS.SCORE_EXCELLENT' : this.total() >= 75 ? 'TASKS.SCORE_GOOD' : 'TASKS.SCORE_FAIR'));
 
   constructor() {
     this.api.optimization(this.id).subscribe({
       next: (r) => this.rec.set(r),
-      error: (err) => this.say(apiError(err, 'Unable to load the yard slot suggestions.'), 'error'),
+      error: (err) => this.say(apiError(err, this.i18n.translate('TASKS.OPT_LOAD_ERROR')), 'error'),
     });
   }
 
@@ -148,11 +155,11 @@ export class OptimizeComponent {
       next: (r) => {
         this.rec.set(r);
         this.running.set(false);
-        this.say(`Optimization completed (Score: ${this.total()}%)`);
+        this.say(`${this.i18n.translate('TASKS.OPT_COMPLETED')} (${this.i18n.translate('TASKS.SCORE_PREFIX')}: ${this.total()}%)`);
       },
       error: (err) => {
         this.running.set(false);
-        this.say(apiError(err, 'Yard slot suggestions could not be refreshed.'), 'error');
+        this.say(apiError(err, this.i18n.translate('TASKS.OPT_REFRESH_ERROR')), 'error');
       },
     });
   }
@@ -162,11 +169,11 @@ export class OptimizeComponent {
       next: () => {
         this.applying.set(false);
         this.store.refresh();
-        this.say(`Destination set to ${this.slot()}`);
+        this.say(`${this.i18n.translate('TASKS.DEST_SET_PREFIX')} ${this.slot()}`);
       },
       error: (err) => {
         this.applying.set(false);
-        this.say(apiError(err, 'The destination could not be applied.'), 'error');
+        this.say(apiError(err, this.i18n.translate('TASKS.DEST_APPLY_ERROR')), 'error');
       },
     });
   }

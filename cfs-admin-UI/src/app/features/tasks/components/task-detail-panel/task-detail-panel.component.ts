@@ -54,4 +54,40 @@ export class TaskDetailPanelComponent implements OnDestroy {
   public ngOnDestroy(): void {
     document.body.classList.remove('modal-open');
   }
+
+  public statusKey(status: string): string {
+    switch (status) {
+      case 'New': return 'TASKS.STATUS_NEW';
+      case 'Assigned': return 'TASKS.STATUS_ASSIGNED';
+      case 'In Progress': return 'TASKS.STATUS_IN_PROGRESS';
+      case 'Awaiting Confirmation': return 'TASKS.STATUS_AWAITING_CONFIRMATION';
+      case 'Completed': return 'TASKS.STATUS_COMPLETED';
+      case 'Exception': return 'TASKS.STATUS_EXCEPTION';
+      default: return status;
+    }
+  }
+
+  public typeKey(type: string): string {
+    switch (type) {
+      case 'Pickup': return 'TASKS.TYPE_PICKUP';
+      case 'Drop': return 'TASKS.TYPE_DROP';
+      case 'Import': return 'TASKS.TYPE_IMPORT';
+      case 'Export': return 'TASKS.TYPE_EXPORT';
+      case 'Yard Move': return 'TASKS.TYPE_YARD_MOVE';
+      case 'Stack': return 'TASKS.TYPE_STACK';
+      case 'Gate Out': return 'TASKS.TYPE_GATE_OUT';
+      case 'Inspection': return 'TASKS.TYPE_INSPECTION';
+      default: return type;
+    }
+  }
+
+  public priorityKey(priority: string): string {
+    switch (priority) {
+      case 'Critical': return 'COMMON.CRITICAL';
+      case 'High': return 'COMMON.HIGH';
+      case 'Medium': return 'COMMON.MEDIUM';
+      case 'Low': return 'COMMON.LOW';
+      default: return priority;
+    }
+  }
 }

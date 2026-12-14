@@ -3,9 +3,9 @@ import { BackButtonComponent } from 'shared/components/atoms/back-button/back-bu
 import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AdminRepository } from 'core/data/admin.repository';
-import { AuthService } from 'core/auth/auth.service';
-import { User, Site, Role } from 'core/models/admin.models';
+import { AdminRepository } from 'core/services/admin.repository';
+import { AuthService } from 'core/services/auth/auth.service';
+import { User, Site, Role } from 'shared/types/admin/admin.interface';
 import { RouterLink } from '@angular/router';
 import { StatusBadgeComponent } from 'shared/components/atoms/status-badge/status-badge.component';
 import { AvatarComponent } from 'shared/components/atoms/avatar/avatar.component';
@@ -15,6 +15,7 @@ import { DropdownComponent } from 'shared/components/molecules/dropdown/dropdown
 import { PaginationComponent } from 'shared/components/molecules/pagination/pagination.component';
 import { FocusInvalidFieldDirective, HighlightTextDirective } from 'shared/directives';
 import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'core/services/localization.service';
 
 export interface RoleDetail {
   id: string;
@@ -53,14 +54,15 @@ export class UsersComponent implements OnInit {
   private readonly repo = inject(AdminRepository);
   public readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly searchQuery = signal('');
   public readonly statusFilter = signal<'ALL' | 'Active' | 'Inactive'>('ALL');
-  public readonly statusFilterOptions = [
-    { value: 'ALL', label: 'All Statuses' },
-    { value: 'Active', label: 'Active' },
-    { value: 'Inactive', label: 'Inactive' },
-  ];
+  public readonly statusFilterOptions = computed(() => [
+    { value: 'ALL', label: this.i18n.translate('COMMON.ALL_STATUSES') },
+    { value: 'Active', label: this.i18n.translate('COMMON.ACTIVE') },
+    { value: 'Inactive', label: this.i18n.translate('COMMON.INACTIVE') },
+  ]);
   public readonly roleFilter = signal<string>('ALL');
   public readonly editingUser = signal<User | null | undefined>(undefined);
   public readonly isSaving = signal(false);
@@ -110,7 +112,7 @@ export class UsersComponent implements OnInit {
   });
 
   public readonly clientOptions = computed<SelectOption[]>(() => [
-    { label: 'No Client (Global / Enterprise)', value: '' },
+    { label: this.i18n.translate('USERS.NO_CLIENT_GLOBAL'), value: '' },
     ...this.repo.clients().map((c) => ({
       label: c.clientName ?? c.name,
       value: c.id,
@@ -168,10 +170,10 @@ export class UsersComponent implements OnInit {
     }));
   });
 
-  public readonly statusOptions: SelectOption[] = [
-    { label: 'Active', value: 'Active' },
-    { label: 'Inactive', value: 'Inactive' },
-  ];
+  public readonly statusOptions = computed<SelectOption[]>(() => [
+    { label: this.i18n.translate('COMMON.ACTIVE'), value: 'Active' },
+    { label: this.i18n.translate('COMMON.INACTIVE'), value: 'Inactive' },
+  ]);
 
   public readonly filteredUsers = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
@@ -555,7 +557,7 @@ export class UsersComponent implements OnInit {
         },
         error: (err) => {
           this.isSaving.set(false);
-          const errorMsg = this.repo.extractErrorMessage(err, 'Failed to save user. Please check your inputs.');
+          const errorMsg = this.repo.extractErrorMessage(err, this.i18n.translate('USERS.SAVE_FAILED'));
           this.modalError.set(errorMsg);
         },
       });
@@ -563,7 +565,7 @@ export class UsersComponent implements OnInit {
 
   public deleteUser(user: User): void {
     const name = `${user.firstName} ${user.lastName}`;
-    if (confirm(`Are you sure you want to delete user "${name}"?`)) {
+    if (confirm(this.i18n.translate('USERS.CONFIRM_DELETE', { name }))) {
       this.repo.deleteUser(user).subscribe();
     }
   }

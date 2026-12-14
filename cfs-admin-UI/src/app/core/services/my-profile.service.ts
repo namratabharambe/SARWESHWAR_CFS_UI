@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, catchError, of, tap } from 'rxjs';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { UserService } from 'shared/services/user.service';
 import { User } from 'shared/types/user/user.interface';
 

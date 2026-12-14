@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, effect, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LocalizationService } from 'core/services/localization.service';
+import { TranslatePipe } from 'shared/pipes';
 import { ContainerNoDirective } from 'shared/directives/container-no.directive';
 import { AddInventoryFormData, ContainerFullEmpty, ContainerYardStatus } from 'shared/types/inventory/inventory.interface';
 import { checkContainer, FULL_EMPTY, isoSizeType, SIZE_TYPES, tidyContainerNo, YARD_STATUSES } from '../../bulk/container-template';
@@ -22,7 +24,7 @@ const TIERS = ['', 'G', '1', '2', '3'];
 @Component({
   selector: 'app-container-form',
   standalone: true,
-  imports: [FormsModule, ContainerNoDirective],
+  imports: [FormsModule, ContainerNoDirective, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -46,65 +48,65 @@ const TIERS = ['', 'G', '1', '2', '3'];
 
       <!-- Container -->
       <section class="sec">
-        <p class="sec-title"><span class="material-icons-outlined text-sm">inventory_2</span>Container</p>
+        <p class="sec-title"><span class="material-icons-outlined text-sm">inventory_2</span>{{ 'INVENTORY.CONTAINER' | translate }}</p>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="sm:col-span-2">
-            <label class="lbl" for="cf-no">Container No <span class="req">*</span></label>
+            <label class="lbl" for="cf-no">{{ 'GATE_EVENTS.COL_CONTAINER' | translate }} <span class="req">*</span></label>
             <input id="cf-no" appContainerNo class="fld font-mono font-bold uppercase" [ngModel]="containerNo()" (ngModelChange)="containerNo.set($event)" placeholder="e.g. MSCU1234567" data-field="containerNo" />
             @if (mode() === 'edit' && changedNo()) {
-              <p class="hint">Was {{ initial()?.containerNo }}. The number changes on every screen once the backend supports it.</p>
+              <p class="hint">{{ 'INVENTORY.WAS_CONTAINER_NOTE' | translate:{ no: initial()?.containerNo } }}</p>
             } @else {
-              <p class="hint">4 letters + 7 digits</p>
+              <p class="hint">{{ 'INVENTORY.CONTAINER_FORMAT_HINT' | translate }}</p>
             }
           </div>
           <div>
-            <label class="lbl" for="cf-iso">ISO Code</label>
+            <label class="lbl" for="cf-iso">{{ 'GATE_EVENTS.ISO_CODE' | translate }}</label>
             <input id="cf-iso" class="fld font-mono uppercase" [ngModel]="isoCode()" (ngModelChange)="onIso($event)" placeholder="e.g. 45G1" maxlength="4" data-field="isoCode" />
-            <p class="hint">Fills Size/Type (22G1, 42G1, 45G1, 45R1)</p>
+            <p class="hint">{{ 'INVENTORY.ISO_CODE_HINT' | translate }}</p>
           </div>
           <div>
-            <label class="lbl" for="cf-size">Size / Type <span class="req">*</span></label>
+            <label class="lbl" for="cf-size">{{ 'GATE_EVENTS.COL_SIZE_TYPE' | translate }} <span class="req">*</span></label>
             <select id="cf-size" class="fld" [ngModel]="sizeType()" (ngModelChange)="sizeType.set($event)" data-field="sizeType">
-              <option value="">Select</option>
+              <option value="">{{ 'COMMON.SELECT' | translate }}</option>
               @for (s of sizeTypes; track s) {<option [value]="s">{{ s }}</option>}
             </select>
           </div>
           <div>
-            <label class="lbl" for="cf-line">Shipping Line <span class="req">*</span></label>
+            <label class="lbl" for="cf-line">{{ 'FILTER.LINE' | translate }} <span class="req">*</span></label>
             <input id="cf-line" class="fld uppercase" [ngModel]="line()" (ngModelChange)="line.set($event)" list="cf-lines" placeholder="e.g. MSK" data-field="line" />
             <datalist id="cf-lines">@for (l of lines; track l) {<option [value]="l"></option>}</datalist>
           </div>
           <div>
-            <label class="lbl" for="cf-fe">Full / Empty <span class="req">*</span></label>
+            <label class="lbl" for="cf-fe">{{ 'INVENTORY.FULL_EMPTY_SPACED' | translate }} <span class="req">*</span></label>
             <select id="cf-fe" class="fld" [ngModel]="fullEmpty()" (ngModelChange)="fullEmpty.set($event)" data-field="fullEmpty">
-              @for (f of fullEmptyOptions; track f) {<option [value]="f">{{ f === 'Full' ? 'Full (Laden)' : 'Empty' }}</option>}
+              @for (f of fullEmptyOptions; track f) {<option [value]="f">{{ (f === 'Full' ? 'INVENTORY.FULL_LADEN' : 'INVENTORY.EMPTY') | translate }}</option>}
             </select>
           </div>
           <label class="flex cursor-pointer items-center gap-2 pt-1 font-bold text-slate-700 dark:text-slate-300 sm:col-span-3">
             <input type="checkbox" class="h-4 w-4 rounded border-slate-300" [ngModel]="isHazardous()" (ngModelChange)="isHazardous.set($event)" data-field="isHazardous" />
-            Hazardous cargo (DG)
+            {{ 'INVENTORY.HAZARDOUS_CARGO_DG' | translate }}
           </label>
         </div>
       </section>
 
       <!-- Cargo & documents -->
       <section class="sec">
-        <p class="sec-title"><span class="material-icons-outlined text-sm">description</span>Cargo &amp; documents</p>
+        <p class="sec-title"><span class="material-icons-outlined text-sm">description</span>{{ 'INVENTORY.CARGO_AND_DOCUMENTS' | translate }}</p>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label class="lbl" for="cf-cust">Customer / CHA</label>
+            <label class="lbl" for="cf-cust">{{ 'INVENTORY.CUSTOMER_CHA' | translate }}</label>
             <input id="cf-cust" class="fld" [ngModel]="customerName()" (ngModelChange)="customerName.set($event)" placeholder="e.g. ABC Exports Pvt Ltd" data-field="customerName" />
           </div>
           <div>
-            <label class="lbl" for="cf-bkg">Booking / BL No</label>
+            <label class="lbl" for="cf-bkg">{{ 'INVENTORY.BOOKING_BL_NO' | translate }}</label>
             <input id="cf-bkg" class="fld font-mono" [ngModel]="bookingNo()" (ngModelChange)="bookingNo.set($event)" placeholder="e.g. BKG123456" data-field="bookingNo" />
           </div>
           <div>
-            <label class="lbl" for="cf-seal">Seal No</label>
+            <label class="lbl" for="cf-seal">{{ 'GATE_EVENTS.SEAL_NO_LABEL' | translate }}</label>
             <input id="cf-seal" class="fld font-mono" [ngModel]="sealNo()" (ngModelChange)="sealNo.set($event)" placeholder="e.g. SL998877" data-field="sealNo" />
           </div>
           <div>
-            <label class="lbl" for="cf-wt">Gross Weight (kg)</label>
+            <label class="lbl" for="cf-wt">{{ 'INVENTORY.GROSS_WEIGHT_KG' | translate }}</label>
             <input id="cf-wt" class="fld" type="number" min="0" [ngModel]="grossWeightKg()" (ngModelChange)="grossWeightKg.set($event)" placeholder="e.g. 24500" data-field="grossWeightKg" />
           </div>
         </div>
@@ -113,19 +115,19 @@ const TIERS = ['', 'G', '1', '2', '3'];
       <!-- Yard location: only when adding (moves have their own action) -->
       @if (mode() === 'add') {
         <section class="sec">
-          <p class="sec-title"><span class="material-icons-outlined text-sm">place</span>Yard location</p>
+          <p class="sec-title"><span class="material-icons-outlined text-sm">place</span>{{ 'TABLE.YARD_LOCATION' | translate }}</p>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div class="col-span-2 sm:col-span-1">
-              <label class="lbl" for="cf-ys">Yard Status</label>
+              <label class="lbl" for="cf-ys">{{ 'INVENTORY.YARD_STATUS' | translate }}</label>
               <select id="cf-ys" class="fld" [ngModel]="yardStatus()" (ngModelChange)="yardStatus.set($event)" data-field="yardStatus">
                 @for (y of yardStatuses; track y) {<option [value]="y">{{ y }}</option>}
               </select>
             </div>
-            <div><label class="lbl" for="cf-blk">Block</label><input id="cf-blk" class="fld font-mono uppercase" [ngModel]="block()" (ngModelChange)="block.set($event)" placeholder="A" data-field="block" /></div>
-            <div><label class="lbl" for="cf-row">Row</label><input id="cf-row" class="fld font-mono uppercase" [ngModel]="row()" (ngModelChange)="row.set($event)" placeholder="A" data-field="row" /></div>
-            <div><label class="lbl" for="cf-bay">Bay</label><input id="cf-bay" class="fld font-mono" [ngModel]="bay()" (ngModelChange)="bay.set($event)" placeholder="01" data-field="bay" /></div>
+            <div><label class="lbl" for="cf-blk">{{ 'FILTER.BLOCK' | translate }}</label><input id="cf-blk" class="fld font-mono uppercase" [ngModel]="block()" (ngModelChange)="block.set($event)" placeholder="A" data-field="block" /></div>
+            <div><label class="lbl" for="cf-row">{{ 'FILTER.ROW' | translate }}</label><input id="cf-row" class="fld font-mono uppercase" [ngModel]="row()" (ngModelChange)="row.set($event)" placeholder="A" data-field="row" /></div>
+            <div><label class="lbl" for="cf-bay">{{ 'FILTER.BAY' | translate }}</label><input id="cf-bay" class="fld font-mono" [ngModel]="bay()" (ngModelChange)="bay.set($event)" placeholder="01" data-field="bay" /></div>
             <div>
-              <label class="lbl" for="cf-tier">Tier</label>
+              <label class="lbl" for="cf-tier">{{ 'FILTER.TIER' | translate }}</label>
               <select id="cf-tier" class="fld" [ngModel]="tier()" (ngModelChange)="tier.set($event)" data-field="tier">
                 @for (t of tiers; track t) {<option [value]="t">{{ t || '—' }}</option>}
               </select>
@@ -136,14 +138,15 @@ const TIERS = ['', 'G', '1', '2', '3'];
 
       @if (mode() === 'edit') {
         <section class="sec">
-          <label class="lbl" for="cf-reason">Reason for change @if (changedNo()) {<span class="req">*</span>}</label>
-          <input id="cf-reason" class="fld" [ngModel]="reason()" (ngModelChange)="reason.set($event)" placeholder="e.g. OCR misread the container number" maxlength="200" data-field="reason" />
+          <label class="lbl" for="cf-reason">{{ 'INVENTORY.REASON_FOR_CHANGE' | translate }} @if (changedNo()) {<span class="req">*</span>}</label>
+          <input id="cf-reason" class="fld" [ngModel]="reason()" (ngModelChange)="reason.set($event)" [placeholder]="'INVENTORY.REASON_CHANGE_PLACEHOLDER' | translate" maxlength="200" data-field="reason" />
         </section>
       }
     </div>
   `,
 })
 export class ContainerFormComponent {
+  private readonly i18n = inject(LocalizationService);
   public readonly mode = input<'add' | 'edit'>('add');
   /** Values to start from (Edit: the container as it is). */
   public readonly initial = input<Partial<AddInventoryFormData> | null>(null);
@@ -234,7 +237,7 @@ export class ContainerFormComponent {
       grossWeightKg: this.grossWeightKg() == null ? '' : String(this.grossWeightKg()),
       isHazardous: this.isHazardous() ? 'Yes' : 'No',
     });
-    if (this.mode() === 'edit' && this.changedNo() && this.reason().trim().length < 3) errors.push('Give a reason for changing the container number');
+    if (this.mode() === 'edit' && this.changedNo() && this.reason().trim().length < 3) errors.push(this.i18n.translate('INVENTORY.REASON_CHANGE_REQUIRED'));
     if (!data || errors.length) {
       this.invalid.emit(errors.join('. ') + '.');
       return;

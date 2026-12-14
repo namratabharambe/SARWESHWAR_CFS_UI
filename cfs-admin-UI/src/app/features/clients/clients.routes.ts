@@ -1,9 +1,8 @@
 import { Routes } from '@angular/router';
-import { ClientsComponent } from './clients.component';
 
 export const CLIENTS_ROUTES: Routes = [
   {
     path: '',
-    component: ClientsComponent,
+    loadComponent: () => import('./clients.component').then((m) => m.ClientsComponent),
   },
 ];

@@ -11,10 +11,10 @@
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div>
       <h1 class="text-2xl sm:text-3xl font-extrabold text-[#0d1e3a] dark:text-white tracking-tight">
-        Device Health Alerts
+        {{ 'ALERTS.DEVICE_HEALTH_TITLE' | translate }}
       </h1>
       <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-        Monitor health status of all field devices
+        {{ 'ALERTS.DEVICE_HEALTH_SUB' | translate }}
       </p>
     </div>
 
@@ -28,7 +28,7 @@
           class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-1.5 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm cursor-pointer transition"
         >
           @for (s of siteOptions; track s) {
-            <option [value]="s">{{ s }}</option>
+            <option [value]="s">{{ optionKey(s) ? (optionKey(s) | translate) : s }}</option>
           }
         </select>
         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
@@ -46,7 +46,7 @@
           class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-1.5 pr-8 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm cursor-pointer transition"
         >
           @for (t of timeRangeOptions; track t) {
-            <option [value]="t">{{ t }}</option>
+            <option [value]="t">{{ optionKey(t) ? (optionKey(t) | translate) : t }}</option>
           }
         </select>
         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
@@ -70,7 +70,7 @@
           {{ kpis().critical }}
         </div>
         <div class="text-xs font-bold text-rose-600 dark:text-rose-400 mt-1">
-          Critical
+          {{ 'ALERTS.SEVERITY_CRITICAL' | translate }}
         </div>
         <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
           {{ kpis().criticalTrend }}
@@ -88,7 +88,7 @@
           {{ kpis().high }}
         </div>
         <div class="text-xs font-bold text-orange-600 dark:text-orange-400 mt-1">
-          High
+          {{ 'ALERTS.SEVERITY_HIGH' | translate }}
         </div>
         <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
           {{ kpis().highTrend }}
@@ -106,7 +106,7 @@
           {{ kpis().medium }}
         </div>
         <div class="text-xs font-bold text-amber-700 dark:text-amber-400 mt-1">
-          Medium
+          {{ 'ALERTS.SEVERITY_MEDIUM' | translate }}
         </div>
         <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
           {{ kpis().mediumTrend }}
@@ -124,7 +124,7 @@
           {{ kpis().low }}
         </div>
         <div class="text-xs font-bold text-sky-700 dark:text-sky-400 mt-1">
-          Low
+          {{ 'ALERTS.SEVERITY_LOW' | translate }}
         </div>
         <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
           {{ kpis().lowTrend }}
@@ -145,7 +145,7 @@
           {{ kpis().total }}
         </div>
         <div class="text-xs font-bold text-slate-700 dark:text-slate-300 mt-1">
-          Total Devices
+          {{ 'ALERTS.TOTAL_DEVICES' | translate }}
         </div>
         <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
           {{ kpis().totalTrend }}
@@ -168,7 +168,7 @@
           type="text"
           [ngModel]="searchQuery()"
           (ngModelChange)="searchQuery.set($event)"
-          placeholder="Search devices, device ID, site, or issue (e.g., camera offline)..."
+          [placeholder]="'ALERTS.SEARCH_DEVICES_PLACEHOLDER' | translate"
           class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs transition"
         />
       </div>
@@ -177,7 +177,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <!-- Device Type -->
         <div>
-          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">Device Type</label>
+          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">{{ 'ALERTS.DEVICE_TYPE' | translate }}</label>
           <div class="relative min-w-[140px]">
             <select
               [ngModel]="selectedDeviceType()"
@@ -185,7 +185,7 @@
               class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 pr-7 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
             >
               @for (opt of deviceTypeOptions; track opt) {
-                <option [value]="opt">{{ opt }}</option>
+                <option [value]="opt">{{ optionKey(opt) ? (optionKey(opt) | translate) : opt }}</option>
               }
             </select>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">
@@ -198,7 +198,7 @@
 
         <!-- Status -->
         <div>
-          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">Status</label>
+          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">{{ 'COMMON.STATUS' | translate }}</label>
           <div class="relative min-w-[130px]">
             <select
               [ngModel]="selectedStatus()"
@@ -206,7 +206,7 @@
               class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 pr-7 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
             >
               @for (opt of statusOptions; track opt) {
-                <option [value]="opt">{{ opt }}</option>
+                <option [value]="opt">{{ optionKey(opt) ? (optionKey(opt) | translate) : opt }}</option>
               }
             </select>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">
@@ -219,7 +219,7 @@
 
         <!-- Severity -->
         <div>
-          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">Severity</label>
+          <label class="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-0.5">{{ 'ALERTS.COL_SEVERITY' | translate }}</label>
           <div class="relative min-w-[130px]">
             <select
               [ngModel]="selectedSeverity()"
@@ -227,7 +227,7 @@
               class="w-full appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 pr-7 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
             >
               @for (opt of severityOptions; track opt) {
-                <option [value]="opt">{{ opt }}</option>
+                <option [value]="opt">{{ optionKey(opt) ? (optionKey(opt) | translate) : opt }}</option>
               }
             </select>
             <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">
@@ -245,7 +245,7 @@
             (click)="resetFilters()"
             class="text-xs font-bold text-blue-600 hover:underline px-2 cursor-pointer transition"
           >
-            Reset
+            {{ 'COMMON.RESET' | translate }}
           </button>
         </div>
       </div>
@@ -259,14 +259,14 @@
         <!-- Table Header -->
         <thead>
           <tr class="bg-[#f1f6fd] dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-extrabold select-none border-b border-slate-200/80 dark:border-slate-700">
-            <th class="py-3 px-4 whitespace-nowrap">Time</th>
-            <th class="py-3 px-4 whitespace-nowrap">Device Type</th>
-            <th class="py-3 px-4 whitespace-nowrap">Device / ID</th>
-            <th class="py-3 px-4 whitespace-nowrap min-w-[240px]">Issue / Details</th>
-            <th class="py-3 px-4 whitespace-nowrap">Severity</th>
-            <th class="py-3 px-4 whitespace-nowrap">Site</th>
-            <th class="py-3 px-4 whitespace-nowrap">Status</th>
-            <th class="py-3 px-4 whitespace-nowrap text-center">Actions</th>
+            <th class="py-3 px-4 whitespace-nowrap">{{ 'ALERTS.COL_TIME' | translate }}</th>
+            <th class="py-3 px-4 whitespace-nowrap">{{ 'ALERTS.DEVICE_TYPE' | translate }}</th>
+            <th class="py-3 px-4 whitespace-nowrap">{{ 'ALERTS.COL_DEVICE_ID' | translate }}</th>
+            <th class="py-3 px-4 whitespace-nowrap min-w-[240px]">{{ 'ALERTS.COL_ISSUE_DETAILS' | translate }}</th>
+            <th class="py-3 px-4 whitespace-nowrap">{{ 'ALERTS.COL_SEVERITY' | translate }}</th>
+            <th class="py-3 px-4 whitespace-nowrap">{{ 'COMMON.SITE' | translate }}</th>
+            <th class="py-3 px-4 whitespace-nowrap">{{ 'COMMON.STATUS' | translate }}</th>
+            <th class="py-3 px-4 whitespace-nowrap text-center">{{ 'COMMON.ACTIONS' | translate }}</th>
           </tr>
         </thead>
 
@@ -316,7 +316,7 @@
                     }
                   </div>
                   <span class="font-extrabold text-[#0d1e3a] dark:text-white">
-                    {{ item.deviceType }}
+                    {{ optionKey(item.deviceType) ? (optionKey(item.deviceType) | translate) : item.deviceType }}
                   </span>
                 </div>
               </td>
@@ -347,25 +347,25 @@
                   @case ('Critical') {
                     <span class="inline-flex items-center gap-1.5 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span>▲</span>
-                      <span>Critical</span>
+                      <span>{{ 'ALERTS.SEVERITY_CRITICAL' | translate }}</span>
                     </span>
                   }
                   @case ('High') {
                     <span class="inline-flex items-center gap-1.5 bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-400 border border-orange-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span>!</span>
-                      <span>High</span>
+                      <span>{{ 'ALERTS.SEVERITY_HIGH' | translate }}</span>
                     </span>
                   }
                   @case ('Medium') {
                     <span class="inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span>▲</span>
-                      <span>Medium</span>
+                      <span>{{ 'ALERTS.SEVERITY_MEDIUM' | translate }}</span>
                     </span>
                   }
                   @case ('Low') {
                     <span class="inline-flex items-center gap-1.5 bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400 border border-sky-200/80 font-bold text-[11px] px-2.5 py-0.5 rounded-full">
                       <span>i</span>
-                      <span>Low</span>
+                      <span>{{ 'ALERTS.SEVERITY_LOW' | translate }}</span>
                     </span>
                   }
                 }
@@ -387,25 +387,25 @@
                   @case ('Offline') {
                     <div class="inline-flex items-center gap-1.5 font-bold text-rose-600">
                       <span class="w-2 h-2 rounded-full bg-rose-600"></span>
-                      <span>Offline</span>
+                      <span>{{ 'ALERTS.STATUS_OFFLINE' | translate }}</span>
                     </div>
                   }
                   @case ('Disconnected') {
                     <div class="inline-flex items-center gap-1.5 font-bold text-amber-500 text-slate-900 dark:text-white">
                       <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-                      <span>Disconnected</span>
+                      <span>{{ 'ALERTS.STATUS_DISCONNECTED' | translate }}</span>
                     </div>
                   }
                   @case ('Degraded') {
                     <div class="inline-flex items-center gap-1.5 font-bold text-amber-500 text-slate-900 dark:text-white">
                       <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-                      <span>Degraded</span>
+                      <span>{{ 'ALERTS.STATUS_DEGRADED' | translate }}</span>
                     </div>
                   }
                   @case ('Online') {
                     <div class="inline-flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
                       <span class="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400"></span>
-                      <span>Online</span>
+                      <span>{{ 'ALERTS.STATUS_ONLINE' | translate }}</span>
                     </div>
                   }
                 }
@@ -418,14 +418,14 @@
                   (click)="investigate(item)"
                   class="px-4 py-1.5 rounded-xl border border-blue-500 text-blue-600 dark:text-blue-400 font-bold text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 transition shadow-xs cursor-pointer"
                 >
-                  Investigate
+                  {{ 'ALERTS.INVESTIGATE' | translate }}
                 </button>
               </td>
             </tr>
           } @empty {
             <tr>
               <td colspan="8" class="py-12 text-center text-slate-400 font-medium">
-                No device health alerts match your filter criteria.
+                {{ 'ALERTS.NO_DEVICE_HEALTH_FOUND' | translate }}
               </td>
             </tr>
           }
@@ -437,7 +437,7 @@
     <div class="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-semibold text-slate-600 dark:text-slate-400">
       <!-- Item Count Indicator -->
       <div>
-        Showing 1 – {{ filteredItems().length }} of 148 device health alerts
+        {{ 'COMMON.SHOWING' | translate }} 1 – {{ filteredItems().length }} {{ 'COMMON.OF' | translate }} 148 {{ 'ALERTS.DEVICE_HEALTH_ALERTS_LOWER' | translate }}
       </div>
 
       <!-- Stepper and Page Size -->
@@ -485,7 +485,7 @@
             class="appearance-none bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1 pr-7 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer hover:border-slate-300 focus:outline-none"
           >
             @for (s of pageSizeOptions; track s) {
-              <option [value]="s">{{ s }} / page</option>
+              <option [value]="s">{{ s }} / {{ 'COMMON.PAGE' | translate }}</option>
             }
           </select>
           <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-slate-400">

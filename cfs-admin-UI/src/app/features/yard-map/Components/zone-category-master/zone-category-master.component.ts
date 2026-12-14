@@ -19,6 +19,8 @@ import {
   PaginationComponent,
   SuccessNotificationModalComponent,
 } from 'shared/components/molecules';
+import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'app/core/services/localization.service';
 
 /** Unique record id (two saves in the same millisecond must not share one). */
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
@@ -26,7 +28,7 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric
 @Component({
   selector: 'app-zone-category-master',
   standalone: true,
-  imports: [CommonModule, FormsModule, PaginationComponent, DeleteConfirmationModalComponent, SuccessNotificationModalComponent, ZonePreviewMapComponent],
+  imports: [CommonModule, FormsModule, PaginationComponent, DeleteConfirmationModalComponent, SuccessNotificationModalComponent, ZonePreviewMapComponent, TranslatePipe],
   templateUrl: './zone-category-master.component.html',
   styleUrls: ['./zone-category-master.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +38,7 @@ export class ZoneCategoryMasterComponent {
 
   public readonly store = inject(ZoneStore);
   private readonly yard = inject(YardMapService);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly colorPresets = ZONE_COLOR_PRESETS;
 
@@ -255,14 +258,14 @@ export class ZoneCategoryMasterComponent {
 
   public saveZoneModal(): void {
     const name = this.modalZoneName().trim();
-    if (!this.modalCategory()) return this.formError.set('Pick a category (add one in Category Master first).');
-    if (!this.modalBlocks().length) return this.formError.set('Pick at least one block.');
-    if (!name) return this.formError.set('Enter a zone name.');
+    if (!this.modalCategory()) return this.formError.set(this.i18n.translate('YARD.PICK_CATEGORY_FIRST'));
+    if (!this.modalBlocks().length) return this.formError.set(this.i18n.translate('YARD.PICK_AT_LEAST_ONE_BLOCK'));
+    if (!name) return this.formError.set(this.i18n.translate('YARD.ENTER_ZONE_NAME'));
     const color = this.modalColorHex().trim();
-    if (this.modalShowColor() && !/^#[0-9a-f]{6}$/i.test(color)) return this.formError.set('Colour must be a hex value such as #1976D2.');
+    if (this.modalShowColor() && !/^#[0-9a-f]{6}$/i.test(color)) return this.formError.set(this.i18n.translate('YARD.COLOUR_HEX_ERROR'));
 
     const cat = this.categoriesList().find((c) => c.categoryName === this.modalCategory());
-    if (!cat) return this.formError.set('Pick a category (add one in Category Master first).');
+    if (!cat) return this.formError.set(this.i18n.translate('YARD.PICK_CATEGORY_FIRST'));
     if (this.saving()) return;
 
     const editing = this.store.zones().find((z) => z.id === this.editingZoneId());
@@ -283,7 +286,7 @@ export class ZoneCategoryMasterComponent {
     this.store.saveZone(rec).subscribe({
       next: (saved) => {
         this.saving.set(false);
-        this.showToast(editing ? `Zone ${saved.zoneId} updated` : `Zone ${saved.zoneId} created`);
+        this.showToast(this.i18n.translate(editing ? 'YARD.ZONE_UPDATED' : 'YARD.ZONE_CREATED', { id: saved.zoneId }));
         this.isZoneModalOpen.set(false);
       },
       error: (e: Error) => {
@@ -312,12 +315,12 @@ export class ZoneCategoryMasterComponent {
       next: () => {
         this.saving.set(false);
         this.zoneToDelete.set(null);
-        this.deleteSuccessItem.set({ name: zone.zoneId, type: 'Zone' });
+        this.deleteSuccessItem.set({ name: zone.zoneId, type: this.i18n.translate('YARD.ZONE_SINGLE') });
       },
       error: (e: Error) => {
         this.saving.set(false);
         this.zoneToDelete.set(null);
-        this.errorBanner.set(`Zone ${zone.zoneId} was not deleted: ${e.message}`);
+        this.errorBanner.set(this.i18n.translate('YARD.ZONE_NOT_DELETED', { id: zone.zoneId, error: e.message }));
       },
     });
   }
@@ -359,12 +362,12 @@ export class ZoneCategoryMasterComponent {
   public saveCategoryModal(): void {
     const name = this.modalCatName().trim();
     const code = this.modalCatCode().trim().toUpperCase();
-    if (!name) return this.formError.set('Enter a category name.');
-    if (!code) return this.formError.set('Enter a category code.');
-    if (!/^#[0-9a-f]{6}$/i.test(this.modalCatColor().trim())) return this.formError.set('Colour must be a hex value such as #1976D2.');
+    if (!name) return this.formError.set(this.i18n.translate('YARD.ENTER_CATEGORY_NAME'));
+    if (!code) return this.formError.set(this.i18n.translate('YARD.ENTER_CATEGORY_CODE'));
+    if (!/^#[0-9a-f]{6}$/i.test(this.modalCatColor().trim())) return this.formError.set(this.i18n.translate('YARD.COLOUR_HEX_ERROR'));
     const others = this.categoriesList().filter((c) => c.id !== this.editingCategoryId());
-    if (others.some((c) => c.categoryName.toLowerCase() === name.toLowerCase())) return this.formError.set(`A category named ${name} already exists.`);
-    if (others.some((c) => c.categoryCode === code)) return this.formError.set(`Code ${code} is already used.`);
+    if (others.some((c) => c.categoryName.toLowerCase() === name.toLowerCase())) return this.formError.set(this.i18n.translate('YARD.CATEGORY_NAME_EXISTS', { name }));
+    if (others.some((c) => c.categoryCode === code)) return this.formError.set(this.i18n.translate('YARD.CATEGORY_CODE_USED', { code }));
 
     if (this.saving()) return;
     const editing = this.categoriesList().find((c) => c.id === this.editingCategoryId());
@@ -382,7 +385,7 @@ export class ZoneCategoryMasterComponent {
     this.store.saveCategory(rec).subscribe({
       next: () => {
         this.saving.set(false);
-        this.showToast(editing ? `Category ${name} updated` : `Category ${name} added`);
+        this.showToast(this.i18n.translate(editing ? 'YARD.CATEGORY_UPDATED' : 'YARD.CATEGORY_ADDED', { name }));
         this.isCategoryModalOpen.set(false);
       },
       error: (e: Error) => {
@@ -398,7 +401,12 @@ export class ZoneCategoryMasterComponent {
     if (!cat) return;
     const used = this.zonesInCategory(cat.categoryName);
     if (used) {
-      this.showToast(`${cat.categoryName} is used by ${used} zone${used > 1 ? 's' : ''}; move or delete them first.`);
+      this.showToast(
+        this.i18n.translate(used > 1 ? 'YARD.CATEGORY_IN_USE_PLURAL' : 'YARD.CATEGORY_IN_USE_SINGULAR', {
+          name: cat.categoryName,
+          count: used,
+        })
+      );
       return;
     }
     this.categoryToDelete.set(cat);
@@ -417,12 +425,12 @@ export class ZoneCategoryMasterComponent {
       next: () => {
         this.saving.set(false);
         this.categoryToDelete.set(null);
-        this.deleteSuccessItem.set({ name: cat.categoryName, type: 'Category' });
+        this.deleteSuccessItem.set({ name: cat.categoryName, type: this.i18n.translate('YARD.CATEGORY_SINGLE') });
       },
       error: (e: Error) => {
         this.saving.set(false);
         this.categoryToDelete.set(null);
-        this.errorBanner.set(`Category ${cat.categoryName} was not deleted: ${e.message}`);
+        this.errorBanner.set(this.i18n.translate('YARD.CATEGORY_NOT_DELETED', { name: cat.categoryName, error: e.message }));
       },
     });
   }

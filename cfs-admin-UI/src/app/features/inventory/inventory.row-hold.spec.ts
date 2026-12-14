@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { AuthService } from 'core/auth/auth.service';
+import { AuthService } from 'core/services/auth/auth.service';
 import { InventoryService } from 'shared/services/inventory.service';
 import { toInventoryItem } from 'shared/services/inventory-api.service';
 import { InventoryStoreService } from './inventory-store.service';

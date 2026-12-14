@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { LocalizationService } from 'core/services/localization.service';
 import { ImageViewerComponent } from 'shared/components/molecules/image-viewer/image-viewer.component';
 import type { GateEventItem } from '../../gate-events.component';
 import { demoBookingNo, demoGatePass, laneFromDevice } from '../../gate-events.util';
 import { checkDeparture } from './departure-check';
+import { TranslatePipe } from 'shared/pipes';
 
 /**
  * Departure Gate Validation (PN120 board M09, screen 9) for one outbound event, laid out like Arrival Event Details:
@@ -12,11 +14,12 @@ import { checkDeparture } from './departure-check';
 @Component({
   selector: 'app-departure-validation',
   standalone: true,
-  imports: [RouterLink, ImageViewerComponent],
+  imports: [RouterLink, ImageViewerComponent, TranslatePipe],
   templateUrl: './departure-validation.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DepartureValidationComponent {
+  private readonly i18n = inject(LocalizationService);
   public readonly event = input.required<GateEventItem>();
 
   public readonly back = output<void>();
@@ -34,11 +37,11 @@ export class DepartureValidationComponent {
   public readonly expectedRows = computed(() => {
     const exp = this.check().expected;
     return [
-      { label: 'Container No.', value: exp.container || '—', demo: false },
-      { label: 'Truck No.', value: exp.truck || '—', demo: false },
-      { label: 'Size / Type', value: exp.sizeType ? `${exp.sizeType}${/^\d+$/.test(exp.sizeType) ? "'" : ''}` : this.event().size || '—', demo: false },
-      { label: 'Booking No.', value: demoBookingNo(this.visitId()), demo: true },
-      { label: 'Gate Pass No.', value: demoGatePass(this.visitId()), demo: true },
+      { label: this.i18n.translate('TABLE.CONTAINER_NO'), value: exp.container || '—', demo: false },
+      { label: this.i18n.translate('TABLE.TRUCK_NO'), value: exp.truck || '—', demo: false },
+      { label: this.i18n.translate('GATE_EVENTS.COL_SIZE_TYPE'), value: exp.sizeType ? `${exp.sizeType}${/^\d+$/.test(exp.sizeType) ? "'" : ''}` : this.event().size || '—', demo: false },
+      { label: this.i18n.translate('TASKS.BOOKING_NO'), value: demoBookingNo(this.visitId()), demo: true },
+      { label: this.i18n.translate('GATE_EVENTS.COL_GATE_PASS_NO'), value: demoGatePass(this.visitId()), demo: true },
     ];
   });
 }

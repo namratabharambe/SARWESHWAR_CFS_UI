@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
 import type { GateEventItem } from '../../gate-events.component';
 import { laneFromDevice } from '../../gate-events.util';
+import { TranslatePipe } from 'shared/pipes';
 
 export interface OcrCorrection {
   container: string;
@@ -22,7 +23,7 @@ const SIZE_TYPES = ["20' DRY", "20' HC", "20' RF", "40' DRY", "40' HC", "40' RF"
 @Component({
   selector: 'app-review-correction',
   standalone: true,
-  imports: [],
+  imports: [TranslatePipe],
   templateUrl: './review-correction.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, linkedSignal, untracked } from '@angular/core';
-import { AuthService } from 'core/auth/auth.service';
-import { legacyPrefsKeys, prefsUserKey, readPrefs, writePrefs } from 'shared/utils/user-prefs.util';
-import { DisplaySettingsSync } from 'shared/utils/display-settings-sync';
+import { AuthService } from 'core/services/auth/auth.service';
+import { legacyPrefsKeys, prefsUserKey, readPrefs, writePrefs } from 'shared/utility/user-prefs.util';
+import { DisplaySettingsSync } from 'shared/utility/display-settings-sync';
 
 /** Yard Map KPI cards that can be switched off in Yard Map > Settings > Display. */
 export const YARD_KPIS = [

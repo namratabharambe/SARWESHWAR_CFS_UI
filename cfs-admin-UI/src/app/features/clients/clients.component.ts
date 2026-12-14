@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AdminRepository } from 'core/data/admin.repository';
-import { Client } from 'core/models/admin.models';
+import { AdminRepository } from 'core/services/admin.repository';
+import { Client } from 'shared/types/admin/admin.interface';
 import { PageHeaderComponent } from 'shared/components/organisms/page-header/page-header.component';
 import { StatusBadgeComponent } from 'shared/components/atoms/status-badge/status-badge.component';
 import { ModalComponent } from 'shared/components/molecules/modal/modal.component';
@@ -11,6 +11,7 @@ import { PaginationComponent } from 'shared/components/molecules/pagination/pagi
 import { AvatarComponent } from 'shared/components/atoms/avatar/avatar.component';
 import { FocusInvalidFieldDirective, HighlightTextDirective } from 'shared/directives';
 import { TranslatePipe } from 'shared/pipes';
+import { LocalizationService } from 'core/services/localization.service';
 
 @Component({
   selector: 'app-clients',
@@ -34,14 +35,15 @@ import { TranslatePipe } from 'shared/pipes';
 })
 export class ClientsComponent {
   public readonly repo = inject(AdminRepository);
+  private readonly i18n = inject(LocalizationService);
 
   public readonly searchQuery = signal<string>('');
   public readonly statusFilter = signal<'ALL' | 'Active' | 'Inactive'>('ALL');
-  public readonly statusFilterOptions = [
-    { value: 'ALL', label: 'All Statuses' },
-    { value: 'Active', label: 'Active' },
-    { value: 'Inactive', label: 'Inactive' },
-  ];
+  public readonly statusFilterOptions = computed(() => [
+    { value: 'ALL', label: this.i18n.translate('COMMON.ALL_STATUSES') },
+    { value: 'Active', label: this.i18n.translate('COMMON.ACTIVE') },
+    { value: 'Inactive', label: this.i18n.translate('COMMON.INACTIVE') },
+  ]);
   public readonly editingClient = signal<Client | null | undefined>(undefined);
   public readonly isSaving = signal<boolean>(false);
   public readonly saveError = signal<string>('');
@@ -52,11 +54,11 @@ export class ClientsComponent {
   public readonly isUpdatingStatus = signal<boolean>(false);
   public readonly statusError = signal<string>('');
 
-  public readonly breadcrumbs = [
-    { label: 'Home', url: '/dashboard' },
-    { label: 'Admin', url: '/clients' },
-    { label: 'Client' },
-  ];
+  public readonly breadcrumbs = computed(() => [
+    { label: this.i18n.translate('BREADCRUMB.HOME'), url: '/dashboard' },
+    { label: this.i18n.translate('NAV.ADMIN'), url: '/clients' },
+    { label: this.i18n.translate('NAV.CLIENT') },
+  ]);
 
   public readonly form = new FormGroup({
     clientName: new FormControl('', {
@@ -151,7 +153,7 @@ export class ClientsComponent {
         },
         error: (err) => {
           this.isSaving.set(false);
-          this.saveError.set(this.repo.extractErrorMessage(err, 'Failed to save client organization.'));
+          this.saveError.set(this.repo.extractErrorMessage(err, this.i18n.translate('CLIENTS.SAVE_FAILED')));
         },
       });
   }
@@ -187,7 +189,7 @@ export class ClientsComponent {
         this.statusError.set(
           this.repo.extractErrorMessage(
             err,
-            `Failed to ${newActive ? 'activate' : 'deactivate'} client. Please try again.`,
+            this.i18n.translate(newActive ? 'CLIENTS.ACTIVATE_FAILED' : 'CLIENTS.DEACTIVATE_FAILED'),
           ),
         );
       },

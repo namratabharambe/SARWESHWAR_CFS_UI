@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { ComboComponent } from './task-combo';
 import { FormsModule } from '@angular/forms';
 import { NEW_ENTRY, TaskRef } from '../task-store';
+import { TranslatePipe } from 'shared/pipes';
 
 /** Shared card chrome for the Screen 11 dialogs. Callers wrap it in an overlay when used as a real modal. */
 const CARD =
@@ -16,22 +17,22 @@ const PRIMARY = 'rounded-md bg-amber-400 px-5 py-2 font-semibold text-slate-900 
 @Component({
   selector: 'app-assign-dialog',
   standalone: true,
-  imports: [FormsModule, ComboComponent, NewOperatorComponent],
+  imports: [FormsModule, ComboComponent, NewOperatorComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="${CARD}" role="dialog" [attr.aria-label]="count() ? 'Bulk Assign Tasks' : 'Reassign Task'">
-      <div class="${HEAD}">{{ count() ? 'Bulk Assign Tasks' : 'Reassign Task' }}
-        <button class="material-icons text-slate-600" (click)="closed.emit()" aria-label="Close">close</button></div>
+    <div class="${CARD}" role="dialog" [attr.aria-label]="(count() ? 'TASKS.BULK_ASSIGN_TASKS' : 'TASKS.REASSIGN_TASK') | translate">
+      <div class="${HEAD}">{{ (count() ? 'TASKS.BULK_ASSIGN_TASKS' : 'TASKS.REASSIGN_TASK') | translate }}
+        <button class="material-icons text-slate-600" (click)="closed.emit()" [attr.aria-label]="'COMMON.CLOSE' | translate">close</button></div>
       <div class="px-5 py-4">
         <div class="mb-1 flex justify-between text-slate-800 dark:text-slate-200">
-          <label>{{ count() ? 'Assign to Operator' : 'Select Operator' }}</label>
-          @if (count()) {<span>{{ count() }} Tasks Selected</span>}
+          <label>{{ (count() ? 'TASKS.ASSIGN_TO_OPERATOR' : 'TASKS.SELECT_OPERATOR') | translate }}</label>
+          @if (count()) {<span>{{ 'TASKS.COUNT_TASKS_SELECTED' | translate:{ count: count() } }}</span>}
         </div>
-        <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" placeholder="Type or select operator" createLabel="Create new operator…" (create)="newOperator()" inputClass="h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 dark:border-slate-600 dark:bg-[#0b1324] dark:text-slate-200" />
+        <app-combo [value]="operator" (valueChange)="onOperator($event)" [options]="operatorOptions()" [placeholder]="'TASKS.TYPE_OR_SELECT_OPERATOR' | translate" [createLabel]="'TASKS.CREATE_NEW_OPERATOR_EL' | translate" (create)="newOperator()" inputClass="h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 dark:border-slate-600 dark:bg-[#0b1324] dark:text-slate-200" />
       </div>
       <div class="${FOOT}">
-        <button class="${GHOST}" (click)="closed.emit()">Cancel</button>
-        <button class="${PRIMARY}" (click)="confirmed.emit(operator)" [disabled]="!operator">{{ count() ? 'Assign' : 'Reassign' }}</button>
+        <button class="${GHOST}" (click)="closed.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button class="${PRIMARY}" (click)="confirmed.emit(operator)" [disabled]="!operator">{{ (count() ? 'TASKS.ASSIGN' : 'TASKS.REASSIGN') | translate }}</button>
       </div>
     </div>
     @if (creatingOperator()) {<app-new-operator (closed)="creatingOperator.set(false)" (created)="operatorCreated($event)" />}
@@ -66,18 +67,19 @@ export class AssignDialogComponent {
 @Component({
   selector: 'app-cancel-dialog',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="${CARD}" role="alertdialog" aria-label="Cancel Task">
+    <div class="${CARD}" role="alertdialog" [attr.aria-label]="'TASKS.CANCEL_TASK_TITLE' | translate">
       <div class="${HEAD} !bg-red-100 dark:!bg-red-950/40">
-        <span class="flex items-center gap-2"><span class="material-icons text-red-600">error</span>Cancel Task</span>
-        <button class="material-icons text-slate-600" (click)="closed.emit()" aria-label="Close">close</button></div>
+        <span class="flex items-center gap-2"><span class="material-icons text-red-600">error</span>{{ 'TASKS.CANCEL_TASK_TITLE' | translate }}</span>
+        <button class="material-icons text-slate-600" (click)="closed.emit()" [attr.aria-label]="'COMMON.CLOSE' | translate">close</button></div>
       <div class="px-5 py-5 text-lg text-slate-800 dark:text-slate-200">
-        {{ count() > 1 ? 'Are you sure you want to cancel ' + count() + ' tasks?' : 'Are you sure you want to cancel this task?' }}<br />This action cannot be undone.
+        {{ count() > 1 ? ('TASKS.CONFIRM_CANCEL_MANY' | translate:{ count: count() }) : ('TASKS.CONFIRM_CANCEL_ONE' | translate) }}<br />{{ 'COMMON.CANNOT_UNDO' | translate }}
       </div>
       <div class="${FOOT}">
-        <button class="${GHOST}" (click)="closed.emit()">Cancel</button>
-        <button class="rounded-md bg-red-600 px-5 py-2 font-semibold text-white hover:bg-red-700" (click)="confirmed.emit()">Yes, Cancel</button>
+        <button class="${GHOST}" (click)="closed.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button class="rounded-md bg-red-600 px-5 py-2 font-semibold text-white hover:bg-red-700" (click)="confirmed.emit()">{{ 'TASKS.YES_CANCEL' | translate }}</button>
       </div>
     </div>
   `,
@@ -91,20 +93,21 @@ export class CancelDialogComponent {
 @Component({
   selector: 'app-hold-dialog',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="${CARD}" role="alertdialog" aria-label="Hold Blocked Warning">
+    <div class="${CARD}" role="alertdialog" [attr.aria-label]="'TASKS.HOLD_BLOCKED_WARNING' | translate">
       <div class="${HEAD}">
-        <span class="flex items-center gap-2"><span class="material-icons text-orange-500">warning</span>Hold Blocked Warning</span>
-        <button class="material-icons text-slate-600" (click)="closed.emit()" aria-label="Close">close</button></div>
+        <span class="flex items-center gap-2"><span class="material-icons text-orange-500">warning</span>{{ 'TASKS.HOLD_BLOCKED_WARNING' | translate }}</span>
+        <button class="material-icons text-slate-600" (click)="closed.emit()" [attr.aria-label]="'COMMON.CLOSE' | translate">close</button></div>
       <div class="px-5 py-4">
         <div class="rounded-lg border border-red-300 bg-red-100 p-3 text-red-800">
-          <div class="flex items-center gap-2 font-bold"><span class="material-icons text-red-600">warning</span>Container on HOLD</div>
-          Container {{ container() }} is HOLD ({{ hold() }}). Move not allowed without approval.
+          <div class="flex items-center gap-2 font-bold"><span class="material-icons text-red-600">warning</span>{{ 'TASKS.CONTAINER_ON_HOLD_HDR' | translate }}</div>
+          {{ 'TASKS.CONTAINER_HOLD_MSG' | translate:{ container: container(), hold: hold() } }}
         </div>
         <div class="mt-4 flex justify-end gap-3">
-          <button class="rounded-md border border-slate-500 px-4 py-2 font-medium hover:bg-slate-50 dark:hover:bg-slate-800" (click)="details.emit()">View Details</button>
-          <button class="rounded-md border border-slate-500 px-4 py-2 font-medium hover:bg-slate-50 dark:hover:bg-slate-800" (click)="approval.emit()">Request Approval</button>
+          <button class="rounded-md border border-slate-500 px-4 py-2 font-medium hover:bg-slate-50 dark:hover:bg-slate-800" (click)="details.emit()">{{ 'COMMON.VIEW_DETAILS' | translate }}</button>
+          <button class="rounded-md border border-slate-500 px-4 py-2 font-medium hover:bg-slate-50 dark:hover:bg-slate-800" (click)="approval.emit()">{{ 'YARD.REQUEST_APPROVAL' | translate }}</button>
         </div>
       </div>
     </div>
@@ -121,17 +124,18 @@ export class HoldDialogComponent {
 @Component({
   selector: 'app-optimize-dialog',
   standalone: true,
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="${CARD}" role="dialog" aria-label="Optimize Again">
-      <div class="${HEAD}">Optimize Again<button class="material-icons text-slate-600" (click)="closed.emit()" aria-label="Close">close</button></div>
+    <div class="${CARD}" role="dialog" [attr.aria-label]="'TASKS.OPTIMIZE_AGAIN' | translate">
+      <div class="${HEAD}">{{ 'TASKS.OPTIMIZE_AGAIN' | translate }}<button class="material-icons text-slate-600" (click)="closed.emit()" [attr.aria-label]="'COMMON.CLOSE' | translate">close</button></div>
       <div class="px-5 py-5 text-center text-lg text-slate-800 dark:text-slate-200">
         <span class="material-icons text-4xl text-slate-700 dark:text-slate-300">sync</span>
-        <p class="mt-2">Re-run optimization for this task?<br />This may update the destination location.</p>
+        <p class="mt-2">{{ 'TASKS.RERUN_OPT_CONFIRM' | translate }}<br />{{ 'TASKS.MAY_UPDATE_DEST' | translate }}</p>
       </div>
       <div class="${FOOT}">
-        <button class="${GHOST}" (click)="closed.emit()">Cancel</button>
-        <button class="${PRIMARY}" (click)="confirmed.emit()">Optimize</button>
+        <button class="${GHOST}" (click)="closed.emit()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button class="${PRIMARY}" (click)="confirmed.emit()">{{ 'TASKS.OPTIMIZE' | translate }}</button>
       </div>
     </div>
   `,

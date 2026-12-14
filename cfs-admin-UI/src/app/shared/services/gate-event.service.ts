@@ -1,7 +1,8 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { EMPTY, Observable, catchError, expand, finalize, forkJoin, from, map, mergeMap, of, reduce, shareReplay, switchMap, tap, toArray } from 'rxjs';
+import { EMPTY, Observable, catchError, expand, forkJoin, from, map, mergeMap, of, reduce, switchMap, toArray } from 'rxjs';
 import { BaseApiService } from 'shared/services/base-api.service';
+import { ServerStateClient, executeServerMutation } from 'shared/server-state';
 import { environment } from 'environment/environment';
 import {
   GateEventsResponse,
@@ -29,6 +30,7 @@ export function visitEventType(v?: string | null): 'Gate_In' | 'Gate_Out' | unde
 @Injectable({ providedIn: 'root' })
 export class GateEventService extends BaseApiService<GateEventsResponse, GateEventDetailDto, GateEventCaptureRequest> {
   private readonly gateBaseUrl: string;
+  private readonly serverState = inject(ServerStateClient, { optional: true }) ?? new ServerStateClient();
 
   public static getResolvedGateBaseUrl(): string {
     let url = String((environment as any).gateApiBaseUrl || 'https://api.smartyard.prosperinfotech.com/gate/api/v1')
@@ -50,12 +52,8 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     return 'gate/events';
   }
 
-  private readonly inFlightVisits = new Map<string, Observable<{ items: VisitListItemDto[]; totalCount: number }>>();
-  private readonly cachedVisits = new Map<string, { data: { items: VisitListItemDto[]; totalCount: number }; expiresAt: number }>();
-
   public clearVisitsCache(): void {
-    this.inFlightVisits.clear();
-    this.cachedVisits.clear();
+    this.serverState.invalidate('gate:');
   }
 
   /**
@@ -64,40 +62,26 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
    * so dashboard widgets and sub-services do not trigger duplicate network storms.
    */
   public getAllVisits(q: Omit<NonNullable<Parameters<GateEventService['getVisits']>[0]>, 'page' | 'pageSize'> = {}): Observable<{ items: VisitListItemDto[]; totalCount: number }> {
-    const key = JSON.stringify(q);
-    const cached = this.cachedVisits.get(key);
-    if (cached && cached.expiresAt > Date.now()) {
-      return of(cached.data);
-    }
-    const inFlight = this.inFlightVisits.get(key);
-    if (inFlight) {
-      return inFlight;
-    }
-
-    const obs = this.getVisits({ ...q, page: 1, pageSize: 200 }).pipe(
-      switchMap((res) => {
-        const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
-        const totalCount = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
-        if (!first.length || totalCount <= first.length) return of({ items: first, totalCount });
-        const size = first.length; // the server may cap the page size
-        const pages = Array.from({ length: Math.ceil(totalCount / size) - 1 }, (_, i) => i + 2);
-        return from(pages).pipe(
-          mergeMap((p) => this.getVisits({ ...q, page: p, pageSize: size }).pipe(map((r) => ({ p, items: r?.items ?? [] }))), 4),
-          toArray(),
-          map((rest) => ({ items: first.concat(...rest.sort((a, b) => a.p - b.p).map((r) => r.items)), totalCount })),
-        );
-      }),
-      tap((data) => {
-        this.cachedVisits.set(key, { data, expiresAt: Date.now() + 20_000 });
-      }),
-      finalize(() => {
-        this.inFlightVisits.delete(key);
-      }),
-      shareReplay({ bufferSize: 1, refCount: true }),
+    const key = `gate:allVisits:${JSON.stringify(q)}`;
+    return this.serverState.query(
+      key,
+      () =>
+        this.getVisits({ ...q, page: 1, pageSize: 200 }).pipe(
+          switchMap((res) => {
+            const first: VisitListItemDto[] = res?.items ?? (Array.isArray(res) ? (res as any) : []);
+            const totalCount = typeof res?.totalCount === 'number' ? res.totalCount : first.length;
+            if (!first.length || totalCount <= first.length) return of({ items: first, totalCount });
+            const size = first.length; // the server may cap the page size
+            const pages = Array.from({ length: Math.ceil(totalCount / size) - 1 }, (_, i) => i + 2);
+            return from(pages).pipe(
+              mergeMap((p) => this.getVisits({ ...q, page: p, pageSize: size }).pipe(map((r) => ({ p, items: r?.items ?? [] }))), 4),
+              toArray(),
+              map((rest) => ({ items: first.concat(...rest.sort((a, b) => a.p - b.p).map((r) => r.items)), totalCount })),
+            );
+          }),
+        ),
+      { ttlMs: 20_000 },
     );
-
-    this.inFlightVisits.set(key, obs);
-    return obs;
   }
 
   /**
@@ -222,7 +206,11 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
     const url = `${this.gateBaseUrl}/gate/visits/${encodeURIComponent(visitId)}`;
     const type = visitEventType(eventType);
     const params = type ? new HttpParams().set('EventType', type) : undefined;
-    return this.http.get<VisitListItemDto>(url, { headers, params }).pipe(catchError(() => of(null as any)));
+    return this.serverState.query(
+      `gate:visit:${effectiveSiteId}|${clientId}|${visitId}|${type ?? ''}`,
+      () => this.http.get<VisitListItemDto>(url, { headers, params }).pipe(catchError(() => of(null as any))),
+      { ttlMs: 0 },
+    );
   }
 
   public getGateEvents(options?: {
@@ -269,14 +257,20 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
   }
 
   public captureGateEvent(request: GateEventCaptureRequest): Observable<GateEventCaptureResponse> {
-    return this.http.post<GateEventCaptureResponse>(this.endpointUrl, request);
+    return executeServerMutation(this.serverState, this.http.post<GateEventCaptureResponse>(this.endpointUrl, request), {
+      invalidatePrefixes: ['gate:'],
+    });
   }
 
   /** PATCH /gate/visits/{visitId}: edit a gate event's container, size, truck, seal and notes (OCR Review & Correction). */
   public patchVisit(visitId: string, body: { ContainerNumber: string; Size: string; TruckNumber: string; SealNo?: string; Notes?: string }): Observable<unknown> {
     const ClientId =
       (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('cfs_selected_client_id') : '') || DEFAULT_FALLBACK_CLIENT_ID;
-    return this.http.patch(`${this.gateBaseUrl}/gate/visits/${encodeURIComponent(visitId)}`, { ClientId, ...body });
+    return executeServerMutation(
+      this.serverState,
+      this.http.patch(`${this.gateBaseUrl}/gate/visits/${encodeURIComponent(visitId)}`, { ClientId, ...body }),
+      { invalidatePrefixes: ['gate:'] },
+    );
   }
 
   /**
@@ -284,19 +278,24 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
    * Each item may be a string or an object; `direction` (IN / OUT) is kept when the API gives it.
    */
   public getReferenceList(kind: 'movement-types' | 'container-types'): Observable<{ code: string; label: string; direction?: string }[]> {
-    return this.http.get<any>(`${this.gateBaseUrl}/gate/reference/${kind}`).pipe(
-      map((res) => {
-        const r = res?.data ?? res?.result ?? res;
-        const list: any[] = Array.isArray(r) ? r : Array.isArray(r?.items) ? r.items : [];
-        return list
-          .map((x) => {
-            if (typeof x !== 'object' || x === null) return { code: String(x ?? ''), label: String(x ?? '') };
-            const code = String(x.code ?? x.value ?? x.name ?? x.id ?? '');
-            const dir = String(x.direction ?? x.eventType ?? '').toUpperCase();
-            return { code, label: String(x.label ?? x.name ?? x.description ?? code), direction: dir === 'IN' || dir === 'OUT' ? dir : undefined };
-          })
-          .filter((x) => x.code);
-      }),
+    return this.serverState.query(
+      `gate:ref:${kind}`,
+      () =>
+        this.http.get<any>(`${this.gateBaseUrl}/gate/reference/${kind}`).pipe(
+          map((res) => {
+            const r = res?.data ?? res?.result ?? res;
+            const list: any[] = Array.isArray(r) ? r : Array.isArray(r?.items) ? r.items : [];
+            return list
+              .map((x) => {
+                if (typeof x !== 'object' || x === null) return { code: String(x ?? ''), label: String(x ?? '') };
+                const code = String(x.code ?? x.value ?? x.name ?? x.id ?? '');
+                const dir = String(x.direction ?? x.eventType ?? '').toUpperCase();
+                return { code, label: String(x.label ?? x.name ?? x.description ?? code), direction: dir === 'IN' || dir === 'OUT' ? dir : undefined };
+              })
+              .filter((x) => x.code);
+          }),
+        ),
+      { ttlMs: 300_000 },
     );
   }
 
@@ -345,20 +344,25 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
    */
   public getCountsSeries(from: string, to: string, bucket: 'hour' | 'day', tz = 'Asia/Kolkata'): Observable<{ at: number; gateIn: number; gateOut: number; inYard: number | null }[]> {
     // tz: hour buckets start at :00 and day buckets at 00:00 in that zone (not UTC). Response: { bucket, items: [{ at, gateIn, gateOut, inYard }] }.
-    return this.http.get<any>(`${this.gateBaseUrl}/gate/counts/series`, { params: new HttpParams().set('from', from).set('to', to).set('bucket', bucket).set('tz', tz) }).pipe(
-      map((r) => {
-        const list: any[] = Array.isArray(r) ? r : (r?.items ?? r?.data ?? r?.series ?? r?.buckets ?? []);
-        const num = (v: any) => Number(v ?? 0) || 0;
-        return list
-          .map((x) => ({
-            at: new Date(x?.at ?? x?.bucket ?? x?.bucketStart ?? x?.time ?? x?.timestamp ?? x?.date ?? '').getTime(),
-            gateIn: num(x?.gateIn ?? x?.in ?? x?.gateInCount ?? x?.totalGateIn),
-            gateOut: num(x?.gateOut ?? x?.out ?? x?.gateOutCount ?? x?.totalGateOut),
-            // Containers in the yard at the END of the bucket; null when the API does not send it.
-            inYard: x?.inYard == null || isNaN(Number(x.inYard)) ? null : Number(x.inYard),
-          }))
-          .filter((p) => !isNaN(p.at));
-      }),
+    return this.serverState.query(
+      `gate:series:${bucket}|${tz}|${from}|${to}`,
+      () =>
+        this.http.get<any>(`${this.gateBaseUrl}/gate/counts/series`, { params: new HttpParams().set('from', from).set('to', to).set('bucket', bucket).set('tz', tz) }).pipe(
+          map((r) => {
+            const list: any[] = Array.isArray(r) ? r : (r?.items ?? r?.data ?? r?.series ?? r?.buckets ?? []);
+            const num = (v: any) => Number(v ?? 0) || 0;
+            return list
+              .map((x) => ({
+                at: new Date(x?.at ?? x?.bucket ?? x?.bucketStart ?? x?.time ?? x?.timestamp ?? x?.date ?? '').getTime(),
+                gateIn: num(x?.gateIn ?? x?.in ?? x?.gateInCount ?? x?.totalGateIn),
+                gateOut: num(x?.gateOut ?? x?.out ?? x?.gateOutCount ?? x?.totalGateOut),
+                // Containers in the yard at the END of the bucket; null when the API does not send it.
+                inYard: x?.inYard == null || isNaN(Number(x.inYard)) ? null : Number(x.inYard),
+              }))
+              .filter((p) => !isNaN(p.at));
+          }),
+        ),
+      { ttlMs: 0 },
     );
   }
 
@@ -407,12 +411,17 @@ export class GateEventService extends BaseApiService<GateEventsResponse, GateEve
 
     const url = `${this.gateBaseUrl}/gate/counts`;
     const reqOptions = params.keys().length > 0 ? { headers, params } : { headers };
-    return this.http.get<GateCountsResponse>(url, reqOptions).pipe(
-      map((res) => normalizeGateCounts(res)),
-      catchError((error) => {
-        console.warn('Failed to fetch gate counts from API, falling back to cached counts:', url, error);
-        return of(DEFAULT_FALLBACK_GATE_COUNTS);
-      }),
+    return this.serverState.query(
+      `gate:counts:${effectiveSiteId}|${effectiveClientId}|${from ?? ''}|${to ?? ''}`,
+      () =>
+        this.http.get<GateCountsResponse>(url, reqOptions).pipe(
+          map((res) => normalizeGateCounts(res)),
+          catchError((error) => {
+            console.warn('Failed to fetch gate counts from API, falling back to cached counts:', url, error);
+            return of(DEFAULT_FALLBACK_GATE_COUNTS);
+          }),
+        ),
+      { ttlMs: 0 },
     );
   }
 }

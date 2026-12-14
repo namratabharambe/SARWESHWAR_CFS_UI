@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { TranslatePipe } from 'shared/pipes';
 import { GateEventService } from 'shared/services/gate-event.service';
 import { YardMapService } from '../../yard-map.service';
 import { GateMasterRecord, toGateRecord } from './gate-master.models';
@@ -11,7 +12,7 @@ import { GateMasterRecord, toGateRecord } from './gate-master.models';
 @Component({
   selector: 'app-gate-master',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, TranslatePipe],
   templateUrl: './gate-master.component.html',
   styleUrls: ['./gate-master.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
