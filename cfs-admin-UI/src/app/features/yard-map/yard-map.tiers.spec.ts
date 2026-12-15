@@ -74,6 +74,24 @@ describe('yard map tiers', () => {
     expect(mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length).map((s) => [s.name, s.containerNumber])).toEqual([['F-2-A', 'BETU5738290']]);
   });
 
+  it('one container per slot and tier: a newer 40 ft drop on the same place replaces a stale one, never shown twice', () => {
+    const ev = (containerNo: string, location: string, at: number): DropLocation => ({
+      taskId: '', containerNo, cycle: '', location, taskType: 'YARD_EVENT', status: 'Completed', priority: '',
+      source: 'Yard event', equipmentId: '', operatorName: '', due: 0, createdAt: at, containerSize: '40',
+    });
+    svc.eventDrops.set([
+      ev('OLDU0000001', 'B-24-F-G', 1), // stale: its move away is no longer in the recent events
+      ev('NEWU0000002', 'B-24-F-G', 2), // now on the same 40 ft place, same tier
+      ev('OLDU0000003', 'F-2-A-1', 3),
+      ev('NEWU0000004', 'F-2-A-1', 4),
+    ]);
+    const onMap = mergeFortyFootSlots(svc.placedSlots()).filter((s) => s.tiers?.length);
+    expect(onMap.map((s) => [s.name, s.tiers!.map((t) => [t.tier, t.containerNo])]).sort()).toEqual([
+      ['B-24-F', [[0, 'NEWU0000002']]],
+      ['F-2-A', [[1, 'NEWU0000004']]],
+    ]);
+  });
+
   it('never invents container numbers and clears activeContainers/isOccupied flags from parking-spots', () => {
     const http = TestBed.inject(HttpTestingController);
     svc.loadParkingSpots().subscribe();

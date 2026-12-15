@@ -148,7 +148,10 @@ export function mergeFortyFootSlots(slots: ParkingSlot[]): ParkingSlot[] {
     const [a, b] = at.names.map((n) => byName.get(slotKey(n)));
     if (!a || !b || blockOf.has(a) || blockOf.has(b)) continue;
     const name = `${m[1].toUpperCase()}-${m[2]}-${m[3].toUpperCase()}`;
-    const tiers = [...(a.tiers ?? []), ...(b.tiers ?? []).filter((t) => !(a.tiers ?? []).some((x) => x.containerNo === t.containerNo && x.tier === t.tier))].sort((x, y) => x.tier - y.tier);
+    // Only this block's own 40 ft containers (a 40 ft of the neighbouring pair, e.g. B-26-F on B-25-F, is not in B-24-F),
+    // plus the 20 ft containers on its two halves.
+    const own = (t: import('./yard-map.models').SlotTier) => t.size === 20 || slotKey(t.location) === slotKey(name);
+    const tiers = [...(a.tiers ?? []).filter(own), ...(b.tiers ?? []).filter((t) => own(t) && !(a.tiers ?? []).some((x) => x.containerNo === t.containerNo && x.tier === t.tier))].sort((x, y) => x.tier - y.tier);
     blockOf.set(a, {
       ...a,
       id: `${a.id}+${b.id}`,
@@ -608,17 +611,37 @@ export class YardMapService {
       // Containers already in the yard first, in the order they were put down; drops still to happen go on top of them
       // (an old open task must not slide under containers that have since been placed).
       .sort((a, b) => Number(!/complet/i.test(a.d.status)) - Number(!/complet/i.test(b.d.status)) || (a.d.createdAt || 0) - (b.d.createdAt || 0));
-    const height = new Map<string, number>();
+    type Entry = import('./yard-map.models').SlotTier;
+    // Who holds each (20 ft slot, tier): one container only. A 40 ft container holds the same tier on both its slots.
+    const holder = new Map<string, { entry: Entry; keys: string[]; inYard: boolean }>();
+    const cell = (k: string, tier: number) => `${k}|${tier}`;
+    const heightOf = (k: string) => {
+      let h = -1;
+      for (const [c, v] of holder) if (c.startsWith(`${k}|`)) h = Math.max(h, v.entry.tier);
+      return h;
+    };
     for (const { d, at } of placements) {
       const keys = at.names.map((n) => slotKey(n).toLowerCase());
+      const inYard = /complet/i.test(d.status);
       // The tier given in the destination (A-1-A-2) wins; without one the container goes on the lowest free level:
       // G (ground) when the slot is empty, else the first free tier above the highest container.
-      const tier = at.tier ?? Math.max(-1, ...keys.map((k) => height.get(k) ?? -1)) + 1;
-      const entry = { tier, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: at.block };
+      const tier = at.tier ?? Math.max(-1, ...keys.map(heightOf)) + 1;
+      const entry: Entry = { tier, containerNo: d.containerNo, size: at.size, taskId: d.taskId, cycle: d.cycle, status: d.status, location: at.block };
+      // A newer in-yard container on a place another in-yard container held means that one has moved on (its later
+      // event is not in the recent list): drop the stale one from every slot it covered, so a 40 ft block never
+      // shows two containers on one tier. An open drop task never evicts a container that is really there.
       for (const k of keys) {
-        height.set(k, Math.max(height.get(k) ?? -1, tier));
-        byName.set(k, [...(byName.get(k) ?? []), entry]);
+        const prev = holder.get(cell(k, tier));
+        if (!prev) continue;
+        if (!inYard && prev.inYard) continue;
+        for (const pk of prev.keys) if (holder.get(cell(pk, prev.entry.tier)) === prev) holder.delete(cell(pk, prev.entry.tier));
       }
+      const held = { entry, keys, inYard };
+      for (const k of keys) holder.set(cell(k, tier), held);
+    }
+    for (const [c, { entry }] of holder) {
+      const k = c.slice(0, c.lastIndexOf('|'));
+      byName.set(k, [...(byName.get(k) ?? []), entry]);
     }
     if (!byName.size) return base;
     return base.map((s) => {
