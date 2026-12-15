@@ -164,13 +164,15 @@ export class CustomsHoldService {
   }
 
   /** Loads a page of holds (the given changes on top of the current query; a new filter goes back to page 1). */
-  public load(change: Partial<HoldQuery> = {}): void {
+  public load(change: Partial<HoldQuery> = {}, quiet = false): void {
     const filterChanged = Object.keys(change).some((k) => k !== 'page');
     const q = { ...this.query(), ...change, ...(filterChanged && change.page === undefined ? { page: 1 } : {}) };
     this.query.set(q);
     const n = ++this.seq;
-    this.loading.set(true);
-    this.error.set('');
+    if (!quiet) {
+      this.loading.set(true); // quiet (live refresh): the list stays on screen while the new page loads
+      this.error.set('');
+    }
     this.list(q).subscribe({
       next: (r) => {
         if (n !== this.seq) return;
@@ -180,6 +182,8 @@ export class CustomsHoldService {
       },
       error: (e) => {
         if (n !== this.seq) return;
+        this.loading.set(false);
+        if (quiet) return; // a failed live refresh keeps what is shown
         this.holds.set([]);
         this.total.set(0);
         this.loading.set(false);

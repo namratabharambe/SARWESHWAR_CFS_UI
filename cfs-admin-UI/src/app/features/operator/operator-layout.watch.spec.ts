@@ -6,6 +6,10 @@ import { vi } from 'vitest';
 import { TaskRealtimeEvents } from 'app/features/tasks/task-realtime-events';
 import { OperatorLayoutComponent } from './operator-layout.component';
 
+// Signed in: live refreshes (LiveRefreshService) run only with a session.
+beforeEach(() => sessionStorage.setItem('cfs_admin_token', 'test'));
+afterEach(() => sessionStorage.removeItem('cfs_admin_token'));
+
 describe('Stacker Operator: no timed task calls', () => {
   it('never re-asks GET /tasks on a timer (the backend keeps the status; the list loads once)', async () => {
     vi.useFakeTimers();
@@ -29,7 +33,7 @@ describe('Stacker Operator: no timed task calls', () => {
     http.match(() => true).forEach((r) => r.flush({ items: [], totalCount: 0 }));
 
     bus.publish(bus.reset(), { taskId: 'TSK-99', status: 'ASSIGNED' });
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(500); // live refreshes are batched for 400 ms
 
     const reloaded = http.match((q) => /\/tasks$/.test(q.url));
     expect(reloaded.length).toBe(2); // all + latest quiet reload

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { LiveRefreshService } from 'core/services/live-refresh.service';
 import { FormsModule } from '@angular/forms';
 import { ContainerNoDirective, cleanContainerNo } from 'shared/directives/container-no.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -138,6 +139,14 @@ export class CustomsHoldsComponent implements OnInit {
   public readonly alreadyHeld = computed(() => this.validNo() && this.heldTypes().some((t) => t.toLowerCase() === this.type().toLowerCase()));
   public readonly saving = signal(false);
   public readonly formError = signal('');
+
+  /** Live data: new holds and releases show without a Refresh click (saves, every 30 s while visible). */
+  private readonly live = inject(LiveRefreshService)
+    .watch()
+    .subscribe(() => {
+      this.store.load({}, true);
+      this.store.loadSummary();
+    });
 
   public ngOnInit(): void {
     this.store.load({ status: 'Active', search: undefined, page: 1 });

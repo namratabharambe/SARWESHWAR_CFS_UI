@@ -56,6 +56,7 @@ export class TierElevationComponent {
   readonly slot = input('');
 
   constructor() {
+    this.yard.watchLive?.(); // live data: reloads when containers are placed / moved, no Refresh click
     if (this.yard.loadEventDrops) {
       this.yard.loadEventDrops();
     } else {

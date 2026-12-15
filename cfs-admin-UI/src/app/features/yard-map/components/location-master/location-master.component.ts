@@ -294,6 +294,7 @@ export class LocationMasterComponent {
   });
 
   constructor() {
+    this.yardService.watchLive?.(); // live data: reloads when containers are placed / moved, no Refresh click
     if (this.yardService.loadEventDrops) {
       this.yardService.loadEventDrops();
     } else {

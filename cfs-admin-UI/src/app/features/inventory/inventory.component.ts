@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { LiveRefreshService } from 'core/services/live-refresh.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { LocalizationService } from 'core/services/localization.service';
 import { AuthService } from 'core/services/auth/auth.service';
@@ -101,6 +102,14 @@ export class InventoryComponent {
         if (first) (first = false), inv.loadOverview();
       });
     });
+    // Live data: the KPI cards and this table page reload quietly (saves, task / gate activity, every 30 s).
+    inject(LiveRefreshService)
+      .watch()
+      .subscribe(() => {
+        if (!inv.serverPaged()) return; // the every-container view reloads on Refresh only (many pages)
+        inv.loadOverview(true);
+        inv.loadPage(true, true);
+      });
     // Close the open row menu on an outside click, any scroll or a resize, since it no longer moves with its row.
     const close = () => this.rowMenu() && this.rowMenu.set('');
     document.addEventListener('scroll', close, true);

@@ -147,7 +147,10 @@ export class DashboardService {
    */
   public readonly yardSummary = signal<{ inYard: number; avgDwell: number | null; importCount: number; exportCount: number; emptyCount: number; hazardousCount: number; total: number } | null>(null);
   private yardSub?: Subscription;
+  /** Bumped by a live refresh (Dashboard): the range charts and the yard summary load again. */
+  public readonly liveTick = signal(0);
   private readonly loadYard = effect(() => {
+    this.liveTick();
     const at = Math.min(this.rangeBounds().end, Date.now());
     const api = this.inventoryApi;
     if (!api || !this.seriesOn()) return;
@@ -178,6 +181,7 @@ export class DashboardService {
   /** Set by loadGateActivities: other pages that inject this service (Inventory) do not load the series. */
   private readonly seriesOn = signal(false);
   private readonly loadSeries = effect(() => {
+    this.liveTick();
     const { start, end } = this.rangeBounds();
     const gs = this.gateEventService;
     if (!gs || !this.seriesOn()) return;

@@ -164,11 +164,12 @@ export class InventoryService {
   private allCache: { key: string; rows: ContainerInventoryItem[] } | null = null;
 
   /** One table page. `force` (Refresh) asks the server again instead of reusing the loaded rows. */
-  public loadPage(force = false): void {
+  public loadPage(force = false, quiet = false): void {
     if (force) this.allCache = null;
-    if (this.eventMode() || this.sortsAll()) return this.loadAllPage();
+    if (this.eventMode() || this.sortsAll()) return this.loadAllPage(quiet);
     this.pageSub?.unsubscribe();
-    this.pageLoading.set(true);
+    // quiet (live refresh): the rows stay on screen until the new ones arrive, no spinner.
+    if (!quiet) this.pageLoading.set(true);
     this.pageSub = this.api.records(this.tableQuery()).subscribe({
       next: (r) => {
         // The rows exactly as the server pages them, so every page is full and the total matches.
@@ -176,7 +177,7 @@ export class InventoryService {
         this.pageLoading.set(false);
       },
       error: () => {
-        this.serverPage.set({ items: [], total: 0 });
+        if (!quiet) this.serverPage.set({ items: [], total: 0 });
         this.pageLoading.set(false);
       },
     });
@@ -221,7 +222,7 @@ export class InventoryService {
    * equals its gate-out time is a gate-out with no gate-in, so it is not a Gate In row); else every container record.
    * ponytail: loads every row (pages of 100, at most 100 pages); ask the API for sort on every column if lists get large.
    */
-  private loadAllPage(): void {
+  private loadAllPage(quiet = false): void {
     const q = { ...this.tableQuery() };
     delete q['page'];
     delete q['pageSize'];
@@ -236,7 +237,7 @@ export class InventoryService {
     };
     if (this.allCache?.key === key) return show(this.allCache.rows);
     this.pageSub?.unsubscribe();
-    this.pageLoading.set(true);
+    if (!quiet) this.pageLoading.set(true);
     const every = (query: Record<string, any>): Observable<ContainerInventoryItem[]> =>
       this.api.records({ ...query, page: 1, pageSize: 100 }).pipe(
         mergeMap((first) => {
@@ -531,12 +532,12 @@ export class InventoryService {
    * KPI cards only: GET /inventory/summary and GET /gate/counts (two small calls). The Inventory page calls this on
    * open; its table pages itself (page N of 10), so no full container list is needed for it.
    */
-  public loadOverview(): void {
+  public loadOverview(quiet = false): void {
     if (!LIVE_DATA_ENABLED) return;
     const seq = ++this.overviewSeq;
     const siteId = this.authService.getActiveSiteId() || undefined;
     const clientId = this.authService.getActiveClientId() || undefined;
-    this.summary.set(null);
+    if (!quiet) this.summary.set(null); // quiet (live refresh): the KPI cards keep their numbers until the new ones arrive
     this.api.summary(this.fromDate(), this.toDate()).subscribe({ next: (s) => seq === this.overviewSeq && this.summary.set(s), error: () => {} });
     this.api.counts().subscribe({ next: (c) => seq === this.overviewSeq && this.counts.set(c), error: () => {} });
     // Fetch database gate counts directly from GET /gate/counts

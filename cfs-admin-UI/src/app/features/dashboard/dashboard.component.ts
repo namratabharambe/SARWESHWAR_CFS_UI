@@ -17,6 +17,7 @@ import { CustomsHold, CustomsHoldService } from '../customs/customs-hold.service
 import { fmtWhen, heldFor } from '../customs/customs-holds.component';
 import { TranslatePipe } from 'shared/pipes';
 import { LocalizationService } from 'core/services/localization.service';
+import { LiveRefreshService } from 'core/services/live-refresh.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -78,6 +79,7 @@ export class DashboardComponent {
     effect(() => {
       if (!this.auth.isCustomsOfficer()) return;
       this.auth.selectedSiteId();
+      this.dashboardService.liveTick();
       untracked(() => {
         this.customsHolds.loadSummary();
         this.customsHolds.list({ status: 'Active', sort: 'createdDesc', page: 1, pageSize: 4 }).subscribe({
@@ -99,6 +101,13 @@ export class DashboardComponent {
       const clientId = this.auth.selectedClientId();
       untracked(() => this.dashboardService.loadGateActivities(siteId, clientId));
     });
+    // Live data: gate counts, activity and the yard summary reload on their own (saves, task events, every 30 s).
+    inject(LiveRefreshService)
+      .watch()
+      .subscribe(() => {
+        this.dashboardService.loadGateActivities(this.auth.selectedSiteId(), this.auth.selectedClientId());
+        this.dashboardService.liveTick.update((n) => n + 1);
+      });
     inject(DestroyRef).onDestroy(() => {
       this.dashboardService.stopGateActivities();
       this.inventoryService.stopLoading();

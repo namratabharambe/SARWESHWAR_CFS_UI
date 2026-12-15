@@ -722,6 +722,8 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   constructor() {
+    // Live data: containers placed / moved elsewhere show without a Refresh click (saves, task events, every 30 s).
+    this.yardService.watchLive?.();
     // "View on map" from the Equipment module: shown once the map is up (equipment also needs the slots).
     effect(() => {
       if (this.focus.pending()) this.allSlots();
@@ -983,7 +985,7 @@ export class YardMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private reloadYard(): void {
-    this.yardService.loadEventDrops();
+    this.yardService.loadEventDrops(true);
     this.yardService.loadParkingSpots().subscribe({
       next: () => {
         if (this.map) {

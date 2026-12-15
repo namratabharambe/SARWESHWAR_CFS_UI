@@ -1,5 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, Subscription, auditTime, catchError, concat, defer, filter, forkJoin, last, map, of, share, switchMap, tap, throwError } from 'rxjs';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { LiveRefreshService } from 'core/services/live-refresh.service';
+import { Observable, Subscription, catchError, filter, concat, defer, forkJoin, last, map, of, share, switchMap, tap, throwError } from 'rxjs';
 import { EquipmentStore } from '../yard-map/components/equipment-master/equipment.store';
 import { RefItem, TaskApi, TaskQuery } from './task-api';
 import { TaskRealtimeEvents } from './task-realtime-events';
@@ -54,18 +55,23 @@ export class TaskStore {
    * Live updates (SignalR): a burst of hub events becomes one quiet reload (250 ms), dropped if the client / site changed
    * meanwhile. Shared, so several open task screens reload once. The full lists reload only if a screen loaded them.
    */
-  private readonly liveWatch = this.live.invalidations$.pipe(
-    auditTime(250),
-    filter((event) => this.live.isCurrent(event)),
-    tap((event) => {
+  private readonly liveRefresh = inject(LiveRefreshService);
+  private readonly liveWatch = this.liveRefresh.watch(inject(DestroyRef)).pipe(
+    // The full task lists are many pages, so the 30 s timer never reloads them: the task hub (SignalR) says when tasks
+    // change; a save, a task event or coming back to the tab reloads them.
+    filter((tick) => !tick.timer),
+    tap((tick) => {
+      const epoch = this.live.snapshot(); // dropped if the client / site changes while it loads
       this.changed.update((n) => n + 1);
-      if (this.started) this.load(true, () => this.live.isCurrent(event));
+      // A save made here already reloaded the lists a moment ago: do not load them twice.
+      if (this.started && !(tick.savedOnly && Date.now() - this.lastLoad < 2000)) this.load(true, () => this.live.snapshot() === epoch);
     }),
     map(() => undefined),
     share(),
   );
+  private lastLoad = 0;
 
-  /** Reloads on live task events (SignalR) while subscribed; use with takeUntilDestroyed. No timed polling. */
+  /** Reloads on live data changes (saves, task events, every 30 s while visible) while subscribed; use with takeUntilDestroyed. */
   watchLive(): Observable<void> {
     return this.liveWatch;
   }
@@ -92,6 +98,7 @@ export class TaskStore {
    * earlier response never overwrites a newer one); `valid` drops a live-triggered result after a client / site change.
    */
   private load(quiet = false, valid: () => boolean = () => true): void {
+    this.lastLoad = Date.now();
     this.listSub?.unsubscribe();
     if (!quiet) this.loading.set(true);
     this.listSub = forkJoin({ all: this.api.listTasks(), latest: this.api.listTasks({ view: 'latest', sort: '-updatedAt' }) }).subscribe({

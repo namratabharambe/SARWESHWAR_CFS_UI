@@ -1,6 +1,7 @@
 import { Injectable, DestroyRef, NgZone, computed, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, finalize, from, last, map, of, shareReplay, tap } from 'rxjs';
+import { Observable, Subscription, catchError, finalize, from, last, map, of, shareReplay, tap } from 'rxjs';
+import { LiveRefreshService } from 'core/services/live-refresh.service';
 import { DEFAULT_GATES, type YardGate } from './gate-layer';
 import { ApiUrlService } from 'core/services/api.url.service';
 import {
@@ -23,6 +24,8 @@ import { mapYardEvent } from '../tasks/pages/yard-events/yard-events.component';
 
 /** How many recent stacker events the map reads (GET /yard-events/recent?Count=). */
 export const RECENT_YARD_EVENTS = 2500;
+/** The yard screens' timed live refresh of GET /yard-events/recent: at most this often (saves / task events: at once). */
+export const YARD_TIMER_REFRESH_MS = 120_000;
 
 /** 40 for a 40 / 45 ft size text ("40", "40FT", "45' HC"), 20 for a 20 ft one, undefined when unknown. */
 export const footOf = (size: unknown): 20 | 40 | undefined => (/^\s*4[05]/.test(String(size ?? '')) ? 40 : /^\s*20/.test(String(size ?? '')) ? 20 : undefined);
@@ -811,9 +814,33 @@ export class YardMapService {
     this.loadEventDrops();
   }
 
+  private eventsSub?: Subscription;
+  /** When GET /yard-events/recent was last asked (live refresh throttle). */
+  private eventsLoadedAt = 0;
+  private readonly liveRefresh = inject(LiveRefreshService);
+
+  /**
+   * Live data for a yard screen: reloads the placed containers and the summary whenever data may have changed (a save,
+   * a task event, every 30 s while visible), until the screen is destroyed. Call in the screen's constructor.
+   */
+  public watchLive(destroyRef: DestroyRef = inject(DestroyRef)): void {
+    this.liveRefresh.watch(destroyRef).subscribe((tick) => {
+      // GET /yard-events/recent is a heavy call on the server: the 30 s timer asks again at most every 2 minutes;
+      // a save, a task event or coming back to the tab reloads at once.
+      if (tick.timer && Date.now() - this.eventsLoadedAt < YARD_TIMER_REFRESH_MS) return;
+      this.loadEventDrops();
+      this.loadYardSummary(true).subscribe({ error: () => undefined });
+    });
+  }
+
   /** Reads the latest stacker events and keeps each container's latest DROP event that has a placeable slot (and tier). */
-  public loadEventDrops(): void {
-    this.taskApi.recentYardEvents(RECENT_YARD_EVENTS).subscribe({
+  public loadEventDrops(force = false): void {
+    // A slow answer is not stacked up: while one load is running, another request waits for it (live refresh, other
+    // screens). `force` (site / client switch) drops the running one: its answer is for the old site.
+    if (force) this.eventsSub?.unsubscribe();
+    else if (this.eventsSub && !this.eventsSub.closed) return;
+    this.eventsLoadedAt = Date.now();
+    this.eventsSub = this.taskApi.recentYardEvents(RECENT_YARD_EVENTS).subscribe({
       next: (items) => {
         const time = (at: string) => { const t = Date.parse(at); return Number.isNaN(t) ? 0 : t; };
         const latest = new Map<string, ReturnType<typeof mapYardEvent>>();
@@ -836,7 +863,10 @@ export class YardMapService {
             source: 'Yard event', equipmentId: e.device, operatorName: '', due: 0, createdAt: time(e.at), containerSize: e.size,
           });
         }
-        this.eventDrops.set(drops);
+        // Unchanged since the last load (most live refreshes): keep the same list, so the map is not redrawn.
+        const same = (a: DropLocation[], b: DropLocation[]) =>
+          a.length === b.length && a.every((d, i) => d.containerNo === b[i].containerNo && d.location === b[i].location && d.createdAt === b[i].createdAt && d.containerSize === b[i].containerSize);
+        if (!same(drops, this.eventDrops())) this.eventDrops.set(drops);
         // The yard event already says the size (20 / 40): look up only the containers it does not.
         this.loadSizes(drops.filter((d) => !footOf(d.containerSize)).map((d) => d.containerNo));
       },
@@ -921,8 +951,8 @@ export class YardMapService {
    * Fetches actual Yard Summary KPI Card metrics from the API endpoint:
    * e.g. https://api.smartyard.prosperinfotech.com/yardops/api/yard/summary
    */
-  public loadYardSummary(): Observable<YardSummaryCardData | null> {
-    this.yardSummaryLoading.set(true);
+  public loadYardSummary(quiet = false): Observable<YardSummaryCardData | null> {
+    if (!quiet) this.yardSummaryLoading.set(true);
     const baseUrl = this.apiUrlService.yardOpsApiUrl;
     const endpoint = baseUrl.endsWith('/yard/summary') ? baseUrl : `${baseUrl}/yard/summary`;
 

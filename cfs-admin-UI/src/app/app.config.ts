@@ -5,6 +5,7 @@ import { provideAnimationsAsync } from '@angular/platform-browser/animations/asy
 import { routes } from './app.routes';
 import { apiInterceptor } from 'core/interceptors/api.interceptor';
 import { exceptionInterceptor } from 'core/interceptors/exception-interceptor';
+import { liveRefreshInterceptor } from 'core/interceptors/live-refresh.interceptor';
 import { AuthorizedIdlePreloadingStrategy } from 'core/services/authorized-preloading.strategy';
 import { reloadOnChunkError } from 'core/services/chunk-reload';
 
@@ -18,7 +19,8 @@ export const appConfig: ApplicationConfig = {
       withPreloading(AuthorizedIdlePreloadingStrategy),
       withNavigationErrorHandler((e) => reloadOnChunkError(e)),
     ),
-    provideHttpClient(withInterceptors([apiInterceptor, exceptionInterceptor])),
+    // liveRefreshInterceptor: after any successful save, every open screen reloads its data (no Refresh click needed).
+    provideHttpClient(withInterceptors([apiInterceptor, exceptionInterceptor, liveRefreshInterceptor])),
     provideAnimationsAsync(),
   ],
 };

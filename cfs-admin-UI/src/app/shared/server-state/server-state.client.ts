@@ -66,6 +66,15 @@ export class ServerStateClient {
     }
   }
 
+  /** Drops cached answers whose key (without the tenant scope) matches; in-flight requests are left to finish. */
+  public invalidateWhere(match: (key: string) => boolean): void {
+    for (const key of [...this.cache.keys()]) {
+      if (match(this.stripScope(key))) {
+        this.cache.delete(key);
+      }
+    }
+  }
+
   private setCache<T>(key: string, data: T, ttlMs: number): void {
     if (this.cache.size >= this.maxEntries) {
       const oldestKey = this.cache.keys().next().value;

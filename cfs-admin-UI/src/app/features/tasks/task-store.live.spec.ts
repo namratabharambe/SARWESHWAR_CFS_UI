@@ -26,8 +26,9 @@ describe('TaskStore.watchLive', () => {
   const answer = (s: Subject<Task[]>, rows: Task[]) => (s.next(rows), s.complete());
   const row = (id: string) => ({ id }) as unknown as Task;
 
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  // Live refreshes run only while signed in (LiveRefreshService); one refresh per burst after 400 ms.
+  beforeEach(() => (vi.useFakeTimers(), sessionStorage.setItem('cfs_admin_token', 'test')));
+  afterEach(() => (vi.useRealTimers(), sessionStorage.removeItem('cfs_admin_token')));
 
   it('a burst seen by two subscribers bumps `changed` once', () => {
     const { store, bus } = setup();
@@ -37,7 +38,7 @@ describe('TaskStore.watchLive', () => {
     const before = store.changed();
     bus.publish(e);
     bus.publish(e);
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(500);
     expect(store.changed()).toBe(before + 1);
     a.unsubscribe();
     b.unsubscribe();
@@ -49,7 +50,7 @@ describe('TaskStore.watchLive', () => {
     const before = store.changed();
     bus.publish(bus.reset());
     bus.reset();
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(500);
     expect(store.changed()).toBe(before);
     sub.unsubscribe();
   });
@@ -58,7 +59,7 @@ describe('TaskStore.watchLive', () => {
     const { store, bus } = setup();
     const sub = store.watchLive().subscribe();
     bus.publish(bus.reset());
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(500);
     expect(listCalls).toBe(0);
     sub.unsubscribe();
   });
@@ -70,7 +71,7 @@ describe('TaskStore.watchLive', () => {
     const [slowAll, slowLatest] = pending;
     const sub = store.watchLive().subscribe();
     bus.publish(bus.reset());
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(500);
     expect(store.loading()).toBe(true); // the first (non-quiet) load was replaced, not finished
     const [, , newAll, newLatest] = pending;
     answer(newAll, [row('NEW')]);
@@ -88,7 +89,7 @@ describe('TaskStore.watchLive', () => {
     sub.unsubscribe();
     const before = store.changed();
     bus.publish(bus.reset());
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(500);
     expect(store.changed()).toBe(before);
   });
 });

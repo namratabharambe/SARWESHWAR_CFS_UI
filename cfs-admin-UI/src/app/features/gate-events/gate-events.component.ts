@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, HostListener, inject, OnInit, signal } from '@angular/core';
+import { LiveRefreshService } from 'core/services/live-refresh.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
@@ -482,6 +483,13 @@ export class GateEventsComponent implements OnInit {
       actions.show.set(mode === 'all' || busy ? 'none' : mode);
     });
     actions.clicks.pipe(takeUntilDestroyed()).subscribe(() => this.openNonErpContainerModal());
+    // Live data: new gate-ins / gate-outs and edits show without a Refresh click (saves, every 30 s while visible).
+    // Not while every visit is loaded for a browser-only filter (many pages), nor on the one-visit detail route.
+    inject(LiveRefreshService)
+      .watch()
+      .subscribe(() => {
+        if (this.isInitialized && !this.isDetailRoute && !this.needsAllRows()) this.loadGateEvents(true);
+      });
     inject(DestroyRef).onDestroy(() => actions.show.set('none'));
   }
 
@@ -703,8 +711,12 @@ export class GateEventsComponent implements OnInit {
   public readonly last24 = signal<{ gateIn: number | null; gateOut: number | null } | null>(null);
 
   private countsKey = '';
-  public loadGateEvents(): void {
-    this.isLoading.set(true);
+  /** `quiet` (live refresh): the table and cards stay on screen while the new ones load, and the counts are asked again. */
+  public loadGateEvents(quiet = false): void {
+    if (quiet) {
+      this.countsKey = '';
+      this.allEventsKey = '';
+    } else this.isLoading.set(true);
     const query$ = this.visitQuery();
     const { siteId, clientId } = query$;
 
@@ -729,7 +741,7 @@ export class GateEventsComponent implements OnInit {
       });
     }
 
-    this.loadAllEventsTotal(query$);
+    this.loadAllEventsTotal(query$, quiet);
 
     // Server paging: page / pageSize follow the pager ("rows per page"), so only one page of visits is loaded.
     // A browser-only filter (size, status, OCR confidence, sort, KPI card) needs every matching visit instead.
@@ -753,6 +765,7 @@ export class GateEventsComponent implements OnInit {
       error: () => {
         if (seq !== this.loadSeq) return;
         this.isLoading.set(false);
+        if (quiet) return; // a failed live refresh keeps what is shown
         this.serverTotal.set(null);
         this.events.set([]);
         this.totalCount.set(0);
@@ -764,7 +777,7 @@ export class GateEventsComponent implements OnInit {
    * All tab, Direction All, server paging: two count-only calls (eventType GATE_IN and GATE_OUT, 1 row each, no images)
    * with the same filters; their totals added are the events. Asked again only when the filters change, not per page.
    */
-  private loadAllEventsTotal(query$: ReturnType<GateEventsComponent['visitQuery']>): void {
+  private loadAllEventsTotal(query$: ReturnType<GateEventsComponent['visitQuery']>, quiet = false): void {
     // With a date range the API already counts events (eventFrom / eventTo), so its totalCount is the number.
     if (this.gateMode() !== 'all' || query$.eventType || this.needsAllRows() || query$.eventFrom || query$.eventTo) {
       this.allEventsKey = '';
@@ -774,7 +787,7 @@ export class GateEventsComponent implements OnInit {
     const key = JSON.stringify(query$);
     if (key === this.allEventsKey) return;
     this.allEventsKey = key;
-    this.allEventsTotal.set(null);
+    if (!quiet) this.allEventsTotal.set(null);
     const count = (eventType: string) =>
       this.gateEventService.getVisits({ ...query$, eventType, page: 1, pageSize: 1, includeImages: false }).pipe(
         map((r: VisitsPagedResponse) => (typeof r?.totalCount === 'number' ? r.totalCount : null)),

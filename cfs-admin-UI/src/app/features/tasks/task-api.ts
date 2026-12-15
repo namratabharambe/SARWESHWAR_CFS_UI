@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, expand, map, reduce, EMPTY } from 'rxjs';
+import { Observable, EMPTY, expand, from, map, mergeMap, of, reduce, switchMap, toArray } from 'rxjs';
 import { ApiUrlService } from 'core/services/api.url.service';
 import { ServerStateClient, executeServerMutation } from 'shared/server-state';
 import { Alt, Container, Settings, StatusEvent, Task, TaskCheck, TaskStep, TPriority, TSla, TStatus, TType, typeName } from './task-models';
@@ -450,9 +450,18 @@ export class TaskApi {
   /** Every page of a listing, joined. */
   listTasks(q: TaskQuery = {}): Observable<Task[]> {
     const size = 100; // the server caps pageSize at 100 (asking for 200 still returns 100)
+    // Page 1 says how many there are; the other pages then load 6 at a time instead of one after another (a few
+    // thousand tasks took dozens of back-to-back calls). Pages are joined in page order.
     return this.listPage({ ...q, page: 1, pageSize: size }).pipe(
-      expand((r, i) => (r.items.length >= size && (i + 1) * size < Math.max(r.total, 0) ? this.listPage({ ...q, page: i + 2, pageSize: size }) : EMPTY)),
-      reduce((all, r) => [...all, ...r.items], [] as Task[]),
+      switchMap((first) => {
+        const pages = first.items.length >= size ? Math.ceil(Math.max(first.total, 0) / size) : 1;
+        if (pages <= 1) return of(first.items);
+        return from(Array.from({ length: pages - 1 }, (_, i) => i + 2)).pipe(
+          mergeMap((page) => this.listPage({ ...q, page, pageSize: size }).pipe(map((r) => ({ page, items: r.items }))), 6),
+          toArray(),
+          map((rest) => [...first.items, ...rest.sort((a, b) => a.page - b.page).flatMap((r) => r.items)]),
+        );
+      }),
     );
   }
   summary(view?: 'latest'): Observable<any> {
